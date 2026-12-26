@@ -83,7 +83,9 @@ Start med ⇧⌘K. Gå til forrige og neste treff med ⌘↑ og ⌘↓. Velg et 
 
 Åpne **Oppsett og eksport** (⇧⌘,). **Contemporary** er standard for nye dokumenter. Blekkblå kapitteloverskrifter og salviegrønt på annenhver tabellrad gjør det lettere å følge lengre rapporter. A4-sider har omtrent 25 mm marger og god luft rundt sitater og informasjonsfelt. Sitater har en terrakottafarget strek. I flytdiagrammer vises trinn med svakt avrundede hjørner og beslutninger som okergule romber.
 
-Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter og markerte tabellhoder. Editorial gir to spalter. Literary passer til lengre fortellinger, Technical til håndbøker og Journal til fagartikler. Velg papirstørrelse og retning rett under stilen.
+Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter og markerte tabellhoder. Literary passer til lengre fortellinger, Technical til håndbøker og Journal til fagartikler. Velg papirstørrelse og retning rett under stilen.
+
+I **Editorial** kan du starte hovedteksten med en overskrift på nivå 1 (`#`) som går over begge spaltene. Du kan ha en tittelside, innholdsfortegnelse eller et sideskift foran overskriften. Teksten fortsetter i venstre spalte og deretter i høyre.
 
 Du kan ha **Dokumentstil**, **Topptekst og bunntekst** og **Avanserte innstillinger** åpne samtidig.
 

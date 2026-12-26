@@ -342,6 +342,25 @@ fn individual_list_fields_and_excluded_styles_are_written_to_word() {
 }
 
 #[test]
+fn editorial_opening_headline_remains_an_editable_single_column_word_heading() {
+    let mut doc = Document::from_markdown(
+        "<!-- linje:title 1 -->\n\n<!-- linje:contents | Innhold -->\n\n<!-- linje:pagebreak -->\n\n# Overordnet metode for testing av programvare\n\n## Innledning\n\nTekst.",
+    );
+    doc.settings.document_style = Some(ark_desktop::document::DocumentStyle::Editorial);
+    doc.settings.title_mut(1).title = "Forside".into();
+    let bytes = export(&doc, Some("nb")).unwrap();
+    let xml = xml_part(&bytes, "word/document.xml");
+    assert!(!xml.contains("<w:cols"));
+    let (front, body) = xml.split_once(r#"<w:pStyle w:val="Heading1"/>"#).unwrap();
+    assert!(front.contains("Forside") && front.contains("TOC "));
+    let (heading, rest) = body.split_once("</w:p>").unwrap();
+    assert!(heading.contains("Overordnet metode for testing av programvare"));
+    assert!(!heading.contains("<w:ind ") && !heading.contains("<w:br"));
+    assert!(rest.contains(r#"<w:pStyle w:val="Heading2"/>"#));
+    save_sample("Editorial opening.docx", &bytes);
+}
+
+#[test]
 fn placed_title_and_scoped_contents_use_separate_word_sections() {
     let mut doc = report();
     *doc.settings.title_mut(1) = std::mem::take(&mut doc.settings.title_page);

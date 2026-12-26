@@ -1779,21 +1779,31 @@ impl<'a> Composer<'a> {
         let mut limits = limits.iter().copied();
         self.columns.balance_limit = limits.next().flatten();
         let (title, mut headings, mut generated_pages) = self.front_matter(blocks, filename);
-        let leading_title = blocks
+        // The opening headline and any preceding front matter share one
+        // full-width band. Start the columns only after the headline.
+        let mut wide_end = blocks
             .iter()
-            .position(|block| !matches!(block.kind, BlockKind::Footnote(_) | BlockKind::PageBreak))
+            .position(|block| {
+                !matches!(
+                    block.kind,
+                    BlockKind::Footnote(_)
+                        | BlockKind::PageBreak
+                        | BlockKind::Title(_)
+                        | BlockKind::Contents { .. }
+                )
+            })
             .filter(|&index| {
                 let block = &blocks[index];
-                matches!(block.kind, BlockKind::Heading(1))
+                self.columns.width.is_some()
+                    && matches!(block.kind, BlockKind::Heading(1))
                     && block.quote_depth == 0
                     && block.marker.is_none()
-                    && block.spans.iter().all(|span| span.footnote.is_none())
-            });
-        if leading_title.is_none() {
+            })
+            .map(|index| index + 1);
+        if wide_end.is_none() {
             self.begin_columns();
         }
         let mut flow = blocks::BlockFlow::default();
-        let mut wide_end = None;
         for (index, block) in blocks.iter().enumerate() {
             if index < flow.group_end
                 || (index == 0
@@ -1848,7 +1858,9 @@ impl<'a> Composer<'a> {
                     self.start_wide_band();
                 }
                 self.placed_page(block, &headings, scope, &mut generated_pages, filename);
-                self.end_wide_band();
+                if wide_end.is_none() {
+                    self.end_wide_band();
+                }
                 flow.lead = 0.0;
                 continue;
             }
@@ -1861,9 +1873,6 @@ impl<'a> Composer<'a> {
                 wide_end = Some(end);
             }
             self.layout_block(blocks, index, &mut headings, &mut flow);
-            if leading_title == Some(index) {
-                self.begin_columns();
-            }
         }
         if wide_end.is_some() && self.notes.ends_at(blocks.len()) {
             self.end_wide_band();

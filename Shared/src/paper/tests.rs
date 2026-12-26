@@ -979,6 +979,78 @@ fn a_long_paragraph_has_source_anchors_on_each_page() {
 }
 
 #[test]
+fn editorial_opening_headline_spans_columns_after_front_matter() {
+    let title = "<!-- linje:title 1 -->\n\n";
+    let contents = "<!-- linje:contents | Innhold -->\n\n";
+    let page = "<!-- linje:pagebreak -->\n\n";
+    let headline = "# Overordnet metode for testing av programvare";
+    let body = "Testing av programvare er en sentral del av utviklingsprosessen.\n\n".repeat(18);
+    for (prefix, first_page) in [
+        (String::new(), 0),
+        (page.into(), 0),
+        (title.into(), 1),
+        (contents.into(), 0),
+        (format!("{title}{contents}{page}"), 2),
+    ] {
+        let text =
+            format!("{prefix}{headline}\n\n## Innledning\n\n{body}\n\n{page}{headline}\n\nSlutt.");
+        let paper = compose(
+            &text,
+            Settings {
+                document_style: Some(DocumentStyle::Editorial),
+                ..Default::default()
+            },
+        );
+        let column = (paper.geometry.content() - COLUMN_GAP) / 2.;
+        let wide_heading =
+            |page: usize| {
+                paper.pages[page].0.iter().any(|mark| matches!(
+            mark, Mark::Text { line, .. }
+                if line.tag.role == crate::pdf::TextRole::Heading(1) && line.width > column
+        ))
+            };
+        assert_eq!(paper.outline[0].page, first_page);
+        assert_eq!(paper.outline[1].page, first_page);
+        assert!(wide_heading(first_page), "{prefix:?}");
+        assert!(
+            paper
+                .source_positions
+                .iter()
+                .any(|anchor| anchor.right_column && anchor.position.page == first_page),
+            "{prefix:?}"
+        );
+        assert!(!wide_heading(paper.outline[2].page));
+    }
+}
+
+#[test]
+fn editorial_numbered_opening_keeps_its_note_and_automatic_contents() {
+    let paper = compose(
+        "<!-- linje:title 1 -->\n\n# Overordnet metode for testing av programvare[^a]\n\n## Innledning\n\nTekst[^b].\n\n[^a]: Metodenote.\n\n[^b]: Tekstnote.",
+        Settings {
+            document_style: Some(DocumentStyle::Editorial),
+            numbered_headings: true,
+            contents: true,
+            contents_own_page: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(paper.contents_page(), Some(1));
+    assert_eq!(paper.page_count(), 3);
+    assert_eq!(paper.outline[0].page, 2);
+    assert_eq!(paper.outline[1].page, 2);
+    let column = (paper.geometry.content() - COLUMN_GAP) / 2.;
+    assert!(paper.pages[2].0.iter().any(|mark| matches!(
+        mark, Mark::Text { line, .. }
+            if line.tag.role == crate::pdf::TextRole::Heading(1) && line.width > column
+    )));
+    let text = crate::native::pdf_page_text(&paper.pdf().unwrap(), 2);
+    for note in ["Metodenote", "Tekstnote"] {
+        assert_eq!(text.matches(note).count(), 1);
+    }
+}
+
+#[test]
 fn editorial_balances_the_feature_and_tracks_source_positions_in_each_column() {
     let mut document = Document::from_template(
         Settings {
