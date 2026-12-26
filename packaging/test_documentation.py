@@ -3,6 +3,7 @@
 import json
 import plistlib
 import re
+import shlex
 import subprocess
 import unittest
 from pathlib import Path
@@ -114,6 +115,14 @@ class Documentation(unittest.TestCase):
                                 for h in prose(target) if h.startswith("#")
                             ]
                             self.assertIn(url.fragment, headings)
+
+    def test_example_launch_arguments(self):
+        commands = re.findall(r"`cargo run --locked -p linje-\w+ -- ([^`]+)`", read("BUILD.md"))
+        arguments = [shlex.split(command) for command in commands]
+        self.assertIn(["Linje Solve/examples/Studio.solve"], arguments)
+        for paths in arguments:
+            for path in paths:
+                self.assertTrue((ROOT / path).exists(), path)
 
     def test_tall_examples(self):
         def inputs(filename):
