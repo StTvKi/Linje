@@ -9,6 +9,7 @@ pub mod companion;
 #[cfg(feature = "pdf-covers")]
 pub mod cover;
 pub mod desktop;
+pub mod diagnostics;
 pub mod dialog;
 pub mod document;
 mod document_style;

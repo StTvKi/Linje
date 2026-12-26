@@ -33,6 +33,44 @@ fn library_and_deadlines_preserve_regular_files() {
 }
 
 #[test]
+fn diagnostics_follow_the_chapter_and_book_preview() {
+    let ctx = Context::default();
+    let root = Folder::new("preview warnings");
+    let path = root.put("Åpen.md", "# Test\n\nTekst[^missing]");
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.library = root.scan();
+    app.root = Some(root.0.clone());
+    app.filter();
+    app.current = Some(0);
+    app.layout_at = Instant::now();
+    draw_workspace(&ctx, &mut app, vec![]);
+    let preview = app.preview.as_ref().unwrap().as_ref().unwrap();
+    let chapter = preview.issues.first().unwrap().clone();
+    click_label(&ctx, &mut app, "1 warning", 0.);
+    assert!(app.warnings.open);
+    let mut book = Preview::load_entry(app.selected().unwrap(), &app.date).unwrap();
+    book.issues = ["Åpen.md · Book warning".to_owned()].into();
+    app.book_preview = Some(Ok(book));
+    let output = draw_workspace(&ctx, &mut app, vec![]);
+    let visible = |text: &str| {
+        output
+            .shapes
+            .iter()
+            .any(|shape| matches!(&shape.shape,egui::Shape::Text(t) if t.galley.text()==text))
+    };
+    assert!(visible("Preview Warnings") && visible("Åpen.md · Book warning") && !visible(&chapter));
+    app.book_preview = None;
+    app.action(&ctx, Action::Diagnostics);
+    assert!(!app.warnings.open);
+    click_label(&ctx, &mut app, &chapter, 0.);
+    assert!(app.warnings.open);
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        "# Test\n\nTekst[^missing]"
+    );
+}
+
+#[test]
 fn layout_search_shortcuts_and_modal_states() {
     let ctx = Context::default();
     let root = Folder::new("ui");

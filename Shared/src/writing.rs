@@ -554,8 +554,13 @@ pub fn underline(ui: &egui::Ui, out: &TextEditOutput, range: Range<usize>, messa
     };
     let y = out.galley_pos.y + row.rect().bottom() - 1.;
     let right = right.max(left + 7.);
-    ui.painter()
-        .hline(left..=right, y, (1.5, ui.visuals().error_fg_color));
+    let ink = crate::chrome::color("error", ui.visuals().dark_mode);
+    ui.painter().hline(left..=right, y, (1.5, ink));
+    ui.painter().vline(
+        out.galley_pos.x - 4.,
+        y - row.rect().height() + 2. ..=y,
+        (2., ink),
+    );
     if out.response.hover_pos().is_some_and(|p| {
         p.x >= left && p.x <= right && p.y >= y - row.rect().height() && p.y <= y + 2.
     }) {

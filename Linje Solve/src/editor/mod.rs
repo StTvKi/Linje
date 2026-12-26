@@ -82,7 +82,7 @@ pub(crate) struct Workspace {
     conversion: [String; 3],
     headings: notebook::Fields,
     local: bool,
-    error_index: usize,
+    errors: ark_desktop::diagnostics::Panel,
 }
 
 pub(crate) fn editor_id() -> Id {
@@ -172,7 +172,7 @@ impl Workspace {
             conversion: ["10", "km", "mi"].map(String::from),
             headings: notebook::default_columns(),
             local: false,
-            error_index: 0,
+            errors: Default::default(),
         }
     }
     pub fn title(&self) -> String {
@@ -222,7 +222,6 @@ impl Workspace {
     }
     fn changed(&mut self, ctx: &Context) {
         self.revision += 1;
-        self.error_index = 0;
         self.scroll_sync
             .editor_moved(Self::caret(ctx), PreviewMovement::Reveal);
         let had_errors = !self.summary.errors.is_empty();
@@ -361,6 +360,7 @@ impl Workspace {
             self.view.clear();
             writing::reloaded_state(ctx, editor_id(), &self.note.text, &note.text)
         } else {
+            self.errors = Default::default();
             self.find = Default::default();
             self.view = PageView::new("tall-pages");
             self.scroll_sync.reset_document();
@@ -513,6 +513,7 @@ impl Workspace {
                 self.pdf_only = false;
                 self.split = action == Split;
             }
+            Diagnostics => self.errors.open = !self.errors.open,
             PageLayout => self.panel = !self.panel,
             Preferences => self.dialog = Some(Dialog::Settings),
             Help => self.dialog = Some(Dialog::Help),
@@ -609,6 +610,79 @@ impl Workspace {
 mod tests {
     use super::*;
     use egui::OutputCommand;
+
+    #[test]
+    fn error_panel_jumps_from_pdf_copies_and_tracks_corrections() {
+        let ctx = Context::default();
+        chrome::install(&ctx, true);
+        let mut app = Workspace::new(None);
+        let source = "# Blåbær 🫐\nPrice = 2**8\nCost = Price * 2";
+        app.note.text = source.into();
+        app.changed(&ctx);
+        app.pdf_only = true;
+        let frame = |app: &mut Workspace, events| {
+            ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(730., 490.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |root| app.workspace(root),
+            )
+        };
+        let click = |app: &mut Workspace, label: &str| {
+            frame(app, vec![]);
+            let output = frame(app, vec![]);
+            let pos = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing {label}"));
+            let mut send = |pressed| {
+                frame(
+                    app,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                )
+            };
+            send(true);
+            send(false).platform_output.commands
+        };
+        let first = format!("Line 2 · {}", app.rows[1].problem);
+        let second = format!("Line 3 · {}", app.rows[2].problem);
+        click(&mut app, "2 errors");
+        assert!(app.errors.open);
+        click(&mut app, "Line 3");
+        assert!(!app.pdf_only && app.errors.open);
+        assert_eq!(app.current_row(&ctx), 2);
+        click(&mut app, &first);
+        assert_eq!(app.current_row(&ctx), 1);
+        let commands = click(&mut app, "Copy All");
+        assert!(commands.iter().any(|c|matches!(c,OutputCommand::CopyText(s) if s.ends_with(&format!("{first}\n{second}\n")))));
+        assert_eq!(app.note.text, source);
+        app.note.text = source.replace("2**8", "2^8");
+        app.changed(&ctx);
+        assert!(app.summary.errors.is_empty() && app.errors.open);
+        assert!(click(&mut app, "Copy All").is_empty());
+        app.act(&ctx, Action::Diagnostics);
+        assert!(!app.errors.open);
+    }
 
     #[test]
     fn notebook_errors_require_confirmation_before_sharing() {

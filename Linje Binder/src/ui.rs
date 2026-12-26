@@ -1,4 +1,5 @@
 use crate::locale::{pick as tr, tr_format};
+use ark_desktop::diagnostics::{self, Kind, Row};
 mod controls;
 mod inspector;
 mod order;
@@ -37,6 +38,25 @@ fn folder_name(path: &Path) -> String {
     } else {
         path.display().to_string()
     }
+}
+
+fn preview_warnings(
+    preview: Option<&Result<Preview, String>>,
+    book: bool,
+) -> impl Iterator<Item = Row<'_>> {
+    preview
+        .and_then(|p| p.as_ref().ok())
+        .into_iter()
+        .flat_map(|p| &p.issues)
+        // The chapter already offers a separate action to load external images.
+        .filter(move |s| {
+            book || s.as_str() != tr("External images are blocked", "Eksterne bilder er blokkert")
+        })
+        .chain(preview.and_then(|p| p.as_ref().err()))
+        .map(|s| Row {
+            line: None,
+            message: s,
+        })
 }
 
 impl Studio {
@@ -505,6 +525,36 @@ impl Studio {
     }
 
     fn status_bar(&mut self, ui: &mut Ui) {
+        let preview = self.book_preview.as_ref().or(self.preview.as_ref());
+        let mut issues = preview_warnings(preview, self.book_preview.is_some());
+        let first = issues
+            .next()
+            .map(|row| (row.message.to_owned(), 1 + issues.count()));
+        let show = |ui: &mut Ui, panel: &mut diagnostics::Panel| {
+            if let Some((message, n)) = &first {
+                panel.status(
+                    ui,
+                    Kind::Preview,
+                    *n,
+                    Row {
+                        line: None,
+                        message,
+                    },
+                );
+            }
+        };
+        let separate = first.is_some()
+            && (ui.available_width() < 980.
+                || self.inventory_warning().is_some()
+                || !self.notice.is_empty()
+                || !self.library.errors.is_empty());
+        if separate {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    show(ui, &mut self.warnings)
+                })
+            });
+        }
         use toolbar::status_text;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.set_min_height(chrome::CONTROL_HEIGHT);
@@ -548,6 +598,10 @@ impl Studio {
                 tr_format!("{n} documents", "{n} dokumenter")
             };
             ui.label(status_text(ui, count));
+            if !separate && first.is_some() {
+                show(ui, &mut self.warnings);
+                return;
+            }
             let warning = self.inventory_warning();
             let more = !self.notice.is_empty() || !self.library.errors.is_empty();
             if warning.is_none() && !more {
@@ -756,9 +810,44 @@ impl Studio {
             ctx.request_repaint();
             return;
         }
+        let book = self.book_preview.is_some();
         toolbar::status_panel(ctx, "status").show(root, |ui| {
             ui.add_enabled_ui(!busy || editing, |ui| self.status_bar(ui));
         });
+        if self.warnings.open {
+            let preview = self.book_preview.as_ref().or(self.preview.as_ref());
+            let pending = preview.is_none() && self.current.is_some();
+            let rows = preview_warnings(preview, book).collect::<Vec<_>>();
+            let title = if book {
+                tr("Book", "Bok").into()
+            } else {
+                self.current
+                    .and_then(|i| self.library.entries.get(i))
+                    .and_then(|e| e.source.path.file_name())
+                    .map(|s| s.to_string_lossy())
+                    .unwrap_or_else(|| tr("Preview", "Forhåndsvisning").into())
+            };
+            if let Some(diagnostics::Action::Save(report)) = self.warnings.show(
+                root,
+                Kind::Preview,
+                (self.current, book),
+                &title,
+                (!pending).then_some(&rows),
+            ) {
+                self.warnings.save(
+                    ctx,
+                    Kind::Preview,
+                    &title,
+                    self.root.clone(),
+                    self.library
+                        .entries
+                        .iter()
+                        .map(|e| e.source.path.clone())
+                        .collect(),
+                    report,
+                );
+            }
+        }
         let w = root.available_rect_before_wrap().width();
         let (navigation, properties) = self.panels(w >= 990.);
         if navigation {
@@ -851,12 +940,6 @@ impl Studio {
                 if let Some(book) = &self.book_preview {
                     match book {
                         Ok(p) => {
-                            if let Some(issue) = p.issues.first() {
-                                ui.colored_label(ui.visuals().warn_fg_color, issue)
-                                    .on_hover_text(
-                                        p.issues.iter().cloned().collect::<Vec<_>>().join("\n"),
-                                    );
-                            }
                             self.book_view
                                 .show(ui, &p.paper, &mut self.book_sync, !busy, true);
                         }
@@ -872,27 +955,6 @@ impl Studio {
                             ui.horizontal_wrapped(|ui| {
                                 load = images::notice(ui, &self.images, p.urls.iter());
                             });
-                        }
-                        let message = p
-                            .issues
-                            .iter()
-                            .filter(|s| {
-                                s.as_str()
-                                    != tr(
-                                        "External images are blocked",
-                                        "Eksterne bilder er blokkert",
-                                    )
-                            })
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        if !message.is_empty() {
-                            line(
-                                ui,
-                                RichText::new(message.lines().next().unwrap())
-                                    .color(color("error", ui.visuals().dark_mode)),
-                            )
-                            .on_hover_text(message);
                         }
                         self.view
                             .show(ui, &p.paper, &mut self.sync, !busy || editing, true);

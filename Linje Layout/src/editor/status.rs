@@ -1,5 +1,8 @@
 use super::*;
-use ark_desktop::toolbar;
+use ark_desktop::{
+    diagnostics::{Kind, Row},
+    toolbar,
+};
 
 impl Editor {
     fn status_counts(&self, ui: &mut Ui) {
@@ -145,39 +148,42 @@ impl Editor {
         ui.separator();
         self.status_counts(ui);
 
-        if !self.paper.issues.is_empty() {
+        if let Some(issue) = self.paper.issues.first() {
             self.errors
-                .toggle(ui, self.paper.issues.len(), self.menu.as_ref());
+                .toggle(ui, Kind::Errors, self.paper.issues.len())
+                .on_hover_ui(|ui| {
+                    ui.label(tools::hint_with_shortcut(
+                        self.menu.as_ref(),
+                        Action::Errors,
+                        tr(
+                            "Show or hide all document errors",
+                            "Vis eller skjul alle feil i dokumentet",
+                        ),
+                    ));
+                });
+            if self.errors.first_message(
+                ui,
+                Kind::Errors,
+                Row {
+                    line: Some(issue.line),
+                    message: &issue.message,
+                },
+            ) {
+                self.pdf_only = false;
+                self.jump = Some(issue.line);
+            }
+            return;
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            if let Some(issue) = self.paper.issues.first() {
-                let ink = chrome::color("error", ui.visuals().dark_mode);
-
-                let label =
-                    egui::Label::new(RichText::new(issue.to_string()).size(12.5).color(ink))
-                        .truncate()
-                        .sense(egui::Sense::click());
-                if ui
-                    .add(label)
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(tr(
-                        "Click to go to this line.",
-                        "Klikk for å gå til denne linjen.",
-                    ))
-                    .clicked()
-                {
-                    self.pdf_only = false;
-                    self.jump = Some(issue.line);
-                }
-            } else if let Some(hint) =
-                self.tool_hint
-                    .as_deref()
-                    .or(self.completion.as_ref().map(|_| {
-                        tr(
-                            "Tab to apply a suggestion   ·   Esc to dismiss",
-                            "Tab for å bruke forslaget   ·   Esc for å lukke",
-                        )
-                    }))
+            if let Some(hint) = self
+                .tool_hint
+                .as_deref()
+                .or(self.completion.as_ref().map(|_| {
+                    tr(
+                        "Tab to apply a suggestion   ·   Esc to dismiss",
+                        "Tab for å bruke forslaget   ·   Esc for å lukke",
+                    )
+                }))
             {
                 ui.add(egui::Label::new(chrome::status_text(ui, hint)).truncate());
             } else if let Some(info) = self.type_status() {

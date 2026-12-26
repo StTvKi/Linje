@@ -67,6 +67,7 @@ pub enum Action {
     ExportArchive,
     ExportPress,
     ExportDocx,
+    Diagnostics,
 }
 
 // Binder reuses native commands for editor actions it does not offer.

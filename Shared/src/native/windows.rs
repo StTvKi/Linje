@@ -284,6 +284,15 @@ pub fn actions(
                             "Ctrl+1",
                         ),
                         (Split, tr("Split View", "Delt visning"), "Ctrl+2"),
+                        (
+                            Diagnostics,
+                            if tall {
+                                crate::diagnostics::Kind::Errors.title()
+                            } else {
+                                crate::diagnostics::Kind::Warnings.title()
+                            },
+                            "Ctrl+4",
+                        ),
                         (Suggestions, tr("Suggestions", "Forslag"), "F2"),
                         (TabBar, tr("Tab Bar", "Fanelinje"), "Ctrl+Shift+T"),
                         (NextTab, tr("Next Tab", "Neste fane"), "Ctrl+Tab"),
@@ -375,6 +384,12 @@ fn in_directory(
         };
     }
     panel
+}
+
+pub(crate) fn report_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
+    in_directory(rfd::FileDialog::new().set_file_name(title), directory)
+        .add_filter(tr("Text", "Tekst"), &["txt"])
+        .save_file()
 }
 
 pub fn docx_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
@@ -584,6 +599,7 @@ pub fn studio_actions(root: &mut egui::Ui, enabled: bool) -> Vec<Action> {
                         | Find
                         | FindNext
                         | FindPrevious
+                        | Diagnostics
                         | Preferences
                         | Help
                         | FullScreen
@@ -692,6 +708,11 @@ pub fn studio_actions(root: &mut egui::Ui, enabled: bool) -> Vec<Action> {
                 menu(
                     tr("View", "Vis"),
                     &[
+                        (
+                            Diagnostics,
+                            crate::diagnostics::Kind::Preview.title(),
+                            "Ctrl+4",
+                        ),
                         (
                             super::STUDIO_UPDATE,
                             tr("Show Properties", "Vis egenskaper"),

@@ -197,7 +197,7 @@ Velg **Oppdater flere…** for å endre lagrede innstillinger. Lagre og lukk dok
 
 ## Se gjennom advarsler
 
-Klikk på antall advarsler i statuslinjen for å åpne **Dokumentadvarsler**. Velg en advarsel for å gå til teksten eller sideoppsettet. Velg **Kopier alle** for å dele rapporten.
+Klikk på den første advarselen i statuslinjen for å gå til teksten eller sideoppsettet. Klikk på antall advarsler eller trykk ⌘4 for å åpne **Dokumentadvarsler** nederst i vinduet. Velg en advarsel for å undersøke den. Listen blir stående mens du retter feil. Bruk **Kopier** for én advarsel, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
 
 ## Eksporter et Word-dokument
 

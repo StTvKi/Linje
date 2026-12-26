@@ -5,6 +5,7 @@ use crate::{
     dialog,
     toolbar::{self, Button, Navigation},
 };
+use ark_desktop::diagnostics::{self, Kind, Row};
 use egui::{Align, Key, Modifiers, RichText, vec2};
 
 #[derive(serde::Deserialize)]
@@ -88,6 +89,35 @@ fn group_caption(group: &std::ops::Range<usize>) -> String {
         group.start,
         group.end - 1
     )
+}
+
+fn error_row(rows: &[Line], i: usize) -> Row<'_> {
+    Row {
+        line: Some(i + 1),
+        message: &rows[i].problem,
+    }
+}
+
+fn calculation_hint(ui: &mut egui::Ui, row: &Line) {
+    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+        let hint = if let Some(group) = row.dependencies.group.as_ref().filter(|g| !g.is_empty()) {
+            RichText::new(group_caption(group))
+        } else {
+            let message = if cfg!(windows) {
+                tr(
+                    "Click a result to copy · Alt-click to insert",
+                    "Klikk på et resultat for å kopiere · Alt-klikk for å sette inn",
+                )
+            } else {
+                tr(
+                    "Click a result to copy · Option-click to insert",
+                    "Klikk på et resultat for å kopiere · Tilvalg-klikk for å sette inn",
+                )
+            };
+            RichText::new(message).color(chrome::color("muted", ui.visuals().dark_mode))
+        };
+        ui.add(egui::Label::new(hint.size(12.)).truncate());
+    });
 }
 
 fn calculation_options(ui: &mut egui::Ui, digits: &mut Option<u32>, formulas: &mut bool) {
@@ -314,93 +344,94 @@ impl Workspace {
                 });
             });
         }
-        toolbar::status_panel(ctx, "status")
-            .show(root, |ui| {
-                if self.watch.changed || self.autosave.recovery_failed() {
-                    ui.horizontal(|ui| {
-                        self.autosave.recovery_warning(ui);
-                        if !self.watch.changed {
-                            return;
-                        }
-                        if ui.button(self.watch.conflict_label()).clicked()
-                            && let Err(error) = self.resolve_file_change(ctx)
-                        {
-                            self.message = Some(error.to_string());
-                        }
-                        if ui.button(tr("Save As…", "Lagre som…")).clicked() {
-                            self.request = Some(Action::SaveAs);
-                        }
-                    });
-                }
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let caret = Self::caret(ctx);
-                    let row = self.current_row(ctx);
-                    let line = row + 1;
-                    let col = caret.saturating_sub(self.rows[row].source_start) + 1;
-                    let count = self.summary.calculations;
-                    let unit = if count == 1 {
-                        tr("calculation","beregning")
-                    } else {
-                        tr("calculations","beregninger")
-                    };
-                    toolbar::status(
-                        ui,
-                        &mut self.view.zoom,
-                        self.split,
-                        &mut self.scroll_sync,
-                        (&mut self.prefs.auto_save, &self.autosave, &self.note,&self.watch),
-                        Some(format!("{count} {unit}")),
-                        (line, col),
-                    );
-                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
-                        let errors = &self.summary.errors;
-                        if !errors.is_empty() {
-                            let i = errors[self.error_index % errors.len()];
-                            let r = &self.rows[i];
-                            let count = if errors.len() > 1 {
-                                format!(
-                                    "{}/{} · ",
-                                    self.error_index % errors.len() + 1,
-                                    errors.len()
-                                )
-                            } else {
-                                String::new()
-                            };
-                            let message = tr_format!("{count}Line {} · {}", "{count}Linje {} · {}", i + 1, r.problem);
-                            if ui
-                                .add(
-                                    egui::Label::new(
-                                        RichText::new(&message).color(ui.visuals().error_fg_color),
-                                    )
-                                    .truncate()
-                                    .sense(egui::Sense::click()),
-                                )
-                                .on_hover_text(tr_format!("{message}\nClick to visit errors in order.", "{message}\nKlikk for å gå gjennom feilene."
-                                ))
-                                .clicked()
-                            {
-                                self.error_index = (self.error_index + 1) % errors.len();
-                                self.select_line(ctx, i);
-                            }
-                        } else if let Some(group)=self.rows[row].dependencies.group.as_ref().filter(|g|!g.is_empty()){
-                            ui.add(egui::Label::new(RichText::new(group_caption(group)).size(12.)).truncate());
-                        } else {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(if cfg!(windows) {
-                                        tr("Click a result to copy · Alt-click to insert", "Klikk på et resultat for å kopiere · Alt-klikk for å sette inn")
-                                    } else {
-                                        tr("Click a result to copy · Option-click to insert", "Klikk på et resultat for å kopiere · Tilvalg-klikk for å sette inn")
-                                    })
-                                    .size(12.)
-                                    .color(chrome::color("muted", ui.visuals().dark_mode)),
-                                )
-                                .truncate(),
-                            );
-                        }
-                    });
+        let mut jump = None;
+        toolbar::status_panel(ctx, "status").show(root, |ui| {
+            if self.watch.changed || self.autosave.recovery_failed() {
+                ui.horizontal(|ui| {
+                    self.autosave.recovery_warning(ui);
+                    if !self.watch.changed {
+                        return;
+                    }
+                    if ui.button(self.watch.conflict_label()).clicked()
+                        && let Err(error) = self.resolve_file_change(ctx)
+                    {
+                        self.message = Some(error.to_string());
+                    }
+                    if ui.button(tr("Save As…", "Lagre som…")).clicked() {
+                        self.request = Some(Action::SaveAs);
+                    }
                 });
-            });
+            }
+            let row = self.current_row(ctx);
+            let col = Self::caret(ctx).saturating_sub(self.rows[row].source_start) + 1;
+            let count = self.summary.calculations;
+            let unit = if count == 1 {
+                tr("calculation", "beregning")
+            } else {
+                tr("calculations", "beregninger")
+            };
+            toolbar::status(
+                ui,
+                &mut self.view.zoom,
+                self.split,
+                &mut self.scroll_sync,
+                (
+                    &mut self.prefs.auto_save,
+                    &self.autosave,
+                    &self.note,
+                    &self.watch,
+                ),
+                !self.summary.errors.is_empty(),
+                |ui| {
+                    toolbar::counts(ui, Some(format!("{count} {unit}")), (row + 1, col));
+                    if let Some(&i) = self.summary.errors.first() {
+                        if self.errors.status(
+                            ui,
+                            Kind::Errors,
+                            self.summary.errors.len(),
+                            error_row(&self.rows, i),
+                        ) {
+                            jump = Some(i);
+                        }
+                    } else {
+                        calculation_hint(ui, &self.rows[row]);
+                    }
+                },
+            );
+        });
+        if self.errors.open {
+            let rows = self
+                .summary
+                .errors
+                .iter()
+                .map(|&i| error_row(&self.rows, i))
+                .collect::<Vec<_>>();
+            let title = self.note.title();
+            match self
+                .errors
+                .show(root, Kind::Errors, self.revision, &title, Some(&rows))
+            {
+                Some(diagnostics::Action::Jump(i)) => jump = Some(self.summary.errors[i]),
+                Some(diagnostics::Action::Save(report)) => self.errors.save(
+                    ctx,
+                    Kind::Errors,
+                    &title,
+                    self.note
+                        .path
+                        .as_ref()
+                        .and_then(|p| p.parent())
+                        .map(PathBuf::from),
+                    self.note.path.iter().cloned().collect(),
+                    report,
+                ),
+                None => (),
+            }
+        }
+        if let Some(i) = jump {
+            self.pdf_only = false;
+            self.select_line(ctx, i);
+            ctx.request_repaint();
+        }
         if self.panel {
             let layout = &mut self.note.layout;
             let old = layout.clone();

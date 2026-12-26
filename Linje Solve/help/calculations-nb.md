@@ -159,7 +159,9 @@ Velg stil, papir og antall desimaler i **Oppsett og eksport**. Nye notatbøker s
 
 **Dokumentstruktur**, **Topptekst** og **Bunntekst** er alltid åpne. Klikk på **+** ved feltet for å sette inn `{date}`, `{filename}`, `{page}` eller `{pages}`. Prøv `Side {page} av {pages}`. Tabeller som går over flere sider, får gjentatte kolonnenavn. Under **Avanserte innstillinger** åpner du **Typografi** for skriftstørrelse og avstand eller **Marger** for sidekantene.
 
-Velg **Eksporter PDF…** for å dele sidene. Bruk **Kopier som Markdown** for å lime inn resultatene i Linje Writer eller **Eksporter Markdown…** for en egen fil. Eksporter på nytt hvis tallene endres. Klikk på en feilmelding i statuslinjen for å gå til den aktuelle linjen. Fortsetter du eksporten med feil, vises **—** i stedet for resultatet på disse linjene.
+Klikk på den første feilmeldingen i statuslinjen for å markere linjen. Klikk på antall feil eller trykk ⌘4 på Mac eller Ctrl+4 i Windows for å åpne **Feil i dokumentet** nederst i vinduet. Velg en feil for å gå til linjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
+
+Velg **Eksporter PDF…** for å dele sidene. Bruk **Kopier som Markdown** for å lime inn resultatene i Linje Writer eller **Eksporter Markdown…** for en egen fil. Eksporter på nytt hvis tallene endres. Fortsetter du eksporten med feil, vises **—** i stedet for resultatet på disse linjene.
 
 | Eksempel | Notatbok | Markdown |
 | --- | --- | --- |

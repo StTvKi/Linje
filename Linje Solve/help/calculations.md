@@ -224,7 +224,9 @@ Linje Solve keeps headings and short introductions with the first items or calcu
 
 Choose **Export PDF…** to share a formatted copy or **Copy as Markdown** to paste fixed results into Linje Writer. **Export Markdown…** saves the same text to a separate file. If the inputs change, update the notebook and export again.
 
-If the notebook contains errors, Linje Solve shows the number of affected lines and the first problem before exporting, printing or copying as Markdown. Choose **Continue** to keep valid results and show **—** for results with errors. Choose **Cancel** to return to the notebook. Click the message in the status bar to visit each error.
+Click the first error in the status bar to select its line. Click the error count or press ⌘4 on Mac or Ctrl+4 on Windows to open **Document Errors** at the bottom of the window. Select any error to go to its line. Use **Copy** for one error, **Copy All** for the list or **Save Report…** for a separate text file.
+
+If the notebook contains errors, Linje Solve shows the number of affected lines and the first problem before exporting, printing or copying as Markdown. Choose **Continue** to keep valid results and show **—** for results with errors. Choose **Cancel** to return to the notebook.
 
 | Example | Notebook | Markdown export |
 | --- | --- | --- |

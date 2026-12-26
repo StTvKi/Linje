@@ -1336,7 +1336,6 @@ fn folio_insertion_reveals_preview_and_is_one_undo_step() {
 
 #[test]
 fn warning_list_selects_the_requested_unicode_marker() {
-    use egui::accesskit::{Action, ActionRequest};
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -1349,28 +1348,10 @@ fn warning_list_selects_the_requested_unicode_marker() {
         .unwrap();
     editor.layout_document();
     editor.tab.pdf_only = true;
-    let mut click = |fragment: &str| {
-        accessible_frame(&mut editor, &ctx, vec![]);
-        let tree = accessible_frame(&mut editor, &ctx, vec![]);
-        let (id, _) = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.label().is_some_and(|s| s.contains(fragment)))
-            .unwrap_or_else(|| panic!("missing {fragment}"));
-        accessible_frame(
-            &mut editor,
-            &ctx,
-            vec![egui::Event::AccessKitActionRequest(ActionRequest {
-                action: Action::Click,
-                target_node: *id,
-                target_tree: egui::accesskit::TreeId::ROOT,
-                data: None,
-            })],
-        );
-    };
-    click("2 warnings");
-    click("Line 3 · Missing footnote");
-    assert!(!editor.tab.issues_open);
+    click_tool(&mut editor, &ctx, "2 warnings");
+    assert!(editor.tab.warnings.open);
+    click_tool(&mut editor, &ctx, "Missing footnote · [^second]");
+    assert!(editor.tab.warnings.open);
     assert!(!editor.tab.pdf_only);
     let selection = TextEditState::load(&ctx, Editor::text_id())
         .unwrap()
@@ -1388,6 +1369,24 @@ fn warning_list_selects_the_requested_unicode_marker() {
         "[^second]"
     );
     assert_eq!(editor.tab.document.text, source);
+    click_tool(&mut editor, &ctx, "Line 1 · Missing footnote · [^first]");
+    let selection = TextEditState::load(&ctx, Editor::text_id())
+        .unwrap()
+        .cursor
+        .char_range()
+        .unwrap();
+    assert_eq!(
+        selection.as_sorted_char_range().start.0,
+        "Blåbær 🫐 ".chars().count()
+    );
+    assert!(editor.tab.warnings.open);
+    editor.tab.document.text = "Rettet".into();
+    editor.document_changed(true);
+    assert!(!editor.warnings_current());
+    editor.layout_document();
+    assert!(editor.warnings_current() && editor.tab.issues.is_empty());
+    click_tool(&mut editor, &ctx, "Close");
+    assert!(!editor.tab.warnings.open);
 }
 
 #[test]

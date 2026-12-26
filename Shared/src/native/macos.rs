@@ -350,6 +350,7 @@ const ACTIONS: &[Action] = &[
     Action::ExportArchive,
     Action::ExportPress,
     Action::ExportDocx,
+    Action::Diagnostics,
 ];
 
 pub struct Menu {
@@ -895,6 +896,21 @@ impl Menu {
             }
             separator(&view);
         }
+        let diagnostics = if studio {
+            crate::diagnostics::Kind::Preview
+        } else if tall {
+            crate::diagnostics::Kind::Errors
+        } else {
+            crate::diagnostics::Kind::Warnings
+        };
+        item(
+            &view,
+            &handler,
+            diagnostics.title(),
+            Action::Diagnostics,
+            "4",
+            command,
+        );
         if studio {
             item(
                 &view,
@@ -1496,6 +1512,10 @@ pub(super) fn save_panel_in(
         directory,
         extensions,
     )
+}
+
+pub(crate) fn report_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
+    save_typed_file(title, None, directory, &["txt"])
 }
 
 pub fn docx_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {

@@ -80,6 +80,8 @@ Velg et dokument i **Dokumenter** for å se sidene i midten av vinduet. Velg **D
 
 Statuslinjen viser antall dokumenter og hvor mange du har valgt. I forhåndsvisningen viser den også antall sider og lar deg zoome eller tilpasse siden til vinduet.
 
+Klikk på meldingen eller antall advarsler i statuslinjen, eller trykk ⌘4 for å åpne **Advarsler i forhåndsvisningen**. Listen følger dokumentet eller boken du forhåndsviser. Bruk **Kopier** for én advarsel, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
+
 Klikk på et dokument for å lese det. Merk av for dokumentene du vil behandle sammen. Kontroller antall og utvalg før du gjør endringer eller eksporterer. Over dokumentet finner du **Nytt dokument** og **Rediger i Linje Writer**. I smale vinduer ligger begge i **Linje Writer**-menyen. Redigering åpner dokumentet som vises, også når flere filer er krysset av. Binder følger med på det valgte dokumentet og oppdaterer visningen etter lagring i Linje Writer, også ved autolagring. Oppdateringen venter mens du redigerer et skjema eller kjører en jobb. Bruk ⌘R for å oppdatere hele mappen.
 
 Hvis Binder ikke finner Linje Writer, kan du velge **Vis i Finder** på Mac eller **Vis i Filutforsker** på Windows. Da kan du åpne den lagrede filen i en annen teksteditor. Ved **Nytt dokument** åpnes prosjektmappen. Hvis du avbryter før du velger et filnavn, opprettes ingen fil. På Windows kan du velge **Finn programmet…** og peke på **Linje Writer.exe**.

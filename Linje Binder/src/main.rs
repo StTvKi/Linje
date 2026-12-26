@@ -168,6 +168,7 @@ struct Studio {
     reveal: bool,
     focus_search: bool,
     preview: Option<Result<Preview, String>>,
+    warnings: ark_desktop::diagnostics::Panel,
     book_preview: Option<Result<Preview, String>>,
     book_view: PageView,
     book_sync: ScrollSync,
@@ -246,6 +247,7 @@ impl Studio {
             images: Default::default(),
             batch_images: Default::default(),
             preview: None,
+            warnings: Default::default(),
             book_preview: None,
             book_view: PageView::new("studio-book-pages"),
             book_sync: ScrollSync::new(true),
@@ -571,6 +573,7 @@ impl Studio {
             ctx.memory_mut(|m| m.stop_text_input());
         }
         match action {
+            Diagnostics if self.root.is_some() => self.warnings.open = !self.warnings.open,
             New => self.panel = Some(Panel::NewProject(Default::default(), String::new())),
             native::STUDIO_NEW_FOLDER => {
                 self.panel = Some(Panel::NewFolder(String::new(), String::new()))

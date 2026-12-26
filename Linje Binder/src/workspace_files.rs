@@ -167,6 +167,9 @@ impl Studio {
                     self.save_preferences();
                 }
                 self.recent = Default::default();
+                if !refresh {
+                    self.warnings = Default::default();
+                }
                 self.root = Some(root);
                 self.tree = categories::Tree::build(&library);
                 if !refresh

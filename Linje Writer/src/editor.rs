@@ -85,6 +85,21 @@ pub(crate) struct Editor {
     error: Option<String>,
 }
 
+struct Warning {
+    message: String,
+    source: Option<std::ops::Range<usize>>,
+    line: Option<usize>,
+}
+
+impl Warning {
+    fn row(&self) -> diagnostics::Row<'_> {
+        diagnostics::Row {
+            line: self.line,
+            message: &self.message,
+        }
+    }
+}
+
 struct ParsedDocument {
     blocks: Arc<[markdown::Block]>,
     content: markdown::EditorContent,
@@ -756,7 +771,7 @@ impl Editor {
             TextEditState::default()
         };
         cover::folio::disconnect_linje(ctx);
-        self.tab.issues_open = false;
+        self.tab.warnings = Default::default();
         if replacement.path.is_none() || replacement.text.trim().is_empty() {
             self.tab.pdf_only = false;
         }
@@ -918,6 +933,7 @@ impl Editor {
                 self.page_layout_open = false;
                 self.preferences_open = true;
             }
+            Action::Diagnostics => self.tab.warnings.open = !self.tab.warnings.open,
             Action::PageLayout => self.show_page_layout(ctx, !self.page_layout_open),
             Action::Minimize | Action::ZoomWindow | Action::FullScreen => (),
             Action::About => {
@@ -1152,62 +1168,55 @@ impl Editor {
             } else {
                 tr("words", "ord")
             };
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                let auto_save = self.preferences.auto_save;
-                let paused = self.preferences.scroll_sync_paused;
-                let (line, column) = self.tab.scroll_sync.line_column;
-                toolbar::status(
-                    ui,
-                    &mut self.tab.view.zoom,
-                    self.tab.split,
-                    &mut self.tab.scroll_sync,
-                    (
-                        &mut self.preferences.auto_save,
-                        &self.tab.autosave,
-                        &self.tab.document,
-                        &self.tab.watch,
-                    ),
-                    self.preferences
-                        .word_count
-                        .then(|| format!("{count} {unit}")),
-                    (line + 1, column + 1),
-                );
-                if auto_save != self.preferences.auto_save || paused != self.tab.scroll_sync.paused
-                {
-                    let previous = Preferences {
-                        auto_save,
-                        ..self.preferences.clone()
-                    };
-                    self.preferences.scroll_sync_paused = self.tab.scroll_sync.paused;
-                    self.apply_preferences(ctx, previous);
-                }
-                if !self.tab.issues.is_empty() {
-                    let count = self.tab.issues.len();
-                    let label = if count == 1 {
-                        tr("1 warning", "1 advarsel").into()
-                    } else {
-                        tr_format!("{count} warnings", "{count} advarsler")
-                    };
-                    let message = RichText::new(label)
-                        .size(12.)
-                        .color(ui.visuals().error_fg_color);
-                    if ui
-                        .add_enabled(
-                            self.tab.source_revision == self.tab.parsed_revision,
-                            egui::Button::new(message)
-                                .selected(self.tab.issues_open)
-                                .truncate(),
-                        )
-                        .on_hover_text(&self.tab.issues[0].message)
-                        .clicked()
-                    {
-                        self.tab.issues_open = !self.tab.issues_open;
+            let mut jump = false;
+            let current = self.warnings_current();
+            let auto_save = self.preferences.auto_save;
+            let paused = self.preferences.scroll_sync_paused;
+            let (line, column) = self.tab.scroll_sync.line_column;
+            toolbar::status(
+                ui,
+                &mut self.tab.view.zoom,
+                self.tab.split,
+                &mut self.tab.scroll_sync,
+                (
+                    &mut self.preferences.auto_save,
+                    &self.tab.autosave,
+                    &self.tab.document,
+                    &self.tab.watch,
+                ),
+                current && !self.tab.issues.is_empty(),
+                |ui| {
+                    toolbar::counts(
+                        ui,
+                        self.preferences
+                            .word_count
+                            .then(|| format!("{count} {unit}")),
+                        (line + 1, column + 1),
+                    );
+                    if current && let Some(first) = self.tab.issues.first() {
+                        jump = self.tab.warnings.status(
+                            ui,
+                            diagnostics::Kind::Warnings,
+                            self.tab.issues.len(),
+                            first.row(),
+                        );
                     }
-                }
-            });
+                },
+            );
+            if auto_save != self.preferences.auto_save || paused != self.tab.scroll_sync.paused {
+                let previous = Preferences {
+                    auto_save,
+                    ..self.preferences.clone()
+                };
+                self.preferences.scroll_sync_paused = self.tab.scroll_sync.paused;
+                self.apply_preferences(ctx, previous);
+            }
+            if jump {
+                self.visit_warning(ctx, 0);
+            }
         });
-        if self.tab.issues_open {
-            self.warning_list(ctx);
+        if self.tab.warnings.open {
+            self.warning_list(root);
         }
         if self.page_layout_open {
             self.page_layout(root);
@@ -1362,7 +1371,7 @@ impl Editor {
                         }
                     }
                 }
-                if self.tab.parsed_revision == self.tab.source_revision {
+                if self.warnings_current() {
                     for issue in &self.tab.issues {
                         if let Some(source) = &issue.source {
                             writing::underline(ui, &output, source.clone(), &issue.message);
@@ -1486,7 +1495,7 @@ impl Editor {
         blocks: &[markdown::Block],
         images: &remote_images::RemoteImages,
         paper: Option<&Paper>,
-    ) -> Vec<ark_desktop::export::Issue> {
+    ) -> Vec<Warning> {
         if doc.text.is_empty() {
             return vec![];
         }
@@ -1507,99 +1516,110 @@ impl Editor {
                     }),
             );
         }
+        // Source ranges are ordered character offsets. Walk the source once
+        // per parse so the status bar never rescans the document on repaint.
+        let mut chars = doc.text.chars();
+        let mut at = 0;
+        let mut line = 1;
         issues
+            .into_iter()
+            .map(|issue| {
+                let number = issue.source.as_ref().map(|range| {
+                    line += chars
+                        .by_ref()
+                        .take(range.start - at)
+                        .filter(|&c| c == '\n')
+                        .count();
+                    at = range.start;
+                    line
+                });
+                Warning {
+                    line: number,
+                    source: issue.source,
+                    message: issue.message,
+                }
+            })
+            .collect()
     }
 
-    fn warning_list(&mut self, ctx: &egui::Context) {
-        let mut selected = None;
-        let current = self.tab.source_revision == self.tab.parsed_revision;
-        egui::Window::new(tr("Document warnings", "Dokumentadvarsler"))
-            .id(egui::Id::unique("document-warnings"))
-            .open(&mut self.tab.issues_open)
-            .default_width(390.)
-            .max_height(ctx.content_rect().height() * 0.7)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                if !current {
-                    ui.spinner();
-                    return;
-                }
-                if self.tab.issues.is_empty() {
-                    ui.label(tr("No warnings", "Ingen advarsler"));
-                    return;
-                }
-                let mut lines = vec![0];
-                lines.extend(
-                    self.tab
-                        .document
-                        .text
-                        .chars()
-                        .enumerate()
-                        .filter_map(|(i, c)| (c == '\n').then_some(i + 1)),
-                );
-                let mut report = String::new();
-                for (index, issue) in self.tab.issues.iter().enumerate() {
-                    let label = if let Some(range) = &issue.source {
-                        let n = lines.partition_point(|&start| start <= range.start);
-                        tr_format!("Line {n} · {}", "Linje {n} · {}", issue.message)
-                    } else {
-                        format!("{} · {}", tr("Page layout", "Sideoppsett"), issue.message)
-                    };
-                    report.push_str(&label);
-                    report.push('\n');
-                    if ui
-                        .add(egui::Button::new(label).wrap().frame(false))
-                        .clicked()
-                    {
-                        selected = Some(index);
-                    }
-                    ui.separator();
-                }
-                if ui.button(tr("Copy All", "Kopier alle")).clicked() {
-                    ctx.copy_text(report);
-                }
-            });
-        if let Some(index) = selected {
-            self.tab.issues_open = false;
-            if let Some(range) = self.tab.issues[index].source.clone() {
-                self.select_in_document(ctx, range, true);
-            } else {
-                let cover_issue = self
+    fn warnings_current(&self) -> bool {
+        self.tab.source_revision == self.tab.parsed_revision
+            && (!self.needs_paper() || self.tab.next_layout.is_none())
+    }
+
+    fn warning_list(&mut self, root: &mut egui::Ui) {
+        let rows = self
+            .warnings_current()
+            .then(|| self.tab.issues.iter().map(Warning::row).collect::<Vec<_>>());
+        let title = self.tab.document.title();
+        let kind = diagnostics::Kind::Warnings;
+        match self.tab.warnings.show(
+            root,
+            kind,
+            (self.tab.serial, self.tab.source_revision),
+            &title,
+            rows.as_deref(),
+        ) {
+            Some(diagnostics::Action::Jump(index)) => self.visit_warning(root.ctx(), index),
+            Some(diagnostics::Action::Save(report)) => {
+                let paths = std::iter::once(&self.tab)
+                    .chain(&self.tabs.others)
+                    .filter_map(|t| t.document.path.clone())
+                    .collect();
+                let directory = self
                     .tab
-                    .paper
-                    .cover_error()
-                    .is_some_and(|error| error.to_string() == self.tab.issues[index].message);
-                if cover_issue
-                    && let Some(number) = self.tab.paper.cover_error_number()
-                    && let Some(start) = self
-                        .tab
-                        .blocks
-                        .iter()
-                        .find(|b| b.title_number() == Some(number))
-                        .and_then(|b| b.source_start)
+                    .document
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .map(PathBuf::from);
+                self.tab
+                    .warnings
+                    .save(root.ctx(), kind, &title, directory, paths, report);
+            }
+            None => (),
+        }
+    }
+
+    fn visit_warning(&mut self, ctx: &egui::Context, index: usize) {
+        if let Some(range) = self.tab.issues[index].source.clone() {
+            self.select_in_document(ctx, range, true);
+        } else {
+            let cover_issue = self
+                .tab
+                .paper
+                .cover_error()
+                .is_some_and(|error| error.to_string() == self.tab.issues[index].message);
+            if cover_issue
+                && let Some(number) = self.tab.paper.cover_error_number()
+                && let Some(start) = self
+                    .tab
+                    .blocks
+                    .iter()
+                    .find(|b| b.title_number() == Some(number))
+                    .and_then(|b| b.source_start)
+            {
+                self.select_in_document(ctx, start..start, true);
+                if let Some(target) = self
+                    .tab
+                    .editor_content
+                    .targets
+                    .iter()
+                    .find(|t| t.start() == start)
+                    && let Ok(editor) = element_editor::Editor::open(
+                        markdown::Element::TitlePage,
+                        None,
+                        &self.tab.document,
+                        &self.tab.blocks,
+                        start,
+                        Some(target),
+                    )
                 {
-                    self.select_in_document(ctx, start..start, true);
-                    if let Some(target) = self
-                        .tab
-                        .editor_content
-                        .targets
-                        .iter()
-                        .find(|t| t.start() == start)
-                        && let Ok(editor) = element_editor::Editor::open(
-                            markdown::Element::TitlePage,
-                            None,
-                            &self.tab.document,
-                            &self.tab.blocks,
-                            start,
-                            Some(target),
-                        )
-                    {
-                        self.tool_editor = Some(editor);
-                    }
-                } else {
-                    self.show_page_layout(ctx, true);
-                    self.tab.layout_panel.open_header_footer();
+                    self.tool_editor = Some(editor);
                 }
+            } else {
+                self.show_page_layout(ctx, true);
+                self.tab.layout_panel.open_header_footer();
             }
         }
     }

@@ -284,7 +284,7 @@ Before updating a file, Linje Writer saves a copy such as Report.md.bak beside i
 
 ## Review warnings
 
-Click the warning count in the status bar to open **Document warnings**. Choose a warning to visit the affected text or page settings. Choose **Copy All** to share the report.
+Click the first warning in the status bar to go to the affected text or page settings. Click the warning count or press ⌘4 to open **Document Warnings** at the bottom of the window. Select a warning to review it. The list stays open as you make corrections. Use **Copy** for one warning, **Copy All** for the list or **Save Report…** for a separate text file.
 
 ## Export a Word document
 

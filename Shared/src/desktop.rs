@@ -100,6 +100,7 @@ pub fn windows_shortcuts() -> impl Iterator<Item = (Modifiers, Key, Action)> {
         (ctrl, Key::G, FindNext),
         (ctrl, Key::Num1, Markdown),
         (ctrl, Key::Num2, Split),
+        (ctrl, Key::Num4, Diagnostics),
         (Modifiers::NONE, Key::F1, Help),
         (Modifiers::NONE, Key::F11, FullScreen),
     ]

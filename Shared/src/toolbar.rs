@@ -768,16 +768,35 @@ pub fn status(
         &impl crate::autosave::Source,
         &crate::desktop::FileWatch,
     ),
-    count: Option<String>,
-    (line, column): (usize, usize),
+    has_diagnostics: bool,
+    counts: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.scope(|ui| zoom_controls(ui, zoom, preview_open));
-    ui.separator();
-    if save_and_sync(ui, auto_save, saves, document, watch, sync.paused) {
-        sync.toggle();
-        ui.ctx().request_repaint();
-    }
-    ui.separator();
+    // Reserve a separate row for diagnostics and counts when the controls
+    // would otherwise push the first message outside the window.
+    let rtl = egui::Layout::right_to_left(egui::Align::Center);
+    let counts = if has_diagnostics && ui.available_width() < 980. {
+        ui.horizontal(|ui| ui.with_layout(rtl, counts));
+        None
+    } else {
+        Some(counts)
+    };
+    ui.horizontal(|ui| {
+        ui.with_layout(rtl, |ui| {
+            ui.scope(|ui| zoom_controls(ui, zoom, preview_open));
+            ui.separator();
+            if save_and_sync(ui, auto_save, saves, document, watch, sync.paused) {
+                sync.toggle();
+                ui.ctx().request_repaint();
+            }
+            if let Some(counts) = counts {
+                ui.separator();
+                counts(ui);
+            }
+        })
+    });
+}
+
+pub fn counts(ui: &mut egui::Ui, count: Option<String>, (line, column): (usize, usize)) {
     if let Some(count) = count {
         ui.label(status_text(ui, count));
         ui.separator();
@@ -915,21 +934,16 @@ mod tests {
                     egui::Panel::bottom("status")
                         .frame(bar_frame(ctx, 4))
                         .show(root, |ui| {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    let mut preferred = true;
-                                    let mut zoom = Zoom::Fixed(0.58);
-                                    status(
-                                        ui,
-                                        &mut zoom,
-                                        true,
-                                        &mut Default::default(),
-                                        (&mut preferred, &saves, &doc, &Default::default()),
-                                        Some(count.into()),
-                                        (123, 45),
-                                    );
-                                },
+                            let mut preferred = true;
+                            let mut zoom = Zoom::Fixed(0.58);
+                            status(
+                                ui,
+                                &mut zoom,
+                                true,
+                                &mut Default::default(),
+                                (&mut preferred, &saves, &doc, &Default::default()),
+                                false,
+                                |ui| counts(ui, Some(count.into()), (123, 45)),
                             );
                         });
                 },
