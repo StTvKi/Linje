@@ -1,0 +1,123 @@
+# Hurtigguide for Markdown
+
+Kopier et eksempel til Linje Writer og velg **Delt** for å se resultatet på siden.
+
+## Overskrifter og avsnitt
+
+Bruk én til seks firkanter etterfulgt av mellomrom. Skill avsnitt med en tom linje. To mellomrom før linjeskift gir nytt linjeskift i samme avsnitt.
+
+```text
+# Tittel
+## Del
+### Underavsnitt
+
+**Fet** og *kursiv* med `kode`.
+~~Gjennomstreket~~
+```
+
+Slå på **Nummerer overskrifter** under **Oppsett og eksport → Dokumentstil**. Bruk `{-}` for å utelate nummeret på en overskrift og underoverskriftene. Bruk `{-toc}` for å utelate én overskrift fra innholdsfortegnelsene. Overskriften beholdes i disposisjonen og PDF-bokmerkene.
+
+```text
+# Forord {-}
+# Innledning
+## Notater {-toc}
+# Referanser {-} {-toc}
+```
+
+## Lister, sitater og merknader
+
+```text
+- Første punkt
+- Andre punkt
+  - Underpunkt
+
+1. Start
+2. Fullfør
+
+- [x] Utført
+- [ ] Gjenstår
+
+> Sitat
+
+> [!TIP]
+> Et nyttig råd.
+```
+
+Bruk `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` eller `[!CAUTION]` på en egen sitatlinje. **Oppsett og eksport → Avanserte innstillinger → Dokumentspråk** styrer tittelen i forhåndsvisning og PDF. Dokumentstilen bestemmer hvor avrundet hjørnene er.
+
+## Lenker, bilder, fotnoter og sluttnoter
+
+```text
+[Les mer](https://example.org)
+[Resultater i samme dokument](#resultater)
+[Utvalg i et annet Binder-kapittel](Metode.md#utvalg)
+![Ferga legger til ved brygga {width=240}](bilder/ferge.png)
+
+*Figur 1. Første ankomst ved daggry.*
+
+![](bilder/skille.png)
+
+En opplysning[^kilde]. En forklaring[^mer].
+
+[^kilde]: Kilden til opplysningen.
+[^mer]: Mer om **bakgrunnen**.
+```
+
+Bruk en overskrift som `## Resultater` som lenkemål. I en Binder-bok må målkapitlet være med. Flytt bildemappen sammen med Markdown-filen. Teksten i hakeparentesene er alternativ tekst. Uten egen bildetekst viser Linje Writer også beskrivelsen under bildet. Tomme hakeparenteser markerer dekor.
+
+Sett markøren i `[^mer]` og velg **Avanserte innstillinger → Noter → Valgt note → Dokumentslutt** for å kombinere fotnoter og sluttnoter. Behold etiketten når du flytter henvisningen.
+
+Med fortløpende nummerering og fotnoter nederst på siden som standard viser eksempelet nå **1** og **i**. Flytt en henvisning og se hvordan forhåndsvisningen oppdateres. En overskrift som `# Resultater` starter et nytt kapittel for kapittelnoter.
+
+## Tabeller med beregninger
+
+```text
+| Vare | Antall | Pris | Sum |
+| --- | ---: | ---: | ---: |
+| Linje | 5 | 10 | =B1*C1 |
+| Kort | 3 | 20 | =B2*C2 |
+| Totalt | | | =SUM(D1:D2) |
+```
+
+Kolon til venstre, høyre eller på begge sider av bindestrekene styrer justeringen. Skriv en omvendt skråstrek foran loddrett strek i en celle.
+
+## Formler og diagrammer
+
+```text
+Hastigheten er $v = s/t$.
+
+$$
+\frac{a}{b} + \sqrt{x}
+$$
+```
+
+Kopier hele eksemplet, inkludert linjene med tre gravistegn. Bruk et språknavn i stedet for mermaid for å vise kode.
+
+````text
+```mermaid
+flowchart TD
+A[Start] --> B[Slutt]
+```
+````
+
+Linje Writer støtter også sequenceDiagram, pie og gantt. Bruk verktøyet for diagrammer for å sette inn et eksempel. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
+
+## Tittelsider og innhold
+
+Gi hver tittelside og liste en egen linje. Klikk på linjen og deretter på blyanten på **Tittelside** eller **Innhold**. Bruk sideskift rundt listen for å gi den egen side. Gjenta samme tittelnummer for å bruke siden flere steder.
+
+```text
+<!-- linje:title 1 -->
+
+<!-- linje:contents -->
+
+<!-- linje:title 2 -->
+
+<!-- linje:contents local -->
+```
+
+## Sideskift
+
+```text
+<!-- linje:pagebreak -->
+```

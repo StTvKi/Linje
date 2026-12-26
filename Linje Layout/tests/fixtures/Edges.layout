@@ -1,0 +1,92 @@
+Defaults
+  margin: 16
+  space: 8
+  gap: 5
+  radius: 4
+  valign: middle
+
+**CITY WALKS    /    03**     ·     SATURDAY 14 JUNE
+
+Box
+  fill: 39B9FF
+  accent: 006BE8
+  accent width: 8
+  radius: 9
+  ink: black
+  pad: 10
+  font: 16
+
+# The design walk
+Three studios along the waterfront.
+
+End Box
+
+Row
+  border: navy
+  height: 43
+  pad: 6
+
+Box
+
+### 10.00   /   Start
+Meet at the clock tower by the old ferry pier.
+
+Box
+  fill: mint
+  border: none
+  accent: teal
+  accent side: top
+
+### 11.00   /   Visit
+Watch the glassmakers shape a new vessel.
+
+Box
+  fill: sand
+  border: gold
+  accent: gold
+  accent side: top
+
+### 12.00   /   Lunch
+Stop at the market for bread and soup.
+
+End Row
+
+Box
+  accent: blue
+  pad: 5
+  radius: 0
+  font: 12
+
+## At the print workshop
+Pull a two-color postcard from the hand press. Your guide will show you how to line up the two plates and mix the second ink.
+
+End Box
+
+Row
+  height: 36
+  border: slate
+  border width: 0.6
+  pad: 6
+
+Box
+  border style: dashed
+
+### WALK PASS
+One guest   /   Route 03
+
+Box
+  border style: dotted
+
+### STUDIO PASS
+One print   /   Press room
+
+End Row
+
+Box
+  fill: navy
+  accent: gold
+  accent side: bottom
+  accent width: 2
+  pad: 7
+
+**FINISH    /    15.00**     ·     Back at the ferry pier

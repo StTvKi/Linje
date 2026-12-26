@@ -1,0 +1,43 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 16
+  space: 4
+  body: Helvetica Neue
+  ink: 202122
+
+Box
+  y: 66
+  body: Menlo
+  font: 10
+  ink: 3A4147
+
+SPECIFICATION   /   001
+
+Box
+  fill: EDEFF0
+  accent: 3A4147
+  accent width: 1.5
+  pad: 6
+  font: 15
+  h1: 31
+
+# Document title
+Subtitle
+
+Row
+  font: 10
+  ink: 505355
+
+  Box
+
+    Author
+
+  Box
+    body: Menlo
+    align: right
+
+    REV 01
+
+End Row

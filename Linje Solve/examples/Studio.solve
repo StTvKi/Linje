@@ -1,0 +1,16 @@
+# Studio workshop
+A two-day printmaking course for twelve people.
+
+## Workshop costs
+Studio = 2 * 1 800 kr
+Materials = 12 * 235 kr
+Teaching = 10 * 650 kr
+! Subtotal = sum()
+
+## Course fee
+Reserve = Subtotal * 10%
+Total = Subtotal + Reserve
+Places = 12
+! Per person = Total / Places
+
+The fee includes paper, ink and use of the press.

@@ -1,0 +1,15 @@
+Defaults
+  body: Avenir Next
+  headings: Avenir Next Demi Bold
+
+# Northbound
+
+Regular **Bold** *Italic* ***Both***
+
+Box
+  body: Gill Sans
+  headings: auto
+
+## Southbound
+
+Return

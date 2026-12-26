@@ -1,0 +1,22 @@
+Defaults
+  margin: 16
+  space: 10
+  font: 14
+
+# The Saturday edition
+Notes from the waterfront
+
+Box
+  fill: mist
+  radius: 4
+  pad: 8
+
+## Ferry update
+The morning ferry leaves from Pier 3 while repairs are underway.
+
+Allow five extra minutes for the walk from the station.
+
+End Box
+
+# Along the quay
+The fish market opens at eight. Follow the footpath past the old clock tower to find the first stalls of the day.

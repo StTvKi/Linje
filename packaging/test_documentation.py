@@ -1,0 +1,127 @@
+"""Check the public product names, help and relative links without network access."""
+
+import json
+import plistlib
+import re
+import subprocess
+import unittest
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+GUIDES = {
+    "Linje Writer": "help/user-guide",
+    "Linje Binder": "help/user-guide",
+    "Linje Solve": "help/calculations",
+    "Linje Layout": "GUIDE",
+}
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def prose(path):
+    # A Markdown example can itself contain code fences or sample image links.
+    fence = None
+    for line in read(path).splitlines():
+        if fence:
+            if line.strip() == fence:
+                fence = None
+        elif match := re.match(r"^(`{3,})", line):
+            fence = match[1]
+        else:
+            yield re.sub(r"`[^`]*`", "", line)
+
+
+class Documentation(unittest.TestCase):
+    def test_license_and_build_label(self):
+        title, credit = read("LICENSE").splitlines()[:2]
+        self.assertEqual(title, "Linje Community License 1.0")
+        self.assertEqual(credit, "Copyright (c) 2026 StTvKi")
+        self.assertIn(f"[{title}](LICENSE)", read("README.md"))
+        self.assertTrue(read("RELEASE_NOTES.md").startswith("# Linje development build"))
+        for name in GUIDES:
+            self.assertIn(f"[{title}](../LICENSE)", read(Path(name) / "README.md"))
+
+    def test_products(self):
+        result = subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version", "1"],
+            cwd=ROOT,
+        )
+        packages = {p["name"]: p for p in json.loads(result)["packages"]}
+        for name, guide in GUIDES.items():
+            with self.subTest(product=name):
+                product = ROOT / name
+                package = packages[name.lower().replace(" ", "-")]
+                # With eframe defaults off, Copy/Cut still emit CopyText even when
+                # only an in-process clipboard is available. Native Paste reads the OS.
+                eframe = next(d for d in package["dependencies"] if d["name"] == "eframe")
+                self.assertIn("clipboard", eframe["features"])
+                version = package["version"]
+                info = plistlib.loads((product / "macOS/Info.plist").read_bytes())
+                self.assertEqual(info["CFBundleName"], name)
+                self.assertEqual(info["CFBundleDisplayName"], name)
+                self.assertEqual(info["CFBundleExecutable"], package["name"])
+                self.assertEqual(info["CFBundleIconFile"], name + ".icns")
+                formats = {"Linje Solve": ["solve", "tall"], "Linje Layout": ["layout", "folio"]}
+                if name in formats:
+                    declaration, = info["UTExportedTypeDeclarations"]
+                    tags = declaration["UTTypeTagSpecification"]
+                    self.assertEqual(tags["public.filename-extension"], formats[name])
+                self.assertEqual(info["CFBundleVersion"], version)
+                self.assertEqual(info["CFBundleShortVersionString"], version.split("-")[0])
+                self.assertIn(f"[{name} {version}]", read("BUILD.md"))
+                self.assertEqual((product / package["license_file"]).resolve(), ROOT / "LICENSE")
+                overview = read(product / "README.md")
+                self.assertIn(f"Version {version} ·", overview)
+                self.assertIn(f"**{name} {version}**", read("README.md"))
+                self.assertIn(f"{name} {version}", read("RELEASE_NOTES.md").splitlines()[2])
+                self.assertIn(package["description"], read("README.md"))
+                self.assertIn(package["description"], overview)
+                for link in ("../LICENSE", "../legal/THIRD-PARTY.txt", "../BUILD.md"):
+                    self.assertIn(f"]({link})", overview)
+                for suffix, title, notices in [
+                    (".md", f"{name} User Guide", "Third-Party Licenses"),
+                    ("-nb.md", f"Brukerveiledning for {name}", "Tredjepartslisenser"),
+                ]:
+                    self.assertIn(f"]({guide}{suffix})", overview)
+                    help_text = read(product / (guide + suffix))
+                    self.assertEqual(help_text.splitlines()[0], "# " + title)
+                    self.assertIn(notices, help_text)
+                    self.assertNotIn("{spelling-", help_text)
+
+    def test_links(self):
+        documents = [ROOT / "README.md", ROOT / "BUILD.md", ROOT / "RELEASE_NOTES.md"]
+        for name, guide in GUIDES.items():
+            product = ROOT / name
+            documents.append(product / "README.md")
+            documents.extend(product / (guide + suffix) for suffix in (".md", "-nb.md"))
+        documents.extend((ROOT / "Linje Layout").glob("SYNTAX*.md"))
+        documents.extend((ROOT / "Linje Writer/help").glob("markdown*.md"))
+        for path in documents:
+            for line in prose(path):
+                for link in re.findall(r"\]\(([^)]+)\)", line):
+                    url = urlsplit(link)
+                    if url.scheme or url.netloc:
+                        continue
+                    with self.subTest(source=path.name, link=link):
+                        target = path.parent / unquote(url.path) if url.path else path
+                        self.assertTrue(target.exists(), target)
+                        if url.fragment:
+                            headings = [
+                                re.sub(r"[^\w -]", "", h.lstrip("# ").lower()).replace(" ", "-")
+                                for h in prose(target) if h.startswith("#")
+                            ]
+                            self.assertIn(url.fragment, headings)
+
+    def test_tall_examples(self):
+        def inputs(filename):
+            sections = json.loads(read("Linje Solve/assets/" + filename))["sections"]
+            return [[row[0] for row in section["examples"]] for section in sections]
+
+        self.assertEqual(inputs("guide.json"), inputs("guide-nb.json"))
+
+
+if __name__ == "__main__":
+    unittest.main()

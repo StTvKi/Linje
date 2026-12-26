@@ -1,0 +1,257 @@
+{
+  "sections": [
+    {
+      "title": "Skriv én beregning per linje",
+      "examples": [
+        [
+          "2 × (3 + 4)",
+          "Regn ut parentesen først. Resultatet er 14."
+        ],
+        [
+          "Hours = 7,5",
+          "Gi en verdi et navn. Både 7,5 og 7.5 fungerer."
+        ],
+        [
+          "Work = Hours * 900 kr",
+          "Bruk et navn fra en tidligere linje."
+        ],
+        [
+          "Work + 25%",
+          "Legg 25 % til prisen."
+        ],
+        [
+          "Work * 25%",
+          "Finn bare andelen på 25 %."
+        ],
+        [
+          "ans / 2",
+          "Halver forrige resultat."
+        ]
+      ],
+      "tip": "Bytt navn på definisjonslinjen for å oppdatere referansene. Lim inn en beregningsblokk på en ny linje for å gi kopiene egne navn og oppdatere referansene. I Innstillinger kan du velge System, Lys eller Mørk og angi tekststørrelsen i redigeringsfeltet. PDF-filen beholder sin egen formatering. Bruk mellomrom som tusenskilletegn. Merk eksempler for å kopiere dem. Klikk på et resultat for å kopiere det. Med {alt}-klikk setter du inn navnet eller den viste verdien ved markøren."
+    },
+    {
+      "title": "Kombiner notater og beregninger",
+      "examples": [
+        [
+          "2 guests arrive at 10:30",
+          "Skriv vanlige notater direkte."
+        ],
+        [
+          "Pris er 800 kr",
+          "Gi beløpet et navn. Prøv også Price is 800 kr."
+        ],
+        [
+          "25 prosent av Pris",
+          "Finn en andel. Prøv også 25% of 800 kr."
+        ],
+        [
+          "500 kr med 20% rabatt",
+          "Trekk fra rabatt. Prøv også 20% off 500 kr."
+        ],
+        [
+          "10 km i miles",
+          "Regn om avstand. Prøv også 10 km in miles."
+        ],
+        [
+          "1h 30min in minutes",
+          "Kombiner timer og minutter."
+        ],
+        [
+          "// 2 + 2",
+          "Behold en beregning som tekst med Aa."
+        ]
+      ],
+      "tip": "Linje Solve leser fullstendige uttrykk på norsk eller engelsk. Et notat avslutter gruppen og beholder siste svar i ans. Bruk = for å markere en beregning."
+    },
+    {
+      "title": "Naturlig inntasting",
+      "examples": [
+        [
+          "5(5 + 6)",
+          "Gang med en parentes for å få 55."
+        ],
+        [
+          "10 km = convert(10; km; mi)",
+          "Navn kan starte med et tall."
+        ],
+        [
+          "2π",
+          "Dobbel sirkelkonstant. Prøv også 2 * pi."
+        ],
+        [
+          "1.25e-3",
+          "Skriv 0,00125 på standardform."
+        ],
+        [
+          "log(100) + ln(e)",
+          "Logaritmer med grunntall ti og naturlige logaritmer."
+        ],
+        [
+          "sin(pi / 2)",
+          "Bruk radianer for sin, cos og tan."
+        ]
+      ],
+      "tip": "Et nøyaktig navn fra en tidligere linje har prioritet over en enhet. Når 10 km er brukt som navn, skriver du (10) km for den opprinnelige avstanden. Hold pekeren over en funksjon i ƒx for å se et eksempel."
+    },
+    {
+      "title": "Summer og funksjoner",
+      "examples": [
+        [
+          "Labour = 800 NOK",
+          "Start en gruppe med beslektede beløp."
+        ],
+        [
+          "Parts = 200 NOK",
+          "Legg til et beløp i gruppen."
+        ],
+        [
+          "! Total = sum()",
+          "Fremhev summen på 1 000,00 kr."
+        ],
+        [
+          "average(2; 5; 8)",
+          "Skill argumenter med semikolon."
+        ],
+        [
+          "round(10 / 3; 2)",
+          "Bruk avrundet verdi i senere trinn."
+        ]
+      ],
+      "tip": "En tom linje, overskrift, tekst eller et fremhevet resultat avslutter en gruppe. Med tomme parenteser bruker sum, average, min og max gjeldende gruppe. Hold pekeren over resultatet for å se linjene. Skriv 1 250,50 kr for å unngå tvil."
+    },
+    {
+      "title": "Potenser, enheter og valuta",
+      "examples": [
+        [
+          "2^5 + 3²",
+          "Bruk ^ for heltallseksponenter."
+        ],
+        [
+          "√(81) + 2³",
+          "Kvadratrot og kubikk. Prøv også sqrt(81)."
+        ],
+        [
+          "π × (2 m)²",
+          "Arealet av en sirkel med radius 2 m."
+        ],
+        [
+          "Area = 3 m × 4 m",
+          "Gang lengder for å få 12 m²."
+        ],
+        [
+          "Area × 2 m",
+          "Gang med høyden for å få 24 m³."
+        ],
+        [
+          "€50 + 10 EUR",
+          "Bruk én valuta per beregning."
+        ]
+      ],
+      "tip": "Sett inn enheter og valuta hver for seg. Bruk NOK (kr), SEK, DKK, EUR (€), USD ($), GBP (£), CHF, CAD, AUD, JPY eller CNY. Behold valutaen når du regner om en enhetspris."
+    },
+    {
+      "title": "Klargjør en notatbok",
+      "examples": [
+        [
+          "# Estimate",
+          "Legg til en tittel."
+        ],
+        [
+          "## Materials",
+          "Begynn en seksjon."
+        ],
+        [
+          "2026 budget",
+          "Behold linjen som ren tekst."
+        ],
+        [
+          "Price = 400 kr[^1]",
+          "Legg en fotnote til en beregning."
+        ],
+        [
+          "[^1]: Includes tax.",
+          "Skriv fotnoten under beregningen."
+        ]
+      ],
+      "tip": "Fotnoteverktøyet setter inn begge merkene. Nye notatbøker bruker Contemporary hvis du ikke har valgt en annen standard. Velg papir, stil og desimaler i Oppsett og eksport ({layout}). Visningsavrunding påvirker ikke senere beregninger. Eksporter PDF ({pdf}) bruker forhåndsvisningen. Kopier som Markdown tar med faste resultater. Velg Fortsett ved feil for å vise — ved de berørte resultatene."
+    },
+    {
+      "title": "Regn om enheter",
+      "examples": [
+        [
+          "convert(10; km; mi)",
+          "Regn om kilometer til engelske mil."
+        ],
+        [
+          "convert(36; km/h; m/s)",
+          "Regn om fart til meter per sekund."
+        ],
+        [
+          "convert(68; °F; °C)",
+          "Regn om fahrenheit til celsius."
+        ],
+        [
+          "convert(4; USD/galUS; USD/L)",
+          "Finn literprisen."
+        ]
+      ],
+      "tip": "Velg Regn om enheter for å bytte enheter og sette inn en formel. Bruk galUS for amerikanske gallon og galUK for britiske gallon. Enhetssymboler skiller mellom store og små bokstaver. En økning på 10 Δ°C er 18 Δ°F."
+    },
+    {
+      "title": "Tekst og tabeller",
+      "examples": [
+        [
+          "- Labour and delivery",
+          "Skriv en liste direkte."
+        ],
+        [
+          "Root[^1] = sqrt(9)",
+          "Plasser fotnoten ved navnet."
+        ]
+      ],
+      "tip": "Velg Kolonnenavn for dokumentet eller denne tabellen. Under Oppsett og eksport kan du sette inn sidetall, totalt antall sider og dagens dato. Velg språk og datoformat i Innstillinger."
+    },
+    {
+      "title": "Diagrammer",
+      "examples": [
+        [
+          "East = 40 kr",
+          "Første verdi."
+        ],
+        [
+          "West = 75 kr",
+          "Andre verdi."
+        ],
+        [
+          "// @chart East, West",
+          "Vis begge resultatene."
+        ],
+        [
+          "// @line East, West",
+          "Vis verdiene som en linje."
+        ],
+        [
+          "// @grouped East, West",
+          "Vis stolpene i par."
+        ]
+      ],
+      "tip": "Høyreklikk på et navngitt resultat for å legge til et diagram. Bruk samme enhet for alle verdiene. Når du endrer et navn der det er definert, oppdateres også diagrammet."
+    },
+    {
+      "title": "Lagre og sammenligne versjoner",
+      "examples": [],
+      "tip": "Etter første lagring oppdaterer autolagring filen når du tar en pause. Lokale utkast beskytter endringer også når autolagring er av. Lagre gjenopprettede utkast manuelt. Ved feil på utkastet bør du lagre en kopi med én gang. Velg Filen er endret på disken… for å sammenligne versjonene. Lagre en kopi… beholder begge. Last inn på nytt forkaster ulagrede endringer. Overskriv erstatter den lagrede filen. Velg Finn original… for å finne en flyttet fil."
+    },
+    {
+      "title": "Arbeid med Codex",
+      "examples": [],
+      "tip": "Med den valgfrie MCP-tilkoblingen kan Codex kontrollere en lagret notatbok i arbeidsmappen. Aktiver deling i innstillingene for å dele åpen tekst og markering i dette vinduet, også ulagrede endringer. Se gjennom forslag før du bruker dem. Slå av delingen eller lukk dokumentet for å koble fra."
+    },
+    {
+      "title": "Versjon og lisenser",
+      "examples": [],
+      "tip": "Åpne Om Linje Solve for å se versjonsnummeret, lisensen og Tredjepartslisenser. Velg Standardbiblioteket i Rust i listen og trykk på Åpne lisensmerknader for Rust…"
+    }
+  ]
+}

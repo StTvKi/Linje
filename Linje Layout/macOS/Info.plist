@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>linje-layout</string>
+  <key>CFBundleDisplayName</key><string>Linje Layout</string>
+  <key>CFBundleName</key><string>Linje Layout</string>
+  <key>CFBundleIdentifier</key><string>com.sttvki.folio</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>0.16.1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>CFBundleShortVersionString</key><string>0.16.1</string>
+  <key>CFBundleIconFile</key><string>Linje Layout.icns</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.sttvki.folio.document</string>
+      <key>UTTypeDescription</key><string>Linje Layout Document</string>
+      <key>UTTypeConformsTo</key><array><string>public.plain-text</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>layout</string><string>folio</string></array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Linje Layout Document</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>com.sttvki.folio.document</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>layout</string><string>folio</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Markdown</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key><array><string>md</string><string>markdown</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

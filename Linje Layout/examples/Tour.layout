@@ -1,0 +1,114 @@
+Defaults
+  $accent: teal
+  paper: A4
+  orientation: portrait
+  mode: flow
+  margin: 16
+  space: 10
+  gap: 9
+  font: 13
+  ink: navy
+  headings: Baskerville
+  h3: 19
+
+Row
+  valign: middle
+
+  Box
+    width: 48%
+    h1: 34
+
+    # Linje Layout
+
+  Box
+    body: Avenir Next
+    font: 16
+
+    Create posters, invitations and newsletters in Markdown. Preview your layout as you type and export a searchable PDF.
+
+End Row
+
+Box
+  line style: solid
+  fill: navy
+End Box
+
+Layers
+  Box
+    width: 46%
+    anchor: middle left
+    font: 15
+    h2: 40
+
+    ## Dawn walk
+    Join the walking club at the stone bridge. We’ll climb to the ridge and share a pot of coffee as the sun comes up.
+
+  Box
+    shape: circle
+    width: 16%
+    anchor: top right
+    offset: -5, 0
+    fill: gold
+
+  Box
+    shape: triangle
+    width: 39%
+    anchor: bottom right
+    offset: -20, 0
+    fill: $accent
+
+  Box
+    shape: triangle
+    width: 27%
+    anchor: bottom right
+    fill: navy
+    opacity: 85%
+
+End Layers
+
+Box
+  fill: mint
+  align: center
+  pad: 6
+  space: 5
+  font: 15
+
+**Saturday 12 June     ·     6–8 am     ·     Free to join**
+
+Box
+  h2: 30
+
+## Edit the invitation
+
+Row
+  Box
+
+    ### Write a new title
+    Click **Dawn walk** in Preview. In the editor, change it to **Sunrise on the ridge**. Watch the date move down.
+
+  Box
+
+    ### Share a color
+    Open **Values** and click the swatch beside **$accent**. Pick **blue** to recolor the mountain and footer together.
+
+End Row
+
+Box
+  line style: solid
+  fill: navy
+End Box
+
+Row
+  font: 12
+  ink: $accent
+
+  Box
+
+    **Save As**     Keep an editable .layout file
+
+  Box
+    align: right
+
+    **Export PDF**     Share a copy
+
+End Row

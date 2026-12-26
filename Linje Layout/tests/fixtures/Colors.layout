@@ -1,0 +1,24 @@
+Defaults
+  margin: 18
+  space: 6
+  font: 11
+
+Row
+
+  Box
+
+    **First**
+
+  Box
+    fill: mint
+
+    **Second**
+
+  Box
+    fill: sand
+
+    **Third**
+
+End Row
+
+Below

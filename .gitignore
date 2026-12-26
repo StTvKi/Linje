@@ -1,0 +1,195 @@
+# Default deny. Only reviewed project files belong in the source tree.
+# Keep this list and packaging/windows-source.py in sync when adding assets.
+*
+!/.gitignore
+!/.github/
+!/.github/workflows/
+!/.github/workflows/linje.yml
+!/.github/workflows/security.yml
+!/.gitattributes
+!/README.md
+!/RELEASE_NOTES.md
+!/BUILD.md
+!/LICENSE
+!/Cargo.toml
+!/Cargo.lock
+!/.cargo/
+!/.cargo/config.toml
+!/build.sh
+!/test.sh
+!/BYGG.cmd
+!/Bygg.ps1
+
+# Applications and shared Rust libraries. New Rust modules are picked up
+# automatically inside these source trees.
+!/Linje Writer/
+!/Linje Binder/
+!/Linje Solve/
+!/Linje Layout/
+!/Linje Layout/Cargo.toml
+!/Linje Layout/src/
+!/Linje Layout/src/**/
+!/Linje Layout/src/**/*.rs
+!/Linje Layout/build.sh
+!/Linje Layout/BYGG.cmd
+!/Linje Layout/macOS/
+!/Linje Layout/macOS/Info.plist
+!/Linje Layout/assets/Linje Layout.png
+!/Linje Layout/assets/Linje Layout.ico
+!/Linje Layout/tests/
+!/Linje Layout/tests/fixtures/
+!/Linje Layout/templates/
+!/Linje Layout/examples/
+!/Linje Layout/build.rs
+!/Linje Writer/README.md
+!/Linje Binder/README.md
+!/Linje Solve/README.md
+!/Linje Layout/README.md
+!/Linje Layout/GUIDE.md
+!/Linje Layout/SYNTAX.md
+!/Linje Layout/GUIDE-nb.md
+!/Linje Layout/SYNTAX-nb.md
+!/Linje Layout/macOS/CheckIcon.swift
+!/Linje Layout/macOS/Icon.swift
+!/Linje Layout/macOS/Panels.m
+!/Linje Layout/macOS/prepare-notarization.sh
+!/Linje Layout/examples/Tour.layout
+!/Linje Layout/templates/Corporate.layout
+!/Linje Layout/templates/Editorial.layout
+!/Linje Layout/templates/Minimal.layout
+!/Linje Layout/templates/covers/
+!/Linje Layout/templates/covers/Contemporary.layout
+!/Linje Layout/templates/covers/Signature.layout
+!/Linje Layout/templates/covers/Corporate.layout
+!/Linje Layout/templates/covers/Editorial.layout
+!/Linje Layout/templates/covers/Literary.layout
+!/Linje Layout/templates/covers/Technical.layout
+!/Linje Layout/templates/covers/Journal.layout
+!/Linje Layout/tests/PDFCheck.swift
+!/Linje Layout/tests/Panels.m
+!/Linje Layout/tests/fixtures/Between.layout
+!/Linje Layout/tests/fixtures/Boxes.md
+!/Linje Layout/tests/fixtures/Colors.layout
+!/Linje Layout/tests/fixtures/Edges.layout
+!/Linje Layout/tests/fixtures/Flow.md
+!/Linje Layout/tests/fixtures/Harbour.layout
+!/Linje Layout/tests/fixtures/Harbour.md
+!/Linje Layout/tests/fixtures/InstalledFonts.layout
+!/Linje Layout/tests/fixtures/Layers.layout
+!/Linje Layout/tests/fixtures/Rotation.layout
+!/Linje Layout/tests/fixtures/Rows.md
+!/Linje Layout/tests/fixtures/ShapeBackground.layout
+!/Linje Layout/tests/fixtures/ShapeEdits.layout
+!/Linje Layout/tests/fixtures/SharedValues.layout
+!/Linje Layout/tests/fixtures/Studio.layout
+!/Linje Layout/tests/fixtures/Typography.layout
+!/Linje Layout/tests/panels.sh
+!/Linje Layout/tests/verify.sh
+!/Shared/
+!/Shared/core/
+!/Linje Writer/Cargo.toml
+!/Linje Writer/src/
+!/Linje Writer/src/**/
+!/Linje Writer/src/**/*.rs
+!/Linje Writer/build.sh
+!/Linje Writer/BYGG.cmd
+!/Linje Writer/macOS/
+!/Linje Writer/macOS/Info.plist
+!/Linje Binder/Cargo.toml
+!/Linje Binder/src/
+!/Linje Binder/src/**/
+!/Linje Binder/src/**/*.rs
+!/Linje Binder/build.sh
+!/Linje Binder/BYGG.cmd
+!/Linje Binder/macOS/
+!/Linje Binder/macOS/Info.plist
+!/Linje Solve/Cargo.toml
+!/Linje Solve/src/
+!/Linje Solve/src/**/
+!/Linje Solve/src/**/*.rs
+!/Linje Solve/build.sh
+!/Linje Solve/BYGG.cmd
+!/Linje Solve/macOS/
+!/Linje Solve/macOS/Info.plist
+!/Shared/Cargo.toml
+!/Shared/build.rs
+!/Shared/examples/
+!/Shared/examples/sidebar.rs
+!/Shared/src/
+!/Shared/src/**/
+!/Shared/src/**/*.rs
+!/Shared/core/Cargo.toml
+!/Shared/core/src/
+!/Shared/core/src/**/
+!/Shared/core/src/**/*.rs
+
+# Product artwork, guides, published examples and test inputs.
+!/*/assets/
+!/Shared/assets/sRGB-v2-magic.icc
+!/Shared/assets/Adobe-*-UCS2.cmap.z
+!/Shared/assets/Writer.png
+!/Shared/assets/Writer.ico
+!/Shared/assets/feature.md
+!/Shared/palette.json
+!/Shared/tests/
+!/Shared/tests/compare-pdf-samples.swift
+!/Shared/tests/inspect-pdf-accessibility.swift
+!/Shared/tests/inspect-pdf-columns.swift
+!/Shared/tests/inspect-pdf-fonts.swift
+!/Shared/tests/fixtures/
+!/Shared/tests/fixtures/font-audit.md
+!/Shared/tests/fixtures/pagination.md
+!/Linje Solve/assets/Linje Solve.png
+!/Linje Solve/assets/Linje Solve.ico
+!/Linje Solve/assets/guide.json
+!/Linje Solve/assets/guide-nb.json
+!/Linje Binder/assets/Linje Binder.png
+!/Linje Binder/assets/Linje Binder.ico
+!/*/help/
+!/Linje Writer/help/markdown.md
+!/Linje Writer/help/user-guide.md
+!/Linje Binder/help/user-guide.md
+!/Linje Solve/help/calculations.md
+!/Linje Solve/help/calculations-nb.md
+!/Linje Writer/help/markdown-nb.md
+!/Linje Writer/help/user-guide-nb.md
+!/Linje Binder/help/user-guide-nb.md
+!/Linje Binder/examples/
+!/Linje Binder/examples/01 - Document control.md
+!/Linje Binder/examples/02 - Team onboarding.md
+!/Linje Binder/examples/03 - Workshop schedule.md
+!/Linje Binder/examples/04 - Handover.md
+!/Linje Solve/examples/
+!/Linje Solve/examples/Measurements.md
+!/Linje Solve/examples/Measurements.solve
+!/Linje Solve/examples/Studio.md
+!/Linje Solve/examples/Studio.solve
+
+# Packaging and redistribution notices.
+!/legal/
+!/legal/THIRD-PARTY.txt
+!/packaging/
+!/packaging/app.manifest
+!/packaging/audit.py
+!/packaging/test_audit.py
+!/packaging/test_documentation.py
+!/packaging/test_docx.py
+!/packaging/macos_install.py
+!/packaging/test_macos_install.py
+!/packaging/test_mcp.py
+!/packaging/make-icns.py
+!/packaging/make-icons.py
+!/packaging/prepare-cmaps.py
+!/packaging/notices.rs
+!/packaging/resources.rs
+!/packaging/windows-source.py
+
+# Never collect local work, generated files or hidden editor state even in src.
+target/
+dist/
+local/
+/Descriptions/
+Recovery/
+**/src/**/.*
+**/src/**/* [0-9]*.rs
+**/src/**/* ([0-9]*).rs

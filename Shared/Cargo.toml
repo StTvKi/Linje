@@ -1,0 +1,73 @@
+[package]
+name = "ark-desktop"
+version = "0.1.0"
+edition.workspace = true
+description = "Linje desktop, document and rendering services"
+license-file.workspace = true
+
+[dependencies]
+ark-core.workspace = true
+base64 = "0.22.1"
+# ZIP entry checksums for Binder and Linje Writer, already in the workspace lockfile.
+crc32fast = "1"
+eframe.workspace = true
+# Keep the bundled symbol fallback for menu paths and keyboard shortcuts.
+egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde.workspace = true
+serde_json.workspace = true
+skrifa = "0.49"
+sha2 = "0.10"
+hayro-syntax = { version = "0.4", optional = true }
+lopdf.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = { version = "0.30", default-features = false }
+# Match the NSRunLoop Blocks bindings used by winit.
+block2 = "0.5.1"
+objc2-blocks = { optional = true, package = "objc2", version = "0.5.3" }
+foundation-blocks = { package = "objc2-foundation", version = "0.2.2", default-features = false, features = ["std", "block2", "NSRunLoop"] }
+# Dispatch onto the main queue after winit has returned from its event callback.
+dispatch2 = { version = "0.3.1", default-features = false, features = ["std"] }
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent",
+    "NSColor", "NSMenu", "NSMenuItem", "NSDocument", "NSOpenPanel",
+    "NSPanel", "NSPasteboard", "NSPrintInfo", "NSPrintOperation", "NSResponder",
+    "NSRunningApplication", "NSSavePanel", "NSView", "NSWindow", "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSURL", "NSObject", "NSDictionary", "NSAppleEventDescriptor", "NSAppleEventManager", "NSAttributedString", "NSError", "NSValue", "NSRange", "NSData", "NSDate", "NSDateFormatter", "NSLocale", "NSNotification", "NSPathUtilities", "NSBundle", "NSFileManager"] }
+core-foundation = "0.9.4"
+core-graphics = "0.23.2"
+foreign-types = "0.5.0"
+
+[target.'cfg(windows)'.dependencies]
+# Render PDF snapshots in MCP without starting Windows.Data.Pdf.
+hayro = "0.7.1"
+unicode-normalization = "0.1"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+harfrust = "0.15"
+tiny-skia = "0.11"
+krilla = { version = "0.5", default-features = false, features = ["raster-images"] }
+unicode-segmentation = "1"
+unicode-linebreak = "0.1"
+unicode-bidi = "0.3"
+url = "2.5.9"
+ureq = { optional = true, version = "3", default-features = false, features=["native-tls"] }
+rfd.workspace = true
+webbrowser = "1"
+
+arboard = { version = "3", default-features = false }
+windows = {version="0.61", features=["Win32_Foundation","Win32_Storage_FileSystem","Win32_System_Com","Win32_System_DataExchange","Win32_System_LibraryLoader","Win32_System_Threading","Win32_System_SystemInformation","Win32_System_Time","Win32_UI_Controls_Dialogs","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_Storage_Xps","Win32_UI_WindowsAndMessaging","Win32_System_Ole"]}
+
+[dev-dependencies]
+harfrust = "0.15"
+
+[features]
+default = ["pdf-preview"]
+pdf-covers = ["dep:hayro-syntax", "krilla/pdf", "pdf-preview"]
+pdf-preview = ["windows/Data_Pdf", "windows/Storage_Streams", "windows/Win32_System_WinRT"]
+remote-images = ["dep:objc2-blocks", "dep:ureq",
+    "foundation-blocks/NSData", "foundation-blocks/NSError", "foundation-blocks/NSObject", "foundation-blocks/NSOperation", "foundation-blocks/NSString", "foundation-blocks/NSURL", "foundation-blocks/NSURLCache", "foundation-blocks/NSURLCredentialStorage", "foundation-blocks/NSURLRequest", "foundation-blocks/NSURLResponse", "foundation-blocks/NSURLSession"]
+pdf-tests = []

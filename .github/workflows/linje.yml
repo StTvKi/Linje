@@ -1,0 +1,85 @@
+name: Linje
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Desktop platform to test
+        type: choice
+        default: Both
+        options:
+          - Both
+          - Windows
+          - macOS
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linje-${{ github.workflow }}-${{ github.ref }}-${{ inputs.platform || 'Both' }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: >-
+          ${{ fromJSON(inputs.platform == 'Windows' && '["Windows"]' ||
+                       inputs.platform == 'macOS' && '["macOS"]' ||
+                       '["macOS","Windows"]') }}
+    runs-on: ${{ matrix.platform == 'Windows' && 'windows-2025' || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install stable Rust and verification tools
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy --component rust-docs
+      - name: Check formatting, lint and run tests
+        if: runner.os == 'macOS'
+        run: ./test.sh
+      - name: Build and verify all macOS packages
+        if: runner.os == 'macOS'
+        run: |
+          ./build.sh
+          python3 packaging/test_mcp.py
+          "./Linje Layout/tests/verify.sh"
+      - name: Check cancellation and approval of a downloaded Windows build script
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Linje ø'
+          New-Item -ItemType Directory -Path "$dir\Linje Binder" -Force | Out-Null
+          Copy-Item .\BYGG.cmd $dir
+          Copy-Item '.\Linje Binder\BYGG.cmd' "$dir\Linje Binder"
+          $scriptFile = Join-Path $dir 'Bygg.ps1'
+          $launcher = Join-Path $dir 'Linje Binder\BYGG.cmd'
+          Set-Content $scriptFile -Encoding ascii -Value 'param($Product, [switch]$Starttest)
+          if ($Product -ne "Linje Binder" -or !$Starttest) { exit 3 }
+          Set-Content -LiteralPath .\started.txt -Value $Product'
+          Set-Content $scriptFile -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          $PSNativeCommandUseErrorActionPreference = $false
+          'n' | & $launcher -Starttest
+          if ($LASTEXITCODE -ne 2 -or (Test-Path "$dir\started.txt")) { throw 'Cancellation failed' }
+          Get-Item $scriptFile -Stream Zone.Identifier -ErrorAction Stop
+          'j' | & $launcher -Starttest
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$dir\started.txt")) { throw 'Launch failed' }
+          if (Get-Item $scriptFile -Stream Zone.Identifier -ErrorAction SilentlyContinue) { throw 'Script still blocked' }
+      - name: Check formatting, lint, test and verify all Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:ARK_DOCX_SAMPLES = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'Linje DOCX')).FullName
+          .\BYGG.cmd -Eksempler
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 -B packaging/test_docx.py $env:ARK_DOCX_SAMPLES
+      - name: Check packaged Windows PDF preview shutdown and Binder inserts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: python -X utf8 -B packaging/test_mcp.py --smoke
+    env:
+      RUSTUP_TOOLCHAIN: stable

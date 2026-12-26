@@ -1,0 +1,557 @@
+use super::*;
+
+pub(super) fn hint_with_shortcut(
+    menu: Option<&native::Menu>,
+    action: Action,
+    hint: &str,
+) -> String {
+    if let Some(menu) = menu {
+        let keys = menu.shortcut(action);
+        if !keys.is_empty() {
+            return format!("{hint}  {keys}");
+        }
+    }
+    hint.into()
+}
+
+impl Editor {
+    pub(super) fn toolbar(&mut self, root: &mut eframe::egui::Ui) {
+        let ctx = &root.ctx().clone();
+        use ark_desktop::toolbar::{self, Button};
+        toolbar::top_panel(ctx, "toolbar").show(root, |ui| {
+            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                toolbar::tools_button(ui, &mut self.tools_open, &mut self.pdf_only);
+                let shortcut = |editor: &Self, action| {
+                    editor
+                        .menu
+                        .as_ref()
+                        .map(|menu| menu.shortcut(action))
+                        .filter(|key| !key.is_empty())
+                };
+                for (label, open, action) in [
+                    (
+                        tr("Outline", "Oversikt"),
+                        self.outline_open,
+                        Action::Outline,
+                    ),
+                    (tr("Values", "Verdier"), self.values_open, Action::Values),
+                ] {
+                    let active = open && !self.pdf_only;
+                    if Button::Outline(active)
+                        .show_caption(ui, label, shortcut(self, action), Some(active))
+                        .clicked()
+                    {
+                        Self::report(self.perform(ctx, action));
+                    }
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add_enabled(
+                            self.paper.issues.is_empty()
+                                && self.paper.pending.is_none()
+                                && (!self.paper.blocks.is_empty() || self.paper.pages > 1),
+                            if self.design.is_some() {
+                                egui::Button::new(tr("Export PDF Only", "Bare eksporter PDF"))
+                            } else {
+                                ark_desktop::chrome::primary(tr("Export PDF", "Eksporter PDF"))
+                            }
+                            .min_size(vec2(0., toolbar::BUTTON_HEIGHT)),
+                        )
+                        .on_disabled_hover_text(tr(
+                            "Finish the property or fix any layout errors before exporting.",
+                            "Fullfør egenskapen eller rett feil i oppsettet før du eksporterer.",
+                        ))
+                        .clicked()
+                    {
+                        Self::report(self.perform(ctx, Action::Export))
+                    }
+                    ui.separator();
+                    if Button::Find(self.find.open)
+                        .show_caption(
+                            ui,
+                            tr("Find", "Finn"),
+                            shortcut(self, Action::Find),
+                            Some(self.find.open),
+                        )
+                        .clicked()
+                    {
+                        if self.find.open {
+                            self.close_find(ctx);
+                        } else {
+                            Self::report(self.perform(ctx, Action::Find));
+                        }
+                    }
+                    toolbar::views(ui, &mut self.split, &mut self.pdf_only);
+                    if self.pdf_only {
+                        self.find.open = false;
+                    }
+                });
+            });
+        });
+    }
+
+    pub(super) fn tools(&mut self, root: &mut eframe::egui::Ui) {
+        let ctx = &root.ctx().clone();
+        let mut hint_now = None;
+        let (owner, group) = self.selection();
+        let kind = group.map(|i| self.outline[i - 1].kind);
+        let row = group.filter(|_| kind == Some(source::Kind::Row));
+        let layers = group.filter(|_| kind == Some(source::Kind::Layers));
+        let divider = self
+            .paper
+            .blocks
+            .iter()
+            .any(|b| b.frame.line == owner && b.frame.line_style.is_some())
+            .then_some(owner);
+        let current_box = (self.explicit(owner) && divider.is_none()).then_some(owner);
+        let defaults = owner
+            .checked_sub(1)
+            .and_then(|i| self.outline.get(i))
+            .is_some_and(|l| l.kind == source::Kind::Defaults)
+            .then_some(owner);
+        let mut command = None;
+        egui::Panel::left("tools")
+            .exact_size(72.)
+            .resizable(false)
+            .frame(
+                egui::Frame::side_top_panel(&ctx.global_style())
+                    .fill(chrome::color("panel", ctx.global_style().visuals.dark_mode))
+                    .inner_margin(egui::Margin::symmetric(6, 10)),
+            )
+            .show(root, |ui| {
+                let tools = [
+                    (
+                        Action::Defaults,
+                        defaults,
+                        tr("Defaults", "Standard"),
+                        if defaults.is_some() {
+                            tr("Edit document settings", "Rediger dokumentinnstillinger")
+                        } else {
+                            tr(
+                                "Insert or go to document defaults",
+                                "Sett inn eller gå til standardinnstillingene",
+                            )
+                        },
+                    ),
+                    (
+                        Action::Add,
+                        current_box,
+                        if current_box.is_some() {
+                            tr("Edit Box", "Endre boks")
+                        } else {
+                            tr("Box", "Boks")
+                        },
+                        if current_box.is_some() {
+                            if layers.is_some() {
+                                tr(
+                                    "Edit this layer or add another",
+                                    "Rediger laget eller legg til et nytt",
+                                )
+                            } else {
+                                tr(
+                                    "Edit this box or add a neighbor",
+                                    "Rediger boksen eller legg til en naboboks",
+                                )
+                            }
+                        } else {
+                            tr("Insert a text box", "Sett inn en tekstboks")
+                        },
+                    ),
+                    (
+                        Action::Row,
+                        row,
+                        if row.is_some() {
+                            tr("Edit Row", "Endre rad")
+                        } else {
+                            tr("Row", "Rad")
+                        },
+                        if row.is_some() {
+                            tr(
+                                "Edit the whole row or add a box",
+                                "Rediger hele raden eller legg til en boks",
+                            )
+                        } else {
+                            tr(
+                                "Insert a row of three boxes",
+                                "Sett inn en rad med tre bokser",
+                            )
+                        },
+                    ),
+                    (
+                        Action::Layers,
+                        layers,
+                        if layers.is_some() {
+                            tr("Edit Layers", "Endre lag")
+                        } else {
+                            tr("Layers", "Lag")
+                        },
+                        if layers.is_some() {
+                            tr(
+                                "Add a layer or edit the whole group",
+                                "Legg til et lag eller rediger hele gruppen",
+                            )
+                        } else {
+                            tr(
+                                "Insert a group of overlapping boxes",
+                                "Sett inn en gruppe overlappende bokser",
+                            )
+                        },
+                    ),
+                    (
+                        Action::Columns,
+                        current_box,
+                        tr("Columns", "Spalter"),
+                        if current_box.is_some() {
+                            tr(
+                                "Set text columns and spacing in this box",
+                                "Velg spalter og avstand i boksen",
+                            )
+                        } else {
+                            tr(
+                                "Insert a text box with two columns",
+                                "Sett inn tekst over to spalter",
+                            )
+                        },
+                    ),
+                    (
+                        Action::Image,
+                        None,
+                        tr("Image", "Bilde"),
+                        tr(
+                            "Insert or replace an image, or repair an image link",
+                            "Sett inn eller bytt bilde, eller reparer en bildekobling",
+                        ),
+                    ),
+                    (
+                        Action::Divider,
+                        divider,
+                        if divider.is_some() {
+                            tr("Edit Line", "Endre linje")
+                        } else {
+                            tr("Line", "Linje")
+                        },
+                        if divider.is_some() {
+                            tr(
+                                "Change line color, thickness or style",
+                                "Endre farge, tykkelse eller stil på linjen",
+                            )
+                        } else {
+                            tr(
+                                "Insert a horizontal line between the margins",
+                                "Sett inn en vannrett linje mellom margene",
+                            )
+                        },
+                    ),
+                    (
+                        Action::Typography,
+                        None,
+                        tr("Type", "Skrift"),
+                        tr(
+                            "Choose body and heading fonts and sizes",
+                            "Velg skrift og størrelse for brødtekst og overskrifter",
+                        ),
+                    ),
+                ];
+                // Keep every tool reachable above the error list. Drop separators
+                // first, then captions when there is only room for the icons.
+                let step = (ui.available_height() / tools.len() as f32).floor();
+                let compact = step < 63.;
+                let height = (step - 1.).min(54.);
+                let captions = height >= 38.;
+                ui.spacing_mut().item_spacing.y = if compact { 1. } else { 4. };
+                for (action, target, title, hint) in tools {
+                    if !compact
+                        && matches!(action, Action::Add | Action::Image | Action::Typography)
+                    {
+                        ui.separator();
+                    }
+                    let button = egui::Button::new("")
+                        .frame(false)
+                        .min_size(vec2(60., height));
+                    let response = ui.add(button);
+                    if let Some(line) = target {
+                        // Anchor the menu at the side of the rail. Keep the button's
+                        // original hit area and accessibility information.
+                        let mut anchor = response.clone();
+                        anchor.rect = egui::Rect::from_min_size(
+                            response.rect.right_top() + vec2(12., 0.),
+                            egui::Vec2::ZERO,
+                        );
+                        if let Some(cmd) = egui::Popup::menu(&anchor)
+                            .id(response.id.with(self.generation))
+                            .show(|ui| tool_menu(ui, action, line, kind))
+                            .and_then(|r| r.inner)
+                        {
+                            command = Some(cmd);
+                        }
+                    } else if response.clicked() {
+                        command = Some(Command::Perform(action));
+                    }
+                    let editing = target.is_some();
+                    let dark = ui.visuals().dark_mode;
+                    let ink = ui.style().interact(&response).text_color();
+                    let p = ui.painter();
+                    let rect = response.rect;
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            format!("{title}. {hint}"),
+                        )
+                    });
+                    if response.hovered() || response.has_focus() {
+                        p.rect_filled(rect, 6, ui.style().interact(&response).bg_fill);
+                    }
+                    let mut center = rect.center();
+                    if captions {
+                        center.y -= if compact { 7. } else { 8. };
+                    }
+                    use ark_desktop::sidebar::{Icon, Mark};
+                    let icon = match action {
+                        Action::Defaults => Icon::Defaults,
+                        Action::Add => Icon::TextBox,
+                        Action::Row => Icon::Row,
+                        Action::Layers => Icon::Layers,
+                        Action::Columns => Icon::Columns,
+                        Action::Image => Icon::Image,
+                        Action::Divider => Icon::Divider,
+                        Action::Typography => Icon::Type,
+                        _ => unreachable!(),
+                    };
+                    let mark = if editing {
+                        Mark::Edit
+                    } else if matches!(action, Action::Defaults | Action::Typography) {
+                        Mark::None
+                    } else {
+                        Mark::Add
+                    };
+                    icon.paint(p, center, ink, mark, chrome::color("panel", dark));
+                    if captions {
+                        p.text(
+                            rect.center() + vec2(0., if compact { 11. } else { 13. }),
+                            egui::Align2::CENTER_CENTER,
+                            title,
+                            FontId::proportional(11.5),
+                            chrome::color("text", dark),
+                        );
+                    }
+                    // Insert shortcuts always insert, even over an Edit tool.
+                    let help = if editing {
+                        hint.to_owned()
+                    } else {
+                        hint_with_shortcut(self.menu.as_ref(), action, hint)
+                    };
+                    if response.hovered() {
+                        hint_now = Some(help.clone());
+                    }
+                    response
+                        .on_hover_text(help)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                }
+            });
+        match command {
+            Some(Command::Perform(Action::Add))
+                if group.is_some() && group_insertion(&self.doc.text, self.line).is_none() =>
+            {
+                Self::report(Err(io::Error::other(tr(
+                    "Close the current group before adding a box.",
+                    "Avslutt gruppen før du legger til en boks.",
+                ))));
+            }
+            Some(Command::Perform(a)) => Self::report(self.perform(ctx, a)),
+            Some(Command::Edit(line, edit)) => Self::report(self.layout_edit(ctx, line, edit)),
+            Some(Command::Jump(line)) => self.jump = Some(line),
+            None => {}
+        }
+        if self.tool_hint != hint_now {
+            self.tool_hint = hint_now;
+            ctx.request_repaint();
+        }
+    }
+}
+
+enum Command {
+    Perform(Action),
+    Edit(usize, actions::Edit),
+    Jump(usize),
+}
+
+fn tool_menu(
+    ui: &mut Ui,
+    action: Action,
+    line: usize,
+    group: Option<source::Kind>,
+) -> Option<Command> {
+    use actions::Edit;
+    if matches!(action, Action::Add | Action::Divider) {
+        if action == Action::Add
+            && ui
+                .button(tr("Choose or replace image…", "Velg eller bytt bilde…"))
+                .clicked()
+        {
+            ui.close();
+            return Some(Command::Perform(Action::Image));
+        }
+        if action == Action::Divider
+            && ui
+                .button(tr("Insert new line", "Sett inn ny linje"))
+                .clicked()
+        {
+            ui.close();
+            return Some(Command::Perform(Action::Divider));
+        }
+        return actions::menu(ui, group, action == Action::Divider)
+            .map(|edit| Command::Edit(line, edit));
+    }
+    let mut chosen = None;
+    let mut property = |ui: &mut Ui, label: &str, key: &'static str, values: &[&'static str]| {
+        ui.menu_button(label, |ui| {
+            for &value in values {
+                if ui.button(actions::choice(value)).clicked() {
+                    chosen = Some(Command::Edit(line, Edit::Set(key, value)));
+                }
+            }
+        });
+    };
+    let gaps = ["0", "2", "4", "5", "6", "8", "10", "12"];
+    if matches!(action, Action::Defaults | Action::Row | Action::Layers) {
+        property(ui, tr("Opacity", "Dekkevne"), "opacity", actions::OPACITIES);
+    }
+    match action {
+        Action::Layers => {
+            property(
+                ui,
+                tr("Box padding (mm)", "Innvendig marg (mm)"),
+                "pad",
+                actions::PADDING,
+            );
+            ui.separator();
+            if ui.button(tr("Add layer", "Legg til lag")).clicked() {
+                chosen = Some(Command::Perform(Action::Add));
+            }
+            if ui
+                .button(tr("Add line layer", "Legg til linjelag"))
+                .clicked()
+            {
+                chosen = Some(Command::Edit(line, Edit::LineLayer));
+            }
+            if ui.button(tr("Duplicate layers", "Dupliser lag")).clicked() {
+                chosen = Some(Command::Edit(line, Edit::Duplicate));
+            }
+            if ui.button(tr("Go to layers", "Gå til lag")).clicked() {
+                chosen = Some(Command::Jump(line));
+            }
+            ui.separator();
+            if ui
+                .button(tr("Insert new layers", "Sett inn nye lag"))
+                .clicked()
+            {
+                chosen = Some(Command::Perform(Action::Layers));
+            }
+        }
+        Action::Row => {
+            property(
+                ui,
+                tr("Box gap (mm)", "Avstand mellom bokser (mm)"),
+                "gap",
+                &gaps,
+            );
+            property(
+                ui,
+                tr("Box padding (mm)", "Innvendig marg (mm)"),
+                "pad",
+                actions::PADDING,
+            );
+            property(
+                ui,
+                tr("Vertical align", "Loddrett justering"),
+                "valign",
+                &["top", "middle", "bottom"],
+            );
+            ui.separator();
+            if ui
+                .button(tr("Add box to row", "Legg til boks i raden"))
+                .clicked()
+            {
+                chosen = Some(Command::Perform(Action::Add));
+            }
+            if ui.button(tr("Duplicate row", "Dupliser rad")).clicked() {
+                chosen = Some(Command::Edit(line, Edit::Duplicate));
+            }
+            if ui.button(tr("Go to row", "Gå til rad")).clicked() {
+                chosen = Some(Command::Jump(line));
+            }
+            ui.separator();
+            if ui.button(tr("Insert new row", "Sett inn ny rad")).clicked() {
+                chosen = Some(Command::Perform(Action::Row));
+            }
+        }
+        Action::Columns => {
+            property(
+                ui,
+                tr("Column gap (mm)", "Spalteavstand (mm)"),
+                "gap",
+                &gaps,
+            );
+            ui.separator();
+            for n in ["1", "2", "3", "4", "5", "6"] {
+                let label = if n == "1" {
+                    tr("1 column", "1 spalte").to_owned()
+                } else {
+                    ark_desktop::tr_format!("{n} columns", "{n} spalter")
+                };
+                if ui.button(label).clicked() {
+                    chosen = Some(Command::Edit(line, Edit::Set("columns", n)));
+                }
+            }
+            ui.separator();
+            if ui
+                .button(tr("Insert two-column box", "Sett inn boks med to spalter"))
+                .clicked()
+            {
+                chosen = Some(Command::Perform(Action::Columns));
+            }
+        }
+        Action::Defaults => {
+            let papers: Vec<_> = source::PAPERS.iter().map(|p| p.name).collect();
+            property(ui, tr("Paper size", "Papirformat"), "paper", &papers);
+            property(
+                ui,
+                tr("Orientation", "Retning"),
+                "orientation",
+                source::ORIENTATIONS,
+            );
+            property(
+                ui,
+                tr("Page mode", "Sidemodus"),
+                "mode",
+                &["single", "flow"],
+            );
+            property(
+                ui,
+                tr("Margin (mm)", "Marg (mm)"),
+                "margin",
+                &["10", "12", "15", "16", "18", "20", "22", "25"],
+            );
+            property(
+                ui,
+                tr("Vertical space (mm)", "Loddrett avstand (mm)"),
+                "space",
+                &gaps,
+            );
+            if ui.button(tr("Shared values", "Delte verdier")).clicked() {
+                chosen = Some(Command::Perform(Action::Values));
+            }
+        }
+        _ => unreachable!(),
+    }
+    if matches!(action, Action::Defaults | Action::Row | Action::Layers)
+        && ui.button(tr("Typography…", "Typografi…")).clicked()
+    {
+        chosen = Some(Command::Edit(line, Edit::Typography));
+    }
+    if chosen.is_some() {
+        ui.close();
+    }
+    chosen
+}

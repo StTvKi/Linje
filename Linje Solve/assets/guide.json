@@ -1,0 +1,257 @@
+{
+  "sections": [
+    {
+      "title": "Write one calculation per line",
+      "examples": [
+        [
+          "2 × (3 + 4)",
+          "Parentheses first. The result is 14."
+        ],
+        [
+          "Hours = 7,5",
+          "Name a value. Both 7,5 and 7.5 work."
+        ],
+        [
+          "Work = Hours * 900 kr",
+          "Use a name from an earlier line."
+        ],
+        [
+          "Work + 25%",
+          "Add 25% to the price."
+        ],
+        [
+          "Work * 25%",
+          "Calculate just the 25% share."
+        ],
+        [
+          "ans / 2",
+          "Halve the previous result."
+        ]
+      ],
+      "tip": "Replace a name on its definition line to update references. Paste a calculation block on a new line to rename duplicates and their references. In Settings, choose System, Light or Dark and set the editor text size. The PDF keeps its own formatting. Use spaces for thousands. Select any example to copy it. Click a result to copy it. {alt}-click to insert its name or displayed value at the cursor."
+    },
+    {
+      "title": "Mix notes and calculations",
+      "examples": [
+        [
+          "2 guests arrive at 10:30",
+          "Write ordinary notes directly."
+        ],
+        [
+          "Pris er 800 kr",
+          "Name an amount. Also try Price is 800 kr."
+        ],
+        [
+          "25 prosent av Pris",
+          "Find a share. Also try 25% of 800 kr."
+        ],
+        [
+          "500 kr med 20% rabatt",
+          "Deduct a discount. Also try 20% off 500 kr."
+        ],
+        [
+          "10 km i miles",
+          "Convert a distance. Also try 10 km in miles."
+        ],
+        [
+          "1h 30min in minutes",
+          "Combine hours and minutes."
+        ],
+        [
+          "// 2 + 2",
+          "Keep a calculation as text with Aa."
+        ]
+      ],
+      "tip": "Linje Solve reads complete expressions in English or Norwegian. A note ends the current group and keeps the last answer available as ans. Use = to make a calculation explicit."
+    },
+    {
+      "title": "Natural input",
+      "examples": [
+        [
+          "5(5 + 6)",
+          "Multiply by a group to get 55."
+        ],
+        [
+          "10 km = convert(10; km; mi)",
+          "Names can begin with a number."
+        ],
+        [
+          "2π",
+          "Double the circle constant. Also try 2 * pi."
+        ],
+        [
+          "1.25e-3",
+          "Write 0.00125 in scientific notation."
+        ],
+        [
+          "log(100) + ln(e)",
+          "Base ten and natural logarithms."
+        ],
+        [
+          "sin(pi / 2)",
+          "Use radians for sin, cos and tan."
+        ]
+      ],
+      "tip": "An exact name from an earlier line takes priority over a unit. After naming 10 km, type (10) km for the original distance. Hover over a function in ƒx for an example."
+    },
+    {
+      "title": "Totals and functions",
+      "examples": [
+        [
+          "Labour = 800 NOK",
+          "Start a group of related amounts."
+        ],
+        [
+          "Parts = 200 NOK",
+          "Add another amount to the group."
+        ],
+        [
+          "! Total = sum()",
+          "Emphasize the total of 1 000,00 kr."
+        ],
+        [
+          "average(2; 5; 8)",
+          "Separate arguments with a semicolon."
+        ],
+        [
+          "round(10 / 3; 2)",
+          "Use the rounded value in later steps."
+        ]
+      ],
+      "tip": "A blank line, heading, text or emphasized result closes a group. With empty parentheses, sum, average, min and max use the current group. Hover over the result to check its lines. Write 1 250,50 kr to avoid ambiguity."
+    },
+    {
+      "title": "Powers, units and currencies",
+      "examples": [
+        [
+          "2^5 + 3²",
+          "Use ^ for any integer power."
+        ],
+        [
+          "√(81) + 2³",
+          "Square root and cube. Also try sqrt(81)."
+        ],
+        [
+          "π × (2 m)²",
+          "Area of a circle with a radius of 2 m."
+        ],
+        [
+          "Area = 3 m × 4 m",
+          "Multiply lengths to get 12 m²."
+        ],
+        [
+          "Area × 2 m",
+          "Multiply by height to get 24 m³."
+        ],
+        [
+          "€50 + 10 EUR",
+          "Use one currency per calculation."
+        ]
+      ],
+      "tip": "Insert units and currencies separately. Use NOK (kr), SEK, DKK, EUR (€), USD ($), GBP (£), CHF, CAD, AUD, JPY or CNY. Keep the same currency when converting a price per unit."
+    },
+    {
+      "title": "Prepare a notebook",
+      "examples": [
+        [
+          "# Estimate",
+          "Add a title."
+        ],
+        [
+          "## Materials",
+          "Begin a section."
+        ],
+        [
+          "2026 budget",
+          "Keep a line as plain text."
+        ],
+        [
+          "Price = 400 kr[^1]",
+          "Attach a footnote to a calculation."
+        ],
+        [
+          "[^1]: Includes tax.",
+          "Write the note below the calculation."
+        ]
+      ],
+      "tip": "The footnote tool adds both markers. New notebooks start in Contemporary unless you choose another default. Set paper, style and decimals in Layout & Export ({layout}). Display rounding leaves later calculations unchanged. Export PDF ({pdf}) uses the preview. Copy as Markdown includes fixed results. If Linje Solve warns about errors, choose Continue to show — for affected results."
+    },
+    {
+      "title": "Convert Units",
+      "examples": [
+        [
+          "convert(10; km; mi)",
+          "Convert kilometres to miles."
+        ],
+        [
+          "convert(36; km/h; m/s)",
+          "Convert speed to metres per second."
+        ],
+        [
+          "convert(68; °F; °C)",
+          "Convert Fahrenheit to Celsius."
+        ],
+        [
+          "convert(4; USD/galUS; USD/L)",
+          "Find a price per litre."
+        ]
+      ],
+      "tip": "Use Convert Units to swap units and insert a formula. Enter galUS for US liquid gallons or galUK for imperial gallons. Unit symbols are case sensitive. A rise of 10 Δ°C is 18 Δ°F."
+    },
+    {
+      "title": "Text and tables",
+      "examples": [
+        [
+          "- Labour and delivery",
+          "Write a list directly."
+        ],
+        [
+          "Root[^1] = sqrt(9)",
+          "Keep the note beside the name."
+        ]
+      ],
+      "tip": "Use Column Names for the document or the current table. In Layout & Export, use Insert Field for Page Number and Total Pages."
+    },
+    {
+      "title": "Charts",
+      "examples": [
+        [
+          "East = 40 kr",
+          "First value."
+        ],
+        [
+          "West = 75 kr",
+          "Second value."
+        ],
+        [
+          "// @chart East, West",
+          "Show both results."
+        ],
+        [
+          "// @line East, West",
+          "Connect the results with a line."
+        ],
+        [
+          "// @grouped East, West",
+          "Group bars in pairs."
+        ]
+      ],
+      "tip": "Right-click a named result to add a chart. Use the same unit for all values. Renaming a value on its definition line also updates the chart."
+    },
+    {
+      "title": "Save and compare versions",
+      "examples": [],
+      "tip": "After the first save, Auto Save updates the file when you pause. Recovery drafts protect unsaved edits even with Auto Save off. Save a recovered draft manually. If recovery fails, save a copy now. Choose File changed on disk… to compare versions. Save a Copy… keeps both. Reload discards unsaved edits. Overwrite replaces the saved file. Use Find Original… to reconnect a moved file."
+    },
+    {
+      "title": "Work with Codex",
+      "examples": [],
+      "tip": "With the optional MCP connection, Codex can check a saved notebook in the working folder. Enable sharing in Settings to share open text and selection in this window, including unsaved changes. Review suggestions before applying them. Turn off sharing or close the document to disconnect."
+    },
+    {
+      "title": "Version and licenses",
+      "examples": [],
+      "tip": "Open About Linje Solve for the version, License and Third-Party Licenses. For Rust, select Rust standard library in the list and choose Open Rust Notices…"
+    }
+  ]
+}

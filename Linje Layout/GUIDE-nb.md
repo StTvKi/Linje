@@ -1,0 +1,144 @@
+# Brukerveiledning for Linje Layout
+
+Lag en side i Markdown, kontroller forhåndsvisningen og eksporter en søkbar PDF.
+
+Nye dokumenter får endelsen `.layout`. Du kan åpne en eksisterende `.folio`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.layout`-kopi.
+
+Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Oversikt** og **Verdier** ved siden av åpner hver sin liste. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
+
+Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
+
+I et nytt, tomt dokument kan du åpne en av de fem siste filene. **Tøm listen** fjerner bare snarveiene. Legg til innhold for å aktivere PDF-eksport. Hold pekeren over en understreket feil for å lese forklaringen.
+
+## Planlegg siden og behold en redigerbar fil
+
+1. Velg papir og retning. Bruk én side til en forside eller plakat. For lengre tekst kan du angi `mode: flow` i Defaults.
+2. Bruk uavhengige bokser i en Row til innhold ved siden av hverandre. Bruk spalter når teksten skal fortsette i neste spalte. I Layers ligger de siste boksene øverst. Sjekk både kilderekkefølgen og den ferdige siden.
+3. Lagre `.layout`-filen før du velger bilder. Ta vare på bildefilene sammen med den. Rett manglende koblinger og tekst som ikke får plass før eksport. Kontroller skrifter og linjeskift etter flytting til en annen maskin.
+4. Når du lager en bestilt forside, lagrer du det redigerbare oppsettet og velger så **Lagre og sett inn** for å sende en PDF tilbake. Endrer du oppsettet senere, må du eksportere på nytt og kontrollere forsiden i mottakerprogrammet.
+
+## Kom i gang
+
+Linje Layout starter med et tomt dokument og bruker valgene under **Innstillinger → Nye dokumenter**. I **Defaults** finner du innstillingene for **Contemporary** med Georgia, 25 mm marger og tre overskriftsstørrelser. Skriv under innstillingene eller velg **Boks** til venstre. Velg **Arkiv → Ny** for å starte på et nytt dokument.
+
+Vil du flytte en boks, markerer du Box-linjen, innstillingene med innrykk og teksten. Klipp ut med Command-X og lim inn mellom to bokser med Command-V. Bruk Command-C for å kopiere. Behold én Defaults-del øverst.
+
+Velg **Arkiv → Åpne eksempel**. Klikk på en boks i forhåndsvisningen for å finne teksten i kilden. Endre en overskrift og se hvordan teksten flytter seg. Velg **Lagre som…** for å beholde din egen kopi.
+
+Åpne Oversikt for å finne en bestemt boks, også når den er skjult av et annet lag. Dra i skillet mellom kilden og forhåndsvisningen for å gi den ene mer plass. Velg Vis → Tilpass til side for å tilbakestille zoom.
+
+Velg **Rediger → Finn** med Command-F. Enter eller Command-G går til neste treff. Shift-Enter går til forrige treff. Esc lukker søket. Velg Formater dokument eller Formater markering for å rydde innrykk. Command-Z angrer en endring.
+
+## Utseende og språk
+
+I Innstillinger kan du følge systemets utseende eller velge lys eller mørk visning. Under Redigering kan du endre tekststørrelsen i kildefeltet og vise ordtelling, linjenumre og innrykkslinjer. Ordtellingen for kilden tar med oppsettet. Visning teller teksten i det ferdige dokumentet.
+
+Velg English eller Norsk bokmål under Språk. Menyer og hjelp følger valget. Koden, eksemplene og teksten i dokumentet beholder språket sitt. Under Nye dokumenter velger du papirformat, retning og om teksten skal flyte over flere sider. Bruk Standard for å endre det åpne dokumentet.
+
+På Mac kan du åpne Tastatursnarveier under Redigering i innstillingene. Søk etter en kommando og klikk på snarveien. Trykk ønsket tastekombinasjon. Delete fjerner snarveien og Esc avbryter. Nullstill gjenoppretter standarden for én kommando.
+
+## Skriv og plasser tekst
+
+Velg Boks for å sette inn en tekstboks. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
+
+Velg Rad for flere bokser ved siden av hverandre med uavhengig innhold. Bruk Spalter når én tekst skal fortsette fra venstre spalte til høyre. Automatisk høyde lar teksten vokse. Velg Flyt for lengre dokumenter. Del store grupper som ikke får plass på én side.
+
+Klikk på en boks og velg Endre boks for å duplisere, flytte eller endre den. Mange av de samme valgene finnes ved å høyreklikke på boksen. Med Lag kan du legge tekst over en figur eller et bilde. Første boks ligger bakerst. Dekkevnen gjelder hele boksen. Legg teksten i en egen boks over bakgrunnen hvis bare bakgrunnen skal være gjennomsiktig.
+
+Velg **Linje** for å sette inn en vannrett linje. Endre tykkelsen ved å skrive et mål i mm. Høyreklikk på linjen for å velge en annen farge eller linjestil.
+
+## Skrift, farger og bilder
+
+Plasser markøren i en overskrift eller et avsnitt og velg Skrift. Sammenlign skriftene og juster størrelsene. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Redigering i kilden lukker typografivinduet og forkaster valg som ikke er tatt i bruk.
+
+Skriv starten på et skriftnavn etter body eller headings. Velg et forslag med piltastene og trykk Tab eller Enter. Start Linje Layout på nytt etter at du har installert skrifter. Bruk Hjelp → Kort om syntaks for å finne eksempler på skrift, farger og figurer.
+
+## Sett inn eller reparer et bilde
+
+Lagre dokumentet først. Sett markøren i en boks og klikk på **Bilde** over **Linje** i venstre panel, eller velg **Sett inn → Bilde…**. Velg **Ny bildeboks** for en egen boks til slutt. Bruk **Velg bilde…** for å forhåndsvise PNG, JPEG eller WebP. **Kopier og sett inn** kopierer eksterne filer til et ledig navn ved siden av dokumentet. **Sett inn** kobler til en eksisterende lokal fil.
+
+Skriv **Alternativ tekst** på dokumentets språk i **Bilder**. Beskriv det leseren trenger å vite. «Gangbrua i øst er stengt til mai» sier mer enn «Kart». Velg **Dekorativt bilde** når bildet ikke tilfører informasjon. Lar du begge stå tomme, får du en påminnelse i dialogen. Du kan fortsatt eksportere.
+
+Velg et bilde i listen for å endre beskrivelsen senere. Trykk på **Bruk** når du er ferdig. Sjekk beskrivelsen når du bytter bilde. Velg en merket kobling i dialogen **Bilder** for å erstatte bildet eller fjerne koblingen. Bildefilen blir liggende når du fjerner koblingen eller angrer. Ta med bildene når du flytter dokumentet.
+
+## Delte verdier og boksstiler
+
+Åpne Verdier og velg + Ny verdi. Gi en farge, skrift eller størrelse et kort navn. Velg Bruk ved verdien for å knytte den til en egenskap på valgt boks eller i Defaults. Klikk på navnet for å endre alle forekomstene. Under Gjentatte innstillinger kan du samle like valg med Del.
+
+Velg en boks og klikk på + Ny stil. Gi stilen et navn med stor forbokstav. Legg til egenskaper og velg om stilen skal brukes på boksen med en gang. Velg en annen boks og klikk på Bruk ved stilen. Velg om lokale innstillinger skal beholdes eller erstattes. En boks kan ha én navngitt stil.
+
+## PDF-metadata og kontroll
+
+Legg til én innrykket linje per felt i **Defaults**, for eksempel **pdf author: Liv Berg**. Se eksemplet under **PDF-metadata** i syntaksveiledningen. Eldre versjoner kan melde at disse egenskapene er ukjente. Feltene lagres i PDF-egenskapene og XMP.
+
+Før lagring åpner Linje den ferdige PDF-en på nytt i minnet og kontrollerer sidetall, sideformat, metadata og innebygde skrifttyper, også i innlagte sider. Ved feil stopper eksporten og en eventuell tidligere fil beholdes. Kontrollen sertifiserer ikke PDF/A, PDF/UA eller PDF/X. Det lokale MCP-verktøyet **inspect_pdf** viser metadata, språk, om XMP finnes, skrifttyper, antall lenker og om en lagret PDF har bokmerker.
+
+Revisjonen i PDF-egenskapene er uavhengig av versjonsnummeret du skriver på siden. Kontroller begge før publisering. Hvis revisjonen er fylt ut, tar arkivkopien med en beskrivelse av XMP-feltet. Opplysningene kan leses lokalt. Hold sensitive opplysninger utenfor disse offentlige feltene.
+
+## Lag en arkivkopi
+
+Velg **Fil → Eksporter PDF/A-2b…** for å lagre en arkivkopi av gjeldende dokument. **Lagre og sett inn** sender fortsatt en vanlig PDF til Linje Writer eller Binder. Velg arkivformatet ved eksport av det ferdige dokumentet. Valget gjelder bare denne eksporten. Ta vare på den redigerbare originalen separat.
+
+Linje bygger inn en sRGB-fargeprofil og kontrollerer arkivmetadata og ressurser før lagring. Bildekanter kan se litt annerledes ut fordi PDF/A slår av interpolering av bilder. Krever arkivet dokumentasjon på samsvar, kan du validere den ferdige filen med PDF/A-2b-profilen i veraPDF.
+
+## Lag en trykkopi
+
+Velg **Fil → Eksporter PDF/X-4…**. For en forside som sendes til Linje Writer eller Binder velger du trykkformat ved eksport av den ferdige publikasjonen. Velg trykkeriets CMYK-profil for riktig papir og trykkmetode (.icc eller .icm), og lagre en egen PDF. Linje bygger inn profilen og beholder fargestyrt RGB-innhold for konvertering hos trykkeriet.
+
+Sideformatet blir ferdig beskåret størrelse. Linje legger ikke til utfall eller skjæremerker. Lenketekst er synlig, men lenkene er ikke aktive i trykkopien. Be trykkeriet kontrollere filen før trykk, særlig hvis de krever utfall eller bare CMYK.
+
+Fargene kan se annerledes ut når PDF-leseren simulerer trykk, særlig der gjennomsiktige lag overlapper. Kontroller den lagrede trykkopien med trykkeriets profil. Be om prøvetrykk når fargene er avgjørende.
+
+Les **Trykkontroll for PDF/X-4** før du lagrer. Sjekk ferdigformat, trykkprofil, registrerte fargerom og innebygde skrifttyper. Se over sidene med gjennomsiktighet eller ufullstendig kontroll. Linje måler hvert bilde i størrelsen det får på trykk. Under 300 ppi kan du vurdere et bilde med flere piksler eller gjøre bildet mindre i dokumentet. Følg trykkeriets råd om oppløsning.
+
+Du kan fortsette etter et råd eller avbryte før PDF-en skrives. Feil i blant annet trykkprofil eller innebygging av skrifttyper stopper eksporten.
+
+Hvis Linje avviser profilen, be trykkeriet om en komplett CMYK-trykkprofil i ICC v2- eller v4-format. Med det lokale verktøyet **inspect_pdf** kan du sjekke **pdf_details.print** i den lagrede kopien. Sammenlign **profile.sha256** med kontrollsummen til profilen fra trykkeriet. I en trykkopi fra Linje skal **trim_matches_media_pages** være lik antall sider.
+
+## Leserekkefølge i PDF
+
+Eksporterte PDF-er er ennå ikke testet manuelt med VoiceOver på macOS eller NVDA på Windows. Automatiske kontroller undersøker dokumentstrukturen. Hvordan skjermleserne leser opp innholdet og håndterer navigering, er fortsatt uavklart.
+
+Bruk Markdown-overskrifter for å lage bokmerker i PDF-en. Hver overskrift gir ett bokmerke med hele tittelen, også når den går over flere linjer. Bokmerket peker på første linje. Hvis teksten eller boksen er rotert, peker det på boksen. Fet skrift alene gir ikke bokmerker.
+
+Ved eksport får overskrifter og avsnitt automatisk PDF-tagger for skjermlesere. Bruk Markdown-overskrifter fra nivå 1 til 6. PDF-taggene starter på H1 og fyller ut sprang i nivåene på tvers av bokser og sider. To overskrifter med ### etter en overskrift med # får begge H2. Skriftstørrelsene beholdes. Ordne boksene i ønsket leserekkefølge i kilden, særlig når de overlapper. Teksten leses nedover én spalte før den fortsetter i neste. Teksten i en delvis gjennomsiktig boks grupperes som én enhet i PDF-en. Legg overskrifter i egne bokser når du bruker gjennomsiktighet.
+
+Bruk Markdown-lister for å bevare listepunktene og nivåene i PDF-en. Velg full opasitet på boksen slik at hvert punkt får sin egen tagg.
+
+Bakgrunner, skillelinjer og dekorative bilder holdes utenfor leserekkefølgen. Et bilde med beskrivelse får en egen Figure-tagg før teksten i boksen. Den alternative teksten er for skjermlesere. Legg til en synlig bildetekst separat. Når du setter inn forsiden som en fast PDF-side i et annet program, følger ikke taggene med.
+
+Linje legger til Unicode-tabeller for MacRoman og støttede asiatiske tegnsett når skriften mangler en slik tabell. På macOS bruker Linje også teksten bak enkelttegn til å fylle hull i Unicode-tabellene for enkelte TrueType-skrifter. Linje hopper over tvetydige tilfeller. Dette hjelper PDF-lesere med søk og kopiering. I **inspect_pdf** viser **fonts_without_to_unicode** hvilke skrifter som mangler en eksplisitt tabell.
+
+Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under **pdf_details.headings** viser **by_level** antall overskrifter på hvert nivå fra H1 til H6 i hele filen. **level_jumps** teller sprang over nivåer. **first_jump** viser hvor det første spranget er. Er **headings** null, mangler strukturen eller kan ikke leses. Kontroller leserekkefølgen med en skjermleser før deling.
+
+## Lagre og eksporter
+
+Lagre som .layout for å kunne redigere videre. Autolagring oppdaterer en lagret fil omtrent 1,5 sekunder etter siste endring. Nye og gjenopprettede dokumenter må lagres manuelt først. Klikk på Autolagring i statuslinjen for å slå funksjonen av eller på. Knappen for synkronisering styrer om kilden og forhåndsvisningen ruller sammen.
+
+Linje Layout beskytter endringer med et lokalt utkast også når autolagring er av. Ved gjenoppretting åpnes en ulagret kopi.
+
+Klikk på et varsel for å gå til linjen. Velg **Vis → Feil i dokumentet** eller trykk Command-4 for hele listen. Kopier alt eller lagre en egen rapport. Hvis tekst ikke får plass, kan du øke høyden eller velge automatisk høyde. Rett alle feil før du velger Eksporter PDF. Bruk en egen PDF-fil og behold kildefilen.
+
+## Sammenlign versjoner
+
+Velg **Filen er endret på disken…** og bla gjennom forskjellene mellom teksten i vinduet og den lagrede filen. **Lagre en kopi…** beholder begge versjonene. **Last inn på nytt** forkaster ulagrede endringer. **Overskriv** erstatter filen på disken. **Avbryt** lar dokumentet stå åpent.
+
+## Forside til Linje Writer eller Linje Binder
+
+Start forsidearbeidet fra dokumentet eller prosjektet. Linje Layout åpner en mal med riktig stil, papirformat og retning. Behold én side. Velg Lagre og sett inn og lagre PDF-filen sammen med dokumentet eller prosjektet. La vinduet Tittelside i Linje Writer stå åpent og bekreft PDF-en med Sett inn eller Oppdater. I Binder ser du gjennom valget før du bruker det. Bare eksporter PDF lager en kopi uten å sette den inn.
+
+## Arbeid med Codex
+
+Be for eksempel om «Bruk Linje Layout via MCP til å skrive og sette opp en invitasjon. Lever en redigerbar .layout-fil og en PDF.» Codex skriver teksten og plasserer den i bokser i Linje Layout. Be Codex gjenbruke stiler og felles verdier, sjekke at teksten får plass og kontrollere den eksporterte PDF-en.
+
+En lokal MCP-klient med tilgang til arbeidsmappen kan arbeide med lagrede filer og kontrollere en eksportert PDF. For å dele åpne endringer må du åpne en lagret fil i arbeidsmappen og velge Del åpen tekst og markering via MCP under Deling. Valget gjelder dette vinduet og inkluderer ulagrede endringer.
+
+Be klienten lese teksten med read_open_document og foreslå en endring med propose_open_edit. Se gjennom forslaget og forkast det eller bruk det som én handling du kan angre. Hvis teksten endres i mellomtiden, be om et nytt forslag. Slå av delingen eller lukk dokumentet for å koble fra.
+
+## Kontroller en lagret PDF med Codex
+
+Be om sideantall, papirformat og tekst med inspect_pdf. Første side har nummer 1. Bruk preview_pdf for å se den lagrede siden. På Windows kan en importert side mangle tekst som kan hentes ut. Kontroller derfor bildet av siden. På Windows bruker MCP prosessoren til å tegne PDF-sidene. Ved import av komplekse sider bør du også kontrollere skrifter og gjennomsiktighet i PDF-leseren mottakeren bruker.
+
+## Versjon og lisenser
+
+Åpne **Om Linje Layout** for å se versjonsnummeret, **Lisens** og **Tredjepartslisenser**. Velg **Standardbiblioteket i Rust** i listen og trykk på **Åpne lisensmerknader for Rust…**.

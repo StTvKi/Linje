@@ -1,0 +1,93 @@
+Defaults
+  mode: flow
+  margin: 16
+  space: 7
+  gap: 5
+  radius: 3
+  font: 12
+
+Style Metric
+  fill: mist
+  pad: 6
+  accent: blue
+  accent width: 4
+  accent side: top
+
+Row
+  ink: teal
+  font: 10
+
+  Box
+
+    **HARBOUR    /    OPERATIONS**
+
+  Box
+    align: right
+
+    **Q3    /    SERVICE REPORT**
+
+End Row
+
+Box
+  fill: navy
+  pad: 11
+  font: 18
+
+# A shorter crossing
+The new east pier puts the city centre within walking distance of the water.
+
+End Box
+
+Row
+
+  Box Metric
+
+    # 12 min
+    Average crossing
+
+  Box Metric
+
+    # 2,840
+    Daily passengers
+
+  Box Metric
+    fill: mint
+    accent: teal
+
+    # 86%
+    On foot or by bike
+
+End Row
+
+## What changed on the waterfront
+
+Row
+  gap: 9
+
+  Box
+    weight: 2
+
+    The first ferry now meets the morning train. At the east pier, a step-free path leads straight to the market square.
+
+    Crews tested the route with wheelchair users and parents with pushchairs. Their feedback helped us move the ticket readers away from the narrowest part of the ramp.
+
+  Box
+    fill: sand
+    pad: 6
+
+    ### Next quarter
+    - Add cycle racks
+    - Run late on Fridays
+    - Test winter lighting
+
+End Row
+
+Box
+  border: teal
+  border width: 0.5
+  accent: teal
+  accent width: 4
+  pad: 7
+
+### Decision requested
+Approve a six-week trial of evening sailings. The team will report passenger numbers and operating costs in December.

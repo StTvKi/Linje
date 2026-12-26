@@ -1,0 +1,71 @@
+Defaults
+  margin: 16
+  space: 6
+  gap: 5
+  pad: 7
+  radius: 4
+  body: Georgia
+  headings: Baskerville
+  font: 12
+
+Box
+  fill: navy
+  pad: 10
+  radius: 8
+  font: 16
+
+# Letters from the coast
+An open weekend at North Quay Press
+
+Row
+  fill: mist
+  body: Helvetica Neue
+  headings: auto
+  valign: middle
+
+Box
+
+## Saturday
+10.00 to 16.00
+
+Box
+  fill: mint
+
+## Sunday
+11.00 to 15.00
+
+Box
+  fill: sand
+
+## Studio 4
+Free entry
+
+End Row
+
+Box
+  pad: 0
+  columns: 2
+
+## Where ink meets paper
+
+The tide is almost at the studio door when we open the shutters. Inside, a line of wooden letters waits on the stone. Choose a few and set your name, a place or a short message.
+
+## A print to take home
+
+Our printers will help you lock the letters into a frame and roll out a **thin layer of ink**. Turn the wheel slowly and lift the paper by one corner. Leave the print to dry while you *explore the quay*.
+
+Box
+  fill: teal
+  radius: 0
+  body: Palatino
+
+### Find the workshop
+Walk along the water past the ferry landing. Look for the blue door beneath the clock.
+
+Box
+  align: center
+  pad: 0
+  body: Menlo
+  font: 9
+
+NORTH QUAY PRESS   /   04   /   OPEN STUDIO

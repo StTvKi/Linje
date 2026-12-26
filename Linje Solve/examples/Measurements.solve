@@ -1,0 +1,20 @@
+// tall-layout {"digits":2,"formulas":true,"letter":false,"style":0}
+# Garden studio
+Interior measurements for the workshop.
+
+## Floor and walls
+Floor = 4 m × 3 m
+Height = 2,5 m
+! Volume = Floor × Height[^1]
+
+## Round window
+Radius = 0,6 m
+! Glass = π × Radius²[^2]
+
+## Materials
+Timber = 800 NOK
+Glass panel = 450 NOK
+! Total = sum()
+
+[^1]: Measured below the ceiling beams.
+[^2]: Excludes the frame.

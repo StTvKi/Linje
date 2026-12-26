@@ -1,0 +1,35 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 21
+  space: 4
+  body: Times New Roman
+  align: center
+  ink: 1C1C1C
+
+Box
+  y: 67
+  line style: solid
+  height: 0.45
+  fill: 313131
+
+Box
+  h1: 33
+  font: 17
+
+# Document title
+Subtitle
+
+Box
+  line style: solid
+  height: 0.25
+  fill: AAAAAA
+
+Box
+  font: 10.5
+  ink: 3E3E3E
+
+Author
+
+*Department, Institution*

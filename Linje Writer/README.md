@@ -1,0 +1,92 @@
+# Linje Writer
+
+Version 1.14.0 · Development build · [Project status](../README.md#project-status)
+
+Write in Markdown and publish as PDF.
+
+[User guide](help/user-guide.md) · [Brukerveiledning](help/user-guide-nb.md) · [Markdown examples](help/markdown.md) · [Hurtigguide for Markdown](help/markdown-nb.md)
+
+Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
+
+## Build and open
+
+Build from the [Linje workspace](../README.md) with stable Rust and the [platform tools](../BUILD.md).
+
+| System | Build from the workspace root | Open |
+| --- | --- | --- |
+| macOS 13 or later | `"./Linje Writer/build.sh"` | `dist/macos/Linje Writer.app` |
+| Windows 11 x64 | `& ".\Linje Writer\BYGG.cmd" -Starttest -Eksempler` | Extract the Linje Writer ZIP in `dist/windows` and run `Linje Writer.exe`. |
+
+## Try Linje Writer
+
+1. Choose **File → New Document** and type `# Workshop`, a blank line and a short paragraph.
+2. Open **Preview** and try **Contemporary** in **Layout & Export**. For a ready-made comparison table, start with **New from Template… → Decision Brief**. Click the warning count in the status bar to review issues. Select a warning to visit its source or the page settings.
+3. Save the Markdown file, then choose **Export PDF** to create a separate PDF.
+
+## Set up a writing session
+
+Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. With tabs off, opening a file from the system reuses an untouched blank window or opens another window. Hiding the tab bar leaves its documents open.
+
+For English menus and Norwegian spelling and callout titles, keep the display language in English and choose **Norsk bokmål** under **Layout & Export → Advanced Settings → Document language**. In the source, keep tags such as `[!TIP]` in English. Use **Tools** and **Outline** independently. **Fit** follows the window, while a percentage stays fixed.
+
+## Working with files
+
+Enable **Open documents in tabs** in Settings or use **View → Tab Bar** for the current window. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
+
+Choose **Notes** to insert a note. In **Layout & Export → Advanced Settings → Notes**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
+
+Choose **File → Save As…** to save a copy or replace an existing file after confirmation. Open previously saved templates under **New from Template… → My Templates**.
+
+Keep the `linje:document` comment with the text to preserve page settings. Move local images and linked PDF covers with the Markdown file. Check the preview after moving the document. External images require permission to load.
+
+In Linje Solve, choose **Copy as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
+
+Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Local drafts remain active when Auto Save is off. If the file changes on disk, compare versions and save a separate copy to keep both.
+
+## Document structure
+
+Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.
+
+Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip numbering for its section or `{-toc}` to omit that heading from all contents lists. Combine them as `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
+
+## Word export
+
+Choose **File → Export Word Document…** or **Word Document** from the arrow beside **Export PDF** in **Layout & Export**. Export a separate `.docx` from the current text and keep the Markdown source. Word lays out the pages again. Check heading styles, page breaks, tables, links, running fields and footnotes before sharing.
+
+The selected document style supplies fonts, heading levels, colours, spacing, table rules and shading. Linje Writer also exports your body text size, line spacing and paragraph spacing. Quotes, callouts, code, captions and notes use editable styles. DOCX uses a single column even for Editorial, square callout corners and a common typeface for contents entries. The recipient’s application can substitute missing fonts. Use PDF when exact page layout matters.
+
+Bulleted and numbered lists use Word numbering for up to nine levels. Task checkboxes keep their checked or unchecked state. Linje Writer embeds local images and external images already loaded with your permission. Alternative text stays with the image and standalone captions remain editable. The generated title page stays editable. Update the entire table of contents in Word after changing headings or pagination.
+
+Word export keeps footnotes and endnotes in separate series. Choose one destination for endnotes, either chapter end or document end. Repeated references use Word cross-reference fields. Chapters that need a section break for notes start a new page. In [Apple Pages](https://support.apple.com/guide/pages/tanbb3f4cb/mac), mixed notes can merge into one series and change the numbers. Use one note type when sharing with Pages.
+
+For readers using Pages, put footnote references in text below the table. Pages 14.5 dropped a footnote referenced in a table cell during import. Linje Writer keeps the native reference in the cell and the definition in the Word file.
+
+Linje Writer exports supported inline and display equations as Office Math. This includes fractions, roots, scripts, accents and matrices. Calculated table results remain fixed values. An unsupported display equation stops export and the message shows the start of the expression.
+
+Linje Writer embeds supported Mermaid flowcharts, sequence diagrams, pie charts and Gantt charts as PNG images in the document style. You can move or resize the image in Word. Edit the diagram in the Markdown source and export again to change its contents. Check the original labels and explain important relationships in the surrounding text.
+
+Missing images, invalid or unsupported Mermaid blocks, linked PDF covers and some note and link types stop the export. See the [English guide](help/user-guide.md#export-a-word-document) or [Norwegian guide](help/user-guide-nb.md#eksporter-et-word-dokument) for the limits. Manual testing in Microsoft Word is pending.
+
+## PDF output in the current source
+
+Use **Layout & Export → Advanced Settings → PDF metadata** to review public details. In **Header & Footer**, use **+** to mix PDF fields such as `{pdf.revision}` with text and page numbers. Values marked **Binder** follow the saved document control fields. Test heading bookmarks, descriptive links, image descriptions and note return links in the saved PDF. Linked cover pages keep their appearance but lose their original navigation and tags. For several documents, review the selection and warnings in **Batch Export**.
+
+Manual testing of exported PDFs with VoiceOver and NVDA is still pending. See the [screen reader test plan](../BUILD.md#manual-screen-reader-tests).
+
+Use regular PDF for interactive reading, PDF/A-2b for an archive copy or PDF/X-4 with the printer’s CMYK profile. Review the PDF/X-4 preflight before saving. It lists the trim size, embedded fonts, detected colour spaces and image resolution at print size. Print copies have no active links or added bleed. Review the [output choices and limits](../README.md#choose-a-pdf).
+
+## Optional Codex integration
+
+Ask Codex to write a standalone report through Linje Writer MCP and deliver both Markdown and PDF. No existing file is required. Reuse metadata such as `{pdf.author}` for running text. Keep the layout comment intact and review changes to open text in the editor.
+
+Enable sharing in Settings for this window only to include unsaved text. See [Codex and MCP](../BUILD.md#codex-and-mcp) for setup and access to saved files.
+
+## Development
+
+Run `cargo test --locked -p linje-writer` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
+
+## License
+
+Personal and commercial use is free. You can sell your work. Selling the software or its code, charging for access or bundling it with a product for sale requires written permission.
+
+Open **About Linje Writer** for the version, [Linje Community License 1.0](../LICENSE) and **Third-Party Licenses**. Each build includes the applicable entries from the [workspace inventory](../legal/THIRD-PARTY.txt).

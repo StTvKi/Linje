@@ -1,0 +1,45 @@
+Defaults
+  font: 11
+  h1: 28
+  h2: 19.5
+
+Style Caption
+  h3: 14
+
+# Title
+Body
+
+## Section
+Body
+
+Row
+  font: 12
+  h3: 16
+
+  Box Caption
+
+    ### Caption
+    Body
+
+  Box
+    h3: auto
+    font: 11
+
+    ### Relative
+    Body
+
+End Row
+
+Box
+  h4: 18
+  h5: 17
+  h6: 16
+
+#### Fourth
+Body
+
+##### Fifth
+Body
+
+###### Sixth
+Body

@@ -1,0 +1,278 @@
+//! Reuse immutable lines, never page positions or the contents of linked files.
+use super::*;
+use std::cell::RefCell;
+
+/// One document's preview. Publishing and printing use Paper::compose directly.
+#[derive(Default)]
+pub struct PreviewLayout {
+    style: Option<crate::document::DocumentStyle>,
+    language: Option<String>,
+    lines: Rc<RefCell<Paragraphs>>,
+}
+
+impl PreviewLayout {
+    pub fn compose(
+        &mut self,
+        document: &Document,
+        blocks: &[Block],
+        date: &str,
+        remote_images: Option<&dyn RemoteImages>,
+        language: Option<&str>,
+    ) -> Paper {
+        let settings = document.output_settings();
+        if self.style != settings.document_style || self.language.as_deref() != language {
+            self.style = settings.document_style;
+            self.language = language.map(str::to_owned);
+            self.lines = Rc::default();
+        }
+        let paper = Paper::compose_settings(
+            document,
+            &settings,
+            blocks,
+            date,
+            remote_images,
+            language,
+            &[],
+            Some(&self.lines),
+        );
+        self.lines.borrow_mut().finish();
+        paper
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Paragraphs {
+    entries: HashMap<Paragraph, Cached>,
+    #[cfg(test)]
+    hits: usize,
+    line_count: usize,
+    bytes: usize,
+}
+
+struct Cached {
+    lines: Vec<Line>,
+    used: bool,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct Paragraph {
+    face: Face,
+    digits: Digits,
+    size: u64,
+    width: u64,
+    indent: u64,
+    runs: Vec<RunKey>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct RunKey {
+    text: String,
+    source: Range<usize>,
+    bold: bool,
+    italic: bool,
+    code: bool,
+}
+
+impl Paragraph {
+    fn bytes(&self) -> usize {
+        self.runs.iter().map(|r| r.text.len()).sum()
+    }
+
+    fn new(
+        spans: &[Span],
+        face: Face,
+        digits: Digits,
+        size: f64,
+        width: f64,
+        indent: f64,
+    ) -> Option<(Self, usize)> {
+        if spans.len() > 16 || spans.iter().map(|s| s.text.len()).sum::<usize>() > 8192 {
+            return None;
+        }
+        let origin = spans.first()?.source.as_ref()?.start;
+        let mut runs = Vec::with_capacity(spans.len());
+        for span in spans {
+            // Keep attachments, decorations, links and generated text on the
+            // normal path. New span attributes must be considered here too.
+            let Span {
+                text,
+                bold,
+                italic,
+                code,
+                source: Some(source),
+                strike: false,
+                underline: false,
+                highlight: false,
+                script: 0,
+                footnote: None,
+                math: None,
+                tokens,
+                link: None,
+                book_target: None,
+                title: None,
+                image: None,
+                image_width: None,
+            } = span
+            else {
+                return None;
+            };
+            if !tokens.is_empty() || source.start < origin || source.end < source.start {
+                return None;
+            }
+            runs.push(RunKey {
+                text: text.clone(),
+                source: source.start - origin..source.end - origin,
+                bold: *bold,
+                italic: *italic,
+                code: *code,
+            });
+        }
+        Some((
+            Self {
+                face,
+                digits,
+                size: size.to_bits(),
+                width: width.to_bits(),
+                indent: indent.to_bits(),
+                runs,
+            },
+            origin,
+        ))
+    }
+}
+
+impl Paragraphs {
+    // Bound retained native lines and input text per tab. Discard paragraphs
+    // absent from the latest layout, including deleted and superseded text.
+    fn finish(&mut self) {
+        self.entries.retain(|key, cached| {
+            if std::mem::take(&mut cached.used) {
+                return true;
+            }
+            self.line_count -= cached.lines.len();
+            self.bytes -= key.bytes();
+            false
+        });
+    }
+
+    fn lines(
+        &mut self,
+        key: Paragraph,
+        origin: usize,
+        shape: impl FnOnce() -> Vec<Line>,
+    ) -> Vec<Line> {
+        if let Some(cached) = self.entries.get_mut(&key) {
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+            cached.used = true;
+            let mut lines = cached.lines.clone();
+            for line in &mut lines {
+                line.source = line.source.map(|offset| offset + origin);
+            }
+            return lines;
+        }
+        let lines = shape();
+        let bytes = key.bytes();
+        if !lines.is_empty()
+            && self.line_count + lines.len() <= 4096
+            && self.bytes + bytes <= 512 * 1024
+        {
+            let mut relative = lines.clone();
+            for line in &mut relative {
+                line.source = line.source.map(|offset| offset - origin);
+            }
+            self.line_count += lines.len();
+            self.bytes += bytes;
+            self.entries.insert(
+                key,
+                Cached {
+                    lines: relative,
+                    used: true,
+                },
+            );
+        }
+        lines
+    }
+}
+
+impl Typesetter {
+    pub(super) fn prose_lines(
+        &mut self,
+        spans: &[Span],
+        face: Face,
+        size: f64,
+        width: f64,
+        first_indent: f64,
+    ) -> Vec<Line> {
+        if let Some(cache) = self.paragraphs.clone()
+            && let Some((key, origin)) =
+                Paragraph::new(spans, face, self.digits, size, width, first_indent)
+        {
+            return cache.borrow_mut().lines(key, origin, || {
+                self.shape_prose(spans, face, size, width, first_indent)
+            });
+        }
+        self.shape_prose(spans, face, size, width, first_indent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{document::DocumentStyle, markdown};
+
+    #[test]
+    fn preview_reuses_only_current_prose_and_rebases_unicode_offsets() {
+        let mut layout = PreviewLayout::default();
+        let paragraph = "Blåbær og **epler** 🍎, litt `kode` og *kursiv* i teksten. ".repeat(2);
+        let mut document = Document::from_markdown(&format!(
+            "# Tittel\n\n{paragraph}\n\n<!-- linje:pagebreak -->\n\n{paragraph}\n\nEn [lenke](https://example.org) og en note[^1].\n\n[^1]: Fotnote"
+        ));
+        for step in 0..8 {
+            match step {
+                1 => document.text.insert_str(0, "Nytt 🍎 avsnitt.\n\n"),
+                2 => document.text = document.text.replacen("**epler**", "*epler*", 1),
+                3 => document.settings.layout.left = Some(125.),
+                4 => document.settings.layout.body_size = Some(14.),
+                5 => document.settings.document_style = Some(DocumentStyle::Editorial),
+                7 => document.text.clear(),
+                _ => {}
+            }
+            let language = if step < 6 { Some("nb") } else { Some("en") };
+            let blocks = markdown::parse_shared(&document.text, None);
+            let fresh = Paper::compose(&document, &blocks, "", None, language);
+            let warm = layout.compose(&document, &blocks, "", None, language);
+            assert_eq!(warm.page_count(), fresh.page_count());
+            for page in 0..fresh.page_count() {
+                assert_eq!(
+                    warm.inspect_layout(page + 1).unwrap(),
+                    fresh.inspect_layout(page + 1).unwrap()
+                );
+                for dark in [false, true] {
+                    assert!(
+                        warm.preview(page, dark, 256).pixels()
+                            == fresh.preview(page, dark, 256).pixels()
+                    );
+                }
+            }
+            assert_eq!(warm.source_positions.len(), fresh.source_positions.len());
+            for anchor in &fresh.source_positions {
+                let p = anchor.position;
+                assert_eq!(
+                    warm.source_at(p.page, 100., p.y),
+                    fresh.source_at(p.page, 100., p.y)
+                );
+            }
+            let cache = layout.lines.borrow();
+            if step == 0 {
+                assert!(cache.hits > 0);
+            }
+            if step == 7 {
+                assert!(cache.entries.is_empty());
+                assert_eq!((cache.bytes, cache.line_count), (0, 0));
+            }
+        }
+    }
+}

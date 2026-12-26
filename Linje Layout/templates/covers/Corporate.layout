@@ -1,0 +1,43 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 20
+  space: 5
+  body: Helvetica Neue
+  ink: navy
+
+Box
+  y: 74
+  line style: solid
+  height: 0.6
+  fill: navy
+
+Box
+  font: 31
+
+Document title
+
+Box
+  font: 15
+  ink: charcoal
+
+Subtitle
+
+Row
+  fill: mist
+  ink: slate
+  pad: 4
+  gap: 0
+  font: 10.5
+
+  Box
+
+    **Author**
+
+  Box
+    align: right
+
+    Organization
+
+End Row

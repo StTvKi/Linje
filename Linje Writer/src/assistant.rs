@@ -1,0 +1,123 @@
+use ark_desktop::{document::Document, export, markdown, mcp, native, paper};
+use serde_json::{Value, json};
+use std::io;
+
+// Only suggest an unambiguous, whole-field match. Short titles, escaped tokens
+// and deliberate fixed wording must survive every inspection and save.
+fn field_suggestions(doc: &Document) -> Vec<Value> {
+    let settings = doc.output_settings();
+    let mut metadata = settings.pdf_metadata.clone();
+    let fields = metadata.fields();
+    let mut suggestions = Vec::new();
+    for (name, margin) in [("header", &settings.header), ("footer", &settings.footer)] {
+        for (side, text) in [
+            ("left", &margin.left),
+            ("center", &margin.center),
+            ("right", &margin.right),
+        ] {
+            if text.trim().is_empty() || text.contains(['{', '}']) {
+                continue;
+            }
+            let mut matches = fields.iter().filter(|(_, _, value)| value.trim() == text);
+            if let Some((key, _, _)) = matches.next()
+                && matches.next().is_none()
+            {
+                suggestions.push(json!({
+                    "field":format!("{name}.{side}"),
+                    "token":format!("{{pdf.{key}}}"),
+                }));
+            }
+        }
+    }
+    suggestions
+}
+
+const EDITOR: mcp::Editor = mcp::Editor {
+    extensions: native::MARKDOWN_EXTENSIONS,
+    guide: include_str!("../help/user-guide.md"),
+    source_description: "Complete Markdown you write for Linje Writer. Use a leading linje:document JSON comment for layout. Place <!-- linje:contents --> or <!-- linje:title 1 --> on separate lines. Use title_pages keyed by positive number for all markers. Place the first title on a line too. A list can specify scope, depth and title, e.g. <!-- linje:contents local 3 | Overview -->. End a heading with {-toc} to omit it from lists, {-} to omit numbering, or both. Reuse a number to repeat a page. See guide for local contents. Set pdf_metadata once and reference it in headers and footers, e.g. {pdf.author}. See guide for example_source.",
+    inspect_description: "Inspect one Linje Writer draft or saved document. Check headings, words, settings and optional details.field_suggestions for literal header or footer text that could use metadata.",
+    example_source: r#"<!-- linje:document
+{"document_style":"contemporary","numbered_headings":true,"pdf_metadata":{"title":"Field notes","author":"Example author"},"header":{"left":"{pdf.title}","right":"{pdf.author}"},"footer":{"right":"Page {page} of {pages}"}}
+-->
+
+# Observations
+
+The tide covered the lower steps by noon.
+"#,
+    compose: |source, path| {
+        let mut doc = Document::from_markdown(source);
+        doc.path = Some(path.to_owned());
+        let blocks = markdown::parse(&doc.text, Some(path));
+        let content = markdown::EditorContent::from_blocks(&blocks);
+        let mut issues = export::issues(&doc, &blocks, None);
+        let paper = paper::Paper::compose(&doc, &blocks, &paper::today(), None, None);
+        if let Some(e) = paper.cover_error() {
+            issues.insert(e.to_string());
+        }
+        let headings: Vec<_> = content
+            .headings
+            .iter()
+            .map(|h| json!({"title": h.title, "level": h.level}))
+            .collect();
+        Ok(mcp::Output {
+            paper,
+            issues: issues.into_iter().collect(),
+            details: json!({
+                "settings":doc.settings, "words":content.word_count, "headings":headings,
+                "field_suggestions":field_suggestions(&doc),
+            }),
+        })
+    },
+};
+pub fn serve() -> io::Result<()> {
+    mcp::Server {
+        name: env!("CARGO_PKG_NAME"),
+        version: env!("CARGO_PKG_VERSION"),
+        instructions: "Linje Writer creates standalone Markdown documents and PDFs. For a writing request, you draft the requested prose in Markdown and pass it as source. No existing file or Binder project is needed. \
+            Start with guide. Use native styles, headings, contents, notes and page fields. Reuse metadata such as {pdf.author} in headers and footers. Check details.field_suggestions and preserve intentional fixed wording. \
+            Use inspect_document, validate and preview. Create a requested .md with save_document and use that path and revision for export_pdf. For edits preserve the linje:document comment and use patch_document with revision.",
+        catalog: EDITOR.catalog(),
+        call: |root, name, args| EDITOR.call(root, name, args),
+    }
+    .serve()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_suggests_only_unique_literals_from_effective_metadata() {
+        let doc = Document::from_markdown(
+            r#"<!-- linje:document
+{"pdf_metadata":{"title":"Annual report","author":"Local","organization":"North","subject":"North","number":"X-42","revision":"1.2"},
+"studio":{"document_control":true,"author":"Åse"},
+"header":{"left":"Annual","center":"Local","right":"Åse"},
+"footer":{"left":"North","center":"X-42","right":"Rev. 1.2 · {page}"}}
+-->
+
+Test"#,
+        );
+        assert_eq!(
+            field_suggestions(&doc),
+            vec![
+                json!({"field":"header.right","token":"{pdf.author}"}),
+                json!({"field":"footer.center","token":"{pdf.number}"}),
+            ]
+        );
+        assert_eq!(doc.settings.pdf_metadata.author, "Local");
+        assert!(!doc.dirty());
+    }
+
+    #[test]
+    fn mcp_keeps_dynamic_and_escaped_fields_literal() {
+        let mut doc = Document::from_markdown(EDITOR.example_source);
+        assert_eq!(doc.settings.header.right, "{pdf.author}");
+        assert!(field_suggestions(&doc).is_empty());
+        doc.settings.pdf_metadata.author = "{pdf.author}".into();
+        doc.settings.footer.left = "{{pdf.author}".into();
+        doc.settings.pdf_metadata.subject = "{{pdf.author}".into();
+        assert!(field_suggestions(&doc).is_empty());
+    }
+}

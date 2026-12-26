@@ -1,0 +1,30 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 25
+  space: 4
+  body: Georgia
+  ink: 264D68
+
+Box
+  y: 82
+  h1: 28
+
+# Document title
+
+Box
+  font: 13
+  ink: 5C5A55
+
+Subtitle
+
+Box
+  height: 2
+
+Box
+  body: Arial
+  font: 8.5
+  ink: 5C5A55
+
+Author · Organization

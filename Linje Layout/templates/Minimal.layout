@@ -1,0 +1,83 @@
+Defaults
+  mode: single
+  margin: 22
+  space: 10
+  font: 13
+  gap: 10
+  ink: 242D2B
+
+Style Time
+  ink: teal
+  body: Menlo
+  font: 11
+  valign: middle
+
+Box Time
+
+**OPEN STUDIO    /    SATURDAY  14 JUNE**
+
+Box
+  font: 26
+
+# Paper & ink
+A day at the print workshop.
+
+Box
+  fill: mint
+  pad: 9
+
+Meet the makers, pull a print by hand and take it home. All materials are provided. Drop in at any time.
+
+Row
+
+  Box Time
+
+    **10.00**
+
+  Box
+    weight: 3
+
+    **Doors open**
+
+    Coffee and a tour of the presses.
+
+End Row
+
+Row
+
+  Box Time
+
+    **12.00**
+
+  Box
+    weight: 3
+
+    **First impressions**
+
+    Set a line of type and print a postcard.
+
+End Row
+
+Row
+
+  Box Time
+
+    **15.00**
+
+  Box
+    weight: 3
+
+    **The print exchange**
+
+    Trade your favourite piece with a neighbour.
+
+End Row
+
+Box
+  accent: teal
+  accent width: 1
+  pad: 5
+
+**Pier Street Workshop**
+
+14 Pier Street · Free entry · Step-free access

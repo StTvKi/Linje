@@ -1,0 +1,389 @@
+# Linje Writer User Guide
+
+Linje Writer opens a blank document. To include results from a Linje Solve notebook, choose **Copy as Markdown** in Linje Solve and paste into Linje Writer.
+
+Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
+
+Use **Tools** at the top left to hide or show the tools. **Outline** beside it toggles the heading list independently. In PDF view, opening the tools returns you to Split.
+
+Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** follows the window. Zooming in or out locks the displayed percentage, even when you resize the window or toggle a panel. Click the zoom label for a fixed 100% scale with one screen point per PDF point. Use the fit button to return.
+
+In a new blank document, open one of the last five files or choose **Clear list** to remove only the shortcuts. Add content to enable PDF export. Hover over an underlined error for details.
+
+Select lines and use **Lists** for bullets or tasks. Replace advances to the next match after the inserted text. In the table editor, click a function. Tab still moves to the next cell.
+
+Choose **File → New Document** (⌘N), write a heading and a paragraph, then open **Layout & Export**. Keep **Contemporary** or choose another **Document Style**, check **Preview**, and click **Export PDF**.
+
+## Create a report you can move
+
+1. Save the Markdown in a new folder. Give it one main heading and use the next heading level for sections. Check the order in **Outline**.
+2. Insert a local image and copy it into the document folder. Describe it in the brackets. Add a separate caption if the printed page needs a figure number.
+3. Use **Split** to check tables, notes and page breaks. Save, then export to a different filename. Open the PDF and try the bookmarks, links and search.
+4. To move the report, copy the folder with its images and any linked PDF cover. Keep the opening `linje:document` comment. Reopen the copy and check the warnings before sharing.
+
+## Language and dates
+
+Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
+
+In **Settings** (⌘,), choose English or Norwegian Bokmål as the **Display language**. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
+
+To write in Norwegian with English menus, select **Layout & Export → Advanced Settings → Document language → Norsk bokmål** and save. This sets the spelling language and the callout titles in Preview and PDF. For example, `[!WARNING]` appears as **Advarsel**. The Markdown tag stays in English.
+
+Set **Settings → Language and dates → Document language** for documents without a saved choice. **System Default** uses the system spelling settings and the display language for callout titles.
+
+## First save
+
+Under **Settings → Files and tabs**, set **Suggested filename** to **Untitled.md**, **First heading** or **Date and first heading**. Linje Writer uses the first heading in the outline, without Markdown formatting. The date follows your date format. If there is no usable heading, Linje Writer suggests **Untitled.md**.
+
+Choose a **Default folder** or use **Reset** to return to the system default. You can change the name and folder in the save dialog, including when closing an unsaved document. If the folder is unavailable, Linje Writer uses the system default. For a saved file, **Save As…** starts with its current name and folder.
+
+## Document tabs
+
+Turn on **Settings → Files and tabs → Open documents in tabs** to show the tab bar and keep each document open when creating or opening another. The setting is off by default. A file opened from Finder or File Explorer can use an untouched blank window. If the current document is in use and tabs are off, the file opens in another window.
+
+Choose **View → Tab Bar** (⇧⌘T) to override the setting for this window. **File → New Tab** (⌘T) or **+** opens a blank tab. Switch with Ctrl+Tab and Ctrl+Shift+Tab, even when the bar is hidden. Hiding the bar keeps all documents open. The dot marks unsaved changes.
+
+Choose **File → Close Tab** (⌘W) or click the × on the tab. Closing the last tab closes the window. Auto Save and recovery work separately for each document. Sharing via MCP stops when you switch tabs.
+
+Opening the same file again in a window selects its existing tab. Separate windows run in separate processes and can each hold their own edits to the same file. Changes do not sync between windows. If one window has saved, compare the versions in the other before saving. Use **Save As…** with a different name to keep both copies.
+
+## Create, open and save
+
+Choose **New Document** to start with a blank page.
+
+Use **Open…** (⌘O) to open a Markdown or plain-text file. Save your source with **Save** (⌘S). Use **Save As…** (⇧⌘S) to save under a different name or in another folder. Your Markdown remains editable in other text editors. Linje Writer saves document layout and spelling choices in a Markdown comment when needed.
+
+To replace another Markdown or plain-text file, choose **File → Save As…**. Open the folder containing the file, use its exact name including the extension, and confirm the replacement. You continue editing the selected file. The previous file stays as it was on disk. **Cancel** keeps your edits open.
+
+If the selected file changes before Linje Writer can save, choose it again after checking the changes. If saving fails, the message tells you whether Linje Writer has saved a current recovery draft. Use **Save As…** to save elsewhere.
+
+Before replacing a document, closing a tab or quitting (⌘Q), Linje Writer finishes pending automatic saves. If changes remain, choose how to handle them.
+
+- For a new document, choose **Save** and a location, **Delete** or **Don’t Save** to discard the draft, or **Cancel** to keep editing.
+- For an existing file, **Save** keeps your changes. **Don’t Save** leaves the saved file intact. **Cancel** keeps the document open.
+
+The exact wording and layout depend on the operating system. If saving fails or you cancel, the document stays open. If you choose **Reload** during a file conflict, Linje Writer discards your local edits and keeps the version from disk open.
+
+Choose **File → New from Template…** (⇧⌘N) to open a template in Split View. Preview shows its style immediately. Replace the example text with your own and adjust the layout as needed.
+
+- **Decision Brief** uses **Contemporary** to compare options, highlight a consideration and assign the next step.
+- **Personal Letter** uses **Signature** for a dated letter with a greeting, a follow-up and a closing.
+- **Project Report** uses **Corporate** for a title page, linked contents, numbered sections, a progress table and action items.
+- **Magazine Feature** uses **Editorial** for an opening headline, two-column prose, a pull quote and a source note.
+- **Short Story** uses **Literary** for an A5 story with a scene break and indented prose.
+- **Operations Runbook** uses **Technical** for a single-page procedure with a command, a decision diagram, a response table and a checklist.
+- **Research Note** uses **Journal** for a short study with an abstract, data table, formula and source note.
+
+Previously saved layouts remain available under **New from Template… → My Templates**.
+
+## Write and navigate
+
+Long lines wrap automatically. A small indent marks each continuation, and the line number stays beside the first row. The status bar shows your line and column in the Markdown source. Wrapping adds no spaces or line breaks to your file.
+
+Press **Return** once to start a new source line. In ordinary prose, Markdown usually joins these lines into one paragraph. Press **Return** twice to leave a blank line and start a new paragraph.
+
+- **View → Markdown** (⌘1) shows the editable source.
+- **View → Split View** (⌘2) shows the source beside **Preview**. Scrolling the document body follows the corresponding Markdown without moving the caret or changing the selection. You can browse the generated title page and table of contents without moving the editor.
+- Click **Outline** in the toolbar to show the headings. Choose a heading to jump to it. Outline shows the same numbers as Preview when **Number headings** is on. Use **Linje Writer → Settings…** (⌘,) for **Light**, **Dark**, **Show word count** and **Show line numbers**.
+
+The status bar stays below **Outline** and **Layout & Export**. It shows the word count by default. The **−**, **+** and **Zoom to Fit** buttons stay visible and are active when **Preview** is open.
+
+Click **Preview sync on** or **Preview sync off** next to the word count in the status bar to toggle synchronized scrolling. With it off, scroll each pane independently. Click a line of Markdown to show it in Preview, or click printed text to place the caret in the corresponding source line. Each click makes a single jump. Links keep their usual action. Click a table of contents entry to go to its heading in both panes. Linje Writer and Linje Solve remember this setting separately.
+
+**Preview** fits the page to the available space. Hold **⌘** and scroll over the page to zoom around the pointer. Hold **Shift** and scroll to move sideways on a magnified page. Zoom affects only Preview. PDF and print keep the original page layout.
+
+Click **Find** next to **Spelling**, or press ⌘F to search the Markdown. The search bar highlights matches and shows your position in the results. Press Return or ⌘G for the next match and Shift–Return or ⇧⌘G for the previous match. Click **Done** or press Escape to close the bar and return to the editor. **Edit → Find → Find and Replace…** (⌥⌘F) also opens the existing replacement controls.
+
+Select text in the editor or press ⌘A to select all. Copy with ⌘C or cut with ⌘X. Paste with ⌘V in Linje Writer or another app. Use ⌘Z to undo and ⇧⌘Z to redo.
+
+Use **View → Full Screen** (Control–⌘F), **Window → Minimize** (⌘M), **File → Close Window** (⇧⌘W) or **Linje Writer → Quit Linje Writer** (⌘Q).
+
+## Check spelling on demand
+
+In Markdown or Split View, click **Spelling** or choose **Edit → Spelling → Spelling Review** (⇧⌘K). Choose a suggestion to replace the current word. **Ignore** skips all matches of that word for the current review. Use **Previous** (⌘↑) or **Next** (⌘↓) to move between matches. Click **Done** or press **Esc** to end the review.
+
+The language menu in the review bar changes the same **Document language** as **Layout & Export → Advanced Settings**. **Use Default** returns to the choice in Settings. Spelling stays off during ordinary writing.
+
+## Choose a style
+
+Open **View → Layout & Export** (⇧⌘,) or use the toolbar. Expand **Document Style** to choose a style, paper size and orientation. A short description appears below the selected style. Page size, contents and other explicit layout choices belong to the document.
+
+- **Contemporary** is the default for new documents. Georgia text, ink-blue headings and alternating sage-green rows help readers follow longer reports. A4 pages have 25 mm margins and room around quotes and callouts. Quotes have a terracotta rule. Flowcharts use softly rounded boxes for steps and ochre diamonds for decisions.
+- **Signature** uses balanced serif typography for letters, articles and general reports.
+- **Corporate** pairs navy sans-serif headings with fine rules and shaded table headers for policies, procedures and business reports.
+- **Editorial** uses a wide opening headline and flowing two-column body text for magazine features and essays.
+- **Literary** uses a narrower measure and paragraph indents for sustained reading, stories and manuscripts.
+- **Technical** uses a wider text area, tighter spacing and compact tables for manuals, specifications and documents with code, formulas or diagrams.
+- **Journal** uses a formal serif style for research papers and analyses.
+
+In **Editorial**, text flows down the left column, then down the right and on to the next page. Wide tables, detailed diagrams, display equations and code with long lines can use both columns. Linje Writer tries to balance the columns before full-width blocks and on the final page. **Literary** gives wide tables and diagrams extra room within its default margins and keeps a narrower measure for prose. Title pages, tables of contents and page headers and footers use the full width. If your page is too narrow for readable columns, Linje Writer uses one. Preview, PDF and print use the same layout. The Markdown stays in reading order, with the style saved in Linje Writer’s usual metadata comment.
+
+## Set up the pages
+
+Choose **A4**, **US Letter** or **A5** under **Paper size**. Use **Landscape** for horizontal pages.
+
+Expand **Document Style**, **Header & Footer** and **Advanced Settings** independently. You can leave several sections open. **Export PDF** stays at the bottom. The main button always exports a standard PDF. Open the arrow beside it to choose **PDF**, **PDF/A-2b** for archiving, **PDF/X-4** for printing or **Word Document**. Each choice applies to one export.
+
+Open **Header & Footer** and type in any left, center or right field. Click **+** beside a field to insert **Current Date**, **Page Number**, **Total Pages** or **Filename** at the cursor. For example, `Page {page} of {pages}` counts all pages, including the cover and contents. When you enable a generated title page or table of contents, choose whether the header and footer appear there.
+
+To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. For example, `Rev. {pdf.revision} · {page}/{pages}` combines typed text, the current revision and page numbers. Choose **Edit PDF metadata** to go directly to the fields under **Advanced Settings**. You can also type the fields directly.
+
+- `{pdf.title}` uses the PDF title or the filename when the title is empty.
+- `{pdf.author}`, `{pdf.organization}`, `{pdf.subject}`, `{pdf.keywords}`, `{pdf.copyright}`, `{pdf.number}` and `{pdf.revision}` show the corresponding values. An empty field leaves surrounding text intact.
+- Type `{{pdf.author}` to print `{pdf.author}` literally.
+
+Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing, **Margins** for page edges or **Notes** for placement and numbering. Opening a section closes the previous one.
+
+To number headings, choose **Layout & Export → Document Style → Number headings**. End a heading with `{-}` to leave it and its subheadings unnumbered. For example, `# Preface {-}` stays in the table of contents. Numbering resumes at the next heading of the same or higher rank.
+
+### Place title pages and contents in the text
+
+Place the cursor where the list belongs. Choose **Contents** on the left. Set the title, scope and **Heading depth**, then choose **Insert**. The depth sets the deepest level included in this list. New documents default to **Heading 2**, which includes `#` and `##`. Choose **Heading 6** for all levels.
+
+Use **Page break** before and after a list to give it a separate page.
+
+```text
+<!-- linje:pagebreak -->
+
+<!-- linje:contents -->
+
+<!-- linje:pagebreak -->
+```
+
+Choose **Entire document** or **This section** for each list. A local list includes the descendants of the preceding heading up to the next heading of equal or higher rank. Before the first heading it covers the file. For example, `<!-- linje:contents local 3 | Overview -->` lists headings down to level three. An empty list is omitted.
+
+Choose **Title page** on the left. Enter a title, subtitle and details. For a designed page, use **Choose PDF** or **Design in Linje Layout**. Click **Insert**. Even the first page has a line such as `<!-- linje:title 1 -->`. Move that line to move the page or delete it to remove the page. Repeat the same number to share its fields. Each title page stands alone.
+
+To edit either element, click its line in **Source**. Click the tool with the pencil and choose **Update** when ready. **Cancel** discards the draft. Linje Writer stores title page fields in `linje:document`, so restoring the line with the same number restores the page.
+
+End a heading with `{-toc}` to omit just that heading from all contents lists. Its subheadings, number, Outline entry and PDF bookmark remain. Combine both options as in `# Preface {-} {-toc}`. Link to it with `[Preface](#preface)`.
+
+All pages count. Pages containing only manually placed contents follow the contents switches in **Header & Footer**. Mixed pages keep the normal document fields. Generated title pages have their own switches. Linked PDF covers never receive running fields.
+
+### Use a PDF cover
+
+In the **Title page** editor, click **Choose PDF**. Choose a local, unencrypted PDF from any application with exactly one page matching the final paper size and orientation. Use PDF 1.7 or earlier, up to 32 MiB, with the whole sheet visible. Flatten forms and comments and remove attachments first. Cover links are inactive. Complex files may be rejected.
+
+Choose **Design in Linje Layout** to open an editable cover matching the document style, paper size and orientation. Choose the style before opening Linje Layout. Changing the style later keeps the linked PDF as designed. Save the editable .layout file separately. In Linje Layout, choose **Save & Insert in Linje Writer…** and save the PDF beside the document. Keep the editor open and confirm the returned PDF with **Insert** or **Update**. Use Undo to restore the previous title page setting.
+
+Keep the linked PDF with the document. If you confirm replacement of an existing PDF, select it again in any other documents that use it. **Export PDF Only** saves a PDF without inserting it.
+
+Choose **Use text** to restore the saved title fields.
+
+Keep the PDF with your Markdown when moving or sharing it. Linje Writer saves a path and a checksum. If the file changes or moves, use **Replace PDF** and check the preview. A missing, changed or mismatched cover blocks PDF export and printing. Use a separate filename for the exported PDF.
+
+## Add document elements
+
+Linje Writer keeps headings and short introductions with the content they introduce. A short line ending in a colon or a bold label can introduce a list or table without appearing in the contents. Linje Writer prefers to keep short lists and tables together. When moving a larger group would leave a large blank area, Linje Writer can split it between items or rows, leaving several on each side. The style influences how much blank space Linje Writer allows before splitting a group. A few short paragraphs or sections may move together to avoid a nearly empty final page. An automatic page or column break replaces a horizontal divider at that boundary. Explicit page breaks take priority.
+
+Use the icons to the left of the editor to insert a page break, a table, math, a footnote or endnote, a Mermaid diagram, a code block, a task, a callout, an image or a link. Hover over a tool to see what it does. Linje Writer places the caret or selects sample text so you can start editing.
+
+Use **Help → Markdown Cheat Sheet** for copyable examples. Start with headings, emphasis, lists and links. Linje Writer also supports pipe tables, task lists, strikethrough, footnotes, fenced code, definition lists, alerts and manual page breaks. A limited set of HTML tags provides formatting such as underline, highlight, superscript, subscript and keyboard labels. Details sections become ordinary document content.
+
+- **Tables.** Place a short caption immediately above the table. Long tables can continue across pages or columns, with repeated column headings. Linje Writer measures words and numbers and tightens cell spacing before splitting wide tables into balanced groups of columns. A first column of distinct row labels or row numbers can repeat in each group. Use a heading such as **ID**, **Customer ID** or **SKU** to identify a column of unique codes, including numbers with gaps.
+- **Link.** Select text on one line and choose **Link** below **Images**. Type or paste the address over the selected example. Without a selection, enter the link text first, then replace the example address.
+- **Images.** **Choose Image…** inserts a path to a PNG, JPEG or WebP file. **Copy to images/ and insert…** stores a copy next to the saved document in the images folder. Undo removes the link and keeps the file. Save the document before inserting an image to get a relative path. Keep the image in the same relative location when moving the document. For an HTTPS image, choose **Load External Images…** in Preview and confirm. Use the direct image address because redirects are blocked. Linje Writer tries to keep a short description directly below a standalone image on the same page. For a separate caption, write a paragraph such as “Figure 1. West entrance” or an italic caption directly below the image. This replaces the visible fallback caption and preserves the alternative text in the PDF. End a line with a colon to introduce the next image.
+- **Code.** Wrap code in a fenced block. Add a language such as `rust`, `python`, `json` or `sql` for basic syntax highlighting. Code is displayed as text.
+- **Math.** Use `$…$` inside a paragraph or enclose a display formula in `$$` on its own line or on separate opening and closing lines. Linje Writer understands a subset of LaTeX-style notation for scripts, fractions, roots, accents such as `\bar{x}`, Greek letters, operators and simple matrices. When a display expression would shrink below 80% of its normal size, Linje Writer uses more width where available. Very long expressions still scale to fit the page. Unsupported expressions appear as source.
+- **Mermaid.** Use a fenced `mermaid` block for simple flowcharts, sequence diagrams, pie charts and Gantt charts. For a pie chart, `pie showData title Project resources` includes the title and the original values in the legend. Gantt charts accept several date formats, an independent date axis, and zero-day milestones. See the Markdown Cheat Sheet for examples. Linje Writer draws diagrams locally. If a diagram cannot be drawn, it appears as code and the bottom status bar shows an explanation you can click to jump to the source.
+
+## Footnotes and endnotes
+
+Choose **Notes** on the left. **Note Settings…** opens the **Notes** section directly. Pick **Footnote**, **Endnote · Chapter** or **Endnote · Document**. The default comes first. Linje Writer inserts a reference at the caret and takes you to the definition at the end of the Markdown. Type the note there. Undoing the insertion removes both parts together.
+
+In **Layout & Export → Advanced Settings → Notes**, set **Default position** and **Numbering** for this document. The default is continuous numbering with footnotes at the bottom of the reference page. Long notes continue on the next column or page. A top-level heading (`#`) starts a chapter. Chapter notes appear before the next chapter. Document notes follow the last chapter.
+
+- To convert one note, place the caret in its reference or definition and change **Current note**. **Use default for all notes** removes individual placements. The words and Markdown labels stay intact.
+- Footnotes use 1, 2, 3 and endnotes use i, ii, iii. The first reference determines the number and position. Choose **Per page** or **Per chapter** to restart both series. A prefix such as **2·i** identifies page or chapter 2 when the collected notes need that context.
+- Hover over a reference in Preview to read the note. Click the reference to follow it and the note label to return to the first reference. The links also work in exported PDFs. In Markdown, hold **⌘** while clicking either marker.
+- Keep the same unique label in both places, for example `[^source]` and `[^source]: Further reading.`. Linje Writer updates the printed numbers when you move text. Keep the document settings comment with the Markdown to preserve note placement.
+
+When moving a reference within a document, cut and paste the marker alone. When copying a note into another document, copy its definition as well. Give both markers a new matching label if that label is already in use, then check the position under **Advanced Settings → Notes**.
+
+## Edit a table, equation or diagram
+
+Place the caret inside a table, a supported equation or a Mermaid block. The matching icon on the left gains a pencil and a highlight. Hover for **Edit Table**, **Edit Equation** or **Edit Diagram**, then click to reopen the element. Move the caret outside the element to insert a new one.
+
+Drag the title or the dotted grip to move an editor within Linje Writer. Drag an edge or corner to resize it. The window remembers its position and size during the session. **Cancel** or Esc leaves the Markdown untouched.
+
+- **Equation Editor** opens from **Equations**. Choose a starting expression and type over the selected example. Select part of the expression and click **Fraction** or **Root** to wrap it. The preview updates as you type. Linje Writer supplies the dollar signs.
+- **Diagram Editor** opens from **Diagrams**. Choose a starter, then edit the Mermaid text beside the live preview. Add a step, message, slice or task with the button above the source. Linje Writer supplies the code fences.
+- If the preview reports an error, correct the source before choosing **Insert** or **Update**. Each confirmed change is one document undo step. You can always edit the Markdown directly.
+
+## Table Editor
+
+Click the table icon on the left to start a table. To edit an existing table, place the caret inside it and click the same icon, now labelled **Edit Table**.
+
+Scroll sideways to inspect a wide table. Drag a divider between column letters to resize a column. Double-click the divider to reset it. Widths apply only while this editor is open. They do not change the Markdown, page layout or undo history.
+
+Choose **Insert Table** or **Update Table** to apply the whole change in one undo step. If you press Esc or click **Cancel** with pending changes, confirm **Discard** to abandon them. Choose **Cancel** in the confirmation to continue editing.
+
+- Click a cell and type to replace it. Double-click or use the field above the grid to edit the source. The **H** row holds the column headings.
+- Tab moves to the next cell and Shift–Tab to the previous cell. Enter moves down and Shift–Enter moves up. Arrow keys move between cells even while typing in the grid. Click the field above the grid to move the caret with the arrow keys or select text with Shift and an arrow. Moving keeps the current value or formula in the table. Hold Shift with an arrow to extend a selection, drag or Shift-click.
+- Copy and paste a selection with ⌘C and ⌘V. Paste from Excel, Numbers or Google Sheets starting at the top left of the destination. Include headings when pasting into **H**. Linje Writer expands the grid for multiple lines and tab-separated text. To keep everything in one cell, click the field above the grid and paste at the caret or over selected text. Line breaks appear as `<br>` and tabs as `&#9;` in the source. Spreadsheet styling stays in the original app.
+- Under **Row**, click **+ Above** or **+ Below**. Under **Column**, click **+ Left** or **+ Right**. Each click selects the new row or column. Click again to add another in the same direction. The heading stays first. Use the minus and arrow buttons to remove or move rows and columns. The alignment buttons apply to all selected columns. Click the selected alignment again for automatic alignment. Use ⌘Z and ⇧⌘Z to undo and redo within the window.
+
+### Calculate an estimate
+
+Enter the headings Item, Quantity, Price and Amount. In the first data row enter Labour, `2` and `kr 500,00`. In the Amount cell type `=`, click the quantity, type `*` and click the price. Press Enter. The cell displays `1000,00 kr` and the field above shows `=B1*C1` when you select it.
+
+Enter more items, then select the amounts and click **Σ**. The sum appears below them. If the destination is occupied, Linje Writer inserts a row. You can also click **Σ** in an empty cell to sum contiguous values above it or, if there are none, to its left.
+
+- Each table starts at A1 below the headings. Try `=(A1+B1)*25%`, `=SUM(D1:D3)`, `=AVERAGE(B1:B3)`, `=MIN(B1:B3)`, `=MAX(B1:B3)` and `=ROUND(D1/3,2)`. Use a decimal point inside formulas and commas between arguments. The multiplication sign next to parentheses is optional. Both `=5(5+6)` and `=5*(5+6)` give 55.
+- Select a range including spare rows to keep them in the total. For example, `=SUM(E1:E8)` counts the amounts in E1 and E2 immediately and includes E3 through E8 as you fill them in.
+- `SUM`, `AVERAGE`, `MIN` and `MAX` skip blank cells and count actual zeros. If every cell is blank, `SUM` returns zero and the other three show `#EMPTY!`. Direct calculations such as `=B1*D1` and `ROUND` still require numbers. Errors in formulas inside a range remain visible.
+- In ordinary cells use `500`, `500,00`, `1 250,50 kr` or `25%`. Use spaces for thousands. A value such as `1,250` is ambiguous. Write `1 250` or `1,2500` to make the intended value clear. Linje Writer treats `kr` as NOK and rejects totals combining different currencies.
+- Calculations use twelve decimal places internally. Displayed currency amounts have two. Use `ROUND` when later calculations should use the rounded value. GFM has no portable setting for decimal places, so Linje Writer infers the display from the values without adding hidden formatting.
+- Moving rows or columns in Table Editor updates references. Inserting inside a range expands it. Deleting a referenced cell, including one inside a range, leaves `#REF!`. Fix the reference or undo the deletion. When editing Markdown directly, adjust references yourself.
+- Formulas stay in the Markdown file. Other editors may show them as text. Use `\=example` or inline code to display a literal equals sign at the start of a cell. A pipe inside a cell is written as `\|`.
+
+Hover over an error or select the cell for an explanation. Check missing values, invalid references, circular dependencies, division by zero and mixed currencies. Errors carry through to dependent cells. Linje Writer warns before exporting or printing a document with errors.
+
+The editor supports up to 20,000 cells including headings. Keep at least one heading. Edit nested tables or tables with extra fields directly in Markdown to preserve their structure. A table update may normalize padding and separator dashes. Document styles control the finished table.
+
+## Work with several Markdown files
+
+Choose **File → Batch Export…** or **File → Batch Update…**. Select Markdown files in the file picker. Use **Add Files…** to include files from another folder or **×** to remove a file from the list. Hover over a name to check its path. Your current document stays open.
+
+### Export separate PDFs
+
+Choose **Original folders** to put each PDF next to its source or **Choose Folder…** for a shared destination. Leave all settings on **As in file** to use each document’s own layout. For example, set only **Paper size** to **A4** to export every file on A4 while keeping its style and margins. Click **Export PDFs**. The overrides apply only to this export.
+
+Linje Writer uses saved files and resolves local images relative to each document. It skips the open file if it has pending changes and skips documents with calculation errors. External images stay blocked. Use individual export if you need to approve remote images. If Report.pdf already exists, Linje Writer tries Report 2.pdf, Report 3.pdf and so on.
+
+### Update saved settings
+
+Every setting starts on **As in file**. Choose a value to replace it. **On** and **Off** explicitly enable or disable a feature. **Contents depth** sets the deepest heading to include. To add a table of contents to every file, also set **Table of contents** to **On**. Under **Margins** and **Typography**, **Set value** applies one measurement and **Style default** removes that override. A style change preserves explicit measurements.
+
+**Replace** sets the entire header or footer, including its left, center and right fields and visibility on title and contents pages. **Remove** clears it, including any page fields. To change numbering alone, keep the header and footer and use **Page numbers**. **Add if missing** puts a missing number on the right of the footer. **Remove** deletes automatic page fields and keeps the surrounding text. This choice runs after any replacement.
+
+Click **Review Changes** to check the files and proposed settings. **Back** lets you revise the selection. **Update Files** changes only files marked **Ready**. Linje Writer skips the open document even when saved. To include it, save it and switch to a different document first. Files changed after review are protected.
+
+### Check results or restore originals
+
+**Cancel** stops further work. A write already in progress can finish. Check the summary and hover over a result for its location or the reason it failed. Choose **Done** to close the window.
+
+Before updating a file, Linje Writer saves a copy such as Report.md.bak beside it. Existing backups keep their names. From the results, click **Restore…** and **Restore Originals** to reverse completed updates. Linje Writer checks both files and protects later edits. Backups remain after the window closes. To recover manually, copy the backup to a new name ending in .md and compare it with the current file.
+
+## Review warnings
+
+Click the warning count in the status bar to open **Document warnings**. Choose a warning to visit the affected text or page settings. Choose **Copy All** to share the report.
+
+## Export a Word document
+
+In **Layout & Export**, open the arrow beside **Export PDF** and choose **Word Document**. You can also use **File → Export Word Document…** to save a separate `.docx`. Unsaved edits are included. Save your Markdown file as usual to keep working in Linje Writer. The Word file is an independent copy.
+
+Word can edit the headings, paragraphs, text formatting, tables, footnotes and endnotes. Web and email links in the body and notes remain clickable, as do links to headings in this file. Paper size, orientation, margins and explicit page breaks carry over. Word recalculates the layout. Review the result before sharing.
+
+Choose a **Document style** before exporting. Word styles carry over the fonts, colours and spacing for body text, headings, quotes, code and notes. Tables keep their header formatting and row shading. Your text size, line spacing and paragraph spacing also carry over. Word can increase line height to fit pictures and equations.
+
+The file uses one column even for Editorial. Callouts have square corners. Contents entries use a common font to leave room for page numbers. Fonts are not embedded, so another computer may substitute fonts. Choose PDF to preserve the exact layout.
+
+- A manual page break starts a new page when there is content on both sides. Extra breaks at a chapter boundary or at the end of the document do not add blank pages.
+- Generated title pages become editable paragraphs. For linked PDFs, choose **Use text** in the title page editor before exporting to Word. Use PDF export to keep linked covers.
+- The table of contents uses your title, heading depth and page placement. Linje Writer omits it if no headings qualify. Linje Writer includes linked entries and requests a field update on opening. To refresh headings and page numbers in Word, select the table of contents, choose **Update Table** and update the entire table. Other readers may display the saved entries without page numbers.
+- Manually placed lists use Word fields. A local field uses a bookmark around the section headings. Use page breaks on both sides for separate header and footer settings. Word repaginates shared lists with the body. If a separate page would split chapter notes, move it before the next level-one heading or export PDF.
+- A separate contents page uses its own header and footer choices. A list sharing a page with body text uses the body settings. Headings marked `{-toc}` use a matching custom paragraph style outside the Word outline.
+- Linje Writer embeds PNG, JPEG and WebP images as PNG copies. You can send the Word file on its own. For web images, choose **Load External Images…** in Preview and wait for loading to finish before exporting. Export itself makes no network requests.
+- Text in the brackets becomes alternative text. Empty brackets mark a decorative image. For a standalone image, write a separate caption such as *Figure 1. West entrance* below it. Otherwise Linje Writer uses the image title or description as the caption. Captions are editable in Word.
+- Bulleted and numbered lists become editable Word lists. Linje Writer keeps starting numbers and nesting up to nine levels. Deeper list markers become text. Extra paragraphs within an item do not take a new number.
+- Tasks become Word checkboxes. Readers without checkbox support may display the saved state as a symbol.
+- Heading numbers, calculated results, dates, filenames and metadata in headers and footers become text. Page number and page count use Word fields. Callouts use a bold title in the document language.
+- The Word file can contain the title, author, subject, keywords and document number. Check **PDF metadata** and any values supplied by Binder before sharing.
+- Under **Advanced Settings → Notes**, combine footnotes with endnotes at either chapter end or document end. Choose one placement for all endnotes. Footnotes use numbers and endnotes use lower-case Roman numerals.
+- Choose continuous numbering or restart by chapter. A chapter that follows chapter endnotes or a numbering restart begins on a new page. Per-page numbering requires footnotes with one reference each.
+- Repeating a note label creates a Word cross-reference to the first reference. Update the fields in Word after moving notes. If the recipient uses Apple Pages, choose only one note type. Pages can combine mixed notes into one sequence and the repeated numbers may no longer match.
+- Apple Pages can omit a footnote referenced inside a table cell. If the recipient uses Pages, put the reference in a sentence below the table or send a PDF. Linje Writer keeps the reference in the original cell when exporting to Word.
+- Linje Writer exports supported equations such as `$x^2$` in a sentence or `$$\frac{1}{2}$$` on its own line as editable Word equations. This also works for inline equations in tables and notes. Check the preview before exporting. Unrecognized inline expressions stay as text. If Linje Writer cannot read a display equation, the error shows the beginning of the formula. Correct it or put the example in a code block to show the source.
+- When sharing with Apple Pages, use heading text that makes sense on its own. Pages can omit the equation when it rebuilds the table of contents. Wait for page numbers to appear before printing or exporting.
+- Linje Writer embeds each supported Mermaid flowchart, sequence diagram, pie chart or Gantt chart as a PNG image. You can move or resize it in Word. To change labels or connections, edit the diagram in Linje Writer and export again. Alternative text includes the diagram type and visible labels. Explain important relationships in the surrounding text.
+- An invalid or unsupported Mermaid block stops the export. Check the line indicated in the error message. Use a `text` code block to show the source as an example.
+- Unavailable images, links to local files, missing heading targets and table calculation errors also stop the export. For fixed page design, use PDF.
+
+## PDF metadata and checks
+
+When Binder document control is active, Linje Writer uses the document name, author, number and revision last saved by Binder in the file, wherever populated. A linked **Written by** row can supply the saved project author. Fields marked **Binder** are read-only in Linje Writer. Your local PDF values remain in the document and apply again when control is off. Linje Writer does not read the project or infer changes from text in the document. After editing a control table by hand, review and save the changes in Binder before exporting from Linje Writer.
+
+Choose **Layout & Export → Advanced Settings → PDF metadata** to override the automatic title or enter author, organization, subject, comma-separated keywords, copyright, document number and revision. The document language also sets the PDF language. These fields are visible in the PDF properties and XMP.
+
+Before writing the file, Linje reopens the finished PDF in memory and checks the page count, page sizes, metadata and embedded fonts, including fonts in placed pages. A failed check stops the export and leaves any previous file intact. This check does not certify PDF/A, PDF/UA or PDF/X. The local MCP tool **inspect_pdf** reports metadata, language, XMP presence, fonts, links and bookmark availability for a saved PDF.
+
+A revision in the PDF properties is independent of a version typed on the page. Check both when you publish. If the revision is filled in, the archive copy includes its XMP field definition. Readers can interpret the metadata locally. Keep sensitive details out of these public fields.
+
+## Archive a PDF
+
+Choose **File → Export PDF/A-2b…** to save an archival copy of the current document. In **Batch Export**, select **PDF/A-2b** to apply it to the selected files. The choice applies to this export only. Keep the editable source separately.
+
+Linje embeds an sRGB colour profile and checks the archive metadata and resources before saving. Image edges can look slightly different because PDF/A disables image interpolation. If your archive requires proof of conformance, validate the finished file with veraPDF using the PDF/A-2b profile.
+
+## Prepare a print copy
+
+Choose **File → Export PDF/X-4…**. In **Batch Export**, select **PDF/X-4** to use one profile for the selected files. Select the CMYK profile supplied by your printer for the paper and press (.icc or .icm), then save a separate PDF. Linje embeds the profile and keeps colour-managed RGB content for conversion by the printer.
+
+The page size is the final trim size. Linje adds no bleed or crop marks. Link text stays visible without interactive links. Ask the printer to preflight the file before production, especially if they require bleed or CMYK-only artwork.
+
+Colours can look different when a PDF reader simulates the press, especially where transparent layers overlap. Check the saved print copy with the printer’s profile and request a proof for colour-critical work.
+
+Review **PDF/X-4 preflight** before saving. Check the trim size, output profile, detected colour spaces and embedded fonts. Review pages flagged for transparency or incomplete checks. Linje measures each image at its printed size. Below 300 ppi, consider using a higher-resolution image or placing it at a smaller size. Follow the printer’s resolution requirements.
+
+You can proceed after an advisory or cancel before the PDF is written. Errors such as an invalid profile or a missing embedded font stop export. When exporting several PDFs you can skip a file or stop. Completed files are kept.
+
+If Linje rejects the profile, ask the printer for a complete CMYK output profile in ICC v2 or v4 format. With the local **inspect_pdf** tool, check **pdf_details.print** in the saved copy. Compare **profile.sha256** with the checksum of the profile supplied by the printer. **trim_matches_media_pages** should match the page count for an Linje print copy.
+
+## PDF reading order
+
+Manual testing of exported PDFs with VoiceOver on macOS and NVDA on Windows is still pending. Automated checks cover document structure. How a screen reader announces the content and handles navigation remains unverified.
+
+PDF export automatically tags headings and paragraphs for screen readers. Use Markdown headings from level 1 to 6. The first body heading starts at H1 for screen readers. If you go from # to ###, the latter becomes H2 in the PDF tags. Its type size, numbering and inclusion in the table of contents still follow the Markdown. A two-column page follows the text down the first column and then down the second. Running headers and footers stay outside the reading order. Linked PDF covers do not inherit tags from the original file.
+
+Lists keep their items and nesting. Tables identify column headings and data cells, even across page breaks. Use descriptive link text so readers can identify the destination when navigating by link.
+
+Supported display equations have a text label in the PDF. Fractions, roots and other expressions use a single line of mathematical notation. Explain complex equations in the surrounding text because screen readers can pronounce symbols differently.
+
+Describe informative images inside the brackets, as in `![Water level rising at the pier](pier.png)`. The PDF uses this as alternative text. Leave the brackets empty only for decorative images. A separate caption stays in the reading order. Explain important relationships in diagrams in the surrounding text.
+
+Linje adds Unicode maps for MacRoman and supported East Asian character collections when the font has no map. On macOS, Linje also uses the text behind individual characters to fill gaps in some TrueType fonts. It skips ambiguous matches. This helps PDF readers search and copy text. In **inspect_pdf**, **fonts_without_to_unicode** lists fonts without an explicit map. Test search and copying on inserted pages too.
+
+In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under **pdf_details.headings**, **by_level** counts H1 through H6 across the whole file. **level_jumps** counts times the structure skips a level. **first_jump** locates the first such heading. If **headings** is null, the structure is unavailable or unreadable. Check the reading order with a screen reader before sharing.
+
+## Export, print and recover
+
+Before printing or exporting a PDF, review any issues shown together. Check unresolved footnotes, images, calculations and page margins. Cancel to edit or continue with the current preview. Batch export reports problems per file and skips calculation errors.
+
+Click **Export PDF** at the bottom of **Layout & Export**. The heading and export button stay visible as you scroll the settings. **File → Export PDF…** (⌘E) opens that panel. Choose **File → Print…** (⌘P) to print the same layout. Save the Markdown separately to keep an editable original.
+
+**Auto Save** updates the original file after a pause of about 1.5 seconds. The save status appears next to **Auto Save** in the status bar. Click **Auto Save** there or use Settings to change your preference. A new document needs a successful manual save first. **Auto Save paused** means the preference is on and the file is waiting for that save. When the tab bar is visible, a dot on a tab marks unsaved edits.
+
+Recovery stays on with either setting. A local draft protects your work from the first edit. After an unexpected quit, review any restored draft and use **Save** or **Save As…** to resume automatic saving. Discarding changes removes the draft.
+
+If you see **Recovery · Retry**, save a copy in a writable folder now. The app retries draft storage automatically. Click the warning to retry immediately.
+
+Use **Save** to update the original file. Linje Writer checks for outside changes even immediately after you save. A timestamp update alone on the same file leaves your edits in place without a warning.
+
+## Compare versions
+
+Click **File changed on disk…** and page through the differences between the open document and the file on disk. Choose **Save a Copy…** to keep your edits separately, **Reload** to use the disk version, or **Overwrite** to replace it. If you see **File unavailable…**, reconnect the drive or use **Save a Copy…**. After moving or renaming a file, choose **Find Original…** to reconnect the same unchanged file. If the file is read-only, use **Save As…** in a writable folder. **Cancel** keeps the current editor open.
+
+## Work with Codex
+
+You can start with an empty working folder. For example, ask “Use Linje Writer via MCP to write a short report. Choose the layout and deliver Markdown and PDF.” Codex drafts the prose and passes the complete Markdown to Linje Writer. Linje Writer handles formatting, saving and PDF export.
+
+Use the example_source from guide to see the opening linje:document comment. Replace the example text and metadata. Omit unknown author details. Choose a style, use Markdown headings and enable automatic numbering or contents when appropriate. Set the author once in pdf_metadata and use `{pdf.author}` wherever the same author should appear in a header or footer. For a short running title, keep the shorter wording.
+
+Use inspect_document and validate on the draft. Review details.field_suggestions for optional metadata references. Linje Writer leaves literal text intact. Preview the pages, then use save_document for a new .md file. Use its path and revision with export_pdf and check the saved PDF. For edits, read the current file first and preserve the settings comment.
+
+## Review an edit in the open window
+
+Open a saved file in the MCP server’s working folder. In Settings, enable **Share open text and selection via MCP**, then close Settings. This shares the current editor text, including unsaved changes, with local clients that have access to the file. Ask your MCP client to read the open text and suggest one replacement. Review the original and proposed wording. Dismiss the suggestion or apply it as one undoable edit. Your usual save settings apply. If the text changes in the meantime, request a fresh suggestion. Turn off sharing or close the document to disconnect.
+
+Use read_open_document for the current text and selection. Use propose_open_edit with its live_revision, find and replace. Saved-file tools operate on the disk copy. Use inspect_layout for measured page positions and preview for a visual check.
+
+For reusable copies, put {{project.title}}, {{document.revision}} or {{tall.Total}} in a text template. Export the matching fields from Binder or Linje Solve. Use fill_template to review the result and save a separate document. Retain the template to refresh it later.
+
+## Check a saved PDF with Codex
+
+Use inspect_pdf with the saved path and a page number starting at 1. It returns the page count, paper size in points, available text and the file checksum (sha256). Use pdf_revision for revision checks and replacements. preview_pdf renders the actual saved page. Windows reads tagged ActualText, which can be absent on imported pages. Check the page image before concluding that a page is empty. Windows uses a separate CPU renderer for MCP previews. For complex imported pages, also check fonts and transparency in the recipient’s PDF reader.
+
+## Version and licenses
+
+Open **Linje Writer → About Linje Writer** to see the version, **License** and **Third-Party Licenses**. For Rust, select **Rust standard library** in the list and choose **Open Rust Notices…**.

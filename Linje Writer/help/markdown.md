@@ -1,0 +1,234 @@
+# Markdown Cheat Sheet
+
+Copy an example into Linje Writer and choose **Split** to see the result on the page.
+
+## Headings and paragraphs
+
+Leave a blank line between paragraphs. Use heading levels to organize the document and build a table of contents.
+
+```text
+# Title
+## Section
+### Subsection
+```
+
+Turn on **Number headings** under **Layout & Export → Document Style**. Use `{-}` to omit numbering for a heading and its subheadings. Use `{-toc}` to exclude one heading from contents lists. Combine them as `# Preface {-} {-toc}`. The heading remains in Outline and PDF bookmarks.
+
+```text
+# Preface {-}
+# Introduction
+## Background
+# Notes {-toc}
+# References {-}
+
+[Go to references](#references)
+```
+
+## Emphasis
+
+```text
+**bold**   *italic*   ~~strikethrough~~   `inline code`
+<u>underlined</u>   <mark>highlighted</mark>
+```
+
+## Lists and tasks
+
+```text
+- Bullet
+  - Nested bullet
+
+1. First item
+2. Second item
+
+- [ ] To do
+- [x] Done
+```
+
+## Quotes, callouts and dividers
+
+```text
+> A quote
+
+> [!TIP]
+> A helpful tip
+
+---
+```
+
+Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a separate quote line. **Layout & Export → Advanced Settings → Document language** controls the title in Preview and PDF. The document style sets the corner radius.
+
+## Links and images
+
+```text
+[Link text](https://example.com)
+[Results in this document](#results)
+[Sampling in another Binder chapter](Methods.md#sampling)
+![A ferry approaching the pier {width=240}](images/photo.png)
+
+*Figure 1. First arrival at dawn.*
+
+![](images/divider.png)
+```
+
+Use a heading such as `## Results` as a link target. In a Binder book include the destination chapter. Use a relative path for a picture and keep it with the Markdown file. The description in brackets supplies alternative text. Without a separate caption, Linje Writer also displays it below the image. Empty brackets mark decoration.
+
+## Tables
+
+```text
+| Name | Score |
+| --- | ---: |
+| Ada | 10 |
+```
+
+Use `:---` for left, `:---:` for centre and `---:` for right. Escape a pipe as `\|`. Place the caret in a table and click the highlighted table icon with the pencil to edit it.
+
+### Table calculations
+
+```text
+| Description | Quantity | Unit | Price | Total |
+| --- | ---: | :---: | ---: | ---: |
+| Labour | 2 | hrs | 500 | =B1*D1 |
+| Materials | 3 | pcs | 320 | =B2*D2 |
+| **Total** | | | | =SUM(E1:E2) |
+```
+
+Preview shows 1000, 960 and 1960. Each table starts at A1 below the headings. Select amounts and click Σ for a sum. Use `\=text` or inline code for a literal leading equals sign.
+
+- Arithmetic uses `+`, `-`, `*`, `/`, parentheses and percentages, as in `=E1*(1+25%)`.
+- Try `=AVERAGE(E1:E2)`, `=MIN(E1:E2)`, `=MAX(E1:E2)` and `=ROUND(E1/3,2)`.
+- `SUM`, `AVERAGE`, `MIN` and `MAX` skip blank cells and include zeros. For a completely blank range, `SUM` returns zero and the others show `#EMPTY!`.
+- Use `1 250,50 kr` or `25%` in cells. Use decimal points inside formulas. Select an error in Table Editor to see its meaning.
+
+## Code blocks
+
+````text
+```text
+Code goes here
+```
+````
+
+## Footnotes, endnotes and definitions
+
+```text
+A fact.[^source] A longer explanation.[^detail]
+
+[^source]: The source.
+[^detail]: Additional **background**.
+
+Term
+: Definition
+```
+
+To mix note types, place the caret in `[^detail]` and choose **Advanced Settings → Notes → Current note → Document end**. Keep each label unchanged when moving its reference.
+
+With continuous numbering and page-bottom footnotes as the default, the example now shows **1** and **i**. Move either reference to see the preview update. A heading such as `# Results` starts a new chapter for chapter notes.
+
+## Formulas and diagrams
+
+Use the mathematics or diagram menu to start with a live preview. Put the caret in an existing formula or Mermaid block and click the icon with the pencil to reopen it. In these windows, enter only the content inside the dollar signs or code fences.
+
+```text
+$x^2$
+
+$$ \frac{1}{2} $$
+
+$$
+\bar{x} = \frac{1}{n}\sum_{i=1}^{n}x_i
+$$
+```
+
+````text
+```mermaid
+flowchart TD
+A[Start] --> B[Finish]
+```
+````
+
+## Title pages and contents
+
+Give each title or list its own line. Click the line, then the pencil on **Title page** or **Contents**. Use page breaks around a list to give it its own page. Repeat a title number to reuse a page.
+
+```text
+<!-- linje:title 1 -->
+
+<!-- linje:contents -->
+
+<!-- linje:title 2 -->
+
+<!-- linje:contents local -->
+```
+
+## Page breaks
+
+Insert a page break in Preview, PDF and print.
+
+```text
+<!-- linje:pagebreak -->
+```
+
+## More inline formatting
+
+```text
+<sub>subscript</sub>   <sup>superscript</sup>   <kbd>⌘P</kbd>
+[Link with a title](https://example.com "Example")
+[Jump to a heading](#section)
+```
+
+## More Mermaid examples
+
+Flowchart directions include `TD`, `TB`, `BT`, `LR` and `RL`. Use basic node shapes, arrows and edge labels. A flowchart can also start with `graph`.
+
+A return arrow can send a step back for another check. Start with the main path, put each branch label between vertical bars and add the return arrow last. For a loop with no separate starting point, the first declared step sets the starting point.
+
+````text
+```mermaid
+flowchart TD
+A[Start] --> B{Checked?}
+B -->|Yes| C[Done]
+B -->|No| D[Check again]
+D --> B
+```
+````
+
+Use participants or actors, aliases, arrows with message labels and optional `autonumber` in a sequence diagram.
+
+````text
+```mermaid
+sequenceDiagram
+participant R as Reader
+R->>Linje Writer: Open a document
+```
+````
+
+Pie charts accept positive values and optional `showData` to include original values in the legend. Put `title` on the opening line or on a separate line.
+
+````text
+```mermaid
+pie showData title Time spent
+"Writing": 8
+"Editing": 2
+```
+````
+
+### Gantt charts
+
+- Set `dateFormat` to `YYYY-MM-DD` (the default), `DD-MM-YYYY` or `DD.MM.YYYY`. Use that format for all task dates.
+- Set `axisFormat` separately to control the date labels. For example, `%d.%m.%Y` gives `01.12.2026` and `%b %d` gives `Dec 01`. Supported tokens are `%d`, `%e`, `%m`, `%b`, `%B`, `%y`, `%Y` and `%%`. Linje Writer shows the year by default when the chart crosses a year boundary.
+- Give a task an end date or a duration in whole calendar days (`3d`) or weeks (`2w`). A task with only a duration starts when the preceding task ends. Use `after` and one or more earlier task IDs to start after the latest of those tasks ends.
+- Put status tags before the task ID or dates. Use `done`, `active` and `crit` for status colors, and `milestone` with `0d` for a single date.
+
+````text
+```mermaid
+gantt
+dateFormat DD.MM.YYYY
+axisFormat %d %b
+section Draft
+Write   :done, draft, 01.12.2026, 3d
+Review  :active, review, after draft, 1w
+Publish :crit, milestone, after review, 0d
+```
+````
+
+Linje Writer reports invalid or unsupported Gantt syntax in the bottom status bar. Click the message to jump to the source line.
+
+Use one small diagram per block. Mermaid plug-ins, directives, interactive links and other diagram families are outside the supported syntax.

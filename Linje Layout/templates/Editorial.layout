@@ -1,0 +1,69 @@
+Defaults
+  mode: flow
+  margin: 19
+  space: 8
+  font: 12
+  body: Georgia
+  headings: Baskerville
+  gap: 9
+
+Style Label
+  body: Helvetica Neue
+  font: 10
+  ink: 8C412E
+
+Row
+
+  Box Label
+
+    **FIELD NOTES     /     NO. 07**
+
+  Box Label
+    align: right
+
+    **THE COAST ISSUE**
+
+End Row
+
+Box
+  font: 22
+  fill: F5EEE2
+  pad: 10
+  accent: 98472E
+  accent side: bottom
+  accent width: 1
+
+# Before the boats
+*A morning on the quiet quay.*
+
+Box Label
+
+**WORDS BY MAY ELLIS     /     A THREE-MINUTE READ**
+
+Box
+  columns: 2
+
+At five the market is still an empty hall. A woman in a red apron is setting out small squares of ice, each one cut to fit a shallow wooden tray.
+
+Beyond the windows, the water is the colour of a spoon. A single lamp moves slowly along the far wall of the harbour. The first boat is coming in.
+
+On the quay I meet Tomas, who has opened the same blue door every morning for thirty years. He knows the boats by the sound of their engines.
+
+Today he hears a familiar low rattle, then a pause. He reaches for his coat before the boat comes into view.
+
+Box
+  pad: 6
+  ink: 8C412E
+  align: center
+  font: 17
+
+*“You can tell who’s home before you see a sail.”*
+
+Box
+  columns: 2
+
+## A town wakes up
+
+By six, the windows have turned gold. Someone carries a pot of coffee across the quay and a gull drops a shell on the stones.
+
+The first customer arrives with a bicycle and an empty basket. Behind her the blue door swings open. The working day begins.

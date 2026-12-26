@@ -1,0 +1,33 @@
+Defaults
+  margin: 15
+  mode: flow
+
+Layers
+
+  Box
+    height: 60
+    fill: black
+    pad: 5
+
+    Background
+
+  Box
+    width: 50%
+    height: 30
+    anchor: bottom right
+    offset: -5, 5
+    fill: white
+    opacity: 50%
+    pad: 5
+
+    Foreground
+
+  Box
+    size: 20, 20
+    anchor: bottom right
+    offset: -10, -5
+    fill: gold
+
+End Layers
+
+Below

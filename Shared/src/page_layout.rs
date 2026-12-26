@@ -1,0 +1,2219 @@
+use crate::locale::{pick as tr, tr_format};
+use eframe::egui::{
+    self, RichText, TextBuffer,
+    text::{CCursor, CCursorRange, LayoutJob},
+};
+
+use crate::{
+    Action, chrome,
+    document::{
+        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, MarginFields, NoteNumbering,
+        NotePlacement, NoteSettings, PaperSize, Settings,
+    },
+    paper::{Ink, MarginIssue, MarginWarning, MarginWarnings, preview_color},
+};
+
+pub fn title() -> &'static str {
+    tr("Layout & Export", "Oppsett og eksport")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Layout,
+    TitlePage,
+    ContentsTitle,
+}
+
+use crate::preferences::{ProofingLanguage, language_picker};
+use chrome::{CONTROL_HEIGHT, setting_row};
+const SELECT_WIDTH: f32 = 120.0;
+const MEASURE_WIDTH: f32 = 72.0;
+const SCROLL_GUTTER: i8 = 9;
+const SECTION_INSET: i8 = 12;
+const SUBSECTION_PADDING: i8 = 4;
+
+/// Match the text and focus treatment of a regular button, even when the
+/// symbol font varies between platforms.
+#[derive(Clone, Copy)]
+pub(crate) enum ActionIcon {
+    #[cfg(feature = "pdf-covers")]
+    Folder,
+    #[cfg(feature = "pdf-covers")]
+    External,
+    Navigate,
+    Formats,
+    Export,
+}
+
+impl ActionIcon {
+    fn atom(self) -> egui::Atom<'static> {
+        egui::Atom::paint(egui::Vec2::splat(16.), move |ui, args| {
+            let center = args.rect.center();
+            let stroke = egui::Stroke::new(1.35, args.fallback_text_color);
+            let line = |points: &[(f32, f32)]| {
+                ui.painter().add(egui::Shape::line(
+                    points
+                        .iter()
+                        .map(|&(x, y)| center + egui::vec2(x, y))
+                        .collect(),
+                    stroke,
+                ));
+            };
+            match self {
+                #[cfg(feature = "pdf-covers")]
+                Self::Folder => {
+                    line(&[
+                        (-6., 5.),
+                        (-6., -5.),
+                        (-1.5, -5.),
+                        (0.5, -3.),
+                        (5., -3.),
+                        (5., -1.),
+                    ]);
+                    line(&[(-6., 5.), (-4., -1.), (7., -1.), (5., 5.), (-6., 5.)]);
+                }
+                #[cfg(feature = "pdf-covers")]
+                Self::External => {
+                    line(&[(-4.5, 4.5), (5., -5.)]);
+                    line(&[(-2., -5.), (5., -5.), (5., 2.)]);
+                }
+                Self::Navigate => {
+                    line(&[(-6., 0.), (5., 0.)]);
+                    line(&[(0., -5.), (5., 0.), (0., 5.)]);
+                }
+                Self::Formats => line(&[(-4., -2.), (0., 2.), (4., -2.)]),
+                Self::Export => {
+                    line(&[(-6., 1.), (-6., 6.), (6., 6.), (6., 1.)]);
+                    line(&[(0., 2.), (0., -6.)]);
+                    line(&[(-4., -2.), (0., -6.), (4., -2.)]);
+                }
+            }
+        })
+    }
+
+    pub(crate) fn button(self, ui: &mut egui::Ui, label: &str, hint: &str) -> egui::Response {
+        ui.add(
+            egui::Button::new((label, egui::Atom::grow(), self.atom()))
+                .min_size(egui::vec2(ui.available_width(), 30.))
+                .wrap(),
+        )
+        .on_hover_text(hint)
+    }
+}
+
+#[derive(Default)]
+pub struct PanelState {
+    pub empty_source: bool,
+    marker_revision: Option<u64>,
+    titles: Vec<u32>,
+    placed_contents: bool,
+    style_open: bool,
+    header_footer_open: bool,
+    reveal_header_footer: bool,
+    pub saved_control: crate::pdf::Metadata,
+    advanced_open: bool,
+    pub current_note: Option<String>,
+    advanced: DisclosureGroup<AdvancedSection>,
+    reveal_advanced: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+enum AdvancedSection {
+    Typography,
+    Margins,
+    Notes,
+    PdfMetadata,
+}
+
+impl PanelState {
+    pub fn sync_markers(&mut self, revision: u64, blocks: &[crate::markdown::Block]) {
+        use crate::markdown::BlockKind;
+        if self.marker_revision == Some(revision) {
+            return;
+        }
+        self.marker_revision = Some(revision);
+        self.titles = blocks
+            .iter()
+            .filter_map(crate::markdown::Block::title_number)
+            .collect();
+        self.placed_contents = blocks
+            .iter()
+            .any(|b| matches!(b.kind, BlockKind::Contents { .. }));
+    }
+
+    pub fn open_header_footer(&mut self) {
+        self.header_footer_open = true;
+        self.reveal_header_footer = true;
+    }
+
+    pub fn open_note_settings(&mut self) {
+        self.advanced_open = true;
+        self.advanced = DisclosureGroup::with_open(AdvancedSection::Notes);
+        self.reveal_advanced = true;
+    }
+}
+
+#[derive(Clone)]
+pub struct DisclosureGroup<T> {
+    open: Option<T>,
+    reveal: bool,
+}
+
+impl<T> Default for DisclosureGroup<T> {
+    fn default() -> Self {
+        Self {
+            open: None,
+            reveal: false,
+        }
+    }
+}
+
+impl<T: Copy + Ord + std::hash::Hash + std::fmt::Debug> DisclosureGroup<T> {
+    pub fn with_open(section: T) -> Self {
+        Self {
+            open: Some(section),
+            reveal: false,
+        }
+    }
+    pub fn section<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        section: T,
+        title: &str,
+        main: bool,
+        body: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> Option<R> {
+        ui.push_id(section, |ui| {
+            let open = self.open == Some(section);
+            let row = disclosure_row(ui, title, main, open);
+            if open && std::mem::take(&mut self.reveal) && row.rect.top() < ui.clip_rect().top() {
+                row.scroll_to_me(None);
+            }
+            if row.clicked() {
+                // A previously open body above this row can move the new heading above the viewport.
+                self.reveal = self.open.is_some_and(|previous| previous < section);
+                self.open = (!open).then_some(section);
+                ui.ctx().request_repaint();
+            }
+            open.then(|| {
+                ui.add_space(2.0);
+                let result = ui.indent("body", body).inner;
+                ui.add_space(4.0);
+                result
+            })
+        })
+        .inner
+    }
+}
+
+fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) -> egui::Response {
+    let height = if main { 30.0 } else { CONTROL_HEIGHT };
+    let (rect, row) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
+    row.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::DisclosureTriangle, ui.is_enabled(), open, title)
+    });
+
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        let widgets = &visuals.widgets;
+        let border = if row.has_focus() {
+            widgets.active.bg_stroke
+        } else if main || row.hovered() {
+            widgets.noninteractive.bg_stroke
+        } else {
+            egui::Stroke::NONE
+        };
+        let fill = if row.is_pointer_button_down_on() {
+            widgets.active.weak_bg_fill
+        } else if row.hovered() {
+            widgets.inactive.weak_bg_fill
+        } else if main {
+            visuals.panel_fill
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        ui.painter().rect(
+            rect,
+            widgets.inactive.corner_radius,
+            fill,
+            border,
+            egui::StrokeKind::Inside,
+        );
+
+        let font = if main {
+            setting_heading_font(ui)
+        } else {
+            egui::TextStyle::Body.resolve(ui.style())
+        };
+        let left = rect.left_center()
+            + egui::vec2(
+                if main {
+                    10.0
+                } else {
+                    SUBSECTION_PADDING.into()
+                },
+                0.0,
+            );
+        ui.painter().text(
+            left,
+            egui::Align2::LEFT_CENTER,
+            title,
+            font,
+            visuals.text_color(),
+        );
+
+        let center = rect.right_center() - egui::vec2(13.0, 0.0);
+        let points = if open {
+            [(-3.0, -1.5), (0.0, 1.5), (3.0, -1.5)]
+        } else {
+            [(-1.5, -3.0), (1.5, 0.0), (-1.5, 3.0)]
+        };
+        ui.painter().add(egui::Shape::line(
+            points
+                .into_iter()
+                .map(|(x, y)| center + egui::vec2(x, y))
+                .collect(),
+            egui::Stroke::new(1.2_f32, preview_color(visuals.dark_mode, Ink::Muted)),
+        ));
+    }
+    row
+}
+
+fn setting_heading_font(ui: &egui::Ui) -> egui::FontId {
+    let mut font = egui::TextStyle::Heading.resolve(ui.style());
+    font.size = egui::TextStyle::Body.resolve(ui.style()).size;
+    font
+}
+
+pub fn help(ui: &mut egui::Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(12.)
+            .color(preview_color(ui.visuals().dark_mode, Ink::Muted)),
+    );
+}
+
+pub fn show(
+    root: &mut egui::Ui,
+    options: &mut Settings,
+    warnings: &MarginWarnings,
+    panel: &mut PanelState,
+    language: &mut Option<ProofingLanguage>,
+    default_language: ProofingLanguage,
+) -> (Option<Change>, Option<Action>) {
+    let previous = *language;
+    let (change, action) = show_panel(root, options, warnings, panel, false, |ui| {
+        adaptive_row(ui, tr("Document language", "Dokumentspråk"), |ui| {
+            let response = language_picker(ui, language, Some(default_language)).on_hover_text(tr(
+                "Sets the spelling language and callout titles in preview and PDF. The Markdown tags stay in English.",
+                "Velger språk for stavekontroll og merknadstitler i forhåndsvisning og PDF. Kodene i Markdown forblir på engelsk.",
+            ));
+            (response, *language != previous)
+        });
+    });
+    (
+        change.or((*language != previous).then_some(Change::Layout)),
+        action,
+    )
+}
+
+pub fn show_panel(
+    root: &mut egui::Ui,
+    options: &mut Settings,
+    warnings: &MarginWarnings,
+    panel: &mut PanelState,
+    notebook: bool,
+    product_settings: impl FnOnce(&mut egui::Ui),
+) -> (Option<Change>, Option<Action>) {
+    let ctx = &root.ctx().clone();
+    let width = (root.available_rect_before_wrap().width() * 0.38).clamp(245.0, 320.0);
+    let max_width = (root.available_rect_before_wrap().width() * 0.43).clamp(245.0, 425.0);
+    egui::Panel::right(if notebook {
+        "tall-layout"
+    } else {
+        "page-layout"
+    })
+    .default_size(width)
+    .size_range(245.0..=max_width)
+    .frame(egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(12))
+    .show(root, |ui| {
+        chrome::section(ui, title());
+        ui.separator();
+        ui.add_space(4.0);
+
+        let bounds = ui.available_rect_before_wrap();
+        let markdown = [
+            (
+                tr("Copy as Markdown", "Kopier som Markdown"),
+                Action::CopyMarkdown,
+            ),
+            (
+                tr("Export Markdown…", "Eksporter Markdown…"),
+                Action::ExportMarkdown,
+            ),
+        ];
+        let gap = 6.;
+        let half = (bounds.width() - gap) / 2.;
+        let button_font = egui::TextStyle::Button.resolve(ui.style());
+        let paired = notebook
+            && markdown.iter().all(|(name, _)| {
+                let label = ui.painter().layout_no_wrap(
+                    (*name).into(),
+                    button_font.clone(),
+                    ui.visuals().text_color(),
+                );
+                label.size().x + 12. <= half
+            });
+        let footer_height = if paired {
+            74.
+        } else if notebook {
+            106.
+        } else {
+            42.
+        };
+        let footer = egui::Rect::from_min_max(
+            egui::pos2(bounds.left(), bounds.bottom() - footer_height),
+            bounds.right_bottom(),
+        );
+        let controls = egui::Rect::from_min_max(
+            bounds.min,
+            egui::pos2(
+                bounds.right() + f32::from(SCROLL_GUTTER),
+                footer.top() - 4.0,
+            ),
+        );
+        let mut content = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("layout-controls")
+                .max_rect(controls),
+        );
+        content.set_clip_rect(ui.clip_rect().intersect(controls));
+        let style = content.style_mut();
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
+        style.spacing.interact_size.y = CONTROL_HEIGHT;
+        style.spacing.item_spacing.y = if notebook { 3.0 } else { 7.0 };
+        style.spacing.indent = SECTION_INSET.into();
+        style.spacing.indent_ends_with_horizontal_line = false;
+        style.visuals.indent_has_left_vline = false;
+        style.spacing.scroll = egui::style::ScrollStyle {
+            bar_width: 6.0,
+            floating_width: 3.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.0,
+            active_handle_opacity: 0.42,
+            interact_handle_opacity: 0.65,
+            ..egui::style::ScrollStyle::floating()
+        };
+        let changed = egui::ScrollArea::vertical()
+            .id_salt("settings-scroll")
+            .scroll_source(egui::scroll_area::ScrollSource {
+                drag: egui::scroll_area::DragScroll::Never,
+                ..Default::default()
+            })
+            .min_scrolled_height(0.0)
+            .max_height(controls.height())
+            .auto_shrink([false, false])
+            .show(&mut content, |ui| {
+                // The overlay scrollbar stays in the panel margin at every visibility state.
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        right: SCROLL_GUTTER,
+                        ..egui::Margin::ZERO
+                    })
+                    .show(ui, |ui| {
+                        settings(ui, options, warnings, panel, notebook, product_settings)
+                    })
+                    .inner
+            })
+            .inner;
+        let mut actions = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("pdf-export")
+                .max_rect(footer),
+        );
+        actions.set_clip_rect(ui.clip_rect().intersect(footer));
+        actions.painter().hline(
+            footer.x_range(),
+            footer.top() + 0.5,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+        );
+        let mut export = None;
+        let mut top = footer.top() + 10.0;
+        if notebook {
+            let width = if paired { half } else { footer.width() };
+            actions.spacing_mut().button_padding.x = 5.;
+            for (index, (title, action)) in markdown.into_iter().enumerate() {
+                let left = footer.left()
+                    + if paired {
+                        index as f32 * (width + gap)
+                    } else {
+                        0.
+                    };
+                let rect = egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, 27.));
+                let button = egui::Button::new(RichText::new(title).font(button_font.clone()))
+                    .wrap_mode(egui::TextWrapMode::Extend);
+                if actions.put(rect, button).clicked() {
+                    export = Some(action);
+                }
+                if !paired || index == 1 {
+                    top += 32.;
+                }
+            }
+        }
+        let button = egui::Rect::from_min_max(egui::pos2(footer.left(), top), footer.max);
+        if panel.empty_source && !options.title_page.enabled {
+            actions.disable();
+        }
+        if notebook {
+            if actions
+                .put(button, chrome::primary(tr("Export PDF…", "Eksporter PDF…")))
+                .clicked()
+            {
+                export = Some(Action::Export);
+            }
+        } else {
+            export = export_button(&mut actions, button);
+        }
+        ui.advance_cursor_after_rect(bounds);
+        (changed, export)
+    })
+    .inner
+}
+
+fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
+    let (main, arrow) = rect.split_left_right_at_x(rect.right() - 36.);
+    let pdf = ui.put(
+        main,
+        egui::Button::new((ActionIcon::Export.atom(), tr("Export PDF", "Eksporter PDF")))
+            .selected(true)
+            .corner_radius(egui::CornerRadius {
+                nw: 4,
+                sw: 4,
+                ne: 0,
+                se: 0,
+            }),
+    );
+    let hint = tr("Choose export format", "Velg eksportformat");
+    let toggle = ui
+        .put(
+            arrow,
+            egui::Button::new(ActionIcon::Formats.atom())
+                .selected(true)
+                .corner_radius(egui::CornerRadius {
+                    nw: 0,
+                    sw: 0,
+                    ne: 4,
+                    se: 4,
+                }),
+        )
+        .accessible_name(hint)
+        .on_hover_text(hint);
+    if pdf.clicked() {
+        return Some(Action::Export);
+    }
+    if !ui.is_enabled() {
+        return None;
+    }
+    let mut frame = egui::Frame::popup(ui.style())
+        .inner_margin(6)
+        .corner_radius(7);
+    frame.shadow.offset = [0, 1];
+    frame.shadow.blur = 6;
+    egui::Popup::menu(&toggle)
+        .accessible_name(hint)
+        .align(egui::RectAlign::TOP_END)
+        .gap(5.)
+        .frame(frame)
+        .width(rect.width())
+        .show(|ui| {
+            ui.set_width(rect.width() - frame.total_margin().sum().x);
+            ui.spacing_mut().button_padding = egui::vec2(7., 6.);
+            ui.spacing_mut().item_spacing.y = 3.;
+            let muted = preview_color(ui.visuals().dark_mode, Ink::Muted);
+            let mut choice = None;
+            for (group, title, detail, action) in [
+                (None, "PDF", "", Action::Export),
+                (
+                    Some(tr("Specialized PDF formats", "Spesialformater for PDF")),
+                    "PDF/A-2b",
+                    tr("Long-term archiving", "Langtidsarkivering"),
+                    Action::ExportArchive,
+                ),
+                (
+                    None,
+                    "PDF/X-4",
+                    tr("Professional printing", "Profesjonelt trykk"),
+                    Action::ExportPress,
+                ),
+                (
+                    Some(tr("Other formats", "Andre formater")),
+                    tr("Word Document", "Word-dokument"),
+                    tr("Editable DOCX file", "Redigerbar DOCX-fil"),
+                    Action::ExportDocx,
+                ),
+            ] {
+                if let Some(group) = group {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.add_space(7.);
+                        ui.label(RichText::new(group).size(12.).color(muted).strong());
+                    });
+                }
+                let mut job = LayoutJob::default();
+                job.append(
+                    title,
+                    0.,
+                    egui::TextFormat::simple(
+                        egui::FontId::proportional(14.),
+                        ui.visuals().text_color(),
+                    ),
+                );
+                if !detail.is_empty() {
+                    job.append(
+                        &format!("\n{detail}"),
+                        0.,
+                        egui::TextFormat::simple(egui::FontId::proportional(12.), muted),
+                    );
+                }
+                if ui
+                    .add(egui::Button::new((job, egui::Atom::grow())))
+                    .clicked()
+                {
+                    choice = Some(action);
+                    ui.close();
+                }
+            }
+            choice
+        })
+        .and_then(|popup| popup.inner)
+}
+
+fn settings(
+    ui: &mut egui::Ui,
+    options: &mut Settings,
+    warnings: &MarginWarnings,
+    panel: &mut PanelState,
+    notebook: bool,
+    product_settings: impl FnOnce(&mut egui::Ui),
+) -> Option<Change> {
+    let mut changed = false;
+    let mut structure = None;
+    let language = if notebook {
+        changed |= style_settings(ui, options, true);
+        ui.add_space(4.);
+        product_settings(ui);
+        group_heading(ui, tr("Document Structure", "Dokumentstruktur"));
+        structure = notebook_structure(ui, options);
+        changed |= header_footer(ui, options, warnings, true, panel);
+        None
+    } else {
+        if section_open(
+            ui,
+            tr("Document Style", "Dokumentstil"),
+            &mut panel.style_open,
+            false,
+        ) {
+            section_body(ui, |ui| changed |= style_settings(ui, options, false));
+        }
+        if section_open(
+            ui,
+            tr("Header & Footer", "Topptekst og bunntekst"),
+            &mut panel.header_footer_open,
+            std::mem::take(&mut panel.reveal_header_footer),
+        ) {
+            section_body(ui, |ui| {
+                help(
+                    ui,
+                    tr(
+                        "Type text or use + to insert page fields and PDF metadata.",
+                        "Skriv tekst eller bruk + for å sette inn sidefelt og PDF-metadata.",
+                    ),
+                );
+                changed |= header_footer(ui, options, warnings, false, panel);
+                ui.add_space(3.);
+                if ActionIcon::Navigate
+                    .button(
+                        ui,
+                        tr("Edit PDF metadata", "Rediger PDF-metadata"),
+                        tr(
+                            "Open PDF metadata in Advanced Settings",
+                            "Åpne PDF-metadata i Avanserte innstillinger",
+                        ),
+                    )
+                    .clicked()
+                {
+                    panel.advanced_open = true;
+                    panel.advanced = DisclosureGroup::with_open(AdvancedSection::PdfMetadata);
+                    panel.reveal_advanced = true;
+                }
+            });
+        }
+        Some(product_settings)
+    };
+
+    ui.add_space(7.);
+    let advanced = disclosure_row(
+        ui,
+        tr("Advanced Settings", "Avanserte innstillinger"),
+        true,
+        panel.advanced_open,
+    );
+    if advanced.clicked() {
+        panel.advanced_open = !panel.advanced_open;
+    }
+    if panel.advanced_open {
+        let before = panel.advanced.open;
+        let reveal = std::mem::take(&mut panel.reveal_advanced);
+        let body = |ui: &mut egui::Ui| {
+            if let Some(language) = language {
+                // Align the picker label with the subsection captions, leaving
+                // the hover padding outside the text column.
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        left: SUBSECTION_PADDING,
+                        ..Default::default()
+                    })
+                    .show(ui, language);
+                ui.separator();
+            }
+            let sections = &mut panel.advanced;
+            sections.section(
+                ui,
+                AdvancedSection::Typography,
+                tr("Typography", "Typografi"),
+                false,
+                |ui| {
+                    changed |= typography_settings(ui, options);
+                },
+            );
+            sections.section(
+                ui,
+                AdvancedSection::Margins,
+                tr("Margins", "Marger"),
+                false,
+                |ui| {
+                    changed |= page_margins(ui, options);
+                },
+            );
+            if !notebook {
+                if reveal && sections.open == Some(AdvancedSection::Notes) {
+                    ui.scroll_to_cursor(Some(egui::Align::Min));
+                }
+                sections.section(
+                    ui,
+                    AdvancedSection::Notes,
+                    tr("Notes", "Noter"),
+                    false,
+                    |ui| {
+                        changed |=
+                            note_settings(ui, &mut options.notes, panel.current_note.as_deref());
+                    },
+                );
+            }
+            if reveal && sections.open == Some(AdvancedSection::PdfMetadata) {
+                ui.scroll_to_cursor(Some(egui::Align::Min));
+            }
+            sections.section(
+                ui,
+                AdvancedSection::PdfMetadata,
+                tr("PDF metadata", "PDF-metadata"),
+                false,
+                |ui| {
+                    changed |= metadata_inputs(
+                        ui,
+                        &mut options.pdf_metadata,
+                        notebook,
+                        &panel.saved_control,
+                    );
+                },
+            );
+        };
+        if notebook {
+            ui.indent("advanced", body);
+        } else {
+            section_body(ui, body);
+        }
+        if !reveal
+            && (advanced.clicked()
+                || (panel.advanced.open.is_some() && panel.advanced.open != before))
+        {
+            advanced.scroll_to_me(Some(egui::Align::Min));
+        }
+    }
+    structure.or(changed.then_some(Change::Layout))
+}
+
+fn section_body(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(SECTION_INSET, 3))
+        .show(ui, body);
+}
+
+fn section_open(ui: &mut egui::Ui, title: &str, open: &mut bool, reveal: bool) -> bool {
+    ui.add_space(7.);
+    let row = disclosure_row(ui, title, true, *open);
+    if row.clicked() {
+        *open = !*open;
+    }
+    if reveal || (row.clicked() && *open && row.rect.bottom() + 110. > ui.clip_rect().bottom()) {
+        row.scroll_to_me(Some(egui::Align::Min));
+    }
+    *open
+}
+
+fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
+    let mut changed = false;
+    let current = options.style_id();
+    let style_label = if notebook {
+        RichText::new(tr("Document style", "Dokumentstil")).font(setting_heading_font(ui))
+    } else {
+        RichText::new(tr("Style", "Stil"))
+    };
+    changed |= setting_row(ui, style_label, |ui| {
+        let mut changed = false;
+        let combo = egui::ComboBox::from_id_salt("document-style")
+            .selected_text(if DocumentStyle::ALL.contains(&current) {
+                current.label().into()
+            } else {
+                tr_format!("{} (Legacy)", "{} (eldre stil)", current.label())
+            })
+            .width(SELECT_WIDTH)
+            .show_ui(ui, |ui| {
+                for style in DocumentStyle::ALL {
+                    if ui
+                        .selectable_label(style == current, style.label())
+                        .clicked()
+                    {
+                        changed |= options.document_style != Some(style);
+                        options.document_style = Some(style);
+                    }
+                }
+            });
+        (combo.response, changed)
+    });
+    let description = match (notebook, options.style_id()) {
+        (true, DocumentStyle::Technical) => tr(
+            "Compact tables for detailed calculations and measurements.",
+            "Kompakte tabeller for detaljerte beregninger og målinger.",
+        ),
+        (true, DocumentStyle::Signature) => tr(
+            "Serif headings and light rules for estimates with notes.",
+            "Seriffoverskrifter og tynne streker for overslag med notater.",
+        ),
+        (true, DocumentStyle::Corporate) => tr(
+            "Clear sans-serif headings for budgets and cost summaries.",
+            "Tydelige overskrifter uten seriffer for budsjetter og kostnadsoversikter.",
+        ),
+        (_, style) => style.description(),
+    };
+    help(ui, description);
+
+    changed |= setting_row(ui, tr("Paper size", "Papirstørrelse"), |ui| {
+        let mut changed = false;
+        let combo = egui::ComboBox::from_id_salt("paper-size")
+            .selected_text(options.layout.paper.label())
+            .width(SELECT_WIDTH)
+            .show_ui(ui, |ui| {
+                for paper in PaperSize::ALL {
+                    changed |= ui
+                        .selectable_value(&mut options.layout.paper, paper, paper.label())
+                        .changed();
+                }
+            });
+        (combo.response, changed)
+    });
+    changed |= ui
+        .checkbox(&mut options.layout.landscape, tr("Landscape", "Liggende"))
+        .changed();
+    if !notebook {
+        ui.separator();
+        changed |= ui
+            .checkbox(
+                &mut options.numbered_headings,
+                tr("Number headings", "Nummerer overskrifter"),
+            )
+            .changed();
+        help(
+            ui,
+            tr(
+                "End a heading with {-} to leave its section unnumbered.",
+                "Avslutt overskriften med {-} for en unummerert del.",
+            ),
+        );
+    }
+
+    changed
+}
+
+fn header_footer(
+    ui: &mut egui::Ui,
+    options: &mut Settings,
+    warnings: &MarginWarnings,
+    notebook: bool,
+    panel: &PanelState,
+) -> bool {
+    let mut changed = false;
+    let mut choices = automatic_fields().to_vec();
+    let metadata;
+    if !notebook {
+        metadata = pdf_fields();
+        choices.extend(
+            metadata
+                .each_ref()
+                .map(|(label, token)| (*label, token.as_str())),
+        );
+    }
+    let title = panel
+        .titles
+        .iter()
+        .any(|&n| options.title(n).imported().is_none())
+        || (options.title_page.enabled && options.title_page.imported().is_none());
+    for (name, fields, warnings) in [
+        (
+            tr("Header", "Topptekst"),
+            &mut options.header,
+            &warnings.header,
+        ),
+        (
+            tr("Footer", "Bunntekst"),
+            &mut options.footer,
+            &warnings.footer,
+        ),
+    ] {
+        ui.push_id(name, |ui| {
+            group_heading(ui, name);
+            ui.spacing_mut().item_spacing.y = if notebook { 3. } else { 6. };
+            for (position, value) in FieldPosition::ALL.into_iter().zip(fields.values_mut()) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = if notebook { 5. } else { 7. };
+                    let label = ui
+                        .allocate_ui_with_layout(
+                            egui::vec2(54., CONTROL_HEIGHT),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_width(54.);
+                                ui.label(position.label())
+                            },
+                        )
+                        .inner;
+                    changed |= field_input(ui, label, position.label(), value, &choices, true);
+                });
+            }
+            changed |=
+                margin_visibility(ui, fields, title, options.contents || panel.placed_contents);
+            margin_warnings(ui, warnings);
+        });
+    }
+
+    changed
+}
+
+pub fn pdf_metadata(
+    ui: &mut egui::Ui,
+    metadata: &mut crate::pdf::Metadata,
+    language: bool,
+) -> bool {
+    metadata_inputs(ui, metadata, language, &Default::default())
+}
+
+fn metadata_inputs(
+    ui: &mut egui::Ui,
+    metadata: &mut crate::pdf::Metadata,
+    language: bool,
+    control: &crate::pdf::Metadata,
+) -> bool {
+    ui.weak(tr(
+        "These fields are visible in the exported PDF.",
+        "Disse feltene er synlige i eksportert PDF.",
+    ));
+    let mut changed = false;
+    if !control.is_empty() {
+        ui.weak(tr(
+            "Change fields marked Binder in Linje Binder.",
+            "Endre felt merket Binder i Linje Binder.",
+        ));
+    }
+    for (key, label, value) in metadata.fields() {
+        if let Some(active) = control.value(key).filter(|s| !s.is_empty()) {
+            ui.label(format!("{label} · Binder"));
+            ui.add(egui::Label::new(active).wrap().selectable(true));
+            continue;
+        }
+        let label = ui.label(label);
+        let hint = match key {
+            "title" => tr("Automatic", "Automatisk"),
+            "keywords" => tr("Separate with commas", "Skill med komma"),
+            _ => "",
+        };
+        changed |= ui
+            .add(
+                egui::TextEdit::singleline(value)
+                    .hint_text(hint)
+                    .desired_width(f32::INFINITY),
+            )
+            .labelled_by(label.id)
+            .changed();
+    }
+    if language {
+        let label = ui.label(tr("Language", "Språk"));
+        let choices = [
+            ("", tr("Display language", "Visningsspråk")),
+            ("nb", "Norsk bokmål"),
+            ("en", "English"),
+        ];
+        egui::ComboBox::from_id_salt("pdf-language")
+            .selected_text(
+                choices
+                    .iter()
+                    .find(|c| c.0 == metadata.language)
+                    .map_or(metadata.language.as_str(), |c| c.1),
+            )
+            .show_ui(ui, |ui| {
+                for (code, name) in choices {
+                    changed |= ui
+                        .selectable_value(&mut metadata.language, code.into(), name)
+                        .changed();
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    }
+    changed
+}
+
+fn adaptive_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    field: impl FnOnce(&mut egui::Ui) -> (egui::Response, bool),
+) -> bool {
+    // Stack long labels over their control in a narrow panel.
+    if ui.available_width() < 246. {
+        let title = ui.label(label);
+        let (response, changed) = field(ui);
+        response.labelled_by(title.id);
+        changed
+    } else {
+        setting_row(ui, label, field)
+    }
+}
+
+fn note_settings(ui: &mut egui::Ui, notes: &mut NoteSettings, current: Option<&str>) -> bool {
+    let placement = |ui: &mut egui::Ui, label: &str, selected: &mut NotePlacement| {
+        adaptive_row(ui, label, |ui| {
+            let previous = *selected;
+            let combo = egui::ComboBox::from_id_salt(label)
+                .width(SELECT_WIDTH + 12.)
+                .selected_text(selected.label())
+                .show_ui(ui, |ui| {
+                    for choice in NotePlacement::ALL {
+                        ui.selectable_value(selected, choice, choice.label());
+                    }
+                });
+            (combo.response, previous != *selected)
+        })
+    };
+    let mut changed = placement(
+        ui,
+        tr("Default position", "Standardplassering"),
+        &mut notes.placement,
+    );
+    changed |= adaptive_row(ui, tr("Numbering", "Nummerering"), |ui| {
+        let choices = [
+            (NoteNumbering::Continuous, tr("Continuous", "Fortløpende")),
+            (NoteNumbering::Page, tr("Per page", "Per side")),
+            (NoteNumbering::Chapter, tr("Per chapter", "Per kapittel")),
+        ];
+        let previous = notes.numbering;
+        let combo = egui::ComboBox::from_id_salt("note-numbering")
+            .width(SELECT_WIDTH + 12.)
+            .selected_text(choices.iter().find(|(n, _)| *n == previous).unwrap().1)
+            .show_ui(ui, |ui| {
+                for (choice, name) in choices {
+                    ui.selectable_value(&mut notes.numbering, choice, name);
+                }
+            });
+        (combo.response, previous != notes.numbering)
+    });
+    help(
+        ui,
+        tr(
+            "Footnotes use 1, 2, 3. Endnotes use i, ii, iii. Heading 1 starts a chapter.",
+            "Fotnoter bruker 1, 2, 3. Sluttnoter bruker i, ii, iii. Overskrift 1 starter et kapittel.",
+        ),
+    );
+    if let Some(id) = current {
+        let mut selected = notes.placement_for(id);
+        if placement(ui, tr("Current note", "Valgt note"), &mut selected) {
+            notes.set_placement(id, selected);
+            changed = true;
+        }
+    } else {
+        help(
+            ui,
+            tr(
+                "Place the caret in a reference or note to change just that note.",
+                "Sett markøren i en henvisning eller note for å flytte bare den noten.",
+            ),
+        );
+    }
+    if !notes.overrides.is_empty()
+        && ui
+            .button(tr(
+                "Use default for all notes",
+                "Bruk standard for alle noter",
+            ))
+            .clicked()
+    {
+        notes.overrides.clear();
+        changed = true;
+    }
+    changed
+}
+
+pub fn contents_depth_picker(
+    ui: &mut egui::Ui,
+    depth: &mut ContentsDepth,
+) -> (egui::Response, bool) {
+    let before = *depth;
+    let combo = egui::ComboBox::from_id_salt("contents-depth")
+        .selected_text(depth.label())
+        .width(SELECT_WIDTH)
+        .show_ui(ui, |ui| {
+            for level in ContentsDepth::ALL {
+                ui.selectable_value(depth, level, level.label());
+            }
+        });
+    (combo.response, before != *depth)
+}
+
+#[cfg(feature = "pdf-covers")]
+pub fn choose_cover(
+    owner: Option<&std::path::Path>,
+    layout: &crate::document::PageLayout,
+) -> Option<crate::document::PdfCover> {
+    let path = crate::native::cover_panel()?;
+    match crate::document::PdfCover::select(&path, owner, layout) {
+        Ok(link) => Some(link),
+        Err(error) => {
+            crate::native::document_message(
+                tr(
+                    "Cannot use this PDF cover",
+                    "Kan ikke bruke denne PDF-forsiden",
+                ),
+                &error.to_string(),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(feature = "pdf-covers")]
+pub fn cover_picker(
+    target: crate::cover::folio::Target,
+    ui: &mut egui::Ui,
+    title: &mut crate::document::TitlePage,
+    owner: Option<&std::path::Path>,
+    layout: &crate::document::PageLayout,
+    style: DocumentStyle,
+) -> bool {
+    let mut changed = false;
+    if let Some(pdf) = &title.pdf {
+        let name = std::path::Path::new(&pdf.path)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        ui.add(egui::Label::new(format!("PDF · {name}")).truncate())
+            .on_hover_text(&pdf.path);
+    }
+    let linje = matches!(target, crate::cover::folio::Target::Linje(_));
+    let controls = |ui: &mut egui::Ui| {
+        let select = if linje {
+            let label = if title.pdf.is_some() {
+                tr("Replace PDF", "Bytt PDF")
+            } else {
+                tr("Choose PDF", "Velg PDF")
+            };
+            ActionIcon::Folder.button(
+                ui,
+                label,
+                tr("Choose a one-page PDF", "Velg en PDF med én side"),
+            )
+        } else if title.pdf.is_some() {
+            ui.button(tr("Replace PDF…", "Bytt PDF…"))
+        } else {
+            ui.button(tr("Use PDF cover…", "Bruk PDF-forside…"))
+        };
+        if select.clicked()
+            && let Some(link) = choose_cover(owner, layout)
+        {
+            title.pdf = Some(link);
+            changed = true;
+        }
+        if let Some(link) =
+            crate::cover::folio::design(ui, target, owner, layout, style, "title", &*title)
+        {
+            title.pdf = Some(link);
+            changed = true;
+        }
+        if title.pdf.is_some() {
+            let restore = egui::Button::new(if linje {
+                tr("Use text", "Bruk tekst")
+            } else {
+                tr("Use generated title", "Bruk generert tittelside")
+            });
+            let restore = if linje {
+                restore
+                    .min_size(egui::vec2(ui.available_width(), 30.))
+                    .wrap()
+            } else {
+                restore
+            };
+            if ui.add(restore).clicked() {
+                title.pdf = None;
+                changed = true;
+            }
+        }
+    };
+    if linje {
+        ui.scope(controls);
+    } else {
+        ui.horizontal_wrapped(controls);
+    }
+    changed
+}
+
+fn notebook_structure(ui: &mut egui::Ui, options: &mut Settings) -> Option<Change> {
+    let mut changed = ui
+        .checkbox(
+            &mut options.numbered_headings,
+            tr("Number headings", "Nummerer overskrifter"),
+        )
+        .changed();
+    ui.separator();
+    let page = &mut options.title_page;
+    changed |= ui
+        .checkbox(&mut page.enabled, tr("Show title page", "Vis tittelside"))
+        .changed();
+    let mut title_changed = false;
+    if page.enabled {
+        ui.indent("title-fields", |ui| {
+            title_changed |= title_field(ui, tr("Title", "Tittel"), &mut page.title, false, "");
+            title_changed |= title_field(
+                ui,
+                tr("Subtitle", "Undertittel"),
+                &mut page.subtitle,
+                false,
+                "",
+            );
+            title_changed |= title_field(
+                ui,
+                tr("Details", "Tilleggstekst"),
+                &mut page.details,
+                true,
+                "",
+            );
+        });
+    }
+    ui.separator();
+    changed |= ui
+        .checkbox(
+            &mut options.contents,
+            tr("Show table of contents", "Vis innholdsfortegnelse"),
+        )
+        .changed();
+    let mut contents_changed = false;
+    if options.contents {
+        ui.indent("contents-fields", |ui| {
+            contents_changed = title_field(
+                ui,
+                tr("Contents title", "Tittel på innholdsfortegnelse"),
+                &mut options.contents_title,
+                false,
+                crate::document::default_contents_title(),
+            );
+            changed |= ui
+                .checkbox(
+                    &mut options.contents_own_page,
+                    tr(
+                        "Table of contents on its own page",
+                        "Innholdsfortegnelse på egen side",
+                    ),
+                )
+                .changed();
+        });
+    }
+    title_changed
+        .then_some(Change::TitlePage)
+        .or(contents_changed.then_some(Change::ContentsTitle))
+        .or(changed.then_some(Change::Layout))
+}
+
+fn group_heading(ui: &mut egui::Ui, name: &str) {
+    ui.add_space(6.);
+    ui.label(RichText::new(name).font(setting_heading_font(ui)));
+}
+
+fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
+    let mut changed = false;
+    let defaults = options.style().measures;
+    let layout = &mut options.layout;
+    for (label, value, default, range, suffix) in [
+        (
+            tr("Body text", "Brødtekst"),
+            &mut layout.body_size,
+            defaults.size,
+            8.0..=28.0,
+            " pt",
+        ),
+        (
+            tr("Line spacing", "Linjeavstand"),
+            &mut layout.leading_percent,
+            defaults.leading,
+            105.0..=220.0,
+            " %",
+        ),
+        (
+            tr("Paragraph spacing", "Avsnittsavstand"),
+            &mut layout.paragraph_gap,
+            defaults.gap,
+            0.0..=32.0,
+            " pt",
+        ),
+    ] {
+        changed |= layout_measure(ui, label, value, default, range, suffix);
+    }
+    changed
+}
+
+fn page_margins(ui: &mut egui::Ui, options: &mut Settings) -> bool {
+    let mut changed = false;
+    let defaults = options.style().measures;
+    let layout = &mut options.layout;
+    for (label, value, default) in [
+        (tr("Top", "Topp"), &mut layout.top, defaults.top),
+        (tr("Bottom", "Bunn"), &mut layout.bottom, defaults.bottom),
+        (tr("Left", "Venstre"), &mut layout.left, defaults.sides),
+        (tr("Right", "Høyre"), &mut layout.right, defaults.sides),
+    ] {
+        changed |= layout_measure(ui, label, value, default, 24.0..=134.0, " pt");
+    }
+    changed
+}
+
+fn title_field(
+    ui: &mut egui::Ui,
+    title: &str,
+    value: &mut String,
+    multiline: bool,
+    hint: &str,
+) -> bool {
+    let label = ui.label(title);
+    let mut wrap = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width| {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let job = LayoutJob::simple(text.as_str().into(), font, ui.visuals().text_color(), width);
+        ui.fonts_mut(|fonts| fonts.layout_job(job))
+    };
+    let edit = if multiline {
+        egui::TextEdit::multiline(value).desired_rows(3)
+    } else {
+        // Wrap long titles while keeping the existing single-line Enter and Tab behavior.
+        egui::TextEdit::singleline(value)
+            .clip_text(false)
+            .layouter(&mut wrap)
+    };
+    ui.add(text_field(edit).hint_text(hint).id_salt(title))
+        .labelled_by(label.id)
+        .changed()
+}
+
+fn text_field(edit: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
+    edit.desired_width(f32::INFINITY)
+        .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
+        .margin(egui::Margin::symmetric(6, 4))
+}
+
+pub fn layout_measure(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut Option<f64>,
+    default: f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+) -> bool {
+    let mut shown = value.unwrap_or(default);
+    let changed = setting_row(ui, label, |ui| {
+        ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+        let field = ui.add(
+            egui::DragValue::new(&mut shown)
+                .range(range)
+                .clamp_existing_to_range(false)
+                .max_decimals(2)
+                .suffix(suffix),
+        );
+        let changed = field.changed();
+        (field, changed)
+    });
+    if changed {
+        *value = Some(shown);
+    }
+    changed
+}
+
+pub fn margin_settings(
+    ui: &mut egui::Ui,
+    fields: &mut MarginFields,
+    warnings: &[MarginWarning],
+) -> bool {
+    let metadata = pdf_fields();
+    let choices = metadata
+        .each_ref()
+        .map(|(label, token)| (*label, token.as_str()));
+    margin_settings_with_fields(ui, fields, warnings, &choices)
+}
+
+pub fn margin_settings_with_fields(
+    ui: &mut egui::Ui,
+    fields: &mut MarginFields,
+    warnings: &[MarginWarning],
+    extra: &[(&str, &str)],
+) -> bool {
+    let mut changed = margin_rows(ui, fields.values_mut(), extra);
+    changed |= margin_visibility(ui, fields, true, true);
+    margin_warnings(ui, warnings);
+    changed
+}
+
+fn margin_visibility(
+    ui: &mut egui::Ui,
+    fields: &mut MarginFields,
+    title: bool,
+    contents: bool,
+) -> bool {
+    let mut changed = title
+        && ui
+            .checkbox(
+                &mut fields.show_on_title_page,
+                tr("Show on title page", "Vis på tittelsiden"),
+            )
+            .changed();
+    changed |= contents
+        && ui
+            .checkbox(
+                &mut fields.show_on_contents,
+                tr("Show on table of contents", "Vis i innholdsfortegnelsen"),
+            )
+            .changed();
+    changed
+}
+
+pub fn margin_inputs(ui: &mut egui::Ui, values: [&mut String; 3]) -> bool {
+    margin_rows(ui, values, &[])
+}
+
+fn pdf_fields() -> [(&'static str, String); 8] {
+    crate::pdf::Metadata::default()
+        .fields()
+        .map(|(key, label, _)| (label, format!("{{pdf.{key}}}")))
+}
+
+fn automatic_fields() -> [(&'static str, &'static str); 4] {
+    AutomaticValue::ALL.map(|v| {
+        (
+            tr(
+                v.label(),
+                match v {
+                    AutomaticValue::Date => "Dagens dato",
+                    AutomaticValue::Page => "Sidetall",
+                    AutomaticValue::Pages => "Totalt antall sider",
+                    AutomaticValue::Filename => "Filnavn",
+                },
+            ),
+            v.token(),
+        )
+    })
+}
+
+pub fn margin_rows(ui: &mut egui::Ui, values: [&mut String; 3], extra: &[(&str, &str)]) -> bool {
+    let mut changed = false;
+    help(
+        ui,
+        tr(
+            "Enter text or use Insert Field for an automatic value.",
+            "Skriv tekst eller velg Sett inn felt for en automatisk verdi.",
+        ),
+    );
+    let choices: Vec<_> = automatic_fields()
+        .into_iter()
+        .chain(extra.iter().copied())
+        .collect();
+    for (position, field) in FieldPosition::ALL.into_iter().zip(values) {
+        changed |= template_input(ui, position.label(), field, &choices);
+    }
+    changed
+}
+
+pub fn template_input(
+    ui: &mut egui::Ui,
+    name: &str,
+    field: &mut String,
+    choices: &[(&str, &str)],
+) -> bool {
+    let label = ui.label(name);
+    field_input(ui, label, name, field, choices, false)
+}
+
+fn field_input(
+    ui: &mut egui::Ui,
+    label: egui::Response,
+    name: &str,
+    field: &mut String,
+    choices: &[(&str, &str)],
+    compact: bool,
+) -> bool {
+    let mut changed = false;
+    let row_size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(
+        row_size,
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let mut insertion = None;
+            let insert = tr("Insert Field", "Sett inn felt");
+            let menu = ui.menu_button(if compact { "+" } else { insert }, |ui| {
+                ui.set_width(if choices.len() > 4 { 150.0 } else { 132.0 });
+                for &(label, token) in choices {
+                    if token == "{pdf.title}" {
+                        ui.separator();
+                        ui.weak(tr("PDF metadata", "PDF-metadata"));
+                    }
+                    if chrome::menu_row(ui, label).clicked() {
+                        insertion = Some(token);
+                        ui.close();
+                    }
+                }
+            });
+            if compact {
+                menu.response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), insert)
+                });
+                menu.response.on_hover_text(insert);
+            }
+            let mut output = text_field(egui::TextEdit::singleline(field))
+                .id_salt(name)
+                .show(ui);
+            changed |= output
+                .response
+                .response
+                .clone()
+                .labelled_by(label.id)
+                .changed();
+            if let Some(token) = insertion {
+                let end = field.chars().count();
+                let range = output.state.cursor.char_range().map_or(end..end, |cursor| {
+                    let [left, right] = cursor.sorted_cursors();
+                    left.index.0.min(end)..right.index.0.min(end)
+                });
+                let start = range.start;
+                field.delete_char_range(range.start.into()..range.end.into());
+                let inserted = field.insert_text(token, start.into());
+                let cursor = CCursor::new(start + inserted);
+                output
+                    .state
+                    .cursor
+                    .set_char_range(Some(CCursorRange::one(cursor)));
+                output.state.store(ui.ctx(), output.response.id);
+                output.response.request_focus();
+                changed = true;
+            }
+        },
+    );
+    changed
+}
+fn margin_warnings(ui: &mut egui::Ui, warnings: &[MarginWarning]) {
+    for warning in warnings {
+        let issue = match warning.issue {
+            MarginIssue::Overlap(a, b) => {
+                tr_format!(
+                    "{} and {} overlap",
+                    "{} og {} overlapper",
+                    a.label(),
+                    b.label().to_lowercase()
+                )
+            }
+            MarginIssue::OutsideMargins(field) => {
+                tr_format!(
+                    "{} extends beyond the margins",
+                    "{} går utenfor margene",
+                    field.label()
+                )
+            }
+        };
+        ui.label(
+            RichText::new(format!("{issue} (page {}).", warning.page))
+                .small()
+                .color(ui.visuals().warn_fg_color),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn label(output: &egui::FullOutput, value: &str) -> Option<egui::Rect> {
+        output.shapes.iter().rev().find_map(|item| {
+            let egui::Shape::Text(text) = &item.shape else {
+                return None;
+            };
+            let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
+            (text.galley.text() == value && item.clip_rect.contains_rect(rect)).then_some(rect)
+        })
+    }
+
+    #[test]
+    fn translated_labels_leave_space_before_the_control() {
+        for (dark, width) in [(false, 256.), (true, 220.)] {
+            let ctx = egui::Context::default();
+            chrome::install(&ctx, dark);
+            crate::fonts::install_fonts(&ctx);
+            let mut bounds = egui::Rect::NOTHING;
+            let output = crate::desktop::test_frame(&ctx, egui::RawInput::default(), |root| {
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.x = 1.;
+                    setting_row(ui, "Nummerer overskrifter", |ui| {
+                        let response = egui::ComboBox::from_id_salt("numbered")
+                            .width(119.)
+                            .selected_text("Av")
+                            .show_ui(ui, |_| {})
+                            .response;
+                        bounds = response.rect;
+                        (response, false)
+                    });
+                });
+            });
+            let title = label(&output, "Nummerer overskrifter").unwrap();
+            assert!(bounds.left() - title.right() >= 11., "{title:?} {bounds:?}");
+        }
+    }
+
+    #[test]
+    fn tall_calculations_precede_sections_and_exports_stay_together() {
+        for dark in [true, false] {
+            for (width, height) in [(1180., 790.), (640., 420.)] {
+                let ctx = egui::Context::default();
+                chrome::install(&ctx, dark);
+                crate::fonts::install_fonts(&ctx);
+                let mut options = Settings::default();
+                let mut panel = PanelState::default();
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+                for pass in 0..3 {
+                    let output = crate::desktop::test_frame(
+                        &ctx,
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |root| {
+                            show_panel(
+                                root,
+                                &mut options,
+                                &MarginWarnings::default(),
+                                &mut panel,
+                                true,
+                                |ui| {
+                                    ui.label("Decimals");
+                                },
+                            );
+                        },
+                    );
+                    if pass == 2 {
+                        let y = |name| {
+                            label(&output, name)
+                                .unwrap_or_else(|| panic!("missing {name}"))
+                                .center()
+                                .y
+                        };
+                        let copy = label(&output, "Copy as Markdown").unwrap();
+                        let markdown = label(&output, "Export Markdown…").unwrap();
+                        assert!(!copy.intersects(markdown));
+                        assert!(copy.height() < 24. && markdown.height() < 24.);
+                        if width > 900. {
+                            assert_eq!(copy.center().y, markdown.center().y);
+                        } else {
+                            assert!(copy.bottom() < markdown.top());
+                        }
+                        assert!(y("Export Markdown…") < y("Export PDF…"));
+                        assert!(height - y("Export PDF…") < 60.);
+                        if height > 500. {
+                            assert!(y("Paper size") < y("Decimals"));
+                            assert!(y("Decimals") < y("Document Structure"));
+                            assert!(y("Advanced Settings") < y("Copy as Markdown"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    struct TestPanel {
+        ctx: egui::Context,
+        options: Settings,
+        panel: PanelState,
+        language: Option<ProofingLanguage>,
+        screen: egui::Rect,
+        time: f64,
+    }
+
+    impl TestPanel {
+        fn new(dark: bool, width: f32, height: f32) -> Self {
+            let ctx = egui::Context::default();
+            chrome::install(&ctx, dark);
+            crate::fonts::install_fonts(&ctx);
+            ctx.global_style_mut(|style| style.animation_time = 0.0);
+            Self {
+                ctx,
+                options: Settings::default(),
+                panel: PanelState::default(),
+                language: None,
+                screen: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height)),
+                time: 0.0,
+            }
+        }
+
+        fn render(
+            &mut self,
+            events: Vec<egui::Event>,
+        ) -> (egui::FullOutput, Option<Change>, Option<Action>) {
+            self.time += 1.0 / 60.0;
+            let mut result = (None, None);
+            let output = crate::desktop::test_frame(
+                &self.ctx,
+                egui::RawInput {
+                    screen_rect: Some(self.screen),
+                    time: Some(self.time),
+                    events,
+                    ..Default::default()
+                },
+                |root| {
+                    egui::Panel::top("test-toolbar")
+                        .exact_size(40.0)
+                        .show(root, |_| {});
+                    egui::Panel::bottom("test-status")
+                        .exact_size(27.0)
+                        .show(root, |_| {});
+                    result = show(
+                        root,
+                        &mut self.options,
+                        &MarginWarnings::default(),
+                        &mut self.panel,
+                        &mut self.language,
+                        ProofingLanguage::Automatic,
+                    );
+                },
+            );
+            (output, result.0, result.1)
+        }
+
+        fn click(&mut self, pos: egui::Pos2) -> (egui::FullOutput, Option<Change>, Option<Action>) {
+            self.time += 0.7; // Each simulated click is a separate gesture.
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.render(vec![egui::Event::PointerMoved(pos), button(true)]);
+            self.render(vec![button(false)])
+        }
+    }
+
+    #[test]
+    fn split_export_opens_above_the_button_and_dispatches_one_format() {
+        for dark in [false, true] {
+            let mut test = TestPanel::new(dark, 690., 460.);
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let main = label(&output, "Export PDF").unwrap();
+            let arrow = egui::pos2(test.screen.right() - 30., main.center().y);
+            assert_eq!(test.click(main.center()).2, Some(Action::Export));
+            for (title, action) in [
+                ("PDF", Action::Export),
+                ("PDF/A-2b\nLong-term archiving", Action::ExportArchive),
+                ("PDF/X-4\nProfessional printing", Action::ExportPress),
+                ("Word Document\nEditable DOCX file", Action::ExportDocx),
+            ] {
+                assert_eq!(test.click(arrow).2, None);
+                let menu = test.render(vec![]).0;
+                let entry = label(&menu, title).unwrap_or_else(|| panic!("missing {title}"));
+                assert!(entry.top() > 0. && entry.bottom() < main.top());
+                assert_eq!(test.click(entry.center()).2, Some(action));
+                let closed = test.render(vec![]).0;
+                assert!(label(&closed, "Other formats").is_none());
+                assert_eq!(label(&closed, "Export PDF"), Some(main));
+            }
+            assert_eq!(test.click(arrow).2, None);
+            test.render(vec![]);
+            assert_eq!(
+                test.render(vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }])
+                .2,
+                None
+            );
+            assert!(label(&test.render(vec![]).0, "Other formats").is_none());
+            test.panel.empty_source = true;
+            test.render(vec![]);
+            assert_eq!(test.click(main.center()).2, None);
+            assert_eq!(test.click(arrow).2, None);
+            assert!(label(&test.render(vec![]).0, "Other formats").is_none());
+        }
+    }
+
+    #[test]
+    fn document_language_can_be_set_and_reset_in_a_narrow_panel() {
+        for dark in [false, true] {
+            let mut test = TestPanel::new(dark, 640., 600.);
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Document language").is_none());
+            assert_eq!(
+                test.click(label(&output, "Advanced Settings").unwrap().center())
+                    .1,
+                None
+            );
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Document language").is_some());
+            for (from, to, expected) in [
+                (
+                    "System Default",
+                    "Norsk bokmål",
+                    Some(ProofingLanguage::Norwegian),
+                ),
+                ("Norsk bokmål", "Use Default (System Default)", None),
+            ] {
+                let output = test.render(vec![]).0;
+                test.click(label(&output, from).unwrap().center());
+                let choices = test.render(vec![]).0;
+                assert_eq!(
+                    test.click(label(&choices, to).unwrap().center()).1,
+                    Some(Change::Layout)
+                );
+                assert_eq!(test.language, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn linje_panel_uses_consistent_columns_for_each_level() {
+        for (dark, width) in [(false, 1100.), (true, 690.)] {
+            let mut test = TestPanel::new(dark, width, 2100.);
+            test.panel.style_open = true;
+            test.panel.header_footer_open = true;
+            test.panel.advanced_open = true;
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::PdfMetadata);
+            test.options.title_page.enabled = true;
+            test.options.contents = true;
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let left = |name| {
+                label(&output, name)
+                    .unwrap_or_else(|| panic!("missing {name}"))
+                    .left()
+            };
+            for group in [
+                &["Document Style", "Header & Footer", "Advanced Settings"][..],
+                &["Style", "Paper size", "Header", "Footer", "Left"],
+                &["Title", "Author"],
+                &[
+                    "Document language",
+                    "Typography",
+                    "Margins",
+                    "Notes",
+                    "PDF metadata",
+                ],
+            ] {
+                for &item in group {
+                    assert!((left(item) - left(group[0])).abs() < 1., "{item}");
+                }
+            }
+            for name in [
+                "Subtitle",
+                "Choose PDF",
+                "Design in Linje Layout",
+                "Heading depth",
+                "Contents title",
+            ] {
+                assert!(label(&output, name).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn note_options_are_reachable_in_both_themes() {
+        for dark in [false, true] {
+            let mut test = TestPanel::new(dark, 640., 780.);
+            test.panel.current_note = Some("one".into());
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Notes").is_none());
+            test.click(label(&output, "Advanced Settings").unwrap().center());
+            for _ in 0..30 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            test.click(label(&output, "Notes").unwrap().center());
+            for _ in 0..30 {
+                test.render(vec![]);
+            }
+            for (before, after) in [("Continuous", "Per page"), ("Page bottom", "Chapter end")] {
+                let output = test.render(vec![]).0;
+                test.click(label(&output, before).unwrap().center());
+                let output = test.render(vec![]).0;
+                assert_eq!(
+                    test.click(label(&output, after).unwrap().center()).1,
+                    Some(Change::Layout)
+                );
+            }
+            assert_eq!(test.options.notes.numbering, NoteNumbering::Page);
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Current note").is_some());
+            assert!(label(&output, "Export PDF").is_some());
+        }
+    }
+
+    #[test]
+    fn linje_style_groups_heading_numbers_and_hint_even_with_markers() {
+        for dark in [true, false] {
+            let mut test = TestPanel::new(dark, 640., 800.);
+            test.panel.style_open = true;
+            let blocks =
+                crate::markdown::parse("<!-- linje:title 1 -->\n\n<!-- linje:contents -->", None);
+            test.panel.sync_markers(1, &blocks);
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let hint = label(
+                &output,
+                "End a heading with {-} to leave its section unnumbered.",
+            )
+            .unwrap();
+            assert!(label(&output, "Number headings").unwrap().bottom() <= hint.top());
+            assert!(hint.bottom() <= label(&output, "Header & Footer").unwrap().top());
+            for name in [
+                "Document Structure",
+                "Title page at start",
+                "Show table of contents",
+                "Heading depth",
+                "Subtitle",
+                "Title",
+                "Contents title",
+            ] {
+                assert!(label(&output, name).is_none());
+            }
+            assert_eq!(
+                test.click(label(&output, "Number headings").unwrap().center())
+                    .1,
+                Some(Change::Layout)
+            );
+            assert!(test.options.numbered_headings);
+            test.click(label(&output, "Document Style").unwrap().center());
+            let closed = test.render(vec![]).0;
+            assert!(label(&closed, "Number headings").is_none());
+            assert!(label(&closed, "Document Structure").is_none());
+            assert!(test.options.numbered_headings);
+        }
+    }
+
+    #[test]
+    fn scrollbar_keeps_the_same_content_width_and_export_stays_fixed() {
+        let mut test = TestPanel::new(false, 690.0, 550.0);
+        test.panel.style_open = true;
+        test.panel.header_footer_open = true;
+        test.options.title_page.details = "More text to give the title page context. ".repeat(24);
+        let (basic, _, _) = test.render(vec![]);
+        let heading = label(&basic, title()).unwrap();
+        let style = label(&basic, "Document Style").unwrap();
+        let description = label(&basic, DocumentStyle::Contemporary.description()).unwrap();
+        assert!(description.top() > style.bottom());
+        let paper = label(&basic, "Paper size").unwrap();
+        let export = label(&basic, "Export PDF").unwrap();
+        assert!(export.bottom() > test.screen.bottom() - 27.0 - 45.0);
+        assert!(export.bottom() < test.screen.bottom() - 27.0);
+        assert!(label(&basic, "Typography").is_none());
+        let numbering = label(&basic, "Number headings").unwrap().center();
+        assert_eq!(test.click(numbering).1, Some(Change::Layout));
+        for _ in 0..3 {
+            let (expanded, _, _) = test.render(vec![]);
+            assert_eq!(label(&expanded, "Document Style"), Some(style));
+            assert_eq!(
+                label(&expanded, DocumentStyle::Contemporary.description()),
+                Some(description)
+            );
+            assert_eq!(label(&expanded, "Paper size"), Some(paper));
+            assert_eq!(label(&expanded, "Export PDF"), Some(export));
+        }
+
+        let mut scroll = vec![egui::Event::PointerMoved(numbering)];
+        scroll.extend(std::iter::repeat_n(
+            egui::Event::MouseWheel {
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -6.0),
+                modifiers: egui::Modifiers::NONE,
+            },
+            200,
+        ));
+        test.render(scroll);
+        let (scrolled, _, _) = test.render(vec![]);
+        assert!(label(&scrolled, "Footer").is_some());
+        assert!(label(&scrolled, "Document Style").is_none());
+        assert_eq!(label(&scrolled, title()), Some(heading));
+        assert_eq!(label(&scrolled, "Export PDF"), Some(export));
+
+        let advanced = label(&scrolled, "Advanced Settings").unwrap().center();
+        assert_eq!(test.click(advanced).1, None);
+        // Allow the scroll to the newly opened settings to finish.
+        for _ in 0..30 {
+            test.render(vec![]);
+        }
+        let (switched, _, _) = test.render(vec![]);
+        assert!(test.panel.advanced_open);
+        assert!(label(&switched, "Advanced Settings").is_some());
+        assert!(label(&switched, "Typography").is_some());
+        assert_eq!(label(&switched, "Export PDF"), Some(export));
+        assert_eq!(test.click(export.center()).2, Some(Action::Export));
+    }
+
+    #[test]
+    fn note_and_advanced_disclosures_leave_style_editable() {
+        for dark in [false, true] {
+            // Leave room to compare every open section in a single frame.
+            let mut test = TestPanel::new(dark, 690., 1240.);
+            test.options.layout.top = Some(28.);
+            test.options.title_page.title = "Saved title".into();
+            test.options.header.show_on_contents = true;
+            let saved = test.options.clone();
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            for name in [
+                "Document language",
+                "Paper size",
+                "Title page at start",
+                "Header",
+                "Footer",
+                "Typography",
+            ] {
+                assert!(label(&output, name).is_none(), "{name}");
+            }
+            for section in ["Document Style", "Header & Footer"] {
+                let output = test.render(vec![]).0;
+                assert_eq!(
+                    test.click(label(&output, section).unwrap().center()).1,
+                    None
+                );
+            }
+            for open in [false, true, false] {
+                let output = test.render(vec![]).0;
+                let mut previous = 0.;
+                for name in [
+                    "Document Style",
+                    "Paper size",
+                    "Landscape",
+                    "Number headings",
+                    "Header & Footer",
+                    "Header",
+                    "Footer",
+                    "Advanced Settings",
+                ] {
+                    let rect = label(&output, name).unwrap_or_else(|| panic!("missing {name}"));
+                    assert!(rect.top() > previous, "{name}");
+                    previous = rect.bottom();
+                }
+                for name in [
+                    "Document language",
+                    "Typography",
+                    "Margins",
+                    "Notes",
+                    "PDF metadata",
+                ] {
+                    assert_eq!(label(&output, name).is_some(), open, "{name}");
+                }
+                for name in ["Line spacing", "Top", "Bottom", "Default position"] {
+                    assert!(label(&output, name).is_none(), "{name}");
+                }
+                assert!(label(&output, "Show on table of contents").is_none());
+                assert_eq!(test.options, saved);
+                let advanced = label(&output, "Advanced Settings").unwrap().center();
+                assert_eq!(test.click(advanced).1, None);
+            }
+        }
+    }
+
+    #[test]
+    fn advanced_subsections_are_nested_and_the_note_shortcut_reveals_the_selection() {
+        for dark in [false, true] {
+            let mut test = TestPanel::new(dark, 760., 1120.);
+            let saved = test.options.clone();
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let parent = label(&output, "Advanced Settings").unwrap();
+            test.click(parent.center());
+            for (section, control) in [
+                ("Typography", "Body text"),
+                ("Margins", "Top"),
+                ("Notes", "Numbering"),
+            ] {
+                let output = test.render(vec![]).0;
+                let row = label(&output, section).unwrap();
+                assert!(row.left() > parent.left() && row.top() > parent.bottom());
+                assert_eq!(test.click(row.center()).1, None);
+                let output = test.render(vec![]).0;
+                for name in ["Body text", "Top", "Numbering"] {
+                    assert_eq!(
+                        label(&output, name).is_some(),
+                        name == control,
+                        "{section} {name}"
+                    );
+                }
+            }
+            test.click(parent.center());
+            test.screen.set_height(470.);
+            test.panel.current_note = Some("one".into());
+            test.panel.open_note_settings();
+            for _ in 0..40 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Default position").is_some());
+            assert!(label(&output, "Current note").is_some());
+            assert!(label(&output, "Export PDF").is_some());
+            assert_eq!(test.options, saved);
+        }
+    }
+
+    #[test]
+    fn metadata_shortcut_and_studio_values_in_a_compact_panel() {
+        for dark in [true, false] {
+            let mut test = TestPanel::new(dark, 690., 460.);
+            test.options.pdf_metadata.title = "Original".into();
+            test.panel.saved_control.title = "Binder title".into();
+            test.panel.open_header_footer();
+            for _ in 0..35 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Header & Footer").is_some());
+            assert!(label(&output, "Export PDF").is_some());
+            test.click(label(&output, "+").unwrap().center());
+            test.render(vec![]);
+            let menu = test.render(vec![]).0;
+            let revision = label(&menu, "Revision").unwrap();
+            assert!(test.screen.contains_rect(revision));
+            assert_eq!(test.click(revision.center()).1, Some(Change::Layout));
+            // The shortcut must also work when it starts below the fold.
+            test.render(vec![
+                egui::Event::PointerMoved(egui::pos2(test.screen.right() - 60., 240.)),
+                egui::Event::MouseWheel {
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., -650.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            for _ in 0..40 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            let shortcut = label(&output, "Edit PDF metadata").unwrap();
+            assert!(shortcut.bottom() < label(&output, "Export PDF").unwrap().top());
+            assert_eq!(test.click(shortcut.center()).1, None);
+            for _ in 0..35 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "PDF metadata").is_some());
+            assert!(label(&output, "Title · Binder").is_some());
+            assert!(label(&output, "Binder title").is_some());
+            assert!(label(&output, "Original").is_none());
+            assert_eq!(test.options.pdf_metadata.title, "Original");
+        }
+    }
+
+    #[test]
+    fn visibility_follows_the_selected_pages_without_resetting_the_document() {
+        let mut test = TestPanel::new(false, 1100., 1350.);
+        test.panel.header_footer_open = true;
+        test.options.title_page.enabled = true;
+        test.options.contents = true;
+        test.options.header.show_on_title_page = true;
+        test.options.footer.show_on_contents = true;
+        test.render(vec![]);
+        let output = test.render(vec![]).0;
+        assert!(label(&output, "Show on title page").is_some());
+        assert!(label(&output, "Show on table of contents").is_some());
+        test.options.title_page.enabled = false;
+        let output = test.render(vec![]).0;
+        assert!(label(&output, "Show on title page").is_none());
+        assert!(label(&output, "Show on table of contents").is_some());
+        assert!(test.options.header.show_on_title_page);
+        assert!(test.options.footer.show_on_contents);
+    }
+
+    #[test]
+    fn header_and_footer_edit_independently_and_insert_at_the_cursor() {
+        let mut test = TestPanel::new(false, 690., 800.);
+        test.panel.header_footer_open = true;
+        test.render(vec![]);
+        let output = test.render(vec![]).0;
+        let mut left = Vec::new();
+        let mut insert = Vec::new();
+        for item in &output.shapes {
+            if let egui::Shape::Text(text) = &item.shape {
+                let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
+                match text.galley.text() {
+                    "Left" => left.push(rect),
+                    "+" => insert.push(rect),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(left.len(), 2);
+        assert_eq!(insert.len(), 6);
+        for (rect, text) in left.iter().zip(["Øvelse ", "Side "]) {
+            test.click(rect.left_center() + egui::vec2(80., 0.));
+            assert_eq!(
+                test.render(vec![egui::Event::Text(text.into())]).1,
+                Some(Change::Layout)
+            );
+        }
+        test.click(insert[3].center());
+        test.render(vec![]);
+        let output = test.render(vec![]).0;
+        let page = label(&output, "Page Number").unwrap();
+        assert_eq!(test.click(page.center()).1, Some(Change::Layout));
+        assert_eq!(test.options.header.left, "Øvelse ");
+        assert_eq!(test.options.footer.left, "Side {page}");
+        test.render(vec![]);
+        test.click(insert[0].center());
+        test.render(vec![]);
+        let menu = test.render(vec![]).0;
+        let author = label(&menu, "Author").unwrap();
+        assert!(label(&menu, "Revision").is_some());
+        assert_eq!(test.click(author.center()).1, Some(Change::Layout));
+        assert_eq!(test.options.header.left, "Øvelse {pdf.author}");
+        assert_eq!(test.options.footer.right, "{page}");
+    }
+}

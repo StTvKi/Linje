@@ -1,0 +1,47 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 18
+  space: 4
+  body: Baskerville
+  ink: 27201D
+
+Box
+  y: 72
+  body: Helvetica Neue
+  font: 10
+  ink: 785341
+
+**FEATURE**
+
+Box
+  font: 47
+
+Document title
+
+Box
+  font: 23
+
+*Subtitle*
+
+Box
+  line style: solid
+  height: 0.3
+  fill: C2AEA0
+
+Row
+  body: Helvetica Neue
+  font: 10
+  ink: 67564D
+
+  Box
+
+    By **Author**
+
+  Box
+    align: right
+
+    Issue 01
+
+End Row

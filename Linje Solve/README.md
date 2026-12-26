@@ -1,0 +1,75 @@
+# Linje Solve
+
+Version 0.19.1 · Development build · [Project status](../README.md#project-status)
+
+Take notes and calculate as you write.
+
+[User guide](help/calculations.md) · [Brukerveiledning](help/calculations-nb.md) · [Example notebooks](examples)
+
+New notebooks use `.solve`. You can open an existing `.tall` file and save it in place. Use **Save As** for a separate `.solve` copy.
+
+## Build and open
+
+Build from the [Linje workspace](../README.md) with stable Rust and the [platform tools](../BUILD.md).
+
+| System | Build from the workspace root | Open |
+| --- | --- | --- |
+| macOS 13 or later | `"./Linje Solve/build.sh"` | `dist/macos/Linje Solve.app` |
+| Windows 11 x64 | `& ".\Linje Solve\BYGG.cmd" -Starttest -Eksempler` | Extract the Linje Solve ZIP in `dist/windows` and run `Linje Solve.exe`. |
+
+## Try Linje Solve
+
+1. Start a notebook and type `Hours = 7.5` and `Work = Hours * 900 kr` on separate lines. Change the hours and check the result.
+2. Rename `Hours` on its definition line. Linje Solve updates the formula below. Paste both lines on a new line to try a copy with its own names.
+3. Save the editable `.solve` notebook. Use **Preview** to review the pages and **Export PDF…** to share a copy.
+
+## From a calculation to a report
+
+Use **View → Suggestions** or **F2** for functions and earlier names. Keep explanatory text on its own line. Prefix a line with `//` to keep it as a note. Use consistent units and refer to named results instead of retyping rounded values.
+
+Try these lines together. Change the first value and watch the margin, table and chart update.
+
+```text
+North = 120 kr
+South = -35 kr
+Total = North + South
+// @chart North, South, Total
+```
+
+Use **Split** to compare formulas with the printed page. The editor text size and preview zoom leave the paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
+
+## Working with files
+
+New notebooks start in **Contemporary** unless you have set a different preference. Existing notebooks without a layout header keep **Technical**. Copy a calculation as text to reuse the formula, or click a result to copy its value.
+
+In **Layout & Export**, adjust document structure, headers and footers together. Open **Advanced Settings** for typography and margins.
+
+Keep the optional `// tall-layout` header with the notebook. **Copy as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. Linje Binder can include the original notebook in a combined PDF.
+
+Compare [Studio.solve](examples/Studio.solve) with [Studio.md](examples/Studio.md), or try [Measurements.solve](examples/Measurements.solve) for units and footnotes.
+
+Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Local drafts remain active when Auto Save is off. If the file changes on disk, compare versions and save a separate copy to keep both.
+
+## PDF output in the current source
+
+Check the public title and author in **Layout & Export → Advanced Settings → PDF metadata**. Review table headings, units and any values shown only in a chart. Keep a text summary with important figures. Include the editable notebook when the recipient needs to recalculate.
+
+Manual testing of exported PDFs with VoiceOver and NVDA is still pending. See the [screen reader test plan](../BUILD.md#manual-screen-reader-tests).
+
+Use regular PDF for interactive reading, PDF/A-2b for an archive copy or PDF/X-4 with the printer’s CMYK profile. Review the PDF/X-4 preflight before saving. It lists the trim size, embedded fonts, detected colour spaces and image resolution at print size. Print copies have no active links or added bleed. Review the [output choices and limits](../README.md#choose-a-pdf).
+
+## Optional Codex integration
+
+Ask Codex to draft an editable .solve notebook with named formulas. Linje Solve evaluates the calculations, identifies errors by line and previews the result. Review suggested edits to open text in Linje Solve.
+
+Enable sharing in Settings for this window only to include unsaved text. See [Codex and MCP](../BUILD.md#codex-and-mcp) for setup and access to saved files.
+
+## Development
+
+Run `cargo test --locked -p linje-solve` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
+
+## License
+
+Personal and commercial use is free. You can sell your work. Selling the software or its code, charging for access or bundling it with a product for sale requires written permission.
+
+Open **About Linje Solve** for the version, [Linje Community License 1.0](../LICENSE) and **Third-Party Licenses**. Each build includes the applicable entries from the [workspace inventory](../legal/THIRD-PARTY.txt).

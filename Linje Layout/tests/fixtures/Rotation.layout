@@ -1,0 +1,59 @@
+Defaults
+  margin: 15
+  space: 8
+  font: 16
+
+Row
+  height: 60
+  gap: 0
+  fill: navy
+
+  Box
+    shape: arrow
+    fill: gold
+    rotation: 90
+
+    **Next**
+
+  Box
+    shape: star
+    fill: mint
+    rotation: 180
+    text rotation: upright
+
+    **Win**
+
+  Box
+    shape: arrow
+    fill: gold
+    rotation: -90
+    text rotation: 90
+
+    **Up**
+
+End Row
+
+Row
+  height: 60
+  gap: 0
+  align: center
+  valign: middle
+  fill: mist
+
+  Box
+    text direction: vertical
+
+    **Linje**
+
+  Box
+    text rotation: 90
+
+    **Linje**
+
+  Box
+    rotation: 45
+    fill: teal
+
+    **Linje**
+
+End Row

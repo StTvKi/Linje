@@ -1,0 +1,848 @@
+//! Notebook editing, calculation and output.
+use crate::locale::{pick as tr, tr_format};
+pub(crate) mod assistant;
+pub(crate) use ark_desktop::calculations::{engine, notebook};
+use engine::units;
+mod preview;
+mod references;
+mod session;
+mod tools;
+mod ui;
+
+use crate::preview::{PageView, PreviewMovement, ScrollSync};
+use crate::{Action, autosave::Autosave, chrome, native, writing};
+use eframe::egui::{self, Context, Id, text_edit::TextEditState};
+use notebook::Line;
+use preview::Preview;
+use session::{Note, Preferences};
+use std::{
+    io,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use tools::Tool;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Dialog {
+    Convert,
+    Columns,
+    Settings,
+    Help,
+}
+
+#[derive(Default)]
+struct Summary {
+    calculations: usize,
+    errors: Vec<usize>,
+}
+
+impl Summary {
+    fn from_rows(rows: &[Line]) -> Self {
+        let mut summary = Self::default();
+        for (i, row) in rows.iter().enumerate() {
+            summary.calculations += usize::from(row.calculation());
+            if !row.problem.is_empty() {
+                summary.errors.push(i);
+            }
+        }
+        summary
+    }
+}
+
+pub(crate) struct Workspace {
+    live: ark_desktop::mcp::live::Live,
+    note: Note,
+    history: crate::history::History<notebook::Layout>,
+    pub request: Option<Action>,
+    layout_panel: crate::page_layout::PanelState,
+    conversion_cache: Option<(u64, usize, [String; 3], Line)>,
+    pending_rename: Option<(u64, references::Edit)>,
+    rows: Vec<Line>,
+    summary: Summary,
+    revision: u64,
+    prefs: Preferences,
+    settings_path: Option<PathBuf>,
+    saved_preferences: crate::preferences::Snapshot,
+    autosave: Autosave,
+    watch: crate::desktop::FileWatch,
+    message: Option<String>,
+    preview: Option<Preview>,
+    render: Option<Instant>,
+    recent: ark_desktop::recent::Recent,
+    pdf_only: bool,
+    tools_open: bool,
+    pub split: bool,
+    pub panel: bool,
+    pub suggestions: bool,
+    view: PageView,
+    scroll_sync: ScrollSync,
+    find: writing::Find,
+    reveal: Option<usize>,
+    dialog: Option<Dialog>,
+    conversion: [String; 3],
+    headings: notebook::Fields,
+    local: bool,
+    error_index: usize,
+}
+
+pub(crate) fn editor_id() -> Id {
+    Id::unique("tall-source")
+}
+impl Workspace {
+    pub fn new(base: Option<PathBuf>) -> Self {
+        let mut prefs = Preferences::default();
+        let mut settings_path = None;
+        let mut message = None;
+        if let Some(base) = &base {
+            let path = base.join("Settings.json");
+            match crate::preferences::load::<Preferences>(base) {
+                Ok(p) if p.layout.valid() => prefs = p,
+                Ok(_) => {
+                    message = Some(
+                        tr(
+                            "Invalid notebook settings. Using defaults.",
+                            "Ugyldige innstillinger for notatbok. Bruker standardverdier.",
+                        )
+                        .into(),
+                    )
+                }
+                Err(e) => {
+                    message = Some(tr_format!(
+                        "Could not read settings. {e}",
+                        "Kunne ikke lese innstillingene. {e}"
+                    ))
+                }
+            }
+            settings_path = Some(path);
+        }
+        prefs.locale.install();
+        let (autosave, result) = Autosave::open(base.as_deref(), Note::restore);
+        let restored = match result {
+            Ok(Some(note)) => {
+                message = Some(
+                    tr(
+                        "Recovered an unsaved notebook. Save it before continuing.",
+                        "Gjenopprettet en ulagret notatbok. Lagre før du fortsetter.",
+                    )
+                    .into(),
+                );
+                Some(note)
+            }
+            Ok(None) => None,
+            Err(e) => {
+                message = Some(tr_format!(
+                    "Could not start recovery. {e}",
+                    "Kunne ikke starte gjenoppretting. {e}"
+                ));
+                None
+            }
+        };
+        let note = restored.unwrap_or_else(|| Note::new(prefs.layout.clone(), !prefs.blank));
+        let rows = notebook::calculate(&note.text, note.layout.digits);
+        Self {
+            live: Default::default(),
+            request: None,
+            layout_panel: Default::default(),
+            conversion_cache: None,
+            history: crate::history::History::new(&note.text, note.layout.clone()),
+            note,
+            summary: Summary::from_rows(&rows),
+            pending_rename: None,
+            rows,
+            revision: 0,
+            scroll_sync: ScrollSync::new(prefs.scroll_sync_paused),
+            saved_preferences: crate::preferences::Snapshot::new(&prefs),
+            prefs,
+            settings_path,
+            autosave,
+            watch: Default::default(),
+            message,
+            preview: None,
+            render: Some(Instant::now()),
+            recent: ark_desktop::recent::Recent::new(base.as_deref()),
+            pdf_only: false,
+            tools_open: true,
+            split: true,
+            panel: false,
+            view: PageView::new("tall-pages"),
+            suggestions: false,
+            find: Default::default(),
+            reveal: None,
+            dialog: None,
+            conversion: ["10", "km", "mi"].map(String::from),
+            headings: notebook::default_columns(),
+            local: false,
+            error_index: 0,
+        }
+    }
+    pub fn title(&self) -> String {
+        self.note.title()
+    }
+    pub fn dirty(&self) -> bool {
+        self.note.dirty()
+    }
+    pub fn path(&self) -> Option<&std::path::Path> {
+        self.note.path.as_deref()
+    }
+    pub fn modal(&self) -> bool {
+        self.dialog.is_some()
+    }
+    pub fn theme(&self, ctx: &Context) {
+        chrome::apply_appearance(ctx, self.prefs.dark, self.prefs.system_theme);
+    }
+    fn preferences_changed(&mut self, ctx: &Context) {
+        self.theme(ctx);
+        if let Some(path) = &self.settings_path
+            && let Err(e) = self.saved_preferences.save(path, &self.prefs)
+        {
+            self.message = Some(e.to_string());
+        }
+    }
+    fn select(&mut self, ctx: &Context, range: std::ops::Range<usize>) {
+        self.set_selection(ctx, range);
+        ctx.memory_mut(|m| m.request_focus(editor_id()));
+    }
+    fn set_selection(&mut self, ctx: &Context, range: std::ops::Range<usize>) {
+        let mut state = TextEditState::load(ctx, editor_id()).unwrap_or_default();
+        self.reveal = Some(range.start);
+        writing::set_selection(&mut state, range);
+        state.store(ctx, editor_id());
+        ctx.request_repaint();
+    }
+    fn select_line(&mut self, ctx: &Context, index: usize) {
+        let Some(row) = self.rows.get(index) else {
+            return;
+        };
+        let at = row.source_start;
+        let end = self.rows.get(index + 1).map_or_else(
+            || self.note.text.chars().count(),
+            |next| next.source_start - 1,
+        );
+        self.select(ctx, at..end);
+    }
+    fn changed(&mut self, ctx: &Context) {
+        self.revision += 1;
+        self.error_index = 0;
+        self.scroll_sync
+            .editor_moved(Self::caret(ctx), PreviewMovement::Reveal);
+        let had_errors = !self.summary.errors.is_empty();
+        self.rows = notebook::calculate(&self.note.text, self.note.layout.digits);
+        self.summary = Summary::from_rows(&self.rows);
+        if self.find.open {
+            self.find.ensure_current(&self.note.text, self.revision);
+        }
+        self.layout_changed(ctx);
+        if !had_errors && !self.summary.errors.is_empty() {
+            self.render = Some(Instant::now());
+        }
+    }
+    fn layout_changed(&mut self, ctx: &Context) {
+        self.history
+            .command(&self.note.text, self.note.layout.clone());
+        self.autosave.schedule(self.prefs.auto_save, &self.note);
+        self.render
+            .get_or_insert_with(|| Instant::now() + Duration::from_millis(150));
+        ctx.request_repaint();
+    }
+    fn insert(&mut self, ctx: &Context, tool: Tool, reference: &str) {
+        writing::edit_with_undo(ctx, editor_id(), &mut self.note.text, |text, range| {
+            tools::edit(text, range, tool, reference)
+        });
+        ctx.memory_mut(|m| m.request_focus(editor_id()));
+        self.changed(ctx);
+    }
+    pub fn save_interactive(
+        &mut self,
+        ctx: &Context,
+        copy: bool,
+        requested: Option<PathBuf>,
+    ) -> io::Result<bool> {
+        let Some(path) =
+            requested.or_else(|| native::save_path(self.path(), copy, || self.title()))
+        else {
+            return Ok(false);
+        };
+        if self
+            .path()
+            .is_some_and(|original| crate::file_io::same_path(original, &path))
+            && self.note.changed_on_disk()
+        {
+            return self.resolve_file_change(ctx);
+        }
+        self.save(false, Some(path))
+    }
+
+    pub fn reopen(&mut self, ctx: &Context) -> io::Result<()> {
+        if self.note.changed_on_disk() {
+            self.resolve_file_change(ctx)?;
+        }
+        Ok(())
+    }
+
+    fn resolve_file_change(&mut self, ctx: &Context) -> io::Result<bool> {
+        use native::ExternalChoice;
+        let Some(path) = self.note.path.clone() else {
+            return Ok(false);
+        };
+        let result = match native::confirm_file_change(
+            &path,
+            self.note.original_revision(),
+            self.dirty(),
+            &self.note.layout.encode(&self.note.text),
+        )? {
+            ExternalChoice::Cancel => return Ok(false),
+            ExternalChoice::Relink(new) => {
+                self.note.path = Some(new);
+                self.invalidate_preview();
+                self.watch.reset();
+                self.autosave.schedule(self.prefs.auto_save, &self.note);
+                self.autosave.checkpoint(ctx, true, &self.note);
+                return Ok(false);
+            }
+            ExternalChoice::Reload(expected) => {
+                let note = Note::open(&path)?;
+                if note.original_revision() != Some(&expected) {
+                    return Err(crate::file_io::changed());
+                }
+                self.install(ctx, note)?;
+                return Ok(false);
+            }
+            ExternalChoice::Copy(copy) => self.note.commit(copy.path, copy.expected.as_ref()),
+            ExternalChoice::Overwrite(expected) => self.note.commit(path, Some(&expected)),
+        };
+        self.finish_save(result, true)
+    }
+
+    pub fn save(&mut self, copy: bool, requested: Option<PathBuf>) -> io::Result<bool> {
+        let path = requested
+            .or_else(|| native::save_path(self.note.path.as_deref(), copy, || self.note.title()));
+        let Some(path) = path else { return Ok(false) };
+        let old_title = self.note.title();
+        let result = self.note.save(&path);
+        self.finish_save(result, old_title != self.note.title())
+    }
+
+    fn finish_save(&mut self, result: io::Result<()>, refresh: bool) -> io::Result<bool> {
+        if let Err(error) = result {
+            self.autosave.failed(&error);
+            return Err(error);
+        }
+        if refresh {
+            self.invalidate_preview();
+        }
+        self.watch.reset();
+        self.recent.remember(self.note.path.as_deref());
+        self.history.boundary();
+        self.autosave.saved();
+        Ok(true)
+    }
+    pub fn clear_draft(&mut self) -> io::Result<()> {
+        self.autosave.clear()
+    }
+    pub fn replace(
+        &mut self,
+        ctx: &Context,
+        path: Option<&std::path::Path>,
+        example: bool,
+    ) -> io::Result<()> {
+        let note = match path {
+            Some(path) => Note::open(path)?,
+            None => Note::new(self.prefs.layout.clone(), example),
+        };
+        self.install(ctx, note)
+    }
+
+    fn install(&mut self, ctx: &Context, note: Note) -> io::Result<()> {
+        self.clear_draft()?;
+        self.live = Default::default();
+        self.history = crate::history::History::new(&note.text, note.layout.clone());
+        let reload = note.path.is_some() && note.path == self.note.path;
+        let state = if reload {
+            self.view.clear();
+            writing::reloaded_state(ctx, editor_id(), &self.note.text, &note.text)
+        } else {
+            self.find = Default::default();
+            self.view = PageView::new("tall-pages");
+            self.scroll_sync.reset_document();
+            let mut state = TextEditState::default();
+            writing::set_selection(&mut state, 0..0);
+            state
+        };
+        if note.path.is_none() || note.text.trim().is_empty() {
+            self.pdf_only = false;
+        }
+        self.note = note;
+        self.recent.remember(self.note.path.as_deref());
+        self.preview = None;
+        self.watch.reset();
+        self.message = None;
+        state.store(ctx, editor_id());
+        self.reveal = (!reload).then_some(0);
+        self.changed(ctx);
+        self.render = Some(Instant::now());
+        Ok(())
+    }
+    pub fn export(
+        &mut self,
+        ctx: &Context,
+        action: Action,
+        confirm: impl FnOnce(&str, &str) -> bool,
+    ) -> io::Result<()> {
+        if matches!(
+            action,
+            Action::Export | Action::ExportArchive | Action::ExportPress
+        ) && self.note.text.trim().is_empty()
+            && !self.note.layout.page.title_page.enabled
+        {
+            return Err(io::Error::other(tr(
+                "Add content before exporting.",
+                "Legg til innhold før eksport.",
+            )));
+        }
+        if !self.summary.errors.is_empty() {
+            let title = match self.summary.errors.len() {
+                1 => tr("1 line has an error", "1 linje har feil").to_owned(),
+                count => tr_format!("{count} lines have errors", "{count} linjer har feil"),
+            };
+            let details = ark_desktop::export::summary(self.summary.errors.iter().map(|&i| {
+                tr_format!("Line {} · {}", "Linje {} · {}", i + 1, self.rows[i].problem)
+            }));
+            let message = tr_format!(
+                "{details}\n\nResults with errors will appear as “—”. Continue?",
+                "{details}\n\nResultater med feil vises som «—». Fortsette?"
+            );
+            if !confirm(&title, &message) {
+                return Ok(());
+            }
+        }
+        if action == Action::CopyMarkdown {
+            ctx.copy_text(notebook::export(&self.rows, &self.note.layout));
+            return Ok(());
+        }
+        if action == Action::Print {
+            return native::print_paper(self.output()).map_err(io::Error::other);
+        }
+        let pdf = matches!(
+            action,
+            Action::Export | Action::ExportArchive | Action::ExportPress
+        );
+        let Some(profile) = ark_desktop::pdf::Format::for_action(action).resolve()? else {
+            return Ok(());
+        };
+        let protected = self.note.path.clone();
+        if pdf {
+            let title = PathBuf::from(self.note.title()).with_extension("pdf");
+            let Some(path) = native::save_panel(&title.to_string_lossy(), true) else {
+                return Ok(());
+            };
+            let target = native::SaveTarget::inspect(path)?;
+            let output = self.output().prepare_pdf(profile)?;
+            if output.confirm() {
+                target.write_export(
+                    "pdf",
+                    protected.as_deref().into_iter(),
+                    || Ok(output.bytes),
+                )?;
+            }
+            return Ok(());
+        }
+        native::export_file(&self.note.title(), "md", protected.as_deref(), || {
+            Ok(notebook::export(&self.rows, &self.note.layout).into_bytes())
+        })
+    }
+    pub fn invalidate_preview(&mut self) {
+        self.render = Some(Instant::now());
+    }
+    fn output(&mut self) -> &crate::paper::Paper {
+        if self.render.is_some() || self.preview.is_none() {
+            self.compose();
+        }
+        &self.preview.as_ref().unwrap().paper
+    }
+    fn compose(&mut self) {
+        self.render = None;
+        self.view.clear();
+        self.scroll_sync
+            .layout_rebuilt(self.note.layout.page.title_page.enabled);
+        self.preview = Some(Preview::compose(
+            &self.rows,
+            &self.note.layout,
+            &self.note.title(),
+        ));
+    }
+    pub fn act(&mut self, ctx: &Context, action: Action) {
+        use Action::*;
+        match action {
+            CopyResult => {
+                if let Some((i, r)) = self.nearest_result(ctx) {
+                    if r.problem.is_empty() {
+                        ctx.copy_text(r.result.clone());
+                    } else {
+                        self.select_line(ctx, i);
+                    }
+                }
+            }
+            Suggestions => {
+                self.pdf_only = false;
+                self.find.open = false;
+                self.suggestions = !self.suggestions;
+                ctx.input_mut(|i| {
+                    i.consume_key(eframe::egui::Modifiers::NONE, eframe::egui::Key::F2)
+                });
+                ctx.memory_mut(|m| m.request_focus(editor_id()));
+            }
+            Find => {
+                self.pdf_only = false;
+                self.find.open = true;
+                self.find.focus = true;
+                self.find.ensure_current(&self.note.text, self.revision);
+            }
+            FindPrevious | FindNext => {
+                self.find.ensure_current(&self.note.text, self.revision);
+                let previous = action == FindPrevious;
+                if let Some(m) = self.find.next(previous) {
+                    let range = m.chars.clone();
+                    if self.find.open {
+                        self.set_selection(ctx, range);
+                    } else {
+                        self.select(ctx, range);
+                    }
+                }
+            }
+            Split | Markdown => {
+                self.pdf_only = false;
+                self.split = action == Split;
+            }
+            PageLayout => self.panel = !self.panel,
+            Preferences => self.dialog = Some(Dialog::Settings),
+            Help => self.dialog = Some(Dialog::Help),
+            _ => return,
+        }
+        ctx.request_repaint();
+    }
+    fn current_row(&self, ctx: &Context) -> usize {
+        let caret = Self::caret(ctx);
+        self.rows
+            .partition_point(|row| row.source_start <= caret)
+            .saturating_sub(1)
+    }
+    fn nearest_result(&self, ctx: &Context) -> Option<(usize, &Line)> {
+        let line = self.current_row(ctx);
+        self.rows
+            .iter()
+            .enumerate()
+            .take(line + 1)
+            .rfind(|(_, r)| r.calculation())
+    }
+    fn caret(ctx: &Context) -> usize {
+        TextEditState::load(ctx, editor_id())
+            .and_then(|s| s.cursor.char_range())
+            .map_or(0, |r| r.primary.index.0)
+    }
+}
+impl Workspace {
+    pub fn checkpoint(&mut self) {
+        self.autosave
+            .checkpoint(&Context::default(), true, &self.note);
+    }
+
+    pub fn autosave(&mut self, ctx: &Context, force: bool) -> Result<(), String> {
+        self.autosave
+            .update(ctx, force, &mut self.note)
+            .map_err(|e| e.to_string())
+    }
+    pub fn update(&mut self, root: &mut eframe::egui::Ui) {
+        let ctx = &root.ctx().clone();
+        if self.dialog.is_none() {
+            if let Some(next) =
+                self.live
+                    .editor(ctx, self.note.path.as_deref(), editor_id(), &self.note.text)
+            {
+                self.note.text = next;
+                self.changed(ctx);
+            }
+            if let Some(layout) = self.history.input(ctx, editor_id(), &mut self.note.text) {
+                self.note.layout = layout;
+                self.reveal = Some(Self::caret(ctx));
+                self.changed(ctx);
+            }
+            self.input(ctx);
+        }
+        self.watch.update(
+            ctx,
+            self.note.path.as_deref(),
+            self.note.original_revision(),
+        );
+        // Only the settings dialog can edit layout defaults.
+        let settings = (self.dialog == Some(Dialog::Settings)).then(|| self.prefs.clone());
+        let blank = self.prefs.blank;
+        let auto_save = self.prefs.auto_save;
+        self.workspace(root);
+        if settings
+            .as_ref()
+            .is_some_and(|s| s.locale != self.prefs.locale)
+        {
+            self.prefs.locale.install();
+            if !self.summary.errors.is_empty() {
+                self.rows = notebook::calculate(&self.note.text, self.note.layout.digits);
+                self.summary = Summary::from_rows(&self.rows);
+            }
+            self.invalidate_preview();
+            ctx.request_repaint();
+        }
+        if auto_save != self.prefs.auto_save {
+            self.autosave.set_enabled(self.prefs.auto_save, &self.note);
+            ctx.request_repaint();
+        }
+        if blank != self.prefs.blank
+            || auto_save != self.prefs.auto_save
+            || settings.as_ref().is_some_and(|p| p != &self.prefs)
+            || self.prefs.scroll_sync_paused != self.scroll_sync.paused
+        {
+            self.prefs.scroll_sync_paused = self.scroll_sync.paused;
+            self.preferences_changed(ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::OutputCommand;
+
+    #[test]
+    fn notebook_errors_require_confirmation_before_sharing() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let source = "# Budget\nPrice = 2**8\nCost = Price * 2\n100 + 50";
+        app.note.text = source.into();
+        app.changed(&ctx);
+        let problem = app.rows[1].problem.clone();
+        let mut prompts = 0;
+        for action in [
+            Action::Export,
+            Action::Print,
+            Action::ExportMarkdown,
+            Action::CopyMarkdown,
+        ] {
+            app.export(&ctx, action, |title, message| {
+                prompts += 1;
+                assert_eq!(title, "2 lines have errors");
+                assert!(message.contains("Line 2") && message.contains(&problem));
+                assert!(message.contains("Line 3"));
+                false
+            })
+            .unwrap();
+        }
+        assert_eq!(prompts, 4);
+        assert!(ctx.output(|o| o.commands.is_empty()));
+        assert!(app.preview.is_none());
+
+        app.export(&ctx, Action::CopyMarkdown, |_, _| true).unwrap();
+        let OutputCommand::CopyText(md) = ctx.output_mut(|o| o.commands.pop()).unwrap() else {
+            panic!("Expected fixed Markdown");
+        };
+        assert_eq!(md.matches('—').count(), 2, "{md}");
+        assert!(md.contains("150,00"));
+        let pdf = app.output().pdf().unwrap();
+        let text = native::pdf_page_text(&pdf, 0);
+        assert_eq!(text.matches('—').count(), 2, "{text}");
+        assert!(text.contains("150,00"), "{text}");
+        assert_eq!(app.note.text, source);
+
+        app.note.text = "2^8".into();
+        app.changed(&ctx);
+        app.export(&ctx, Action::CopyMarkdown, |_, _| {
+            panic!("No warning expected")
+        })
+        .unwrap();
+        assert!(ctx.output(|o| matches!(o.commands.last(), Some(OutputCommand::CopyText(text)) if text.contains("256,00"))));
+    }
+}
+
+#[cfg(test)]
+mod lifecycle {
+    use super::*;
+    use egui::{Event, Key, Modifiers, RawInput};
+    use std::fs;
+    fn frame(app: &mut Workspace, ctx: &Context, events: Vec<Event>) {
+        let _ = ark_desktop::desktop::test_frame(
+            ctx,
+            RawInput {
+                events,
+                ..Default::default()
+            },
+            |root| app.update(root),
+        );
+        app.autosave(ctx, false).unwrap();
+    }
+    fn history(redo: bool) -> Event {
+        Event::Key {
+            key: Key::Z,
+            modifiers: Modifiers {
+                command: true,
+                shift: redo,
+                ..Default::default()
+            },
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+        }
+    }
+    #[test]
+    fn reference_rename_handles_temporary_reserved_names_and_deletion() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.select(&ctx, 0..0);
+        frame(&mut app, &ctx, vec![]);
+        frame(
+            &mut app,
+            &ctx,
+            vec![Event::Paste("Pris = 10\nSumma = Pris * 2".into())],
+        );
+        app.select(&ctx, 0..4);
+        frame(&mut app, &ctx, vec![Event::Text("E".into())]);
+        frame(&mut app, &ctx, vec![Event::Text("nhet".into())]);
+        assert_eq!(app.note.text, "Enhet = 10\nSumma = Enhet * 2");
+        app.select(&ctx, 0..5);
+        frame(
+            &mut app,
+            &ctx,
+            vec![Event::Key {
+                key: Key::Backspace,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+        frame(&mut app, &ctx, vec![Event::Text("Pris".into())]);
+        assert_eq!(app.note.text, "Pris = 10\nSumma = Pris * 2");
+    }
+
+    #[test]
+    fn reference_rename_and_paste_are_single_undo_steps() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.select(&ctx, 0..0);
+        frame(&mut app, &ctx, vec![]);
+        let src = "Pris = 10\nSumma = Pris * 2\n// Pris\n";
+        frame(&mut app, &ctx, vec![Event::Paste(src.into())]);
+        app.select(&ctx, 0..4);
+        frame(&mut app, &ctx, vec![Event::Text("Kostnad".into())]);
+        assert_eq!(
+            app.note.text,
+            "Kostnad = 10\nSumma = Kostnad * 2\n// Pris\n"
+        );
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert_eq!(app.note.text, src);
+        let end = src.chars().count();
+        app.select(&ctx, end..end);
+        frame(&mut app, &ctx, vec![Event::Paste(src.into())]);
+        assert!(
+            app.note.text.contains("Summa_2 = Pris_2 * 2"),
+            "{}",
+            app.note.text
+        );
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert_eq!(app.note.text, src);
+    }
+
+    #[test]
+    fn undo_redo_follow_rows_commands_and_formatting_across_saves() {
+        let root =
+            std::env::temp_dir().join(format!("Linje Solve historikk ø {}", std::process::id()));
+        let ctx = Context::default();
+        let mut app = Workspace::new(Some(root.clone()));
+        app.select(&ctx, 0..0);
+        frame(&mut app, &ctx, vec![]);
+        frame(&mut app, &ctx, vec![Event::Paste("1\n2\n3".into())]);
+        let path = root.join("Prøve 1.solve");
+        app.save(false, Some(path.clone())).unwrap();
+        let mut versions = vec![app.note.text.clone()];
+        for (i, value) in [(0, "4"), (2, "5"), (4, "6")] {
+            app.select(&ctx, i..i + 1);
+            frame(&mut app, &ctx, vec![Event::Text(value.into())]);
+            versions.push(app.note.text.clone());
+        }
+        assert_eq!(app.note.text, "4\n5\n6");
+        assert_eq!(app.autosave.label(true, &app.note), "Saving…");
+        app.autosave(&ctx, true).unwrap();
+        assert!(!app.dirty());
+        assert_eq!(Note::open(&path).unwrap().text, "4\n5\n6");
+        app.note.layout.formulas = false;
+        app.layout_changed(&ctx);
+        app.note.layout.digits = Some(4);
+        app.changed(&ctx);
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert_eq!(app.note.layout.digits, Some(2));
+        assert!(!app.note.layout.formulas);
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert!(app.note.layout.formulas);
+        assert!(!app.dirty());
+        for expected in versions.iter().rev().skip(1) {
+            frame(&mut app, &ctx, vec![history(false)]);
+            assert_eq!(&app.note.text, expected);
+            assert!(app.dirty());
+        }
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert_eq!(app.note.text, "");
+        for expected in &versions {
+            frame(&mut app, &ctx, vec![history(true)]);
+            assert_eq!(&app.note.text, expected);
+        }
+        assert!(!app.dirty());
+        assert!(!root.join("Recovery/draft.json").exists());
+        frame(&mut app, &ctx, vec![history(false)]);
+        frame(&mut app, &ctx, vec![Event::Paste("9".into())]);
+        let latest = app.note.text.clone();
+        frame(&mut app, &ctx, vec![history(true)]);
+        assert_eq!(app.note.text, latest);
+        app.replace(&ctx, None, false).unwrap();
+        frame(&mut app, &ctx, vec![history(false)]);
+        assert!(app.note.text.is_empty());
+        drop(app);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn drafts_first_save_conflict_and_recovery() {
+        let root = std::env::temp_dir().join(format!("Linje Solve ø draft {}", std::process::id()));
+        let ctx = Context::default();
+        let mut app = Workspace::new(Some(root.clone()));
+        app.prefs.auto_save = false;
+        app.note.text = "2 + 3".into();
+        app.changed(&ctx);
+        app.autosave(&ctx, false).unwrap();
+        drop(app);
+        let mut app = Workspace::new(Some(root.clone()));
+        assert_eq!(app.note.text, "2 + 3");
+        assert!(app.dirty() && app.path().is_none());
+        assert_eq!(app.autosave.label(true, &app.note), "Not saved yet");
+        assert!(app.save(false, Some(root.join("bad.md"))).is_err());
+        assert_eq!(app.autosave.label(true, &app.note), "Could not save");
+        assert!(root.join("Recovery/draft.json").exists());
+        assert!(!app.autosave.eligible(&app.note));
+        let path = root.join("Øvelse 2.solve");
+        app.save(false, Some(path.clone())).unwrap();
+        assert_eq!(app.autosave.label(true, &app.note), "All changes saved");
+        assert!(!root.join("Recovery/draft.json").exists());
+        app.note.text.push_str(" + 6");
+        app.changed(&ctx);
+        app.autosave(&ctx, false).unwrap();
+        fs::write(&path, "99").unwrap();
+        assert!(app.autosave(&ctx, true).is_err());
+        assert_eq!(app.autosave.label(true, &app.note), "Could not save");
+        drop(app);
+        let mut app = Workspace::new(Some(root.clone()));
+        assert_eq!(app.note.text, "2 + 3 + 6");
+        assert!(app.dirty());
+        assert!(app.save(false, None).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "99");
+        let copy = root.join("Copy.solve");
+        app.save(true, Some(copy.clone())).unwrap();
+        assert_eq!(Note::open(&copy).unwrap().text, "2 + 3 + 6");
+        drop(app);
+        assert!(!Workspace::new(Some(root.clone())).dirty());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

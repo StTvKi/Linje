@@ -1,0 +1,32 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 20
+  space: 7
+  body: Palatino
+  align: center
+  ink: 27221E
+
+Box
+  y: 78
+  font: 34
+
+Document title
+
+Box
+  font: 18
+
+*Subtitle*
+
+Box
+  font: 14
+  ink: 654F40
+
+·   ·   ·
+
+Box
+  font: 11
+  ink: 62564D
+
+Author

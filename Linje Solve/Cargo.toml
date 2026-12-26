@@ -1,0 +1,24 @@
+[package]
+name = "linje-solve"
+version = "0.19.1"
+edition.workspace = true
+build = "../packaging/resources.rs"
+description = "Take notes and calculate as you write."
+license-file.workspace = true
+
+[[bin]]
+name = "linje-solve"
+path = "src/main.rs"
+
+[dependencies]
+ark-core.workspace = true
+ark-desktop.workspace = true
+eframe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ark-desktop = { workspace = true, features = ["pdf-tests"] }
+
+[build-dependencies]
+winresource.workspace = true

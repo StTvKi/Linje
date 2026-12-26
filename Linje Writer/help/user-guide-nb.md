@@ -1,0 +1,286 @@
+# Brukerveiledning for Linje Writer
+
+Skriv i Markdown, velg en stil i **Oppsett og eksport** og kontroller sidene i forhåndsvisningen. Du kan lime inn faste resultater fra Linje Solve med **Kopier som Markdown**.
+
+Bruk eksisterende Markdown-filer med innstillingene de allerede har. Åpne et kapittel fra Linje Binder med **Rediger i Linje Writer**.
+
+Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Disposisjon** ved siden av styrer overskriftslisten uavhengig av verktøyene. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
+
+Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
+
+I et nytt, tomt dokument kan du åpne en av de fem siste filene. **Tøm listen** fjerner bare snarveiene. Legg til innhold for å aktivere PDF-eksport. Hold pekeren over en understreket feil for å lese forklaringen.
+
+Merk linjer og velg **Lister** for å lage en punktliste eller oppgaveliste. Når du erstatter et søketreff, merker Linje Writer neste treff etter erstatningen. I tabellredigeringen klikker du på funksjonen. Tab går fortsatt til neste celle.
+
+## Lag en rapport du kan flytte
+
+1. Lagre Markdown-filen i en ny mappe. Bruk én hovedoverskrift og neste nivå for delene. Kontroller rekkefølgen i **Disposisjon**.
+2. Sett inn et lokalt bilde og kopier det til dokumentmappen. Beskriv bildet i hakeparentesene. Legg til en egen bildetekst hvis du trenger figurnummer på siden.
+3. Velg **Delt** og kontroller tabeller, noter og sideskift. Lagre og eksporter til en egen fil. Åpne PDF-en og prøv bokmerker, lenker og søk.
+4. Flytt hele mappen med bildene og en eventuell PDF-forside. Behold kommentaren `linje:document` øverst i filen. Åpne kopien og se gjennom varslene før du deler den.
+
+## Opprett, åpne og lagre
+
+Velg **Nytt dokument** (⌘N), **Ny fra mal…** (⇧⌘N) eller **Åpne…** (⌘O). Linje Writer åpner Markdown og ren tekst. Lagre med ⌘S. Velg **Lagre som…** (⇧⌘S) for en ny plassering. Linje Writer lagrer sideoppsett og dokumentspråk i en Markdown-kommentar ved behov.
+
+Prøv **Beslutningsnotat** for å sammenligne alternativer og vise neste steg med Contemporary. Tidligere lagrede maler finner du under **Ny fra mal… → Mine maler**.
+
+Velg **Arkiv → Lagre som…** for å erstatte en annen Markdown- eller tekstfil. Åpne mappen der filen ligger, bruk samme filnavn med filendelse og bekreft at du vil erstatte filen. Du fortsetter å redigere den valgte filen. Den forrige filen blir liggende uendret på disken. **Avbryt** beholder endringene dine i vinduet.
+
+Hvis den valgte filen endres før Linje Writer får lagret, må du kontrollere endringene og velge filen på nytt. Hvis lagringen mislykkes, får du beskjed om Linje Writer har et oppdatert gjenopprettingsutkast. Velg **Lagre som…** for å lagre et annet sted.
+
+Etter første lagring kan **Autolagring** oppdatere filen når du tar en pause. Linje Writer lager lokale gjenopprettingsutkast også når autolagring er av. Kontroller et gjenopprettet dokument og lagre det før autolagring fortsetter.
+
+Ved lukking (⌘W) kan du lagre, forkaste endringer eller avbryte.
+
+## Første lagring
+
+Under **Innstillinger → Filer og faner** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i disposisjonen uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
+
+Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til systemets mappevalg. Du kan endre både navn og mappe i lagringsdialogen, også når du lukker et ulagret dokument. Hvis mappen er utilgjengelig, velger systemet mappe. For en lagret fil foreslår **Lagre som…** gjeldende navn og mappe.
+
+## Dokumentfaner
+
+Slå på **Innstillinger → Filer og faner → Åpne dokumenter i faner** for å vise fanelinjen og beholde dokumentene åpne når du oppretter eller åpner et nytt. Innstillingen er av som standard. En fil fra Finder eller Filutforsker kan åpnes i et urørt, tomt vindu. Er vinduet i bruk og faner slått av, åpnes filen i et nytt vindu.
+
+Velg **Vis → Fanelinje** (⇧⌘T) for å overstyre innstillingen i dette vinduet. Velg **Arkiv → Ny fane** (⌘T) eller **+** for en tom fane. Bytt med Ctrl+Tab og Ctrl+Shift+Tab, også når fanelinjen er skjult. Alle dokumentene forblir åpne når du skjuler fanelinjen. En prikk viser ulagrede endringer.
+
+Velg **Arkiv → Lukk fane** (⌘W) eller klikk på × i fanen. Den siste fanen lukker vinduet. **Arkiv → Lukk vindu** (⇧⌘W) lukker alle faner i vinduet. Hvert dokument har egen autolagring og gjenoppretting. Deling via MCP stopper når du bytter fane.
+
+Åpner du samme fil på nytt i et vindu, velger Linje Writer fanen der filen allerede er åpen. Separate vinduer kjører i hver sin prosess og kan ha ulike endringer i samme fil. Endringene synkroniseres ikke mellom vinduene. Har du lagret i det ene vinduet, sammenligner du versjonene i det andre før du lagrer. Bruk **Lagre som…** med et annet navn for å beholde begge.
+
+## Sammenlign versjoner
+
+Velg **Filen er endret på disken…** og bla gjennom forskjellene mellom teksten i vinduet og den lagrede filen. **Lagre en kopi…** beholder begge versjonene. **Last inn på nytt** forkaster ulagrede endringer. **Overskriv** erstatter filen på disken. **Avbryt** lar dokumentet stå åpent.
+
+Velg **Finn original…** hvis du har flyttet filen eller endret navnet. Linje Writer kobler bare til den samme uendrede filen. Bruk **Lagre som…** hvis filen er skrivebeskyttet.
+
+Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje Writer prøver automatisk å lagre utkastet på nytt. Klikk på varselet for å prøve nå.
+
+## Innstillinger og språk
+
+Åpne **Innstillinger** (⌘,). Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Under Redigering kan du velge tekststørrelse og slå linjenumre og ordtelling av og på. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
+
+## Skriv og naviger
+
+Marker tekst i redigeringsfeltet, eller trykk ⌘A for å markere alt. Kopier med ⌘C eller klipp ut med ⌘X. Lim inn med ⌘V i Linje Writer eller et annet program.
+
+Bruk ⌘1 for Markdown og ⌘2 for delt visning. Klikk på en overskrift i disposisjonen for å gå til teksten. Knappen ved ordtellingen slår synkron rulling av og på. Tilpass siden til vinduet eller zoom med knappene ved forhåndsvisningen.
+
+Bruk ⌘F for søk, ⌘G for neste treff og ⇧⌘G for forrige. Bruk ⌥⌘F for å finne og erstatte. Angre med ⌘Z og gjør om med ⇧⌘Z. Trykk Esc for å gå tilbake til teksten.
+
+## Dokumentspråk
+
+Velg **Oppsett og eksport → Avanserte innstillinger → Dokumentspråk → Norsk bokmål** og lagre filen. Valget styrer stavekontroll og merknadstitler i forhåndsvisning og PDF. For eksempel vises `[!WARNING]` som **Advarsel** selv om menyene er på engelsk. Koden i Markdown forblir på engelsk.
+
+Velg **Innstillinger → Språk og datoer → Dokumentspråk** for dokumenter uten eget språkvalg. **Systemstandard** bruker systemets språkvalg for stavekontroll og visningsspråket for merknadstitler.
+
+## Stavekontroll
+
+Start med ⇧⌘K. Gå til forrige og neste treff med ⌘↑ og ⌘↓. Velg et forslag eller ignorer ordet. Avslutt med Esc. Språkmenyen her endrer det samme dokumentspråket som i **Oppsett og eksport → Avanserte innstillinger**. Velg **Bruk standard** for å følge Innstillinger igjen. Tilgjengelige ordlister avhenger av operativsystemet.
+
+## Stil og sideoppsett
+
+Åpne **Oppsett og eksport** (⇧⌘,). **Contemporary** er standard for nye dokumenter. Georgia, blekkblå overskrifter og salviegrønt på annenhver tabellrad gjør det lettere å følge lengre rapporter. A4-sider har omtrent 25 mm marger og god luft rundt sitater og informasjonsfelt. Sitater har en terrakottafarget strek. I flytdiagrammer vises trinn med svakt avrundede hjørner og beslutninger som okergule romber.
+
+Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter og markerte tabellhoder. Editorial gir to spalter. Literary passer til lengre fortellinger, Technical til håndbøker og Journal til fagartikler. Velg papirstørrelse og retning rett under stilen.
+
+Du kan ha **Dokumentstil**, **Topptekst og bunntekst** og **Avanserte innstillinger** åpne samtidig.
+
+Velg **Oppsett og eksport → Dokumentstil → Nummerer overskrifter**. Avslutt en overskrift med `{-}` for å utelate nummeret på den og underoverskriftene. For eksempel blir `# Forord {-}` stående i innholdsfortegnelsen. Nummereringen fortsetter ved neste overskrift på samme eller høyere nivå.
+
+**Eksporter PDF** nederst i panelet lager alltid en vanlig PDF. Med pilen ved siden av kan du velge **PDF**, **PDF/A-2b** for arkivering, **PDF/X-4** for trykk eller **Word-dokument**. Valget gjelder bare denne eksporten.
+
+Åpne **Topptekst og bunntekst** og skriv til venstre, i midten eller til høyre. Klikk på **+** ved feltet for å sette inn dato, sidetall, totalt antall sider eller filnavn der markøren står. Når du bruker en generert tittelside eller innholdsfortegnelse, kan du velge om toppteksten og bunnteksten skal vises der.
+
+Velg **+** og et felt under **PDF-metadata** for å bruke en verdi fra PDF-egenskapene. For eksempel kombinerer `Rev. {pdf.revision} · {page}/{pages}` egen tekst, gjeldende revisjon og sidetall. Velg **Rediger PDF-metadata** for å gå rett til feltene under **Avanserte innstillinger**. Du kan også skrive feltene selv.
+
+- `{pdf.title}` viser PDF-tittelen eller filnavnet dersom tittelen er tom.
+- `{pdf.author}`, `{pdf.organization}`, `{pdf.subject}`, `{pdf.keywords}`, `{pdf.copyright}`, `{pdf.number}` og `{pdf.revision}` viser de tilsvarende verdiene. Teksten rundt et tomt felt blir stående.
+- Skriv `{{pdf.author}` for å vise selve teksten `{pdf.author}`.
+
+Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll og merknadstitler. Velg **Typografi** for skriftstørrelse og avstand, **Marger** for sidekantene eller **Noter** for plassering og nummerering. Når du åpner én del, lukkes den forrige.
+
+### Plasser tittelsider og innhold i teksten
+
+Sett markøren der listen skal stå. Velg **Innhold** til venstre. Velg tittel, omfang og **Overskriftsnivå** og trykk **Sett inn**. Nivået bestemmer hvor mange nivåer som vises i denne listen. Nye dokumenter bruker **Overskrift 2**, som tar med `#` og `##`. Velg **Overskrift 6** for alle nivåer.
+
+Bruk **Sideskift** før og etter listen for å gi den en egen side.
+
+```text
+<!-- linje:pagebreak -->
+
+<!-- linje:contents -->
+
+<!-- linje:pagebreak -->
+```
+
+Velg **Hele dokumentet** eller **Denne delen** for hver liste. En lokal liste viser underoverskriftene til forrige overskrift frem til neste overskrift på samme eller høyere nivå. Før første overskrift gjelder listen hele filen. `<!-- linje:contents local 3 | Oversikt -->` viser overskrifter til og med nivå tre. Tomme lister utelates.
+
+Velg **Tittelside** til venstre. Fyll inn tittel, undertittel og tilleggstekst, eller bruk **Velg PDF** eller **Lag i Linje Layout**. Trykk **Sett inn**. Også forsiden har en egen linje, for eksempel `<!-- linje:title 1 -->`. Flytt linjen for å flytte siden, eller slett den for å fjerne siden. Gjenta samme nummer for å bruke samme innhold flere steder. Hver tittelside står på en egen side.
+
+Klikk på linjen i kildeteksten for å redigere en tittelside eller innholdsfortegnelse. Klikk på verktøyet som har fått en blyant. Velg **Oppdater** eller **Avbryt**. Linje Writer lagrer tittelfeltene i `linje:document`. Sett tilbake linjen med samme nummer for å hente tilbake en fjernet side.
+
+Avslutt en overskrift med `{-toc}` for å utelate bare den overskriften fra alle innholdsfortegnelser. Underoverskrifter, nummerering, disposisjon og PDF-bokmerker beholdes. Bruk `# Forord {-} {-toc}` for å utelate både nummer og oppføring.
+
+Alle sider telles. På sider som bare har en plassert innholdsfortegnelse, gjelder valgene for innholdsfortegnelsen under **Topptekst og bunntekst**. Sider som også har brødtekst, beholder vanlige felt. Genererte tittelsider følger egne valg. PDF-forsider har ingen slike felt.
+
+### Bruk en PDF som forside
+
+I vinduet **Tittelside** velger du **Velg PDF**. Velg en lokal, ukryptert PDF fra et hvilket som helst program. Filen må ha én side med samme papirstørrelse og retning som dokumentet. Bruk PDF 1.7 eller eldre, maks 32 MiB, med hele arket synlig. Gjør skjemaer og kommentarer om til vanlig sideinnhold og fjern vedlegg først. Lenker på forsiden blir inaktive. Komplekse filer kan bli avvist.
+
+Velg **Lag i Linje Layout** for å åpne en redigerbar forside med samme stil, papirstørrelse og retning som dokumentet. Velg stil før du åpner Linje Layout. En senere stilendring lar PDF-forsiden være som den er. Lagre den redigerbare .layout-filen separat. I Linje Layout velger du **Save & Insert in Linje Writer…** og lagrer PDF-en i dokumentmappen. La vinduet stå åpent og bekreft PDF-en i Linje Writer med **Sett inn** eller **Oppdater**. Med Angre får du tilbake forrige innstilling for tittelsiden.
+
+Behold PDF-en sammen med dokumentet. Hvis du bekrefter overskriving av en eksisterende PDF, må du velge den på nytt i andre dokumenter som bruker den. **Export PDF Only** lagrer en PDF uten å sette den inn.
+
+Velg **Bruk tekst** for å hente tilbake tittelfeltene.
+
+Linje Writer lagrer en filsti og en kontrollsum. Ta med PDF-en når du flytter eller deler Markdown-filen. Bruk **Bytt PDF** for å velge og kontrollere en flyttet eller endret fil. Eksport og utskrift stopper hvis forsiden mangler, er endret eller har feil format. Gi den ferdige PDF-en et eget filnavn.
+
+## Legg til elementer
+
+Bruk verktøyene ved teksten for sideskift, tabeller, fotnoter, sluttnoter, formler, diagrammer, kode, oppgaver, merknader, bilder og lenker. Merk tekst først når verktøyet skal omslutte et uttrykk. Se **Hurtigguide for Markdown** for eksempler.
+
+Merk tekst på én linje og velg **Lenke** under **Bilder**. Skriv eller lim inn adressen over eksempelet som er merket. Uten markering skriver du først lenketeksten og bytter deretter ut eksempeladressen.
+
+Velg PNG, JPEG eller WebP. **Kopier til images/ og sett inn…** legger en kopi i mappen images ved det lagrede dokumentet. Angre fjerner lenken og beholder filen. Behold lokale bilder sammen med dokumentet. Last bare eksterne bilder fra adresser du stoler på. Kontroller at bildene er med i forhåndsvisningen før eksport.
+
+Plasser markøren i et element for å åpne det med samme verktøy. Formler bruker dollartegn og diagrammer bruker Mermaid. Rediger koden, kontroller forhåndsvisningen og velg **Oppdater**. Avbryt for å beholde originalen.
+
+## Fotnoter og sluttnoter
+
+Velg **Noter** til venstre og deretter **Fotnote**, **Sluttnote · kapittel** eller **Sluttnote · dokument**. Standardvalget står først. **Noteinnstillinger…** åpner **Noter** direkte. Linje Writer setter inn en henvisning ved markøren og flytter deg til definisjonen nederst i Markdown-teksten. Skriv noten der. Når du angrer innsettingen, fjernes begge delene samtidig.
+
+Under **Oppsett og eksport → Avanserte innstillinger → Noter** velger du **Standardplassering** og **Nummerering** for dokumentet. Som standard står fotnoter nederst på siden med henvisningen og nummereres fortløpende. Lange noter fortsetter i neste spalte eller på neste side. Overskrift på nivå 1 (`#`) starter et kapittel. Kapittelnoter står før neste kapittel. Dokumentnoter følger etter siste kapittel.
+
+- Sett markøren i henvisningen eller definisjonen og endre **Valgt note** for å flytte én note. **Bruk standard for alle noter** fjerner individuelle plasseringer. Tekst og etiketter beholdes.
+- Fotnoter bruker 1, 2, 3 og sluttnoter bruker i, ii, iii. Første henvisning bestemmer nummer og plassering. Velg **Per side** eller **Per kapittel** for å starte begge seriene på nytt. Et prefiks som **2·i** viser til side eller kapittel 2 når notene er samlet og trenger en slik presisering.
+- Hold pekeren over en henvisning i forhåndsvisningen for å lese noten. Klikk på henvisningen for å gå til noten og på notenummeret for å gå tilbake til første henvisning. Lenkene virker også i eksportert PDF. I Markdown kan du holde **⌘** inne mens du klikker på en av markørene.
+- Behold samme unike etikett begge steder, for eksempel `[^kilde]` og `[^kilde]: Les mer her.`. Linje Writer oppdaterer de synlige numrene når du flytter tekst. Behold dokumentkommentaren sammen med teksten for å ta vare på plasseringen.
+
+Når du flytter en henvisning i samme dokument, klipper du ut og limer inn selve markøren. Skal noten inn i et annet dokument, kopierer du også definisjonen. Hvis etiketten er i bruk der, gir du begge markørene samme nye etikett. Kontroller plasseringen under **Avanserte innstillinger → Noter**.
+
+## Tabellredigering
+
+Klikk på tabellikonet i venstre sidepanel for å lage en ny tabell. Sett markøren i en eksisterende tabell og klikk på det samme ikonet for å redigere den.
+
+Rull sidelengs for å se brede tabeller. Dra skillet mellom kolonnebokstavene for å justere arbeidsbredden. Dobbeltklikk på skillet for å tilbakestille. Bredden gjelder bare mens du redigerer. Den endrer verken Markdown, forhåndsvisning eller PDF.
+
+Klikk på en celle, eller dra for å velge et område. Piltastene flytter deg mellom celler også mens du skriver i rutenettet. Klikk i feltet over tabellen for å flytte tekstmarkøren med piltastene eller merke tekst med Skift og en piltast. Tab og Enter flytter deg til en annen celle.
+
+Lim inn med ⌘V i rutenettet for å fordele linjer og kolonner på flere celler. Lim inn i feltet over for å beholde alt i én celle. Linjeskift vises som `<br>` og tabulatorer som `&#9;` i kildeteksten. Bruk knappene for å legge til eller slette rader og kolonner og velge justering. Kontroller celleområdet før du limer inn eller sletter.
+
+Første datarad er rad 1. Skriv for eksempel antall i B1 og pris i C1. Skriv `=B1*C1` i D1. Bruk `=SUM(D1:D3)` under tre datarader. Hold pekeren over en feilkode for å se forklaringen. Bruk endringene for å oppdatere dokumentet.
+
+## Flere filer
+
+Velg **Eksporter flere…** for separate PDF-er. Legg til filer eller en mappe, velg mål og eventuelle midlertidige innstillinger. Kontroller rapporten etterpå. Originalene beholder sideoppsettet.
+
+Velg **Oppdater flere…** for å endre lagrede innstillinger. Lagre og lukk dokumentene først. **Som i filen** bruker dokumentets egne innstillinger. Velg bare feltene som skal endres, og gjennomgå forslagene før du bekrefter. Hvis du stopper, beholdes fullførte endringer. Gjenoppretting bruker sikkerhetskopiene og hopper over filer som senere er endret.
+
+## Se gjennom advarsler
+
+Klikk på antall advarsler i statuslinjen for å åpne **Dokumentadvarsler**. Velg en advarsel for å gå til teksten eller sideoppsettet. Velg **Kopier alle** for å dele rapporten.
+
+## Eksporter et Word-dokument
+
+Åpne **Oppsett og eksport**, klikk på pilen ved **Eksporter PDF** og velg **Word-dokument**. Du kan også velge **Fil → Eksporter Word-dokument…** for å lagre en egen `.docx`-fil. Ulagrede endringer blir med. Lagre Markdown-filen som vanlig for å beholde arbeidet i Linje Writer. Word-filen er en selvstendig kopi.
+
+I Word kan du redigere overskrifter, avsnitt, tekstformatering, tabeller, fotnoter og sluttnoter. Nett- og e-postlenker er klikkbare både i brødteksten og i notene. Det samme gjelder lenker til overskrifter i samme fil. Papirstørrelse, retning, marger og manuelle sideskift følger med. Word beregner sideoppsettet på nytt. Se over resultatet før deling.
+
+Velg **Dokumentstil** før eksport. Word-stilene tar med skrifttyper, farger og avstander for brødtekst, overskrifter, sitater, kode og noter. Tabellene beholder formateringen av overskriftsraden og bakgrunnsfargene på radene. Egne valg for tekststørrelse, linjeavstand og avsnittsavstand følger også med. Word kan øke linjehøyden for å få plass til bilder og formler.
+
+Filen bruker én spalte også med Editorial. Informasjonsfelt får rette hjørner. Oppføringene i innholdsfortegnelsen bruker en fast skrifttype for å gi plass til sidetall. Skrifttypene bygges ikke inn, så en annen maskin kan erstatte dem. Velg PDF når du vil bevare sideoppsettet nøyaktig.
+
+- Et manuelt sideskift starter en ny side når det er innhold på begge sider. Ekstra sideskift ved en kapittelgrense eller på slutten av dokumentet gir ingen tomme sider.
+- Tittel, undertittel og tilleggstekst blir redigerbare avsnitt. Har du koblet til en PDF, velger du **Bruk tekst** i vinduet **Tittelside** før Word-eksport. Bruk PDF-eksport for å beholde PDF-forsiden.
+- Innholdsfortegnelsen følger valgt tittel, dybde og plassering. Hvis ingen overskrifter passer, utelates den. Linje Writer legger inn klikkbare oppføringer og ber om at feltet oppdateres ved åpning. I Word kan du markere innholdsfortegnelsen, velge **Oppdater tabell** og oppdatere hele tabellen for å få med endrede overskrifter og sidetall. Andre lesere kan vise de lagrede oppføringene uten sidetall.
+- Manuelt plasserte lister blir Word-felt. Lokale lister bruker et bokmerke rundt overskriftene. Bruk sideskift på begge sider for egne valg for topptekst og bunntekst. Word beregner sideskiftene i brødteksten på nytt. Hvis en egen side ville delt et kapittel med kapittelnoter, flytter du siden foran neste overskrift på nivå 1 eller eksporterer PDF.
+- En egen innholdsside bruker egne valg for topptekst og bunntekst. En liste som deler side med brødtekst, bruker de vanlige valgene. Overskrifter med `{-toc}` får en egen stil med samme utseende utenfor disposisjonen i Word.
+- Linje Writer bygger inn PNG-, JPEG- og WebP-bilder som PNG-kopier. Du kan sende Word-filen uten bildemappen. For nettbilder velger du **Last inn eksterne bilder…** i forhåndsvisningen og venter til innlastingen er ferdig før eksport. Selve eksporten henter ingenting fra nettet.
+- Teksten i hakeparentesene blir alternativ tekst. Tomme hakeparenteser markerer et dekorativt bilde. Under et frittstående bilde kan du skrive en egen bildetekst, for eksempel *Figur 1. Inngang fra vest*. Ellers bruker Linje Writer bildets tittel eller beskrivelse som bildetekst. Du kan redigere bildeteksten i Word.
+- Punktlister og nummererte lister blir redigerbare Word-lister. Linje Writer beholder startnummer og opptil ni listenivåer. På dypere nivåer blir listetegnene til tekst. Ekstra avsnitt i samme punkt får ikke et nytt nummer.
+- Oppgaver blir avkrysningsbokser i Word. Andre programmer kan vise avkrysningsstatusen som et symbol.
+- Overskriftsnumre, beregnede verdier, datoer, filnavn og metadata i topptekst og bunntekst blir til tekst. Sidetall og totalt antall sider blir Word-felt. Informasjonsfelt får en fet tittel på dokumentspråket.
+- Word-filen kan inneholde tittel, forfatter, emne, nøkkelord og dokumentnummer. Sjekk **PDF-metadata** og eventuelle verdier fra Binder før deling.
+- Under **Avanserte innstillinger → Noter** kan du kombinere fotnoter med sluttnoter ved kapittelslutt eller dokumentslutt. Velg samme plassering for alle sluttnotene. Fotnotene får vanlige tall og sluttnotene får små romertall.
+- Velg fortløpende nummerering eller start på nytt per kapittel. Neste kapittel starter på ny side etter kapittelnoter eller når notenummereringen starter på nytt. Nummerering per side krever fotnoter med én henvisning hver.
+- Når du bruker samme noteetikett flere ganger, blir de neste henvisningene kryssreferanser til den første. Oppdater feltene i Word etter at du har flyttet noter. Velg én notetype hvis mottakeren bruker Apple Pages. Pages kan slå sammen noteseriene slik at gjentatte henvisninger får feil nummer.
+- Apple Pages kan utelate fotnoter med henvisning i en tabellcelle. Hvis mottakeren bruker Pages, kan du sette henvisningen i en setning under tabellen eller sende en PDF. Linje Writer beholder henvisningen i cellen ved Word-eksport.
+- Formler som Linje Writer støtter, blir redigerbare Word-formler. Du kan skrive `$x^2$` i en setning eller `$$\frac{1}{2}$$` på en egen linje. Formler i løpende tekst blir også med i tabeller og noter. Sjekk forhåndsvisningen før eksport. Ukjente uttrykk i løpende tekst blir stående som tekst. Hvis Linje Writer ikke kan lese en frittstående formel, viser feilmeldingen starten av formelen. Rett den eller sett eksemplet i en kodeblokk for å vise kildekoden.
+- Hvis mottakeren bruker Apple Pages, bør overskriften gi mening også uten formelen. Pages kan utelate formelen når innholdsfortegnelsen oppdateres. Vent til sidetallene vises før du skriver ut eller eksporterer.
+- Linje Writer bygger inn flytskjemaer, sekvensdiagrammer, sektordiagrammer og Gantt-diagrammer fra Mermaid som PNG-bilder. Du kan flytte og skalere dem i Word. Vil du endre tekst eller forbindelser, redigerer du diagrammet i Linje Writer og eksporterer på nytt. Alternativteksten inneholder diagramtypen og synlige etiketter. Forklar viktige sammenhenger i teksten rundt diagrammet.
+- Eksporten stopper hvis et diagram inneholder feil eller bruker en diagramtype som Linje Writer ikke støtter. Se på linjen som feilmeldingen viser til. Bruk en kodeblokk med språknavnet `text` hvis du vil vise kildekoden som et eksempel.
+- Utilgjengelige bilder, lenker til lokale filer, ukjente overskriftsmål og regnefeil i tabeller stopper også eksporten. Bruk PDF når sideoppsettet skal ligge fast.
+
+## PDF-metadata og kontroll
+
+Når dokumentkontroll er aktiv, bruker Linje Writer dokumentnavn, forfatter, dokumentnummer og revisjon som Binder sist lagret i filen, der disse er fylt ut. En koblet **Skrevet av**-rad kan hente forfatteren fra lagrede prosjektverdier. Felt merket **Binder** er skrivebeskyttet i Linje Writer. Lokale PDF-verdier beholdes og tas i bruk igjen hvis dokumentkontroll slås av. Linje Writer leser verken prosjektet eller endringer i selve teksten for å finne disse verdiene. Hvis du endrer en kontrolltabell for hånd, bør du gjennomgå og lagre endringene i Binder før du eksporterer fra Linje Writer.
+
+Velg **Oppsett og eksport → Avanserte innstillinger → PDF-metadata** for å overstyre automatisk tittel eller angi forfatter, organisasjon, emne, kommaseparerte nøkkelord, opphavsrett, dokumentnummer og revisjon. Dokumentspråket styrer også PDF-språket. Feltene lagres i PDF-egenskapene og XMP.
+
+Før lagring åpner Linje den ferdige PDF-en på nytt i minnet og kontrollerer sidetall, sideformat, metadata og innebygde skrifttyper, også i innlagte sider. Ved feil stopper eksporten og en eventuell tidligere fil beholdes. Kontrollen sertifiserer ikke PDF/A, PDF/UA eller PDF/X. Det lokale MCP-verktøyet **inspect_pdf** viser metadata, språk, om XMP finnes, skrifttyper, antall lenker og om en lagret PDF har bokmerker.
+
+Revisjonen i PDF-egenskapene er uavhengig av versjonsnummeret du skriver på siden. Kontroller begge før publisering. Hvis revisjonen er fylt ut, tar arkivkopien med en beskrivelse av XMP-feltet. Opplysningene kan leses lokalt. Hold sensitive opplysninger utenfor disse offentlige feltene.
+
+## Lag en arkivkopi
+
+Velg **Fil → Eksporter PDF/A-2b…** for å lagre en arkivkopi av gjeldende dokument. I **Eksporter flere** kan du velge **PDF/A-2b** for de valgte filene. Valget gjelder bare denne eksporten. Ta vare på den redigerbare originalen separat.
+
+Linje bygger inn en sRGB-fargeprofil og kontrollerer arkivmetadata og ressurser før lagring. Bildekanter kan se litt annerledes ut fordi PDF/A slår av interpolering av bilder. Krever arkivet dokumentasjon på samsvar, kan du validere den ferdige filen med PDF/A-2b-profilen i veraPDF.
+
+## Lag en trykkopi
+
+Velg **Fil → Eksporter PDF/X-4…**. I **Eksporter flere** velger du **PDF/X-4** for å bruke én profil på alle de valgte filene. Velg trykkeriets CMYK-profil for riktig papir og trykkmetode (.icc eller .icm), og lagre en egen PDF. Linje bygger inn profilen og beholder fargestyrt RGB-innhold for konvertering hos trykkeriet.
+
+Sideformatet blir ferdig beskåret størrelse. Linje legger ikke til utfall eller skjæremerker. Lenketekst er synlig, men lenkene er ikke aktive i trykkopien. Be trykkeriet kontrollere filen før trykk, særlig hvis de krever utfall eller bare CMYK.
+
+Fargene kan se annerledes ut når PDF-leseren simulerer trykk, særlig der gjennomsiktige lag overlapper. Kontroller den lagrede trykkopien med trykkeriets profil. Be om prøvetrykk når fargene er avgjørende.
+
+Les **Trykkontroll for PDF/X-4** før du lagrer. Sjekk ferdigformat, trykkprofil, registrerte fargerom og innebygde skrifttyper. Se over sidene med gjennomsiktighet eller ufullstendig kontroll. Linje måler hvert bilde i størrelsen det får på trykk. Under 300 ppi kan du vurdere et bilde med flere piksler eller gjøre bildet mindre i dokumentet. Følg trykkeriets råd om oppløsning.
+
+Du kan fortsette etter et råd eller avbryte før PDF-en skrives. Feil i blant annet trykkprofil eller innebygging av skrifttyper stopper eksporten. Ved eksport av flere PDF-er kan du hoppe over én fil eller stoppe. Ferdige filer beholdes.
+
+Hvis Linje avviser profilen, be trykkeriet om en komplett CMYK-trykkprofil i ICC v2- eller v4-format. Med det lokale verktøyet **inspect_pdf** kan du sjekke **pdf_details.print** i den lagrede kopien. Sammenlign **profile.sha256** med kontrollsummen til profilen fra trykkeriet. I en trykkopi fra Linje skal **trim_matches_media_pages** være lik antall sider.
+
+## Leserekkefølge i PDF
+
+Eksporterte PDF-er er ennå ikke testet manuelt med VoiceOver på macOS eller NVDA på Windows. Automatiske kontroller undersøker dokumentstrukturen. Hvordan skjermleserne leser opp innholdet og håndterer navigering, er fortsatt uavklart.
+
+Ved eksport får overskrifter og avsnitt automatisk PDF-tagger for skjermlesere. Bruk Markdown-overskrifter fra nivå 1 til 6. Den første overskriften i selve dokumentet får nivå H1 for skjermlesere. Går du fra # til ###, får den siste overskriften taggen H2. Skriftstørrelse, nummerering og utvalg i innholdsfortegnelsen følger fortsatt Markdown-kilden. På sider med to spalter kommer venstre spalte før høyre. Gjentatte topp- og bunntekster holdes utenfor leserekkefølgen. En PDF-forside beholder ikke taggene fra originalfilen.
+
+Lister beholder punktene og nivåene sine. Tabeller har egne tagger for kolonneoverskrifter og dataceller, også ved sideskift. Bruk beskrivende lenketekst slik at lesere som hopper fra lenke til lenke, forstår hvor de kommer.
+
+PDF-en gir støttede formler på egne linjer en tekstversjon. Brøker, røtter og andre uttrykk skrives på én linje i tekstversjonen. Forklar kompliserte formler i teksten rundt. Skjermlesere kan uttale symbolene forskjellig.
+
+Beskriv bilder som formidler informasjon i hakeparentesene, for eksempel `![Vannet stiger ved brygga](brygge.png)`. PDF-en bruker beskrivelsen som alternativ tekst. La hakeparentesene stå tomme bare for dekorative bilder. En egen bildetekst blir med i leserekkefølgen. Forklar viktige sammenhenger i diagrammer i teksten rundt.
+
+Linje legger til Unicode-tabeller for MacRoman og støttede asiatiske tegnsett når skriften mangler en slik tabell. På macOS bruker Linje også teksten bak enkelttegn til å fylle hull i Unicode-tabellene for enkelte TrueType-skrifter. Linje hopper over tvetydige tilfeller. Dette hjelper PDF-lesere med søk og kopiering. I **inspect_pdf** viser **fonts_without_to_unicode** hvilke skrifter som mangler en eksplisitt tabell. Test søk og kopiering også på innlagte sider.
+
+Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under **pdf_details.headings** viser **by_level** antall overskrifter på hvert nivå fra H1 til H6 i hele filen. **level_jumps** teller sprang over nivåer. **first_jump** viser hvor det første spranget er. Er **headings** null, mangler strukturen eller kan ikke leses. Kontroller leserekkefølgen med en skjermleser før deling.
+
+## Eksport og utskrift
+
+Før PDF-eksport og utskrift vises eventuelle problemer med blant annet fotnoter, bilder og beregninger samlet. Velg **Avbryt** for å rette dokumentet eller **Fortsett** for å bruke gjeldende visning. Ved eksport av flere filer rapporteres problemer per fil. Filer med beregningsfeil hoppes over.
+
+Sjekk sidene, margene, fotnotene og eventuelle varsler. Velg **Eksporter PDF** nederst i **Oppsett og eksport** (⌘E) eller **Skriv ut…** (⌘P). Lagre Markdown-filen separat for å kunne fortsette å redigere.
+
+## Arbeid med Codex
+
+Du kan starte i en tom arbeidsmappe. Be for eksempel om «Bruk Linje Writer via MCP til å skrive en kort rapport. Velg oppsett og lever Markdown og PDF.» Codex skriver teksten. Linje Writer setter opp sidene, lagrer Markdown-filen og eksporterer PDF-en.
+
+Oppgi forfatteren én gang i PDF-metadata og bruk `{pdf.author}` i topptekst eller bunntekst når navnet skal følge metadataene. Linje Writer kan foreslå slike felt gjennom MCP. Teksten du har skrevet blir stående til du velger å endre den. Du kan for eksempel bruke en kortere tittel i toppteksten.
+
+Be Codex kontrollere oppsettet i forhåndsvisningen og den lagrede PDF-en. Ved redigering av en eksisterende fil skal Codex lese filen først og bevare kommentaren med dokumentinnstillingene.
+
+Vil du ha forslag mens du skriver, åpner du en lagret fil og velger **Del åpen tekst og markering via MCP** i innstillingene. Lukk innstillingene. Nå kan MCP-klienten lese teksten, også ulagrede endringer, og foreslå en endring om gangen. Du velger om du vil bruke eller avvise forslaget. Vanlig angre og automatisk lagring gjelder. Slå av deling eller lukk dokumentet for å koble fra.
+
+Bruk {{project.title}}, {{document.revision}} eller {{tall.Total}} i en tekstmal. Be Codex hente verdiene fra Binder eller Linje Solve og vise resultatet før det lagres som et eget dokument. Behold malen for senere oppdateringer.
+
+## Kontroller en lagret PDF med Codex
+
+Be om sideantall, papirformat og tekst med inspect_pdf. Første side har nummer 1. Bruk preview_pdf for å se den lagrede siden. På Windows kan en importert side mangle tekst som kan hentes ut. Kontroller derfor bildet av siden. På Windows bruker MCP prosessoren til å tegne PDF-sidene. Ved import av komplekse sider bør du også kontrollere skrifter og gjennomsiktighet i PDF-leseren mottakeren bruker.
+
+## Versjon og lisenser
+
+Åpne **Om Linje Writer** for å se versjonsnummeret, **Lisens** og **Tredjepartslisenser**. Velg **Standardbiblioteket i Rust** i listen og trykk på **Åpne lisensmerknader for Rust…**.

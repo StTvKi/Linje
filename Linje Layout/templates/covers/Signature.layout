@@ -1,0 +1,37 @@
+Defaults
+  paper: A4
+  orientation: portrait
+  mode: single
+  margin: 22
+  space: 5
+  body: Baskerville
+  align: center
+  ink: 221F1C
+
+Box
+  y: 76
+  font: 39
+
+Document title
+
+Box
+  font: 19
+
+Subtitle
+
+Layers
+
+  Box
+    anchor: top center
+    width: 16%
+    height: 0.3
+    fill: BBB2A6
+    line style: solid
+
+End Layers
+
+Box
+  font: 11
+  ink: 4F4943
+
+Author

@@ -1,0 +1,42 @@
+Defaults
+  $brand: teal
+  $spacing: 5
+  $title: 20
+  $type: Avenir Next
+  body: $type
+  gap: $spacing
+
+Style Note
+  ink: $brand
+  pad: $spacing
+  h2: $title
+
+Row
+  Box Note
+    border: $brand
+
+    ## First
+    A walk along the coast.
+
+  Box Note
+    ink: navy
+
+    ## Second
+    Coffee at the pier.
+
+End Row
+
+Layers
+  Box
+    fill: $brand
+    pad: $spacing
+
+    **Friday morning**
+
+  Box
+    anchor: middle right
+    width: 7%
+    shape: circle
+    fill: gold
+
+End Layers

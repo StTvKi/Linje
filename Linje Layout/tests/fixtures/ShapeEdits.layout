@@ -1,0 +1,62 @@
+Defaults
+  valign: middle
+  gap: 5
+
+Layers
+  Box
+    shape: circle
+    width: 24%
+    anchor: middle right
+    offset: -25, 0
+    fill: teal
+
+  Box
+    shape: star
+    width: 25%
+    anchor: middle right
+    rotation: 15
+    text rotation: upright
+    fill: gold
+    opacity: 85%
+    font: 13
+    pad: 1
+
+    **Aa**
+
+End Layers
+
+Row
+  font: 15
+  align: center
+
+  Box
+    shape: arrow
+    font: 13
+    rotation: -15
+    fill: teal
+    weight: 1.4
+
+    **Go**
+
+  Box
+    shape: circle
+    text rotation: -90
+    fill: gold
+
+    **Turn**
+
+  Box
+    text direction: vertical
+    fill: sand
+    pad: 4
+
+    **DOWN**
+
+  Box
+    weight: 1.4
+
+    Across
+
+End Row
+
+Below the row

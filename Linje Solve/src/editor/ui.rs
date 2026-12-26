@@ -1,0 +1,1443 @@
+use super::*;
+use crate::Action::{CopyResult, Find, FindNext, FindPrevious};
+use crate::locale::{pick as tr, tr_format};
+use crate::{
+    dialog,
+    toolbar::{self, Button, Navigation},
+};
+use egui::{Align, Key, Modifiers, RichText, vec2};
+
+#[derive(serde::Deserialize)]
+struct Guide {
+    sections: Vec<GuideSection>,
+}
+#[derive(serde::Deserialize)]
+struct GuideSection {
+    title: String,
+    examples: Vec<[String; 2]>,
+    tip: String,
+}
+fn guide() -> &'static Guide {
+    static GUIDE: std::sync::OnceLock<Guide> = std::sync::OnceLock::new();
+    static GUIDE_NB: std::sync::OnceLock<Guide> = std::sync::OnceLock::new();
+    let (cache, source) = if crate::locale::bokmal() {
+        (&GUIDE_NB, include_str!("../../assets/guide-nb.json"))
+    } else {
+        (&GUIDE, include_str!("../../assets/guide.json"))
+    };
+    cache.get_or_init(|| serde_json::from_str(source).expect("valid Linje Solve guide"))
+}
+
+fn show_guide(ui: &mut egui::Ui) {
+    let ink = |key| chrome::color(key, ui.visuals().dark_mode);
+    let accent = ink("accent");
+    let muted = ink("muted");
+    for item in &guide().sections {
+        chrome::section(ui, &item.title);
+        ui.add_space(4.);
+        egui::Grid::new(&item.title)
+            .min_col_width(0.)
+            .spacing(vec2(10., 9.))
+            .show(ui, |ui| {
+                for [input, explanation] in &item.examples {
+                    ui.add_sized(
+                        [225., 18.],
+                        egui::Label::new(RichText::new(input).monospace().size(13.).color(accent))
+                            .selectable(true)
+                            .halign(Align::Min),
+                    );
+                    ui.add(egui::Label::new(explanation).wrap());
+                    ui.end_row();
+                }
+            });
+        let tip = item
+            .tip
+            .replace(
+                "{alt}",
+                if cfg!(windows) {
+                    "Alt"
+                } else {
+                    tr("Option", "Tilvalg")
+                },
+            )
+            .replace(
+                "{layout}",
+                if cfg!(windows) {
+                    "Ctrl+Shift+,"
+                } else {
+                    "⇧⌘,"
+                },
+            )
+            .replace("{pdf}", if cfg!(windows) { "Ctrl+E" } else { "⌘E" });
+        ui.add_space(5.);
+        ui.label(RichText::new(tip).size(13.).color(muted));
+        ui.add_space(15.);
+    }
+    chrome::section(ui, tr("Example notebook", "Eksempelnotatbok"));
+    ui.add(
+        egui::Label::new(RichText::new(include_str!("../../examples/Studio.solve")).monospace())
+            .selectable(true),
+    );
+}
+
+fn group_caption(group: &std::ops::Range<usize>) -> String {
+    tr_format!(
+        "Items · {} (lines {}–{})",
+        "Poster · {} (linje {}–{})",
+        group.len(),
+        group.start,
+        group.end - 1
+    )
+}
+
+fn calculation_options(ui: &mut egui::Ui, digits: &mut Option<u32>, formulas: &mut bool) {
+    chrome::setting_row(ui, tr("Decimals", "Desimaler"), |ui| {
+        let old = *digits;
+        let combo = egui::ComboBox::from_id_salt("digits")
+            .width(120.)
+            .selected_text(digits.map_or(tr("Automatic", "Automatisk").into(), |n| n.to_string()))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(digits, None, tr("Automatic", "Automatisk"));
+                for n in 0..=12 {
+                    ui.selectable_value(digits, Some(n), n.to_string());
+                }
+            });
+        (
+            combo.response.on_hover_text(tr(
+                "Only the display is rounded. Calculations keep up to 12 decimal places.",
+                "Bare visningen avrundes. Beregninger beholder opptil 12 desimaler.",
+            )),
+            old != *digits,
+        )
+    });
+    ui.checkbox(formulas, tr("Show calculations", "Vis beregninger"));
+}
+// Only vary formatting. TextEdit's cursor positions must still refer to the original characters.
+fn source_layout(
+    source: &str,
+    rows: &[Line],
+    dark: bool,
+    width: f32,
+    size: f32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    let mut add = |s: &str, key: &str| {
+        job.append(
+            s,
+            0.,
+            egui::TextFormat {
+                font_id: egui::FontId::monospace(size),
+                line_height: Some(size + 10.),
+                color: chrome::color(key, dark),
+                ..Default::default()
+            },
+        );
+    };
+    for (i, line) in source.split_inclusive('\n').enumerate() {
+        let Some(row) = rows.get(i) else {
+            add(line, "text");
+            continue;
+        };
+        if !row.calculation() {
+            add(
+                line,
+                match row.kind {
+                    "title" | "section" => "focus",
+                    _ => "muted",
+                },
+            );
+            continue;
+        }
+        let mut rest = line;
+        if let Some(eq) = line.find('=') {
+            add(
+                &line[..eq],
+                if row.kind == "total" { "focus" } else { "text" },
+            );
+            rest = &line[eq..];
+        }
+        while let Some(c) = rest.chars().next() {
+            let (end, key) = if rest.starts_with("[^")
+                && let Some(end) = rest.find(']')
+            {
+                (
+                    end + 1,
+                    if row.problem.is_empty() {
+                        "accent"
+                    } else {
+                        "error"
+                    },
+                )
+            } else if c.is_alphabetic() || c == '_' {
+                let end = rest
+                    .find(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                    .unwrap_or(rest.len());
+                (
+                    end,
+                    if rest[end..].starts_with('(') {
+                        "accent"
+                    } else if crate::editor::units::UNITS.contains(&&rest[..end])
+                        || crate::editor::units::CODES.contains(&&rest[..end])
+                        || &rest[..end] == "kr"
+                    {
+                        "muted"
+                    } else {
+                        "reference"
+                    },
+                )
+            } else {
+                let end = rest
+                    .find(|ch: char| ch.is_alphabetic() || matches!(ch, '_' | '['))
+                    .unwrap_or(rest.len())
+                    .max(c.len_utf8());
+                (end, "text")
+            };
+            add(&rest[..end], key);
+            rest = &rest[end..];
+        }
+    }
+    if source.is_empty() {
+        add("", "text");
+    }
+    job
+}
+
+fn tool_field(ui: &mut egui::Ui, name: &str, value: &mut String, reserve: f32) {
+    let label = ui
+        .allocate_ui_with_layout(
+            vec2(90., 28.),
+            egui::Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_width(90.);
+                ui.label(name)
+            },
+        )
+        .inner;
+    let width = (ui.available_width() - reserve).max(80.);
+    ui.add_sized(
+        [width, 28.],
+        egui::TextEdit::singleline(value).margin(egui::Margin::symmetric(7, 5)),
+    )
+    .labelled_by(label.id);
+}
+
+impl Workspace {
+    pub(super) fn input(&mut self, ctx: &Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2)) {
+            self.act(ctx, Action::Suggestions);
+        }
+        if !self.find.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            if self.suggestions {
+                self.suggestions = false;
+                ctx.memory_mut(|m| m.request_focus(editor_id()));
+            } else {
+                self.panel = false;
+            }
+        }
+    }
+
+    fn close_find(&mut self, ctx: &Context) {
+        self.find.open = false;
+        ctx.memory_mut(|m| m.request_focus(editor_id()));
+        ctx.request_repaint();
+    }
+
+    pub(super) fn workspace(&mut self, root: &mut eframe::egui::Ui) {
+        let ctx = &root.ctx().clone();
+        toolbar::top_panel(ctx, "tools-top").show(root, |ui| {
+            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                toolbar::tools_button(ui, &mut self.tools_open, &mut self.pdf_only);
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if Button::Layout(self.panel).show(ui).clicked() {
+                        self.panel = !self.panel;
+                    }
+                    ui.separator();
+                    if ui
+                        .add_enabled_ui(self.nearest_result(ctx).is_some(), |ui| {
+                            Button::CopyResult.show(ui)
+                        })
+                        .inner
+                        .clicked()
+                    {
+                        self.act(ctx, CopyResult);
+                    }
+                    if Button::Find(self.find.open).show(ui).clicked() {
+                        if self.find.open {
+                            self.close_find(ctx);
+                        } else {
+                            self.act(ctx, Find);
+                        }
+                    }
+                    toolbar::views(ui, &mut self.split, &mut self.pdf_only);
+                    if self.pdf_only {
+                        self.find.open = false;
+                    }
+                });
+            });
+        });
+        if self.note.example {
+            egui::Panel::top("example")
+                .frame(toolbar::bar_frame(ctx, 7))
+                .show(root, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.weak(tr("Example notebook", "Eksempelnotatbok"));
+                        if chrome::control(
+                            ui,
+                            true,
+                            tr("Start with a blank page", "Start med en tom side"),
+                        )
+                        .clicked()
+                        {
+                            self.request = Some(Action::New);
+                        }
+                        let mut example = !self.prefs.blank;
+                        if ui
+                            .checkbox(
+                                &mut example,
+                                tr("Show example at startup", "Vis eksempel ved oppstart"),
+                            )
+                            .changed()
+                        {
+                            self.prefs.blank = !example;
+                        }
+                    });
+                });
+        }
+        if let Some(m) = self.message.clone() {
+            egui::Panel::top("message").show(root, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Dismiss", "Lukk")).clicked() {
+                        self.message = None;
+                    }
+                    ui.colored_label(ui.visuals().warn_fg_color, m);
+                });
+            });
+        }
+        toolbar::status_panel(ctx, "status")
+            .show(root, |ui| {
+                if self.watch.changed || self.autosave.recovery_failed() {
+                    ui.horizontal(|ui| {
+                        self.autosave.recovery_warning(ui);
+                        if !self.watch.changed {
+                            return;
+                        }
+                        if ui.button(self.watch.conflict_label()).clicked()
+                            && let Err(error) = self.resolve_file_change(ctx)
+                        {
+                            self.message = Some(error.to_string());
+                        }
+                        if ui.button(tr("Save As…", "Lagre som…")).clicked() {
+                            self.request = Some(Action::SaveAs);
+                        }
+                    });
+                }
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let caret = Self::caret(ctx);
+                    let row = self.current_row(ctx);
+                    let line = row + 1;
+                    let col = caret.saturating_sub(self.rows[row].source_start) + 1;
+                    let count = self.summary.calculations;
+                    let unit = if count == 1 {
+                        tr("calculation","beregning")
+                    } else {
+                        tr("calculations","beregninger")
+                    };
+                    toolbar::status(
+                        ui,
+                        &mut self.view.zoom,
+                        self.split,
+                        &mut self.scroll_sync,
+                        (&mut self.prefs.auto_save, &self.autosave, &self.note,&self.watch),
+                        Some(format!("{count} {unit}")),
+                        (line, col),
+                    );
+                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                        let errors = &self.summary.errors;
+                        if !errors.is_empty() {
+                            let i = errors[self.error_index % errors.len()];
+                            let r = &self.rows[i];
+                            let count = if errors.len() > 1 {
+                                format!(
+                                    "{}/{} · ",
+                                    self.error_index % errors.len() + 1,
+                                    errors.len()
+                                )
+                            } else {
+                                String::new()
+                            };
+                            let message = tr_format!("{count}Line {} · {}", "{count}Linje {} · {}", i + 1, r.problem);
+                            if ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(&message).color(ui.visuals().error_fg_color),
+                                    )
+                                    .truncate()
+                                    .sense(egui::Sense::click()),
+                                )
+                                .on_hover_text(tr_format!("{message}\nClick to visit errors in order.", "{message}\nKlikk for å gå gjennom feilene."
+                                ))
+                                .clicked()
+                            {
+                                self.error_index = (self.error_index + 1) % errors.len();
+                                self.select_line(ctx, i);
+                            }
+                        } else if let Some(group)=self.rows[row].dependencies.group.as_ref().filter(|g|!g.is_empty()){
+                            ui.add(egui::Label::new(RichText::new(group_caption(group)).size(12.)).truncate());
+                        } else {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(if cfg!(windows) {
+                                        tr("Click a result to copy · Alt-click to insert", "Klikk på et resultat for å kopiere · Alt-klikk for å sette inn")
+                                    } else {
+                                        tr("Click a result to copy · Option-click to insert", "Klikk på et resultat for å kopiere · Tilvalg-klikk for å sette inn")
+                                    })
+                                    .size(12.)
+                                    .color(chrome::color("muted", ui.visuals().dark_mode)),
+                                )
+                                .truncate(),
+                            );
+                        }
+                    });
+                });
+            });
+        if self.panel {
+            let layout = &mut self.note.layout;
+            let old = layout.clone();
+            let empty = crate::paper::MarginWarnings::default();
+            let warnings = self.preview.as_ref().map_or(&empty, |p| &p.paper.warnings);
+            self.layout_panel.empty_source = self.note.text.trim().is_empty();
+            let (change, export) = crate::page_layout::show_panel(
+                root,
+                &mut layout.page,
+                warnings,
+                &mut self.layout_panel,
+                true,
+                |ui| calculation_options(ui, &mut layout.digits, &mut layout.formulas),
+            );
+            if *layout != old {
+                self.scroll_sync
+                    .layout_changed(change.unwrap_or(crate::page_layout::Change::Layout));
+                if old.digits != layout.digits {
+                    self.changed(ctx);
+                } else {
+                    self.layout_changed(ctx);
+                }
+            }
+            if let Some(action) = export {
+                self.request = Some(action);
+            }
+        }
+        if self.pdf_only {
+            crate::preview::full_page(root, |ui| self.page(ui));
+            if let Some(d) = self.dialog {
+                self.show_dialog(ctx, d);
+            }
+            return;
+        }
+        if self.tools_open
+            && let Some(t) = tools::rail(root)
+        {
+            match t {
+                Tool::Columns => {
+                    self.local = false;
+                    self.headings = self.column_names(ctx);
+                    self.dialog = Some(Dialog::Columns);
+                }
+                Tool::Convert => {
+                    if let Some(range) =
+                        TextEditState::load(ctx, editor_id()).and_then(|s| s.cursor.char_range())
+                    {
+                        let [a, b] = range.sorted_cursors();
+                        let value = self
+                            .note
+                            .text
+                            .chars()
+                            .skip(a.index.0)
+                            .take(b.index.0 - a.index.0)
+                            .collect::<String>();
+                        if !value.is_empty() && !value.contains('\n') {
+                            self.conversion[0] = value
+                        }
+                    }
+                    self.dialog = Some(Dialog::Convert);
+                }
+                _ => self.insert(ctx, t, ""),
+            }
+        }
+        if self.split {
+            crate::preview::page_panel(root, "tall-preview", false).show(root, |ui| self.page(ui));
+        } else {
+            self.view.clear();
+        }
+        crate::preview::editor_panel(
+            root,
+            self,
+            |editor, ui| {
+                if editor.find.open {
+                    editor.find_bar(ui);
+                } else if editor.suggestions
+                    && editor.dialog.is_none()
+                    && ark_desktop::assist::show(ui, editor_id(), &mut editor.note.text, |s| {
+                        suggest(s, &editor.rows)
+                    })
+                {
+                    editor.changed(ui.ctx());
+                }
+            },
+            Self::editor,
+        );
+        if let Some(d) = self.dialog {
+            self.show_dialog(ctx, d);
+        }
+    }
+    fn page(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
+        if self.note.text.trim().is_empty() && !self.note.layout.page.title_page.enabled {
+            if let Some(path) = self.recent.show(
+                ui,
+                self.note.path.is_none() && !self.note.dirty() && self.dialog.is_none(),
+            ) && let Err(error) = self.replace(ctx, Some(&path), false)
+            {
+                self.message = Some(error.to_string());
+            }
+            return;
+        }
+        if let Some(at) = self.render {
+            if at <= Instant::now() {
+                self.compose();
+            } else {
+                ctx.request_repaint_after(at.saturating_duration_since(Instant::now()));
+            }
+        }
+        if let Some(p) = &self.preview {
+            let current = self.render.is_none();
+            self.view.show(
+                ui,
+                &p.paper,
+                &mut self.scroll_sync,
+                self.dialog.is_none(),
+                current,
+            );
+        } else {
+            ui.centered_and_justified(|ui| {
+                ui.label(tr("Preparing preview…", "Klargjør forhåndsvisning…"))
+            });
+        }
+    }
+    fn find_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let nav = toolbar::editor_tool_bar(ui, |ui| {
+            toolbar::find_controls(
+                ui,
+                &mut self.find,
+                editor_id(),
+                &self.note.text,
+                self.revision,
+                self.dialog.is_none(),
+            )
+        });
+        match nav {
+            Some(Navigation::Previous) => self.act(&ctx, FindPrevious),
+            Some(Navigation::Next) => self.act(&ctx, FindNext),
+            Some(Navigation::Done) => self.close_find(&ctx),
+            None => {}
+        }
+    }
+    fn editor(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let mut chart = None;
+        let mut action = None;
+        let target = self.scroll_sync.editor_target(ui, editor_id());
+        let area = self
+            .scroll_sync
+            .editor_area(ui, "source-scroll")
+            .auto_shrink([false, false]);
+        let scroll = area.show_viewport(ui, |ui, viewport| {
+            let width = ui.available_width();
+            let result_width = (width * 0.30).clamp(108., 204.);
+            let size = self.prefs.editor_size.clamp(11, 22) as f32;
+            let font = egui::FontId::monospace(size);
+            let margin = crate::preview::text_margin(
+                ui,
+                &font,
+                self.prefs.line_numbers.then_some(self.rows.len()),
+            );
+            let left = ui.cursor().left();
+            let edge = left + width;
+            let split = edge - result_width;
+            let height = ui.available_height();
+            let rename = self.prepare_reference_edit(&ctx);
+            let output = egui::TextEdit::multiline(&mut self.note.text)
+                .id(editor_id())
+                .frame(egui::Frame::NONE.inner_margin(margin))
+                .font(font)
+                .layouter(&mut |ui, text, width| {
+                    let text = text.as_str();
+                    self.history.source(ui.ctx(), text);
+                    let job = source_layout(text, &self.rows, ui.visuals().dark_mode, width, size);
+                    ui.fonts_mut(|fonts| fonts.layout_job(job))
+                })
+                .desired_width((width - result_width - margin.sum().x - 12.).max(32.))
+                .desired_rows(1)
+                .min_size(vec2(width - result_width - 12., height))
+                .show(ui);
+            if self.prefs.line_numbers {
+                crate::paint_line_numbers(ui, &output);
+            }
+            if output.response.changed()
+                && let Some(edit) = rename
+            {
+                self.finish_reference_edit(edit);
+            }
+            self.history
+                .selection(&ctx, editor_id(), output.response.changed());
+            if output.response.changed() {
+                self.changed(&ctx);
+            }
+            if self.find.open {
+                writing::highlight(ui, &output, &self.find.matches, self.find.current);
+            }
+            for &index in &self.summary.errors {
+                let row = &self.rows[index];
+                writing::underline(
+                    ui,
+                    &output,
+                    row.source_start..row.source_start,
+                    &row.problem,
+                );
+            }
+            let reveal = self.reveal.take();
+            let handled = self
+                .scroll_sync
+                .editor_response(ui, &output, viewport, target, reveal);
+            if let Some(pos) = reveal {
+                let rect = output
+                    .galley
+                    .pos_from_cursor(egui::text::CCursor::new(pos))
+                    .translate(output.galley_pos.to_vec2());
+                ui.scroll_to_rect(rect, None);
+            }
+            let mut index = 0;
+            let mut first = true;
+            for row in &output.galley.rows {
+                if row.rect().top() + output.galley_pos.y > ui.clip_rect().bottom() {
+                    break;
+                }
+                if first
+                    && let Some(r) = self.rows.get(index)
+                    && (!r.result.is_empty() || !r.problem.is_empty())
+                {
+                    let y = output.galley_pos.y + row.rect().center().y;
+                    let rect = egui::Rect::from_min_max(
+                        egui::pos2(split + 2., y - row.rect().height() / 2.),
+                        egui::pos2(edge, y + row.rect().height() / 2.),
+                    );
+                    if ui.is_rect_visible(rect) {
+                        let error = !r.problem.is_empty();
+                        let response = ui.interact(
+                            rect,
+                            ui.make_persistent_id(("answer", index)),
+                            egui::Sense::click(),
+                        );
+                        let color = chrome::color(
+                            if error {
+                                "error"
+                            } else if r.kind == "total" {
+                                "focus"
+                            } else {
+                                "value"
+                            },
+                            ui.visuals().dark_mode,
+                        );
+                        let background = rect.shrink2(vec2(0., 1.5));
+                        if r.kind == "total" || response.hovered() {
+                            let fill = if response.hovered() {
+                                ui.visuals().widgets.hovered.bg_fill
+                            } else {
+                                ui.visuals().selection.bg_fill
+                            };
+                            ui.painter().rect_filled(background, 4, fill);
+                        } else {
+                            ui.painter().vline(
+                                split,
+                                background.y_range(),
+                                ui.visuals().window_stroke,
+                            );
+                        }
+                        let value = if error {
+                            tr("Check line", "Sjekk linje")
+                        } else {
+                            &r.result
+                        };
+                        let font = egui::FontId::monospace(size);
+                        let mut galley = ui.painter().layout_no_wrap(value.into(), font, color);
+                        if galley.size().x > rect.width() - 10. {
+                            let scale = (rect.width() - 10.) / galley.size().x;
+                            galley = ui.painter().layout_no_wrap(
+                                value.into(),
+                                egui::FontId::monospace((size * scale).max(10.)),
+                                color,
+                            );
+                        }
+                        ui.painter().with_clip_rect(rect).galley(
+                            egui::pos2(edge - 5. - galley.size().x, y - galley.size().y / 2.),
+                            galley,
+                            color,
+                        );
+                        if response.clicked() {
+                            if error {
+                                action = Some((index, None));
+                            } else if ui.input(|i| i.modifiers.alt) {
+                                action = Some((
+                                    index,
+                                    Some(if r.label.is_empty() {
+                                        r.result.clone()
+                                    } else {
+                                        r.label.clone()
+                                    }),
+                                ));
+                            } else {
+                                ctx.copy_text(r.result.clone());
+                            }
+                        }
+                        if !error && r.calculation() && !r.label.is_empty() {
+                            response.context_menu(|ui| {
+                                if ui.button(tr("Copy result", "Kopier resultat")).clicked() {
+                                    ctx.copy_text(r.result.clone());
+                                    ui.close();
+                                }
+                                if let Some(labels) = notebook::chart_group(&self.rows, index) {
+                                    let n = labels.split(',').count();
+                                    for (kind, text) in [
+                                        (
+                                            "chart",
+                                            tr(
+                                                "Add bar chart at end",
+                                                "Legg til stolpediagram til slutt",
+                                            ),
+                                        ),
+                                        ("line", tr("Add line chart", "Legg til linjediagram")),
+                                        (
+                                            "grouped",
+                                            tr("Add paired bars", "Legg til parvise stolper"),
+                                        ),
+                                    ] {
+                                        if kind != "chart"
+                                            && (!(2..=8).contains(&n)
+                                                || (kind == "grouped" && !n.is_multiple_of(2)))
+                                        {
+                                            continue;
+                                        }
+                                        if ui.button(text).on_hover_text(&labels).clicked() {
+                                            chart = Some((kind, labels.clone()));
+                                            ui.close();
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_ui(|ui| {
+                                ui.label(if error {
+                                    r.problem.clone()
+                                } else {
+                                    tr_format!(
+                                        "Copy {} · {}-click to insert",
+                                        "Kopier {} · {}-klikk for å sette inn",
+                                        r.result,
+                                        if cfg!(windows) {
+                                            "Alt"
+                                        } else {
+                                            tr("Option", "Tilvalg")
+                                        }
+                                    )
+                                });
+                                if let Some(group) = &r.dependencies.group {
+                                    if !group.is_empty() {
+                                        ui.label(group_caption(group));
+                                    }
+                                    if let Some(previous) =
+                                        group.start.checked_sub(2).and_then(|i| self.rows.get(i))
+                                    {
+                                        let reason = match previous.kind {
+                                            "space" => tr("blank line", "tom linje"),
+                                            "total" => tr("total", "total"),
+                                            "section" | "title" => tr("heading", "overskrift"),
+                                            _ => tr("text or separator", "tekst eller skille"),
+                                        };
+                                        ui.label(tr_format!(
+                                            "Group break on line {} · {reason}",
+                                            "Gruppeskille på linje {} · {reason}",
+                                            group.start - 1
+                                        ));
+                                    }
+                                }
+                                if !r.dependencies.lines.is_empty() {
+                                    let lines = r
+                                        .dependencies
+                                        .lines
+                                        .iter()
+                                        .map(usize::to_string)
+                                        .collect::<Vec<_>>()
+                                        .join(", ");
+                                    ui.label(tr_format!(
+                                        "Uses lines {lines}",
+                                        "Bruker linje {lines}"
+                                    ));
+                                }
+                            });
+                    }
+                }
+                first = row.ends_with_newline;
+                index += usize::from(first);
+            }
+            (output, viewport.top(), handled)
+        });
+        self.scroll_sync.editor_scrolled(ui, &scroll);
+        if let Some((kind, labels)) = chart {
+            self.insert(&ctx, Tool::Chart(kind), &labels);
+        }
+        if let Some((i, value)) = action {
+            if let Some(value) = value {
+                self.insert(&ctx, Tool::Reference, &value);
+            } else {
+                self.select_line(&ctx, i);
+            }
+        }
+    }
+    fn dialog_body(&mut self, ui: &mut egui::Ui, d: Dialog) {
+        match d {
+            Dialog::Settings => {
+                use crate::preferences;
+                preferences::appearance(ui, &mut self.prefs.dark, &mut self.prefs.system_theme);
+                preferences::editor_options(
+                    ui,
+                    &mut self.prefs.editor_size,
+                    &mut self.prefs.auto_save,
+                    &mut self.prefs.line_numbers,
+                    None,
+                );
+                preferences::language_and_sharing(
+                    ui,
+                    &mut self.prefs.locale,
+                    &mut self.live,
+                    ark_desktop::native::Product::Tall,
+                    self.note.path.as_deref(),
+                );
+                preferences::section(ui, tr("Startup", "Oppstart"));
+                let mut example = !self.prefs.blank;
+                if ui
+                    .checkbox(
+                        &mut example,
+                        tr("Show example at startup", "Vis eksempel ved oppstart"),
+                    )
+                    .changed()
+                {
+                    self.prefs.blank = !example;
+                }
+                preferences::section(ui, tr("New notebooks", "Nye notatbøker"));
+                let layout = &mut self.prefs.layout;
+                ui.horizontal_wrapped(|ui| {
+                    for style in notebook::STYLES {
+                        ui.selectable_value(
+                            &mut layout.page.document_style,
+                            Some(style),
+                            style.label(),
+                        );
+                    }
+                });
+                ui.horizontal(|ui| {
+                    for paper in crate::document::PaperSize::ALL {
+                        ui.selectable_value(&mut layout.page.layout.paper, paper, paper.label());
+                    }
+                });
+                calculation_options(ui, &mut layout.digits, &mut layout.formulas);
+                ui.weak(tr(
+                    "Decimals affect display and export only.",
+                    "Desimaler påvirker bare visning og eksport.",
+                ));
+            }
+            Dialog::Help => show_guide(ui),
+            Dialog::Columns | Dialog::Convert => unreachable!(),
+        }
+    }
+    fn show_dialog(&mut self, ctx: &Context, d: Dialog) {
+        let title = match d {
+            Dialog::Columns | Dialog::Convert => {
+                self.tool_dialog(ctx, d);
+                return;
+            }
+            Dialog::Settings => tr("Linje Solve Settings", "Innstillinger for Linje Solve"),
+            Dialog::Help => tr("Writing Calculations", "Skrive beregninger"),
+        };
+        let result = dialog::show(
+            ctx,
+            ("tall-dialog", title),
+            if d == Dialog::Settings {
+                crate::preferences::SETTINGS_SIZE
+            } else {
+                [590., 555.]
+            },
+            |_| {},
+            title,
+            |ui| {
+                dialog::body_frame().show(ui, |ui| self.dialog_body(ui, d));
+            },
+            |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
+        );
+        if result.inner || result.should_close() {
+            self.dialog = None;
+        }
+    }
+}
+
+impl Workspace {
+    fn table_start(&self, ctx: &Context) -> Option<usize> {
+        let mut i = self.current_row(ctx);
+        if self.rows.get(i)?.columns.is_some() {
+            i += 1;
+        }
+        if !self.rows.get(i)?.calculation() {
+            return None;
+        }
+        while i > 0 && self.rows[i - 1].calculation() {
+            i -= 1;
+        }
+        Some(i)
+    }
+    fn column_names(&self, ctx: &Context) -> notebook::Fields {
+        if self.local
+            && let Some(start) = self.table_start(ctx)
+            && start > 0
+            && let Some(names) = &self.rows[start - 1].columns
+        {
+            return names.clone();
+        }
+        notebook::columns(&self.rows, &self.note.layout)
+    }
+    fn set_columns(&mut self, ctx: &Context, reset: bool) {
+        let names = (!reset).then(|| self.headings.clone());
+        if self.local {
+            let Some(start) = self.table_start(ctx) else {
+                return;
+            };
+            let i = if start > 0 && self.rows[start - 1].kind == "columns" {
+                start - 1
+            } else {
+                start
+            };
+            writing::edit_with_undo(ctx, editor_id(), &mut self.note.text, |text, _| {
+                let at = |n| text.split('\n').take(n).map(|s| s.len() + 1).sum::<usize>();
+                let range = at(i)..at(start);
+                let tag = names.map_or_else(String::new, |v| {
+                    format!(
+                        "{}{}\n",
+                        notebook::COLUMN_TAG,
+                        serde_json::to_string(&v).unwrap()
+                    )
+                });
+                let pos = text[..range.start].chars().count() + tag.chars().count();
+                text.replace_range(range, &tag);
+                writing::cursors(pos..pos)
+            });
+            self.changed(ctx);
+        } else if let Some(row) = self.rows.iter().find(|r| r.kind == "document-columns") {
+            let start = row.source_start;
+            writing::edit_with_undo(ctx, editor_id(), &mut self.note.text, |text, _| {
+                let at = text
+                    .char_indices()
+                    .nth(start)
+                    .map_or(text.len(), |(i, _)| i);
+                let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+                let tag = names.map_or_else(String::new, |v| {
+                    format!(
+                        "// @document-columns {}",
+                        serde_json::to_string(&v).unwrap()
+                    )
+                });
+                text.replace_range(at..end, &tag);
+                writing::cursors(start..start)
+            });
+            self.changed(ctx);
+        } else {
+            self.note.layout.columns = names;
+            self.layout_changed(ctx);
+        }
+    }
+    fn tool_dialog(&mut self, ctx: &Context, d: Dialog) {
+        let convert = d == Dialog::Convert;
+        let title = if convert {
+            tr("Convert Units", "Regn om enheter")
+        } else {
+            tr("Column Names", "Kolonnenavn")
+        };
+        let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+        let size = if convert {
+            vec2(560., 290.)
+        } else {
+            vec2(480., 254.)
+        };
+        dialog::editor(ctx, title, size, |ui| {
+            dialog::editor_title(ui, title, "Linje Solve");
+            ui.add_space(8.);
+            let mut formula = String::new();
+            let mut valid = true;
+            if convert {
+                for (index, name) in [tr("Value", "Verdi"), tr("From", "Fra"), tr("To", "Til")]
+                    .into_iter()
+                    .enumerate()
+                {
+                    ui.horizontal(|ui| {
+                        tool_field(ui, name, &mut self.conversion[index], 110.);
+                        if index > 0 {
+                            ui.menu_button(tr("Units", "Enheter"), |ui| {
+                                egui::ScrollArea::vertical()
+                                    .max_height(240.)
+                                    .show(ui, |ui| {
+                                        for &unit in crate::editor::units::UNITS {
+                                            if ui.button(unit).clicked() {
+                                                self.conversion[index] = unit.into();
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                            });
+                        } else if ui.button(tr("Swap units", "Bytt enheter")).clicked() {
+                            self.conversion.swap(1, 2)
+                        }
+                    });
+                }
+                ui.add_space(6.);
+                ui.weak(tr(
+                    "For prices, try USD/galUS and USD/L. Use galUK for imperial gallons.",
+                    "Prøv USD/galUS og USD/L for priser. Bruk galUK for britiske gallon.",
+                ));
+                let [value, from, to] = &self.conversion;
+                formula = format!("convert({value}; {from}; {to})");
+                let row = self.current_row(ctx);
+                if self
+                    .conversion_cache
+                    .as_ref()
+                    .is_none_or(|(revision, line, values, _)| {
+                        *revision != self.revision || row != *line || values != &self.conversion
+                    })
+                {
+                    let prefix = self
+                        .note
+                        .text
+                        .split_inclusive('\n')
+                        .take(row)
+                        .map(str::len)
+                        .sum::<usize>();
+                    let mut rows = notebook::calculate(
+                        &format!("{}{formula}", &self.note.text[..prefix]),
+                        self.note.layout.digits,
+                    );
+                    self.conversion_cache = Some((
+                        self.revision,
+                        row,
+                        self.conversion.clone(),
+                        rows.pop().unwrap(),
+                    ));
+                }
+                let result = &self.conversion_cache.as_ref().unwrap().3;
+                ui.monospace(&formula);
+                valid = result.problem.is_empty() && result.calculation();
+                ui.label(if valid {
+                    &result.result
+                } else {
+                    &result.problem
+                });
+            } else {
+                let old = self.local;
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.local, false, tr("Document", "Dokument"));
+                    ui.add_enabled_ui(self.table_start(ctx).is_some(), |ui| {
+                        ui.selectable_value(
+                            &mut self.local,
+                            true,
+                            tr("This table", "Denne tabellen"),
+                        );
+                    });
+                });
+                if old != self.local {
+                    self.headings = self.column_names(ctx)
+                }
+                ui.add_space(8.);
+                for (name, value) in notebook::default_columns().iter().zip(&mut self.headings) {
+                    ui.horizontal(|ui| tool_field(ui, name, value, 0.));
+                }
+            }
+            ui.add_space((ui.available_height() - 42.).max(8.));
+            ui.separator();
+            ui.horizontal(|ui| {
+                if !convert
+                    && ui
+                        .button(if self.local {
+                            tr("Use document names", "Bruk navn fra dokumentet")
+                        } else {
+                            tr("Reset names", "Tilbakestill navn")
+                        })
+                        .clicked()
+                {
+                    self.set_columns(ctx, true);
+                    close = true;
+                }
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add_enabled(
+                            valid,
+                            chrome::primary(if convert {
+                                tr("Insert formula", "Sett inn formel")
+                            } else {
+                                tr("Apply", "Bruk")
+                            }),
+                        )
+                        .clicked()
+                    {
+                        if convert {
+                            self.insert(ctx, Tool::Reference, &formula)
+                        } else {
+                            self.set_columns(ctx, false)
+                        }
+                        close = true;
+                    }
+                    if ui.button(tr("Cancel", "Avbryt")).clicked() {
+                        close = true;
+                    }
+                });
+            });
+        });
+        if close {
+            self.dialog = None;
+            ctx.memory_mut(|m| m.request_focus(editor_id()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn guide_examples_recalculate_in_both_languages() {
+        for (guide, hours) in [
+            (include_str!("../../help/calculations.md"), "7.5"),
+            (include_str!("../../help/calculations-nb.md"), "7,5"),
+        ] {
+            let example = guide
+                .split_once("```text\n")
+                .unwrap()
+                .1
+                .split_once("\n```")
+                .unwrap()
+                .0;
+            for (source, total) in [
+                (example.to_owned(), "9 250,00 kr"),
+                (example.replacen(hours, "8", 1), "9 762,50 kr"),
+            ] {
+                let rows = notebook::calculate(&source, Some(2));
+                assert!(rows.iter().all(|r| r.problem.is_empty()));
+                assert_eq!(rows.last().unwrap().result, total);
+                assert!(guide.contains(total));
+            }
+        }
+    }
+
+    #[test]
+    fn starts_with_an_empty_calculator() {
+        let app = Workspace::new(None);
+        assert!(app.note.text.is_empty() && !app.dirty());
+        assert_eq!(app.note.layout.digits, Some(2));
+    }
+
+    #[test]
+    fn highlighting_keeps_source_offsets() {
+        for text in [
+            "",
+            "# Pris\n\n! Fläche = 3 m × 4 m[^1]\n[^1]: Æøå\n",
+            "2 + [ + π + _x",
+            "😀\n2 + 3\n\n",
+        ] {
+            let rows = notebook::calculate(text, None);
+            assert_eq!(source_layout(text, &rows, true, 300., 14.).text, text);
+        }
+    }
+    #[test]
+    fn auto_save_preference_and_columns_are_independent_of_the_source() {
+        let ctx = Context::default();
+        let root = std::env::temp_dir().join(format!("ark-columns-{}", std::process::id()));
+        let mut app = Workspace::new(Some(root.clone()));
+        app.prefs.auto_save = false;
+        app.note.text = "År = 2\nTotal = År * 3".into();
+        app.changed(&ctx);
+        assert!(app.autosave.pending());
+        app.autosave(&ctx, false).unwrap();
+        assert!(root.join("Recovery/draft.json").is_file());
+        assert_eq!(app.autosave.label(false, &app.note), "Not saved yet");
+        app.prefs.auto_save = true;
+        app.select(&ctx, 9..9);
+        app.local = true;
+        let original = app.note.text.clone();
+        app.headings = ["Name", "Steps", "Value"].map(String::from);
+        app.set_columns(&ctx, false);
+        assert!(app.autosave.pending());
+        assert_eq!(app.rows[0].columns.as_ref(), Some(&app.headings));
+        app.set_columns(&ctx, true);
+        assert_eq!(app.note.text, original);
+        assert_eq!(app.rows[1].result, "6,00");
+        assert_eq!(
+            app.prefs.layout.page.style_id(),
+            crate::document::DocumentStyle::Contemporary
+        );
+        drop(app);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn new_tools_fit_both_themes_and_keep_the_source() {
+        for dark in [true, false] {
+            let ctx = Context::default();
+            let mut app = Workspace::new(None);
+            crate::fonts::install_fonts(&ctx);
+            chrome::install(&ctx, dark);
+            app.prefs.line_numbers = true;
+            app.prefs.editor_size = if dark { 22 } else { 11 };
+            let source = app.note.text.clone();
+            app.headings = ["Material description", "Calculation", "Result"].map(String::from);
+            for (dialog, title) in [
+                (Dialog::Columns, "Column Names"),
+                (Dialog::Convert, "Convert Units"),
+            ] {
+                app.dialog = Some(dialog);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(760., 450.));
+                for pass in 0..3 {
+                    let output = ark_desktop::desktop::test_frame(
+                        &ctx,
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |root| app.workspace(root),
+                    );
+                    if pass == 2 {
+                        let fields = if dialog == Dialog::Columns {
+                            &app.headings
+                        } else {
+                            &app.conversion
+                        };
+                        let positions = fields.each_ref().map(|value| {
+                            output
+                                .shapes
+                                .iter()
+                                .rev()
+                                .find_map(|item| {
+                                    let egui::Shape::Text(text) = &item.shape else {
+                                        return None;
+                                    };
+                                    let rect =
+                                        egui::Rect::from_min_size(text.pos, text.galley.size());
+                                    (text.galley.text() == value
+                                        && item.clip_rect.contains_rect(rect)
+                                        && output.shapes.iter().any(|shape| { matches!(&shape.shape, egui::Shape::Rect(r) if r.rect.contains_rect(rect) && r.rect.width() >= 220. && r.rect.height() < 45.) }))
+                                        .then_some(rect.left())
+                                })
+                                .unwrap_or_else(|| panic!("clipped {value} in {title}"))
+                        });
+                        assert!(
+                            positions.iter().all(|x| (positions[0] - x).abs() < 1.),
+                            "{positions:?}"
+                        );
+                    }
+                }
+                assert!(
+                    screen.contains_rect(
+                        ctx.memory(|m| m.area_rect(egui::Id::unique(title)))
+                            .unwrap()
+                    )
+                );
+                assert_eq!(source, app.note.text);
+            }
+        }
+    }
+    #[test]
+    fn suggestions_toggle_from_view_and_f2_and_escape_closes_only_the_row() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let press = |app: &mut Workspace, key| {
+            let _ = ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                },
+                |root| app.update(root),
+            );
+        };
+        app.pdf_only = true;
+        app.act(&ctx, Action::Suggestions);
+        assert!(app.suggestions && !app.pdf_only);
+        press(&mut app, Key::F2);
+        assert!(!app.suggestions);
+        press(&mut app, Key::F2);
+        assert!(app.suggestions);
+        app.panel = true;
+        press(&mut app, Key::Escape);
+        assert!(!app.suggestions && app.panel);
+        assert!(!app.dirty());
+    }
+    #[test]
+    fn enter_navigates_in_find_and_inserts_a_newline_in_the_notebook() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.note.text = "År = 3\nÅr * 2".into();
+        app.changed(&ctx);
+        app.act(&ctx, Find);
+        let frame = |app: &mut Workspace, events| {
+            let _ = ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(990., 720.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |root| app.update(root),
+            );
+        };
+        let enter = egui::Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![egui::Event::Text("År".into())]);
+        assert_eq!(app.find.current, Some(0));
+        frame(&mut app, vec![enter.clone()]);
+        assert_eq!(app.find.current, Some(1));
+        assert_eq!(app.note.text, "År = 3\nÅr * 2");
+        app.select(&ctx, 0..0);
+        frame(&mut app, vec![enter]);
+        assert_eq!(app.note.text, "\nÅr = 3\nÅr * 2");
+        assert!(app.find.open);
+        assert_eq!(app.summary.calculations, 2);
+        assert!(app.summary.errors.is_empty());
+    }
+
+    #[test]
+    fn idle_frames_settle() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let mut immediate = 0;
+        for i in 0..40 {
+            let output = ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(1180., 790.),
+                    )),
+                    time: Some(i as f64 / 60.),
+                    ..Default::default()
+                },
+                |root| app.workspace(root),
+            );
+            if i >= 10
+                && output.viewport_output[&egui::ViewportId::ROOT]
+                    .repaint_delay
+                    .is_zero()
+            {
+                immediate += 1;
+            }
+        }
+        assert_eq!(immediate, 0);
+    }
+    #[test]
+    fn workspace_preserves_selection_and_calculates() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.replace(&ctx, None, true).unwrap();
+        app.select(&ctx, 2..6);
+        assert!(app.nearest_result(&ctx).is_none());
+        for width in [1180., 760.] {
+            for panel in [false, true] {
+                app.panel = panel;
+                let _ = ark_desktop::desktop::test_frame(
+                    &ctx,
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(width, 620.),
+                        )),
+                        ..Default::default()
+                    },
+                    |root| app.workspace(root),
+                );
+                let selection = TextEditState::load(&ctx, editor_id())
+                    .unwrap()
+                    .cursor
+                    .char_range()
+                    .unwrap()
+                    .sorted_cursors();
+                assert_eq!(selection.map(|c| c.index.0), [2, 6]);
+                assert_eq!(app.rows[13].result, "1 184,33 kr");
+            }
+        }
+    }
+}
+
+fn suggest(source: &str, rows: &[Line]) -> ark_desktop::assist::Suggestions {
+    use ark_desktop::assist::{Suggestions, function, word};
+    let mut out = Suggestions::default();
+    let line = source.rsplit('\n').next().unwrap_or_default();
+    if line.trim_start().starts_with("//") || line.trim_start().starts_with('#') {
+        return out;
+    }
+    let current = function(line);
+    if let Some(hint) = engine::hint(current) {
+        out.hint = hint.into();
+    }
+    let prefix = word(line);
+    let number = source.matches('\n').count();
+    if prefix.chars().count() >= 2 {
+        for (name, hint) in engine::functions()
+            .into_iter()
+            .chain([("convert", engine::hint("convert").unwrap())])
+        {
+            out.offer(prefix, &format!("{name}()"), hint);
+        }
+        for row in rows
+            .iter()
+            .take(number)
+            .rev()
+            .filter(|r| r.calculation() && !r.label.is_empty() && r.problem.is_empty())
+        {
+            out.offer(prefix, &row.label, &row.result);
+        }
+    }
+    if current.eq_ignore_ascii_case("convert") && line.contains(';') && !prefix.is_empty() {
+        for unit in units::UNITS {
+            out.offer(prefix, unit, engine::hint("convert").unwrap());
+        }
+    }
+    out
+}
+
+#[test]
+fn offer_preceding_names_functions_and_examples() {
+    let rows = notebook::calculate("Timer = 8\nPris = Ti", Some(2));
+    assert_eq!(suggest("Timer = 8\nPris = Ti", &rows).options[0].0, "Timer");
+    assert_eq!(suggest("=rou", &rows).options[0].0, "round()");
+    assert!(!suggest("=round(2; ", &rows).hint.is_empty());
+    assert!(suggest("// rou", &rows).options.is_empty());
+}

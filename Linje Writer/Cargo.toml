@@ -1,0 +1,32 @@
+[package]
+name = "linje-writer"
+version = "1.14.0"
+edition.workspace = true
+build = "../packaging/resources.rs"
+description = "Write in Markdown and publish as PDF."
+license-file.workspace = true
+
+[[bin]]
+name = "linje-writer"
+path = "src/main.rs"
+
+[dependencies]
+ark-core.workspace = true
+ark-desktop = { workspace = true, features = ["remote-images", "pdf-covers"] }
+eframe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ark-desktop = { workspace = true, features = ["pdf-tests"] }
+
+[build-dependencies]
+winresource.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSSpellChecker"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSRange", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = {version="0.61", features=["Win32_Foundation","Win32_System_Com","Win32_Globalization"]}

@@ -1,0 +1,1788 @@
+use super::*;
+use document::Recovery;
+use egui::{Key, Modifiers};
+
+#[test]
+fn failed_export_dialog_keeps_edits_and_does_not_continue_a_close() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.tab.document.text = "Åpen kladd".into();
+    let reply = dialog_reply(|| panic!("panel service disconnected"));
+    assert!(
+        editor
+            .finish_dialog(&ctx, reply, Some(Replacement::Close))
+            .is_err()
+    );
+    assert_eq!(editor.tab.document.text, "Åpen kladd");
+    assert!(editor.tab.document.dirty() && !editor.window.closing);
+    assert!(matches!(dialog_reply(|| Reply::Message), Reply::Message));
+}
+
+fn accessible_frame(
+    editor: &mut Editor,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::accesskit::TreeUpdate {
+    use eframe::App;
+    let output = ark_desktop::desktop::test_frame(
+        ctx,
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1100., 750.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |root| editor.ui(root, &mut eframe::Frame::_new_kittest()),
+    );
+    // Each egui pass emits a complete tree. AccessKit rejects a focus
+    // target that isn't in that tree, even for a single transition frame.
+    let tree = output.platform_output.accesskit_update.unwrap();
+    assert!(
+        tree.nodes.iter().any(|(id, _)| *id == tree.focus),
+        "missing focus target {:?} in {:?}",
+        tree.focus,
+        PRODUCT
+    );
+    tree
+}
+
+#[test]
+fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.preferences.outline = true;
+    editor
+        .replace_document(&ctx, Document::from_markdown("# Tittel"))
+        .unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    let button = |label: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .unwrap()
+    };
+    let (id, tools) = button("Tools");
+    assert!(tools.bounds().unwrap().x1 < button("Outline").1.bounds().unwrap().x0);
+    let click = egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::Click,
+        target_node: *id,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    });
+    let hidden = accessible_frame(&mut editor, &ctx, vec![click.clone()]);
+    assert!(!editor.tools_open && editor.preferences.outline);
+    assert!(
+        !hidden
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Insert a table"))
+    );
+    editor.tab.pdf_only = true;
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![click]);
+    assert!(editor.tools_open && !editor.tab.pdf_only && editor.tab.split);
+    assert_eq!(editor.tab.document.text, "# Tittel");
+    assert!(!editor.tab.document.dirty());
+}
+
+#[test]
+fn document_language_updates_callouts_and_undo_without_editing_the_source() {
+    use preferences::ProofingLanguage::{English, Norwegian};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.preferences.proofing_language = English;
+    let source = "> [!WARNING]\n> Sjekk målene.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let rendered = |editor: &mut Editor| {
+        editor.layout_document();
+        assert_eq!(editor.tab.document.text, source);
+        native::pdf_page_text(&editor.tab.paper.pdf().unwrap(), 0)
+    };
+    assert!(rendered(&mut editor).contains("Warning"));
+    editor.tab.document.proofing_language = Some(Norwegian);
+    editor.document_changed(false);
+    assert!(editor.tab.document.dirty());
+    assert!(rendered(&mut editor).contains("Advarsel"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert!(!editor.tab.document.dirty());
+    assert!(rendered(&mut editor).contains("Warning"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert!(rendered(&mut editor).contains("Advarsel"));
+    assert_eq!(editor.preferences.proofing_language, English);
+}
+
+#[test]
+fn link_tool_below_images_preserves_selected_text_and_undo() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Se vår øy.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 3..9, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    let button = |prefix: &str| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.label().is_some_and(|s| s.starts_with(prefix)))
+            .unwrap()
+    };
+    let (id, link) = button("Insert a link");
+    let (_, image) = button("Insert an image");
+    let (_, page) = button("Insert a page break");
+    assert!(image.bounds().unwrap().y1 <= link.bounds().unwrap().y0);
+    let (_, title) = button("Insert a title page");
+    let (_, contents) = button("Insert a table of contents");
+    assert!(link.bounds().unwrap().y1 <= title.bounds().unwrap().y0);
+    assert!(title.bounds().unwrap().y1 <= contents.bounds().unwrap().y0);
+    assert!(contents.bounds().unwrap().y1 <= page.bounds().unwrap().y0);
+    let click = egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::Click,
+        target_node: *id,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    });
+    accessible_frame(&mut editor, &ctx, vec![click]);
+    assert_eq!(
+        editor.tab.document.text,
+        "Se [vår øy](https://example.com)."
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+}
+
+#[test]
+fn structure_tools_use_drafts_and_the_selected_marker() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Først\n\n<!-- linje:title 2 -->\n\n# Slutt";
+    let mut doc = Document::from_markdown(source);
+    doc.settings.title_mut(2).title = "Del to".into();
+    doc.settings.title_mut(2).subtitle = "Øya".into();
+    editor.replace_document(&ctx, doc).unwrap();
+    editor.select_in_document(&ctx, 5..5, true);
+    let click = |editor: &mut Editor, label: &str| {
+        accessible_frame(editor, &ctx, vec![]);
+        let tree = accessible_frame(editor, &ctx, vec![]);
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| {
+                n.label().is_some_and(|text| {
+                    text == label || (label != "Insert" && text.starts_with(label))
+                })
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "Missing {label}: {:?}",
+                    tree.nodes
+                        .iter()
+                        .filter_map(|(_, n)| n.label())
+                        .collect::<Vec<_>>()
+                )
+            });
+        accessible_frame(
+            editor,
+            &ctx,
+            vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::Click,
+                target_node: *id,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })],
+        );
+    };
+    editor.show_page_layout(&ctx, false);
+    click(&mut editor, "Insert a title page");
+    assert!(editor.tool_editor.is_some());
+    click(&mut editor, "Cancel");
+    assert_eq!(editor.tab.document.text, source);
+    click(&mut editor, "Insert a title page");
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Text("Første øy".into())],
+    );
+    click(&mut editor, "Insert");
+    assert!(!editor.page_layout_open);
+    assert_eq!(editor.tab.document.settings.title(1).title, "Første øy");
+    assert_eq!(editor.tab.document.settings.title(2).subtitle, "Øya");
+    assert_eq!(
+        editor.tab.document.text,
+        "Først\n\n<!-- linje:title 1 -->\n\n<!-- linje:title 2 -->\n\n# Slutt"
+    );
+    editor.select_in_document(&ctx, 15..15, true);
+    click(&mut editor, "Edit Title Page");
+    assert!(editor.tool_editor.is_some());
+    click(&mut editor, "Cancel");
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    assert!(!editor.tab.document.settings.title_pages.contains_key(&1));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    let saved = Document::from_markdown(&editor.tab.document.current_source().unwrap());
+    assert_eq!(saved.settings.title(1).title, "Første øy");
+
+    editor.select_in_document(&ctx, 0..0, true);
+    click(&mut editor, "Insert a table of contents");
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Text("Oversikt".into())],
+    );
+    click(&mut editor, "This section");
+    click(&mut editor, "Insert");
+    assert!(
+        editor
+            .tab
+            .document
+            .text
+            .starts_with("<!-- linje:contents local | Oversikt -->")
+    );
+    editor.layout_document();
+    editor.select_in_document(&ctx, 8..8, true);
+    click(&mut editor, "Edit Table of Contents");
+    click(&mut editor, "Entire document");
+    click(&mut editor, "Update");
+    assert!(
+        editor
+            .tab
+            .document
+            .text
+            .starts_with("<!-- linje:contents | Oversikt -->")
+    );
+    assert_eq!(editor.tab.document.settings.title(2).title, "Del to");
+}
+
+#[test]
+fn generated_front_matter_becomes_editable_lines_without_writing_on_open() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "<!-- linje:document\n{\"title_page\":{\"enabled\":true,\"title\":\"Start\"},\"contents\":true,\"unknown\":\"keep\"}\n-->\n\n# Body\n\n<!-- linje:title 1 -->";
+    let doc = Document::from_markdown(source);
+    editor.replace_document(&ctx, doc).unwrap();
+    let doc = &editor.tab.document;
+    assert!(!doc.dirty());
+    assert!(
+        doc.text
+            .starts_with("<!-- linje:title 2 -->\n\n<!-- linje:contents -->")
+    );
+    assert!(!doc.settings.title_page.enabled && !doc.settings.contents);
+    assert_eq!(doc.settings.title(2).title, "Start");
+    let reopened = Document::from_markdown(&doc.current_source().unwrap()).with_structure_lines();
+    assert_eq!(reopened.text, doc.text);
+    assert_eq!(reopened.settings, doc.settings);
+    assert_eq!(reopened.metadata_field("unknown").unwrap(), "keep");
+}
+
+#[test]
+fn only_the_left_toolbar_offers_to_edit_the_current_table() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "| Item | Count |\n| --- | --- |\n| Pear | 3 |";
+    editor
+        .replace_document(
+            &ctx,
+            Document::from_template(Default::default(), source.into()),
+        )
+        .unwrap();
+    editor.select_in_document(&ctx, 3..3, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    let mut buttons = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.label() == Some(tr("Edit Table", "Rediger tabell")));
+    let (id, button) = buttons.next().expect("table tool");
+    assert!(buttons.next().is_none(), "duplicate Edit Table button");
+    let panel = egui::containers::panel::PanelState::load(
+        &ctx,
+        ctx.viewport_id().root_ui_id().with("markdown-tools"),
+    )
+    .unwrap();
+    let bounds = button.bounds().unwrap();
+    assert!(
+        panel
+            .outer_rect
+            .contains(egui::pos2(bounds.x0 as f32, bounds.y0 as f32))
+    );
+    let click = egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::Click,
+        target_node: *id,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    });
+    accessible_frame(&mut editor, &ctx, vec![click]);
+    let Some(element_editor::Editor::Table(table)) = editor.tool_editor else {
+        panic!("expected the table editor");
+    };
+    assert_eq!(table.range, Some(0..source.len()));
+}
+
+#[test]
+fn source_defers_pagination_and_rejects_an_earlier_documents_parse() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let doc = || Document::from_markdown("# Før\n\n<!-- linje:pagebreak -->\n\n# Etter");
+    editor.replace_document(&ctx, doc()).unwrap();
+    assert_eq!(editor.tab.paper.page_count(), 2);
+    editor.perform(&ctx, Action::Markdown).unwrap();
+    let (tx, rx) = mpsc::sync_channel(1);
+    editor.tab.parse_job = Some((editor.tab.source_revision, rx));
+    editor.replace_document(&ctx, doc()).unwrap();
+    assert!(tx.send(ParsedDocument::new(Arc::from([]), "")).is_err());
+    accessible_frame(&mut editor, &ctx, vec![]);
+    assert_eq!(editor.tab.parsed_revision, editor.tab.source_revision);
+    assert_eq!(editor.tab.editor_content.headings.len(), 2);
+    assert!(editor.tab.next_layout.is_some());
+    assert_eq!(editor.tab.paper.page_count(), 1);
+    editor.perform(&ctx, Action::Split).unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    assert_eq!(editor.tab.paper.page_count(), 2);
+    assert!(editor.tab.next_layout.is_none());
+    editor.perform(&ctx, Action::Markdown).unwrap();
+    editor.replace_document(&ctx, doc()).unwrap();
+    editor.layout_document();
+    let pdf = editor.tab.paper.pdf().unwrap();
+    assert!(native::pdf_page_text(&pdf, 1).contains("Etter"));
+}
+
+#[test]
+#[ignore = "measure Linje Writer input frames in release mode"]
+fn editor_performance() {
+    // Use the application frame with a warm preview. An untitled document in
+    // screenshot mode keeps preferences, file checks and recovery off disk.
+    let paragraph = "En linje med norske tegn og en **utheving**. ".repeat(4) + "\n\n";
+    println!("chars,edit_frame_ms");
+    for count in [10, 100, 400, 1000] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+        let source = paragraph.repeat(count);
+        let chars = source.chars().count();
+        editor
+            .replace_document(&ctx, Document::from_template(Default::default(), source))
+            .unwrap();
+        ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
+        accessible_frame(&mut editor, &ctx, vec![]);
+        let mut samples = [0.0; 7];
+        for run in 0..=samples.len() {
+            let events = vec![egui::Event::Text("x".into())];
+            let start = Instant::now();
+            accessible_frame(&mut editor, &ctx, events);
+            let elapsed = start.elapsed();
+            assert_eq!(editor.tab.document.text.chars().count(), chars + run + 1);
+            if run > 0 {
+                samples[run - 1] = elapsed.as_secs_f64() * 1000.;
+            }
+        }
+        samples.sort_by(f64::total_cmp);
+        println!("{chars},{:.2}", samples[3]);
+    }
+}
+
+#[test]
+fn outline_round_trip_preserves_the_divider_and_paper() {
+    for width in [690., 960., 1100., 1710.] {
+        for layout in [false, true] {
+            let ctx = egui::Context::default();
+            let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+            editor.tab.document = Document::from_markdown("Sample");
+            editor.tab.source_revision += 1;
+            editor.layout_document();
+            editor.page_layout_open = layout;
+            let mut render = |outline| {
+                editor.preferences.outline = outline;
+                let output = ark_desktop::desktop::test_frame(
+                    &ctx,
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 750.),
+                        )),
+                        ..Default::default()
+                    },
+                    |root| editor.workspace(root, true, true),
+                );
+                let id = "preview";
+                let panel = egui::containers::panel::PanelState::load(
+                    &ctx,
+                    ctx.viewport_id().root_ui_id().with(id),
+                )
+                .unwrap()
+                .outer_rect;
+                let paper = output
+                    .shapes
+                    .iter()
+                    .find(|s| s.shape.texture_id() != egui::TextureId::default())
+                    .expect("visible page")
+                    .shape
+                    .visual_bounding_rect();
+                assert!(panel.contains_rect(paper));
+                (panel, paper)
+            };
+            let linje = render(false);
+            let outline = render(true);
+            assert!(outline.0.left() > linje.0.left());
+            assert_eq!(linje, render(false));
+        }
+    }
+}
+
+#[test]
+fn status_text_switches_persist() {
+    let root = std::env::temp_dir().join(format!("ark-status-{}", std::process::id()));
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.preferences_path = Some(root.join("Settings.json"));
+    let mut time = 0.;
+    for (width, dark) in [(690., false), (960., true)] {
+        chrome::install(&ctx, dark);
+        let mut frame = |events| {
+            time += 0.1;
+            ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 560.),
+                    )),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |root| editor.workspace(root, editor.tab.split, true),
+            )
+        };
+        let path = root.clone();
+        frame(vec![]);
+        for (label, auto_save, paused) in [
+            ("Auto Save paused", false, false),
+            ("Preview sync on", false, true),
+            ("Auto Save off", true, true),
+            ("Preview sync off", true, false),
+        ] {
+            let output = frame(vec![]);
+            let pos = output
+                .shapes
+                .iter()
+                .find_map(|item| {
+                    let egui::Shape::Text(text) = &item.shape else {
+                        return None;
+                    };
+                    let rect = text.visual_bounding_rect();
+                    (text.galley.text() == label && item.clip_rect.contains_rect(rect))
+                        .then_some(rect.center())
+                })
+                .expect(label);
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            };
+            frame(vec![egui::Event::PointerMoved(pos), button(true)]);
+            frame(vec![button(false)]);
+            let settings: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(path.join("Settings.json")).unwrap())
+                    .unwrap();
+            assert_eq!(settings["auto_save"], auto_save, "{label}");
+            assert_eq!(settings["scroll_sync_paused"], paused, "{label}");
+        }
+    }
+    drop(editor);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn independent_panes_jump_once_on_click_and_ignore_mouse_motion_after_a_lost_release() {
+    for style in [
+        document::DocumentStyle::Signature,
+        document::DocumentStyle::Contemporary,
+    ] {
+        check_pane_navigation(style);
+    }
+}
+
+fn check_pane_navigation(style: document::DocumentStyle) {
+    use egui::{Event, MouseWheelUnit, PointerButton, pos2, vec2};
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.tab.document = Document::from_template(
+        document::Settings {
+            document_style: Some(style),
+            ..Default::default()
+        },
+        "## Målinger\n\nEn kort linje.\n\n".repeat(120),
+    );
+    editor.tab.document.settings.contents = true;
+    editor.tab.document.settings.title_page.enabled = true;
+    editor.tab.source_revision += 1;
+    editor.layout_document();
+    editor.tab.scroll_sync.reset_document();
+    editor.tab.scroll_sync.toggle();
+    let mut time = 0.;
+    let mut frame = |editor: &mut Editor, events| {
+        time += 0.1;
+        let mut offsets = [0.; 2];
+        let _ = ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(960., 600.),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |root| {
+                let ctx = &root.ctx().clone();
+                egui::CentralPanel::default().show(root, |ui| {
+                    ui.columns(2, |cols| {
+                        editor.preview(&mut cols[1], true);
+                        editor.edit(&mut cols[0]);
+                        for (i, name) in ["markdown", "pdf-pages"].into_iter().enumerate() {
+                            let id = cols[i].make_persistent_id(egui::IdSalt::new(name));
+                            offsets[i] = egui::scroll_area::State::load(ctx, id)
+                                .unwrap()
+                                .clamped_offset()
+                                .y;
+                        }
+                    });
+                });
+            },
+        );
+        offsets
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let scroll = |pos| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::MouseWheel {
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                unit: MouseWheelUnit::Point,
+                delta: vec2(0., -500.),
+                modifiers: Modifiers::NONE,
+            },
+        ]
+    };
+    let left = pos2(56., 110.);
+    let right = pos2(700., 280.);
+    frame(&mut editor, vec![]);
+    frame(&mut editor, scroll(left));
+    for _ in 0..12 {
+        frame(&mut editor, vec![]);
+    }
+    let [before, preview] = frame(&mut editor, vec![]);
+    assert!(before > 100. && preview == 0., "{before} {preview}");
+    frame(&mut editor, vec![button(left, true)]);
+    frame(&mut editor, vec![button(left, false)]);
+    let [_, jumped] = frame(&mut editor, vec![]);
+    assert!(jumped > 1000., "{jumped}");
+    let caret = editor.tab.scroll_sync.caret;
+    frame(&mut editor, scroll(right));
+    for _ in 0..12 {
+        frame(&mut editor, vec![]);
+    }
+    let [after, scrolled] = frame(&mut editor, vec![]);
+    assert!((before - after).abs() < 1. && scrolled > jumped);
+    frame(&mut editor, vec![button(right, true)]);
+    frame(&mut editor, vec![button(right, false)]);
+    let [moved, same] = frame(&mut editor, vec![]);
+    assert!(moved > after && editor.tab.scroll_sync.caret > caret);
+    assert!(editor.tab.scroll_sync.paused && (same - scrolled).abs() < 1.);
+    frame(&mut editor, vec![button(right, true)]);
+    ctx.stop_dragging();
+    let [_, fixed] = frame(&mut editor, vec![Event::PointerMoved(pos2(700., 120.))]);
+    assert!((fixed - same).abs() < 1.);
+    frame(&mut editor, vec![button(pos2(700., 120.), false)]);
+    editor.tab.scroll_sync.toggle();
+    frame(&mut editor, vec![]);
+    let caret = editor.tab.scroll_sync.caret;
+    frame(&mut editor, scroll(right));
+    for _ in 0..12 {
+        frame(&mut editor, vec![]);
+    }
+    let [linked, _] = frame(&mut editor, vec![]);
+    assert!(linked > moved);
+    assert_eq!(editor.tab.scroll_sync.caret, caret);
+    let source = editor.tab.scroll_sync.source;
+    let anchor = editor.tab.scroll_sync.editor_anchor.unwrap();
+    let start = source.unwrap();
+    // The preview interpolates between printed lines. Its reading point
+    // can land on the intervening empty Markdown line in the editor.
+    if style == document::DocumentStyle::Contemporary && anchor != start {
+        let line = editor.tab.document.text.chars().skip(start);
+        assert_eq!(anchor, start + line.take_while(|&c| c != '\n').count() + 1);
+        assert_eq!(editor.tab.document.text.chars().nth(anchor), Some('\n'));
+    } else {
+        assert_eq!(anchor, start);
+    }
+    for front in [false, true] {
+        editor.tab.document.settings.title_page.enabled = front;
+        editor.tab.document.settings.contents = front;
+        editor
+            .tab
+            .scroll_sync
+            .layout_changed(page_layout::Change::Layout);
+        editor.layout_document();
+        let [same, pages] = frame(&mut editor, vec![]);
+        assert!((same - linked).abs() < 1.);
+        assert_eq!(editor.tab.scroll_sync.source, source);
+        assert_eq!(pages > jumped, front);
+    }
+    frame(&mut editor, scroll(left));
+    for _ in 0..12 {
+        frame(&mut editor, vec![]);
+    }
+    assert!(editor.tab.scroll_sync.source > source);
+    assert_eq!(
+        editor.tab.scroll_sync.source,
+        editor.tab.scroll_sync.editor_anchor
+    );
+}
+
+fn history_shortcut(shift: bool) -> egui::Event {
+    egui::Event::Key {
+        key: Key::Z,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers {
+            command: true,
+            ctrl: cfg!(windows),
+            shift,
+            ..Default::default()
+        },
+    }
+}
+
+#[test]
+fn live_markdown_edits_preserve_unicode_and_undo_across_layout_changes() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+
+    let source = "# Ærlig **tekst**\n\n🙂 [lenke](https://example.com)\n\n- [ ] Punkt";
+    editor
+        .replace_document(
+            &ctx,
+            Document::from_template(Default::default(), source.into()),
+        )
+        .unwrap();
+    let frame = |editor: &mut Editor, events| accessible_frame(editor, &ctx, events);
+    ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
+    frame(&mut editor, vec![]);
+    let at = source.split_once("[ ]").unwrap().0.chars().count() + 1;
+    editor.select_in_document(&ctx, at..at + 1, true);
+    frame(&mut editor, vec![]);
+    frame(&mut editor, vec![egui::Event::Text("x".into())]);
+    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Editorial);
+    editor.document_changed(false);
+    editor.layout_document();
+    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    frame(&mut editor, vec![history_shortcut(false)]);
+    assert_eq!(
+        editor.tab.document.settings.style_id(),
+        document::DocumentStyle::Contemporary
+    );
+    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    frame(&mut editor, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    assert!(!editor.tab.document.dirty());
+    frame(&mut editor, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    frame(&mut editor, vec![history_shortcut(true)]);
+    assert_eq!(
+        editor.tab.document.settings.style_id(),
+        document::DocumentStyle::Editorial
+    );
+    assert!(editor.tab.document.dirty());
+}
+
+#[test]
+fn copy_and_cut_send_the_selection_to_the_platform_and_paste_restores_it() {
+    use eframe::App;
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let selected = "Blåbær 🙂\n**Øvelse**";
+    let source = format!("Før {selected} etter");
+    editor
+        .replace_document(&ctx, Document::from_markdown(&source))
+        .unwrap();
+    let frame = |editor: &mut Editor, action: Option<Action>, events| {
+        let mut action = action;
+        let output = desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                events,
+                ..Default::default()
+            },
+            |root| {
+                if let Some(action) = action.take() {
+                    editor.action(&ctx, action);
+                }
+                editor.ui(root, &mut eframe::Frame::_new_kittest());
+            },
+        );
+        output.platform_output.commands.into_iter().find_map(|cmd| {
+            if let egui::OutputCommand::CopyText(text) = cmd {
+                Some(text)
+            } else {
+                None
+            }
+        })
+    };
+    editor.select_in_document(&ctx, 4..4 + selected.chars().count(), true);
+    frame(&mut editor, None, vec![]);
+    let copy = frame(&mut editor, Some(Action::Copy), vec![]);
+    assert_eq!(copy.as_deref(), Some(selected));
+    assert!(!editor.tab.document.dirty());
+    let cut = frame(&mut editor, Some(Action::Cut), vec![]).unwrap();
+    assert_eq!(cut, selected);
+    assert_eq!(editor.tab.document.text, "Før  etter");
+    frame(&mut editor, None, vec![egui::Event::Paste(cut)]);
+    assert_eq!(editor.tab.document.text, source);
+    frame(&mut editor, None, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, "Før  etter");
+}
+
+#[test]
+fn editing_a_match_in_a_long_wrapped_paragraph_preserves_unicode_and_undo() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx.set_pixels_per_point(1.25);
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = format!(
+        "{}🙂 Øvelse {}",
+        "Åpen ".repeat(2730),
+        "mer tekst ".repeat(2200)
+    );
+    editor
+        .replace_document(&ctx, Document::from_markdown(&source))
+        .unwrap();
+    editor.tab.find.open = true;
+    editor.tab.find.query = "🙂 Øvelse".into();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let range = editor.tab.find.matches[0].chars.clone();
+    editor.select_in_document(&ctx, range, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    editor.tab.split = !editor.tab.split;
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Paste("Blåbær".into())]);
+    assert_eq!(
+        editor.tab.document.text,
+        source.replace("🙂 Øvelse", "Blåbær")
+    );
+    accessible_frame(&mut editor, &ctx, vec![]);
+    assert!(editor.tab.find.matches.is_empty());
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    assert!(!editor.tab.document.dirty());
+}
+
+#[test]
+fn replacing_waits_for_a_successful_save_or_explicit_discard() {
+    use UnsavedChoice::*;
+    assert_eq!(
+        may_replace(Cancel, |_| panic!("unexpected save")),
+        Ok(false)
+    );
+    assert_eq!(
+        may_replace(Discard, |_| panic!("unexpected save")),
+        Ok(true)
+    );
+    for result in [Ok(true), Ok(false), Err("Write failed".to_owned())] {
+        assert_eq!(
+            may_replace(Save, |path| {
+                assert!(path.is_none());
+                result.clone()
+            }),
+            result
+        );
+        let target = PathBuf::from("Første utkast.md");
+        assert_eq!(
+            may_replace(SaveAs(target.clone()), |path| {
+                assert_eq!(path, Some(target));
+                result.clone()
+            }),
+            result
+        );
+    }
+}
+
+#[test]
+fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = std::env::temp_dir().join(format!("Linje Writer ø valg {}", std::process::id()));
+    let file = root.join("Første tekst.md");
+    let draft = root.join("Recovery/draft.json");
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    let frame = |app: &mut Editor, events| accessible_frame(app, &ctx, events);
+    let paste = |t: &str| egui::Event::Paste(t.into());
+    let undo = |shift| egui::Event::Key {
+        key: Key::Z,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers {
+            command: true,
+            shift,
+            ..Default::default()
+        },
+    };
+    frame(&mut app, vec![]);
+    assert!(app.tab.document.text.is_empty());
+    frame(
+        &mut app,
+        vec![
+            paste("# Ø"),
+            paste(
+                "
+
+- abc",
+            ),
+            undo(false),
+        ],
+    );
+    frame(&mut app, vec![]);
+    assert_eq!(app.tab.document.text, "# Ø");
+    assert!(draft.exists());
+    frame(&mut app, vec![undo(true)]);
+    assert_eq!(
+        app.tab.document.text,
+        "# Ø
+
+- abc"
+    );
+    app.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Cancel)
+        .unwrap();
+    assert!(!app.window.closing && app.tab.document.dirty() && draft.exists());
+    assert!(
+        app.apply_choice(
+            &ctx,
+            Replacement::Close,
+            UnsavedChoice::SaveAs(root.join("missing/a.md"))
+        )
+        .is_err()
+    );
+    assert!(!app.window.closing && app.tab.document.path.is_none() && draft.exists());
+    assert_eq!(
+        app.tab.autosave.label(true, &app.tab.document),
+        "Could not save"
+    );
+    app.save_at(&ctx, file.clone()).unwrap();
+    assert!(!draft.exists());
+    frame(&mut app, vec![undo(false)]);
+    assert_eq!(app.tab.document.text, "# Ø");
+    assert_eq!(app.tab.autosave.label(true, &app.tab.document), "Saving…");
+    frame(&mut app, vec![paste("!"), undo(true)]);
+    frame(&mut app, vec![]);
+    assert_eq!(app.tab.document.text, "# Ø!");
+    app.request_replacement(&ctx, Replacement::New).unwrap();
+    assert!(!draft.exists() && app.tab.document.text.is_empty());
+    assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø!");
+    app.open(&ctx, file.clone()).unwrap();
+    app.preferences.auto_save = false;
+    frame(&mut app, vec![paste("edit")]);
+    assert!(draft.exists());
+    app.apply_choice(&ctx, Replacement::New, UnsavedChoice::Discard)
+        .unwrap();
+    assert!(!draft.exists() && !app.tab.document.dirty());
+    assert_eq!(Document::load(file).unwrap().text, "# Ø!");
+    drop(app);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn first_save_suggestions_follow_the_latest_heading_and_respect_overrides() {
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let root = std::env::temp_dir().join(format!("Linje Writer forslag ø {}", std::process::id()));
+    let folder = root.join("Årsmøter");
+    std::fs::create_dir_all(&folder).unwrap();
+    app.preferences_path = Some(root.join("Settings.json"));
+    assert_eq!(app.save_suggestion(), (app.tab.document.title(), None));
+    app.preferences.suggested_name = preferences::SuggestedName::FirstHeading;
+    app.finish_dialog(&ctx, Reply::DefaultFolder(Some(folder.clone())), None)
+        .unwrap();
+    app.finish_dialog(&ctx, Reply::DefaultFolder(None), None)
+        .unwrap();
+    assert_eq!(
+        preferences::load::<Preferences>(&root).unwrap(),
+        app.preferences
+    );
+
+    let text = "Likely title\n\n~~~\n# Code\n~~~\n\n## **Årsmøte**: [Tromsø](https://example.org) / 2026\n\n# Next";
+    app.tab.document.text = text.into();
+    app.document_changed(true);
+    let suggestion = ("Årsmøte Tromsø 2026.md".to_owned(), Some(folder.clone()));
+    assert_eq!(app.save_suggestion(), suggestion);
+    app.layout_document();
+    assert_eq!(app.save_suggestion(), suggestion);
+    app.finish_dialog(&ctx, Reply::Save(Ok(None)), None)
+        .unwrap();
+    assert!(app.tab.document.dirty() && app.tab.document.path.is_none());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+    std::fs::remove_dir(&folder).unwrap();
+    assert_eq!(app.save_suggestion().1, None);
+    std::fs::create_dir(&folder).unwrap();
+    let selected = root.join("Eget navn.md");
+    app.finish_dialog(
+        &ctx,
+        Reply::Save(Ok(Some(SaveTarget::inspect(selected.clone()).unwrap()))),
+        None,
+    )
+    .unwrap();
+    assert_eq!(Document::load(selected).unwrap().text, text);
+    app.tab.document.text = "# New heading".into();
+    app.document_changed(true);
+    let path = app.tab.document.path.as_deref().unwrap();
+    assert_eq!(
+        app.save_suggestion(),
+        (
+            "Eget navn.md".into(),
+            Some(path.parent().unwrap().to_owned())
+        )
+    );
+    assert_eq!(app.preferences.default_folder, Some(folder));
+    drop(app);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn failed_first_save_keeps_the_unsaved_document_and_recovery_draft() {
+    let dir = std::env::temp_dir().join(format!("linje-unsaved-{}", std::process::id()));
+    let recovery = Recovery::open(&dir).unwrap();
+    let mut doc = Document::default();
+    assert!(!doc.dirty());
+    doc.text.push_str("First draft");
+    recovery.checkpoint(&doc).unwrap();
+    let target = dir.join("missing").join(doc.title());
+    let result = may_replace(UnsavedChoice::SaveAs(target), |path| {
+        doc.save_checked(path.unwrap(), None)
+            .map(|()| true)
+            .map_err(|e| e.to_string())
+    });
+    assert!(result.is_err());
+    assert!(doc.dirty() && doc.path.is_none());
+    assert_eq!(recovery.restore().unwrap().unwrap().text, doc.text);
+    drop(recovery);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn only_command_wheel_zooms_and_both_directions_are_bounded() {
+    let wheel = |delta: f32, command| egui::Event::MouseWheel {
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        unit: egui::MouseWheelUnit::Line,
+        delta: Vec2::new(0.0, delta),
+        modifiers: egui::Modifiers {
+            mac_cmd: command,
+            command,
+            ..Default::default()
+        },
+    };
+    assert_eq!(wheel_zoom(&[wheel(1.0, false)], 1.0), 1.0);
+    assert_eq!(wheel_zoom(&[wheel(1.0, true)], 1.0), ZOOM_STEP);
+    assert_eq!(wheel_zoom(&[wheel(100.0, true)], 1.0), MAX_ZOOM);
+    assert_eq!(wheel_zoom(&[wheel(-100.0, true)], 1.0), MIN_ZOOM);
+
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.tab.document = Document::from_markdown("# Zoom");
+    app.tab.source_revision += 1;
+    app.layout_document();
+    let mut frame = |width, events| {
+        ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(width, 660.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |root| app.workspace(root, true, true),
+        );
+        app.tab.view.zoom
+    };
+    let fit = frame(1100., vec![]);
+    let pointer = egui::Event::PointerMoved(egui::pos2(810., 310.));
+    let scale = frame(1100., vec![pointer, wheel(1., true)]);
+    assert_eq!(scale, toolbar::Zoom::Fixed(fit.scale() * ZOOM_STEP));
+    assert_eq!(frame(700., vec![]), scale);
+    assert_eq!(frame(1450., vec![]), scale);
+}
+
+#[test]
+fn eframe_uses_the_ark_icon_at_startup() {
+    let expected = eframe::icon_data::from_png_bytes(APP_ICON).unwrap();
+    for capturing in [false, true] {
+        let options = desktop::native_options(APP_ICON, capturing).unwrap();
+        assert_eq!(options.viewport.icon.as_deref(), Some(&expected));
+    }
+}
+
+#[test]
+#[ignore = "measure opening and editing a one MiB paragraph in release mode"]
+fn long_paragraph_performance() {
+    // Use a detached document so the editing check can never write to the input.
+    let source = if let Some(path) = std::env::var_os("LINJE_BENCHMARK_FILE") {
+        std::fs::read_to_string(path).unwrap()
+    } else {
+        let phrase = "A paragraph with many words but no hard line breaks. ";
+        let mut text = phrase.repeat((1_usize << 20).div_ceil(phrase.len()));
+        text.truncate(1 << 20);
+        text
+    };
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let doc = Document::from_markdown(&source);
+    let original = doc.text.clone();
+    let end = original.chars().count();
+    let start = Instant::now();
+    editor.replace_document(&ctx, doc).unwrap();
+    let layout = start.elapsed();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let opened = start.elapsed();
+    let pages = editor.tab.paper.page_count();
+    assert_eq!(
+        editor.tab.paper.position_for_source(end).unwrap().page,
+        pages - 1
+    );
+    assert!(!editor.tab.document.dirty());
+    editor.select_in_document(&ctx, end..end, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let start = Instant::now();
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("x".into())]);
+    let edit = start.elapsed();
+    assert!(editor.tab.document.text.strip_suffix('x') == Some(original.as_str()));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert!(editor.tab.document.text == original && !editor.tab.document.dirty());
+    println!(
+        "{end} chars, {pages} pages, layout {layout:?}, through first frame {opened:?}, edit {edit:?}"
+    );
+    editor.perform(&ctx, Action::Markdown).unwrap();
+    editor.replace_document(&ctx, Document::default()).unwrap();
+    let doc = Document::from_markdown(&source);
+    let start = Instant::now();
+    editor.replace_document(&ctx, doc).unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    println!("Source through first frame {:?}", start.elapsed());
+    assert!(editor.tab.next_layout.is_some());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "measure macOS memory growth in an isolated release test process"]
+fn long_paragraph_memory() {
+    fn footprint() -> u64 {
+        // macOS sys/resource.h, rusage_info_v0. Only the physical footprint
+        // is needed, but the kernel writes the entire structure.
+        #[repr(C)]
+        #[derive(Default)]
+        struct Usage {
+            uuid: [u8; 16],
+            counters: [u64; 7],
+            physical_footprint: u64,
+            timestamps: [u64; 2],
+        }
+        unsafe extern "C" {
+            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut Usage) -> i32;
+        }
+        let mut info = Usage::default();
+        // SAFETY: flavor 0 writes a single rusage_info_v0 for this process.
+        let status = unsafe { proc_pid_rusage(std::process::id() as i32, 0, &mut info) };
+        assert_eq!(status, 0);
+        info.physical_footprint
+    }
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let phrase = "a long paragraph ";
+    let source = phrase.repeat((1 << 20) / phrase.len());
+    let frame = |editor: &mut Editor, events| {
+        accessible_frame(editor, &ctx, events);
+        accessible_frame(editor, &ctx, vec![]);
+    };
+    let mut warm = 0;
+    const SWITCHES: usize = 100;
+    for cycle in 1..=SWITCHES {
+        editor
+            .replace_document(&ctx, Document::from_markdown(&source))
+            .unwrap();
+        frame(&mut editor, vec![]);
+        editor.replace_document(&ctx, Document::default()).unwrap();
+        frame(&mut editor, vec![]);
+        if cycle == 5 {
+            warm = footprint();
+        }
+    }
+    let blank = footprint();
+    editor
+        .replace_document(&ctx, Document::from_markdown(&source))
+        .unwrap();
+    editor.tab.split = false;
+    // An open search rebuilds its UTF-16 index after every edit on macOS.
+    editor.tab.find.open = true;
+    editor.tab.find.query = "missing".into();
+    ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
+    frame(&mut editor, vec![]);
+    let mut typing = 0;
+    for i in 1..=15 {
+        frame(&mut editor, vec![egui::Event::Text("x".into())]);
+        assert_eq!(editor.tab.document.text.len(), source.len() + i);
+        if i == 5 {
+            typing = footprint();
+        }
+    }
+    let edited = footprint();
+    println!(
+        "footprint bytes: blank after 5 and {SWITCHES} switches {warm} -> {blank}, typing after 5 and 15 edits {typing} -> {edited}"
+    );
+    // Allow allocator and rendering fluctuations. Previously ten additional
+    // edits alone grew the footprint by about 640 MiB.
+    const MARGIN: u64 = 128 * 1024 * 1024;
+    assert!(blank <= warm + MARGIN);
+    assert!(edited <= typing + MARGIN);
+}
+
+#[test]
+fn save_as_checks_the_selected_revision_and_keeps_a_recoverable_editor_on_failure() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("Linje Writer lagring ø {}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let original = root.join("Første utkast.md");
+    let other = root.join("Årsrapport ø.md");
+    fs::write(&original, "original").unwrap();
+    fs::write(&other, "before").unwrap();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    app.preferences.auto_save = false;
+    app.open(&ctx, original.clone()).unwrap();
+    accessible_frame(&mut app, &ctx, vec![]);
+    accessible_frame(&mut app, &ctx, vec![egui::Event::Text("Æ".into())]);
+    let edits = app.tab.document.text.clone();
+    assert!(app.tab.document.dirty());
+    app.finish_dialog(&ctx, Reply::Save(Ok(None)), Some(Replacement::Close))
+        .unwrap();
+    assert!(!app.window.closing && app.tab.document.dirty());
+
+    let target = SaveTarget::inspect(other.clone()).unwrap();
+    fs::write(&other, "edited").unwrap();
+    let error = app
+        .finish_dialog(
+            &ctx,
+            Reply::Save(Ok(Some(target))),
+            Some(Replacement::Close),
+        )
+        .unwrap_err();
+    assert!(error.contains("local recovery draft"), "{error}");
+    assert!(!app.window.closing && app.tab.document.dirty());
+    assert!(app.tab.document.is_original(&original));
+    assert_eq!(fs::read_to_string(&other).unwrap(), "edited");
+    assert_eq!(fs::read_to_string(&original).unwrap(), "original");
+    drop(app);
+    let (autosave, restored) = Autosave::open(Some(&root), Recovery::restore);
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.tab.autosave = autosave;
+    app.tab.document = restored.unwrap().unwrap();
+    assert_eq!(app.tab.document.text, edits);
+    assert!(!app.tab.autosave.eligible(&app.tab.document));
+
+    let target = SaveTarget::inspect(other.clone()).unwrap();
+    app.finish_dialog(&ctx, Reply::Save(Ok(Some(target))), None)
+        .unwrap();
+    assert!(app.tab.document.is_original(&other));
+    assert!(!app.tab.document.dirty() && app.tab.autosave.eligible(&app.tab.document));
+    assert_eq!(Document::load(other.clone()).unwrap().text, edits);
+
+    // After replacing another file, Save must keep editing that file.
+    app.tab.document.text.push_str(" – ny versjon");
+    assert!(app.save(&ctx).unwrap());
+    assert_eq!(Document::load(other).unwrap().text, app.tab.document.text);
+    assert_eq!(fs::read_to_string(&original).unwrap(), "original");
+    assert!(!root.join("Recovery/draft.json").exists());
+    drop(app);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("Linje Writer endret {}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let original = root.join("Original.md");
+    fs::write(&original, "initial").unwrap();
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.open(&ctx, original.clone()).unwrap();
+    app.tab.document.text = "local".into();
+    fs::write(&original, "another edit").unwrap();
+    let stale = file_io::revision(&original).unwrap();
+    fs::write(&original, "latest").unwrap();
+    let mut answer =
+        |choice| app.finish_dialog(&ctx, Reply::Conflict(Ok(choice)), Some(Replacement::New));
+    answer(ExternalChoice::Cancel).unwrap();
+    let error = answer(ExternalChoice::Overwrite(stale)).unwrap_err();
+    assert!(!error.contains("local recovery draft"));
+    assert_eq!(fs::read_to_string(&original).unwrap(), "latest");
+    assert_eq!(app.tab.document.text, "local");
+    let current = file_io::revision(&original).unwrap();
+    app.finish_dialog(
+        &ctx,
+        Reply::Conflict(Ok(ExternalChoice::Overwrite(current))),
+        Some(Replacement::New),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&original).unwrap(), "local");
+    assert!(app.tab.document.path.is_none() && app.tab.document.text.is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn folio_insertion_reveals_preview_and_is_one_undo_step() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let mut doc = Document::from_markdown("<!-- linje:title 1 -->\n\n# Kapittel");
+    doc.settings.title_mut(1).title = "Tidligere tittel".into();
+    editor.replace_document(&ctx, doc).unwrap();
+    editor.tab.split = false;
+    editor.page_layout_open = false;
+    editor.tab.scroll_sync.paused = true;
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let path = std::env::temp_dir().join(format!("Linje Writer Åpen {}.pdf", std::process::id()));
+    let source = Document::from_markdown("# Ny forside");
+    let blocks = markdown::parse(&source.text, None);
+    let bytes = Paper::compose(&source, &blocks, "Today", None, None)
+        .pdf()
+        .unwrap();
+    file_io::write_checked(&path, &bytes, None).unwrap();
+    let link =
+        document::PdfCover::select(&path, None, &editor.tab.document.settings.layout).unwrap();
+    let mut page = editor.tab.document.settings.title(1).clone();
+    page.pdf = Some(link.clone());
+    page.enabled = true;
+    let mut change = element_editor::Editor::open(
+        markdown::Element::TitlePage,
+        None,
+        &editor.tab.document,
+        &editor.tab.blocks,
+        0,
+        editor.tab.editor_content.targets.first(),
+    )
+    .unwrap()
+    .finish(&editor.tab.document.text)
+    .unwrap();
+    change.title = Some((1, page));
+    editor.apply_element(&ctx, change);
+    assert!(editor.tab.split && !editor.page_layout_open);
+    assert!(matches!(
+        editor.tab.scroll_sync.preview_movement,
+        Some(PreviewMovement::TitlePage(1))
+    ));
+    assert_eq!(editor.tab.paper.page_count(), 2);
+    editor.tab.paper.check_cover().unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert!(editor.tab.document.settings.title(1).pdf.is_none());
+    assert_eq!(
+        editor.tab.document.settings.title(1).title,
+        "Tidligere tittel"
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(
+        editor.tab.document.settings.title(1).pdf.as_ref(),
+        Some(&link)
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn warning_list_selects_the_requested_unicode_marker() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Blåbær 🫐 [^first]\n\nNeste [^second]";
+    editor
+        .replace_document(
+            &ctx,
+            Document::from_template(Default::default(), source.into()),
+        )
+        .unwrap();
+    editor.layout_document();
+    editor.tab.pdf_only = true;
+    let mut click = |fragment: &str| {
+        accessible_frame(&mut editor, &ctx, vec![]);
+        let tree = accessible_frame(&mut editor, &ctx, vec![]);
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label().is_some_and(|s| s.contains(fragment)))
+            .unwrap_or_else(|| panic!("missing {fragment}"));
+        accessible_frame(
+            &mut editor,
+            &ctx,
+            vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::Click,
+                target_node: *id,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })],
+        );
+    };
+    click("2 warnings");
+    click("Line 3 · Missing footnote");
+    assert!(!editor.tab.issues_open);
+    assert!(!editor.tab.pdf_only);
+    let selection = TextEditState::load(&ctx, Editor::text_id())
+        .unwrap()
+        .cursor
+        .char_range()
+        .unwrap();
+    let start = selection.primary.index.0.min(selection.secondary.index.0);
+    let len = selection
+        .primary
+        .index
+        .0
+        .abs_diff(selection.secondary.index.0);
+    assert_eq!(
+        source.chars().skip(start).take(len).collect::<String>(),
+        "[^second]"
+    );
+    assert_eq!(editor.tab.document.text, source);
+}
+
+#[test]
+fn note_insertion_and_conversion_share_the_document_history() {
+    use document::NotePlacement;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Øvelse i noter.";
+    editor
+        .replace_document(
+            &ctx,
+            Document::from_template(Default::default(), source.into()),
+        )
+        .unwrap();
+    let frame = |editor: &mut Editor, events| accessible_frame(editor, &ctx, events);
+    editor.select_in_document(&ctx, 6..6, true);
+    frame(&mut editor, vec![]);
+    editor.insert_markdown(&ctx, toolbar::InsertAction::Note(NotePlacement::Document));
+    frame(&mut editor, vec![]);
+    let inserted = editor.tab.document.text.clone();
+    assert!(inserted.starts_with("Øvelse[^n"));
+    frame(
+        &mut editor,
+        vec![egui::Event::Text("Les også **å**.".into())],
+    );
+    editor.layout_document();
+    let (note, at_definition) = editor.note_at(7).unwrap();
+    assert!(!at_definition);
+    let key = note.id.clone();
+    assert_eq!(note.preview, "Les også å.");
+    assert_eq!(
+        editor.tab.document.settings.notes.placement_for(&key),
+        NotePlacement::Document
+    );
+    assert!(
+        editor
+            .note_at(editor.tab.document.text.chars().count())
+            .unwrap()
+            .1
+    );
+    let text = editor.tab.document.text.clone();
+    editor
+        .tab
+        .document
+        .settings
+        .notes
+        .set_placement(&key, NotePlacement::Page);
+    editor.document_changed(false);
+    editor.layout_document();
+    assert_eq!(editor.tab.document.text, text);
+    frame(&mut editor, vec![history_shortcut(false)]);
+    assert_eq!(
+        editor.tab.document.settings.notes.placement_for(&key),
+        NotePlacement::Document
+    );
+    frame(&mut editor, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, inserted);
+    frame(&mut editor, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    assert!(editor.tab.document.settings.notes.overrides.is_empty());
+    frame(&mut editor, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(
+        editor.tab.document.settings.notes.placement_for(&key),
+        NotePlacement::Document
+    );
+}
+
+#[test]
+fn replace_advances_past_inserted_unicode_then_wraps_and_can_delete() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor
+        .replace_document(&ctx, Document::from_markdown("ø ø ø"))
+        .unwrap();
+    editor.tab.find.query = "ø".into();
+    editor.tab.find.replacement = "🦀ø".into();
+    editor
+        .tab
+        .find
+        .refresh(&editor.tab.document.text, editor.tab.source_revision);
+    editor.tab.find.current = Some(1);
+    editor.replace_hit(&ctx, false);
+    assert_eq!(editor.tab.find.current, Some(2));
+    editor.tab.find.replacement.clear();
+    editor.replace_hit(&ctx, false);
+    assert_eq!(editor.tab.document.text, "ø 🦀ø ");
+    assert_eq!(editor.tab.find.current, Some(0));
+    editor.replace_hit(&ctx, true);
+    assert!(editor.tab.find.matches.is_empty());
+}
+
+#[test]
+fn typing_heading_markers_does_not_move_the_editor() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor.select_in_document(&ctx, 0..0, true);
+    let top = || ctx.read_response(Editor::text_id()).unwrap().rect.top();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let initial = top();
+    for input in ["#", "#", " Test"] {
+        accessible_frame(&mut editor, &ctx, vec![egui::Event::Text(input.into())]);
+        accessible_frame(&mut editor, &ctx, vec![]);
+        assert_eq!(top(), initial);
+    }
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Key {
+            key: Key::F2,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    assert_eq!(top(), initial);
+    assert_eq!(editor.tab.document.text, "## Test");
+}
+
+#[test]
+fn tabs_restore_each_documents_cursor_history_and_zoom() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let frame = |app: &mut Editor, events| accessible_frame(app, &ctx, events);
+    frame(&mut app, vec![]);
+    assert!(!app.tabs.visible);
+    frame(&mut app, vec![egui::Event::Paste("A ø".into())]);
+    app.tab.view.zoom = toolbar::Zoom::Fixed(1.25);
+    app.perform(&ctx, Action::NewTab).unwrap();
+    assert!(app.tabs.visible && !app.preferences.open_in_tabs);
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![egui::Event::Paste("B".into())]);
+    app.perform(&ctx, Action::PreviousTab).unwrap();
+    frame(&mut app, vec![]);
+    assert_eq!(Editor::caret(&ctx), 3);
+    assert_eq!(app.tab.view.zoom, toolbar::Zoom::Fixed(1.25));
+    frame(&mut app, vec![history_shortcut(false)]);
+    assert_eq!(app.tab.document.text, "");
+    app.perform(&ctx, Action::TabBar).unwrap();
+    assert!(!app.tabs.visible);
+    app.perform(&ctx, Action::NextTab).unwrap();
+    assert_eq!(app.tab.document.text, "B");
+    app.apply_choice(&ctx, Replacement::CloseTab, UnsavedChoice::Cancel)
+        .unwrap();
+    assert_eq!(app.tabs.others.len(), 1);
+    app.apply_choice(&ctx, Replacement::CloseTab, UnsavedChoice::Discard)
+        .unwrap();
+    frame(&mut app, vec![history_shortcut(true)]);
+    assert_eq!(app.tab.document.text, "A ø");
+    assert!(app.tabs.others.is_empty() && !app.window.closing);
+}
+
+#[test]
+fn tabs_open_external_documents_once_and_protect_background_edits() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = std::env::temp_dir().join(format!("Linje Writer faner ø {}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let a = root.join("Å én.md");
+    let b = root.join("B.md");
+    std::fs::write(&a, "A").unwrap();
+    std::fs::write(&b, "B").unwrap();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.preferences_path = Some(root.join("Settings.json"));
+    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    let old = app.preferences.clone();
+    app.preferences.auto_save = false;
+    app.preferences.open_in_tabs = true;
+    app.apply_preferences(&ctx, old);
+    assert!(app.tabs.visible);
+    assert!(
+        preferences::load::<Preferences>(&root)
+            .unwrap()
+            .open_in_tabs
+    );
+    app.open_path(&ctx, a.clone(), Some(|_| panic!("Unexpected window")))
+        .unwrap();
+    assert!(app.tabs.others.is_empty());
+    app.tab.document.text.push('1');
+    app.document_changed(true);
+    app.open_path(&ctx, b.clone(), Some(|_| panic!("Unexpected window")))
+        .unwrap();
+    app.tab.document.text.push('2');
+    app.document_changed(true);
+    assert!(
+        app.save_to(a.clone(), file_io::destination(&a).unwrap())
+            .is_err()
+    );
+    app.open_path(&ctx, a.clone(), Some(|_| panic!("Unexpected window")))
+        .unwrap();
+    assert_eq!(app.tab.document.text, "A1");
+    assert_eq!(app.tabs.others.len(), 1);
+    assert!(app.open(&ctx, root.join("Missing.md")).is_err());
+    assert_eq!(app.tab.document.text, "A1");
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "B");
+    drop(app);
+    let (first, doc) = Autosave::open(Some(&root), Recovery::restore);
+    let mut tabs = Tabs::new(&Preferences::default());
+    tabs.restore_remaining(Some(&root), &Preferences::default());
+    let mut drafts = vec![doc.unwrap().unwrap().text];
+    drafts.extend(tabs.others.iter().map(|t| t.document.text.clone()));
+    drafts.sort();
+    assert_eq!(drafts, ["A1", "B2"]);
+    drop((first, tabs));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = std::env::temp_dir().join(format!("Linje Writer vindu ø {}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let a = root.join("Første.md");
+    let b = root.join("Andre.md");
+    std::fs::write(&a, "Først").unwrap();
+    std::fs::write(&b, "Andre").unwrap();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.open_path(&ctx, a.clone(), Some(|_| panic!("Reuse blank")))
+        .unwrap();
+    app.tab.document.text.push('!');
+    app.document_changed(true);
+    app.open_path(&ctx, a.clone(), Some(|_| panic!("Already open")))
+        .unwrap();
+    let err = app
+        .open_path(
+            &ctx,
+            b,
+            Some(|p| {
+                assert_eq!(p.file_name().unwrap(), "Andre.md");
+                Err(std::io::Error::other("Launch failed"))
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(err, "Launch failed");
+    assert!(app.tabs.others.is_empty() && !app.window.pending());
+    assert_eq!(app.tab.document.text, "Først!");
+    app.perform(&ctx, Action::NewTab).unwrap();
+    app.tab.document.text = "Hold meg åpen".into();
+    app.document_changed(true);
+    assert!(
+        app.apply_choice(
+            &ctx,
+            Replacement::CloseTab,
+            UnsavedChoice::SaveAs(root.join("missing/test.md"))
+        )
+        .is_err()
+    );
+    assert_eq!(app.tabs.others.len(), 1);
+    assert!(app.tab.document.dirty());
+    app.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Cancel)
+        .unwrap();
+    assert!(!app.window.closing);
+    std::thread::sleep(Duration::from_millis(1550));
+    accessible_frame(&mut app, &ctx, vec![]);
+    assert_eq!(std::fs::read_to_string(a).unwrap(), "Først!");
+    assert_eq!(app.tab.document.text, "Hold meg åpen");
+    assert!(!app.tabs.others[0].document.dirty());
+    drop(app);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn tabs_keep_display_order_when_switching_across_multiple_documents() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    for _ in 0..5 {
+        app.perform(&ctx, Action::NewTab).unwrap();
+    }
+    for i in [0, 4, 1, 5, 2, 3] {
+        app.select_tab(&ctx, i);
+        assert_eq!(app.tab.serial, i as u64);
+        accessible_frame(&mut app, &ctx, vec![]);
+    }
+    app.perform(&ctx, Action::CloseTab).unwrap();
+    assert_eq!(app.tab.serial, 4);
+    app.perform(&ctx, Action::PreviousTab).unwrap();
+    assert_eq!(app.tab.serial, 2);
+    app.click_tab(&ctx, 0, true);
+    app.click_tab(&ctx, 3, true);
+    assert_eq!(app.tab.serial, 2);
+    assert_eq!(app.tabs.others.len(), 2);
+    app.perform(&ctx, Action::PreviousTab).unwrap();
+    assert_eq!(app.tab.serial, 1);
+}
+
+#[test]
+fn docx_dialog_preserves_draft_and_refuses_changed_destination() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("Linje Writer Word ø {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.tab.document.text = "Unsaved changes".into();
+    let file = root.join("Første utkast.docx");
+    let package = docx::export(&app.tab.document, None, &Default::default()).unwrap();
+    app.finish_dialog(&ctx, Reply::Word(Ok(None), package.clone()), None)
+        .unwrap();
+    assert!(!file.exists());
+    let target = SaveTarget::inspect(file.clone()).unwrap();
+    fs::write(&file, "Someone else").unwrap();
+    assert!(
+        app.finish_dialog(&ctx, Reply::Word(Ok(Some(target)), package.clone()), None)
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "Someone else");
+    let target = SaveTarget::inspect(file.clone()).unwrap();
+    app.finish_dialog(&ctx, Reply::Word(Ok(Some(target)), package.clone()), None)
+        .unwrap();
+    assert_eq!(fs::read(&file).unwrap(), package.bytes);
+    assert!(app.tab.document.dirty() && app.tab.document.path.is_none());
+    assert_eq!(app.tab.document.text, "Unsaved changes");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn docx_protects_image_aliases_and_discovers_images_in_table_cells() {
+    use std::fs;
+    let source = "| Navn | Foto |\n| --- | --- |\n| Sjø | ![Øy](https://example.org/island.png) |";
+    let parsed = ParsedDocument::new(markdown::parse_shared(source, None), source);
+    assert_eq!(parsed.remote_urls, ["https://example.org/island.png"]);
+    let root = std::env::temp_dir().join(format!("Linje Writer Word alias {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let photo = root.join("photo.png");
+    fs::write(&photo, APP_ICON).unwrap();
+    let alias = root.join("Other.docx");
+    fs::hard_link(&photo, &alias).unwrap();
+    let source = root.join("Doc.md");
+    fs::write(&source, "![Test](photo.png)").unwrap();
+    app.tab.document = Document::load(source).unwrap();
+    let package = docx::export(&app.tab.document, None, &Default::default()).unwrap();
+    let target = SaveTarget::inspect(alias.clone()).unwrap();
+    assert!(
+        app.finish_dialog(&ctx, Reply::Word(Ok(Some(target)), package), None)
+            .is_err()
+    );
+    assert_eq!(fs::read(&alias).unwrap(), APP_ICON);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+#[ignore = "measure main-thread layout after parsing and continuous zoom in release mode"]
+fn preview_performance() {
+    use std::fmt::Write;
+    let mut text = String::new();
+    for i in 0..1000 {
+        writeln!(
+            text,
+            "Avsnitt {i}. {}\n",
+            "En linje med norske tegn og en **utheving**. ".repeat(4)
+        )
+        .unwrap();
+    }
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor
+        .replace_document(&ctx, Document::from_markdown(&text))
+        .unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let mut layout = Vec::new();
+    let mut paint = Vec::new();
+    let mut zoom = Vec::new();
+    for _ in 0..7 {
+        editor.tab.document.text.insert(0, 'ø');
+        editor.document_changed(true);
+        editor.parse_document();
+        let start = Instant::now();
+        editor.apply_layout();
+        layout.push(start.elapsed());
+        let start = Instant::now();
+        accessible_frame(&mut editor, &ctx, vec![]);
+        paint.push(start.elapsed());
+    }
+    for i in 0..14 {
+        editor.tab.view.zoom = toolbar::Zoom::Fixed(0.8 + i as f32 * 0.12);
+        let start = Instant::now();
+        accessible_frame(&mut editor, &ctx, vec![]);
+        zoom.push(start.elapsed());
+    }
+    for (step, mut samples) in [("layout", layout), ("first paint", paint), ("zoom", zoom)] {
+        samples.sort();
+        println!(
+            "{step}, {} pages, median {:?}, max {:?}",
+            editor.tab.paper.page_count(),
+            samples[samples.len() / 2],
+            samples.last().unwrap()
+        );
+    }
+}
