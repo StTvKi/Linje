@@ -167,7 +167,11 @@ Under **Oppsett og eksport → Avanserte innstillinger → Noter** velger du **S
 - Sett markøren i henvisningen eller definisjonen og endre **Valgt note** for å flytte én note. **Bruk standard for alle noter** fjerner individuelle plasseringer. Tekst og etiketter beholdes.
 - Fotnoter bruker 1, 2, 3 og sluttnoter bruker i, ii, iii. Første henvisning bestemmer nummer og plassering. Velg **Per side** eller **Per kapittel** for å starte begge seriene på nytt. Et prefiks som **2·i** viser til side eller kapittel 2 når notene er samlet og trenger en slik presisering.
 - Hold pekeren over en henvisning i forhåndsvisningen for å lese noten. Klikk på henvisningen for å gå til noten og på notenummeret for å gå tilbake til første henvisning. Lenkene virker også i eksportert PDF. I Markdown kan du holde **⌘** inne mens du klikker på en av markørene.
-- Behold samme unike etikett begge steder, for eksempel `[^kilde]` og `[^kilde]: Les mer her.`. Linje Writer oppdaterer de synlige numrene når du flytter tekst. Behold dokumentkommentaren sammen med teksten for å ta vare på plasseringen.
+- Nye noter får korte navn som `[^n1]` og `[^n2]`. Navnet følger noten når du flytter tekst eller bytter notetype. Nummeret i forhåndsvisningen og PDF-en kan endre seg. Eldre noter beholder navnene sine.
+
+Du kan også skrive en ny note selv. Bruk et ledig navn uten mellomrom, for eksempel `[^kilde]` i teksten og `[^kilde]: Les mer her.` nederst. Store og små bokstaver regnes som like. Du kan vise til samme note flere ganger.
+
+Rediger gjerne teksten etter kolon. Behold navnet i alle henvisningene og i definisjonen. En egen plassering er lagret under navnet i dokumentkommentaren. Hvis du endrer navnet manuelt alle steder i teksten, må du også kontrollere **Valgt note**. Ellers kan noten få standardplasseringen.
 
 Når du flytter en henvisning i samme dokument, klipper du ut og limer inn selve markøren. Skal noten inn i et annet dokument, kopierer du også definisjonen. Hvis etiketten er i bruk der, gir du begge markørene samme nye etikett. Kontroller plasseringen under **Avanserte innstillinger → Noter**.
 

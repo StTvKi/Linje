@@ -119,6 +119,8 @@ Term
 : Definition
 ```
 
+**Notes** creates short names such as `[^n1]`. You can also choose your own name when writing a new note by hand. Edit the text after the colon and keep the name. It connects the references to the note text and any individual position.
+
 To mix note types, place the caret in `[^detail]` and choose **Advanced Settings → Notes → Current note → Document end**. Keep each label unchanged when moving its reference.
 
 With continuous numbering and page-bottom footnotes as the default, the example now shows **1** and **i**. Move either reference to see the preview update. A heading such as `# Results` starts a new chapter for chapter notes.

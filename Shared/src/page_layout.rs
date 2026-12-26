@@ -1055,6 +1055,15 @@ fn note_settings(ui: &mut egui::Ui, notes: &mut NoteSettings, current: Option<&s
             notes.set_placement(id, selected);
             changed = true;
         }
+        if notes.overrides.contains_key(id) {
+            help(
+                ui,
+                tr(
+                    "This position is saved under the note name. Keep the name when editing the text.",
+                    "Plasseringen er lagret på notens navn. Behold navnet når du redigerer teksten.",
+                ),
+            );
+        }
     } else {
         help(
             ui,

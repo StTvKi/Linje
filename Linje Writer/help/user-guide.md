@@ -207,7 +207,11 @@ In **Layout & Export → Advanced Settings → Notes**, set **Default position**
 - To convert one note, place the caret in its reference or definition and change **Current note**. **Use default for all notes** removes individual placements. The words and Markdown labels stay intact.
 - Footnotes use 1, 2, 3 and endnotes use i, ii, iii. The first reference determines the number and position. Choose **Per page** or **Per chapter** to restart both series. A prefix such as **2·i** identifies page or chapter 2 when the collected notes need that context.
 - Hover over a reference in Preview to read the note. Click the reference to follow it and the note label to return to the first reference. The links also work in exported PDFs. In Markdown, hold **⌘** while clicking either marker.
-- Keep the same unique label in both places, for example `[^source]` and `[^source]: Further reading.`. Linje Writer updates the printed numbers when you move text. Keep the document settings comment with the Markdown to preserve note placement.
+- New notes get short names such as `[^n1]` and `[^n2]`. The name stays with the note when you move text or change its position. The number in Preview and PDF can change. Existing notes keep their names.
+
+You can also write a new note by hand. Choose an unused name without spaces, for example `[^source]` in the text and `[^source]: Further reading.` at the end. Names are case-insensitive. You can refer to the same note several times.
+
+Edit the text after the colon freely. Keep the name in the definition and every reference. The document settings comment stores individual positions by name. If you rename a note manually throughout the text, check **Current note** as well. Otherwise the note may revert to the default position.
 
 When moving a reference within a document, cut and paste the marker alone. When copying a note into another document, copy its definition as well. Give both markers a new matching label if that label is already in use, then check the position under **Advanced Settings → Notes**.
 

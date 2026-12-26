@@ -177,13 +177,7 @@ impl Editor {
                 return;
             }
             toolbar::InsertAction::Note(placement) => {
-                let notes = &mut self.tab.document.settings.notes;
-                writing::edit_with_undo(ctx, id, &mut self.tab.document.text, |text, before| {
-                    let (after, key) = writing::insert_note(text, before);
-                    notes.set_placement(&key, placement);
-                    selection = after.primary.index.0..after.primary.index.0;
-                    after
-                });
+                selection = writing::insert_note(ctx, id, &mut self.tab.document, placement);
             }
             toolbar::InsertAction::LocalImage { copy } => {
                 if copy && self.tab.document.path.is_none() {

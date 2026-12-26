@@ -310,6 +310,12 @@ pub fn insert_panel(
                                 choice = Some(InsertAction::NoteSettings);
                                 ui.close();
                             }
+                            ui.separator();
+                            let example = tr(
+                                "Choose a name in Markdown\nText[^source]\n[^source]: Note text\nKeep the name when editing.",
+                                "Velg et navn i Markdown\nTekst[^kilde]\n[^kilde]: Notetekst\nBehold navnet når du redigerer.",
+                            );
+                            ui.add(egui::Label::new(egui::RichText::new(example).size(12.).weak()).extend());
                         } else if matches!(tool, Icon::Image) {
                             if ui.button(tr("Choose Image…", "Velg bilde…")).clicked() {
                                 choice = Some(InsertAction::LocalImage { copy: false });
@@ -500,6 +506,68 @@ mod tests {
                 matches!(action,Some(InsertAction::Editor(k,None)) if k==kind),
                 "{kind:?}"
             );
+        }
+    }
+
+    #[test]
+    fn compact_note_menu_shows_an_example_and_keeps_the_default_first() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            crate::chrome::install(&ctx, dark);
+            crate::fonts::install_fonts(&ctx);
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(690., 460.));
+            let frame = |events| {
+                let mut action = None;
+                let output = ark_desktop::desktop::test_frame(
+                    &ctx,
+                    egui::RawInput {
+                        events,
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |root| action = insert_panel(root, None, NotePlacement::Chapter),
+                );
+                (output, action)
+            };
+            let click = |pos| {
+                let button = |pressed| egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                };
+                frame(vec![egui::Event::PointerMoved(pos), button(true)]);
+                frame(vec![button(false)]).1
+            };
+            frame(vec![]);
+            click(egui::pos2(22., 29.));
+            frame(vec![]);
+            let output = frame(vec![]).0;
+            let bounds = |text: &str| {
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| {
+                        let egui::Shape::Text(label) = &shape.shape else {
+                            return None;
+                        };
+                        label
+                            .galley
+                            .text()
+                            .contains(text)
+                            .then(|| Rect::from_min_size(label.pos, label.galley.size()))
+                    })
+                    .unwrap()
+            };
+            let first = bounds("Endnote · Chapter");
+            assert!(first.top() < bounds("Footnote").top());
+            let hint = bounds("[^source]:");
+            assert!(hint.top() > bounds("Note Settings…").bottom());
+            assert!(screen.contains_rect(hint));
+            assert!(matches!(
+                click(first.center()),
+                Some(InsertAction::Note(NotePlacement::Chapter))
+            ));
         }
     }
 

@@ -642,7 +642,6 @@ pub fn highlight(
 pub enum Insertion {
     Block(&'static str, &'static str, &'static str),
     Inline(&'static str, &'static str, &'static str),
-    Footnote,
 }
 
 impl Insertion {
@@ -655,18 +654,27 @@ impl Insertion {
             Self::Inline(before, placeholder, after) => {
                 insert(text, byte, before, placeholder, after, false)
             }
-            Self::Footnote => insert_note(text, selection).0,
         }
     }
 }
 
-pub fn insert_note(text: &mut String, selection: CCursorRange) -> (CCursorRange, String) {
-    let id = crate::footnotes::unused_label(text);
-    text.insert_str(insertion_byte(text, selection), &format!("[^{id}]"));
-    let prefix = block_prefix(text, text.len());
-    text.push_str(prefix);
-    text.push_str(&format!("[^{id}]: "));
-    (CCursorRange::one(CCursor::new(text.chars().count())), id)
+pub fn insert_note(
+    ctx: &egui::Context,
+    editor: egui::Id,
+    doc: &mut crate::document::Document,
+    placement: crate::document::NotePlacement,
+) -> Range<usize> {
+    let label = crate::footnotes::unused_label(doc);
+    let mut at = 0;
+    edit_with_undo(ctx, editor, &mut doc.text, |text, selection| {
+        text.insert_str(insertion_byte(text, selection), &format!("[^{label}]"));
+        text.push_str(block_prefix(text, text.len()));
+        text.push_str(&format!("[^{label}]: "));
+        doc.settings.notes.set_placement(&label, placement);
+        at = text.chars().count();
+        CCursorRange::one(CCursor::new(at))
+    });
+    at..at
 }
 
 fn block_prefix(text: &str, at: usize) -> &'static str {
@@ -1000,18 +1008,15 @@ mod tests {
         let ctx = egui::Context::default();
         let id = egui::Id::unique("insert-footnote");
         let original = "🦀 både [^1] og [^from-before]\n\n[^2]: Existing";
-        let mut text = original.to_owned();
+        let mut doc = crate::document::Document::from_markdown(original);
         let mut state = TextEditState::default();
         set_selection(&mut state, 2..6);
         state.store(&ctx, id);
-        edit_with_undo(&ctx, id, &mut text, |text, before| {
-            Insertion::Footnote.apply(text, before)
-        });
-        let label = text.split_once("[^").unwrap().1.split_once(']').unwrap().0;
-        assert!(label.starts_with('n'));
+        insert_note(&ctx, id, &mut doc, crate::document::NotePlacement::Page);
+        let mut text = doc.text;
         assert_eq!(
             text,
-            format!("🦀 både[^{label}] [^1] og [^from-before]\n\n[^2]: Existing\n\n[^{label}]: ")
+            "🦀 både[^n1] [^1] og [^from-before]\n\n[^2]: Existing\n\n[^n1]: "
         );
         let state = TextEditState::load(&ctx, id).unwrap();
         let selection = state.cursor.char_range().unwrap();
@@ -1028,6 +1033,52 @@ mod tests {
                 .iter()
                 .any(|block| matches!(block.kind, crate::markdown::BlockKind::Footnote(1)))
         );
+    }
+
+    #[test]
+    fn short_note_names_survive_mixed_placements_reordering_and_reopening() {
+        use crate::document::{Document, NotePlacement};
+        let ctx = egui::Context::default();
+        let editor = egui::Id::unique("mixed-notes");
+        let mut doc = Document::from_markdown(
+            "<!-- linje:document\n{\"notes\":{\"overrides\":{\"n1\":\"chapter\",\"n8a3f92bc104e\":\"document\"}}}\n-->\n\nØ A B C[^n8a3f92bc104e] D[^kilde].\n\n[^kilde]: Kilde.\n\n[^n8a3f92bc104e]: Original.",
+        );
+        for (offset, position, text) in [
+            (5, NotePlacement::Document, "Bakerst."),
+            (3, NotePlacement::Chapter, "Kapittel."),
+            (1, NotePlacement::Page, "Fotnote."),
+        ] {
+            let mut state = TextEditState::default();
+            set_selection(&mut state, offset..offset);
+            state.store(&ctx, editor);
+            insert_note(&ctx, editor, &mut doc, position);
+            doc.text.push_str(text);
+        }
+        let saved = doc.current_source().unwrap();
+        let reopened = Document::from_markdown(&saved);
+        assert_eq!(reopened.settings.notes, doc.settings.notes);
+        assert_eq!(reopened.text, doc.text);
+        assert!(
+            reopened
+                .text
+                .starts_with("Ø[^n4] A[^n3] B[^n2] C[^n8a3f92bc104e] D[^kilde].")
+        );
+        let blocks = crate::markdown::parse(&reopened.text, None);
+        let content = crate::markdown::EditorContent::from_blocks(&blocks);
+        assert_eq!(content.notes.len(), 5);
+        let notes = &reopened.settings.notes;
+        assert_eq!(notes.placement_for("n1"), NotePlacement::Chapter);
+        for (name, position, text) in [
+            ("n4", NotePlacement::Page, "Fotnote."),
+            ("n3", NotePlacement::Chapter, "Kapittel."),
+            ("n2", NotePlacement::Document, "Bakerst."),
+            ("n8a3f92bc104e", NotePlacement::Document, "Original."),
+            ("kilde", NotePlacement::Page, "Kilde."),
+        ] {
+            let note = content.notes.iter().find(|note| note.id == name).unwrap();
+            assert_eq!(note.preview, text);
+            assert_eq!(notes.placement_for(name), position);
+        }
     }
 
     #[test]

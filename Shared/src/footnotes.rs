@@ -18,19 +18,46 @@ pub(crate) fn valid_label(label: &str) -> bool {
     !label.is_empty() && !label.contains(['[', ']']) && !label.chars().any(char::is_whitespace)
 }
 
-pub fn unused_label(source: &str) -> String {
-    use std::hash::{BuildHasher, RandomState};
-    // Keep generated Markdown labels compact and independent of insertion
-    // order. Check orphan references too, before attaching a new definition.
-    let random = RandomState::new();
-    let folded = source.to_ascii_lowercase();
-    for attempt in 0_u64.. {
-        let id = format!("n{:012x}", random.hash_one(attempt) >> 16);
-        if !folded.contains(&format!("[^{id}]")) {
-            return id;
-        }
+pub(crate) fn unused_label(doc: &crate::document::Document) -> String {
+    // Scan the current source, including orphan references and unused definitions.
+    // The parsed blocks can lag behind the editor or omit incomplete notes.
+    let markers = doc
+        .text
+        .split("[^")
+        .skip(1)
+        .filter_map(|tail| tail.split_once(']').map(|(label, _)| label));
+    // Keep saved keys reserved even when a newer placement value is unknown
+    // to this build and the settings reader has left it in the metadata.
+    let saved = doc
+        .metadata_field("notes")
+        .and_then(|notes| notes.get("overrides"))
+        .and_then(|map| map.as_object())
+        .into_iter()
+        .flat_map(|map| map.keys());
+    let reserved = doc.settings.notes.overrides.keys().chain(saved);
+    let used: std::collections::HashSet<_> = markers
+        .chain(reserved.map(String::as_str))
+        .filter_map(|label| {
+            let digits = label.strip_prefix(['n', 'N'])?;
+            if digits.starts_with(['0', '+']) {
+                return None;
+            }
+            digits.parse::<usize>().ok()
+        })
+        .collect();
+    // Continue the short sequence. Long user labels and old all-decimal
+    // random IDs reserve their own numbers without making new labels long.
+    let mut next = used
+        .iter()
+        .copied()
+        .filter(|&n| n < 10_000)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    while used.contains(&next) {
+        next += 1;
     }
-    unreachable!()
+    format!("n{next}")
 }
 
 pub fn resolve(blocks: &mut Vec<Block>, source: &str, path: Option<&Path>) {
@@ -213,4 +240,40 @@ fn piece(span: &Span, start: usize, end: usize) -> Span {
         start..(start + piece.text.chars().count()).min(source.end)
     });
     piece
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unused_label;
+    use crate::document::{Document, NotePlacement};
+
+    #[test]
+    fn note_names_reserve_orphans_definitions_and_saved_positions() {
+        let mut doc = Document::from_markdown(
+            "<!-- linje:document\n{\"notes\":{\"overrides\":{\"n1\":\"chapter\"}}}\n-->\n\nText[^source].\n\n[^source]: Original.",
+        );
+        assert_eq!(unused_label(&doc), "n2");
+        doc.text.push_str("\n\nMissing[^N3].");
+        assert_eq!(unused_label(&doc), "n4");
+        doc.text.push_str("\n\n[^n4]: Unused.");
+        assert_eq!(unused_label(&doc), "n5");
+        doc.settings
+            .notes
+            .set_placement("n5", NotePlacement::Document);
+        assert_eq!(unused_label(&doc), "n6");
+        let future = Document::from_markdown(
+            "<!-- linje:document\n{\"notes\":{\"overrides\":{\"N1\":\"future\"}}}\n-->\n\nText.",
+        );
+        assert_eq!(unused_label(&future), "n2");
+    }
+
+    #[test]
+    fn note_names_stay_short_beside_old_and_custom_labels() {
+        let mut doc = Document::from_markdown(
+            "[^n8a3f92bc104e] [^n123456789012] [^n000000000003] [^n20260101] [^N1a] [^1] [^n18446744073709551615]",
+        );
+        assert_eq!(unused_label(&doc), "n1");
+        doc.text.push_str(" [^n9999] [^N10000]");
+        assert_eq!(unused_label(&doc), "n10001");
+    }
 }

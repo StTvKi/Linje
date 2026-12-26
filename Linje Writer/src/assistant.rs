@@ -76,7 +76,7 @@ pub fn serve() -> io::Result<()> {
         version: env!("CARGO_PKG_VERSION"),
         instructions: "Linje Writer creates standalone Markdown documents and PDFs. For a writing request, you draft the requested prose in Markdown and pass it as source. No existing file or Binder project is needed. \
             Start with guide. Use native styles, headings, contents, notes and page fields. Reuse metadata such as {pdf.author} in headers and footers. Check details.field_suggestions and preserve intentional fixed wording. \
-            Use inspect_document, validate and preview. Create a requested .md with save_document and use that path and revision for export_pdf. For edits preserve the linje:document comment and use patch_document with revision.",
+            Use inspect_document, validate and preview. Create a requested .md with save_document and use that path and revision for export_pdf. For edits preserve the linje:document comment and use patch_document with revision. Keep existing note labels and their placement overrides. Choose an unused label for each new note.",
         catalog: EDITOR.catalog(),
         call: |root, name, args| EDITOR.call(root, name, args),
     }

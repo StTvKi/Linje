@@ -1408,7 +1408,7 @@ fn note_insertion_and_conversion_share_the_document_history() {
     editor.insert_markdown(&ctx, toolbar::InsertAction::Note(NotePlacement::Document));
     frame(&mut editor, vec![]);
     let inserted = editor.tab.document.text.clone();
-    assert!(inserted.starts_with("Øvelse[^n"));
+    assert_eq!(inserted, "Øvelse[^n1] i noter.\n\n[^n1]: ");
     frame(
         &mut editor,
         vec![egui::Event::Text("Les også **å**.".into())],

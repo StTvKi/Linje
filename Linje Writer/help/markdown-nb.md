@@ -65,6 +65,8 @@ En opplysning[^kilde]. En forklaring[^mer].
 
 Bruk en overskrift som `## Resultater` som lenkemål. I en Binder-bok må målkapitlet være med. Flytt bildemappen sammen med Markdown-filen. Teksten i hakeparentesene er alternativ tekst. Uten egen bildetekst viser Linje Writer også beskrivelsen under bildet. Tomme hakeparenteser markerer dekor.
 
+**Noter** lager korte navn som `[^n1]`. Du kan også velge egne navn når du skriver en ny note selv. Rediger teksten etter kolon og behold navnet, siden det knytter henvisningene til noteteksten og eventuell egen plassering.
+
 Sett markøren i `[^mer]` og velg **Avanserte innstillinger → Noter → Valgt note → Dokumentslutt** for å kombinere fotnoter og sluttnoter. Behold etiketten når du flytter henvisningen.
 
 Med fortløpende nummerering og fotnoter nederst på siden som standard viser eksempelet nå **1** og **i**. Flytt en henvisning og se hvordan forhåndsvisningen oppdateres. En overskrift som `# Resultater` starter et nytt kapittel for kapittelnoter.
