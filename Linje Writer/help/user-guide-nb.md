@@ -87,7 +87,16 @@ Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter 
 
 Du kan ha **Dokumentstil**, **Topptekst og bunntekst** og **Avanserte innstillinger** åpne samtidig.
 
-Velg **Oppsett og eksport → Dokumentstil → Nummerer overskrifter**. Avslutt en overskrift med `{-}` for å utelate nummeret på den og underoverskriftene. For eksempel blir `# Forord {-}` stående i innholdsfortegnelsen. Nummereringen fortsetter ved neste overskrift på samme eller høyere nivå.
+Velg **Oppsett og eksport → Dokumentstil → Nummerer overskrifter**. Avslutt en overskrift med `{-}` for å hoppe over den i nummereringen. Underoverskriftene får neste ledige nummer under nærmeste nummererte overskrift på høyere nivå. Finnes det ingen slik overskrift, får de nummer på øverste nivå. Overskriften står fortsatt i innholdsfortegnelsen.
+
+```text
+# Testplan
+## Innledning {-}
+### Formål
+## Strategi
+```
+
+Her får **Testplan** nummer 1, **Innledning** står uten nummer, **Formål** får 1.1 og **Strategi** får 1.2. **Formål** er fortsatt en overskrift på nivå tre.
 
 **Eksporter PDF** nederst i panelet lager alltid en vanlig PDF. Med pilen ved siden av kan du velge **PDF**, **PDF/A-2b** for arkivering, **PDF/X-4** for trykk eller **Word-dokument**. Valget gjelder bare denne eksporten.
 
@@ -121,7 +130,7 @@ Velg **Tittelside** til venstre. Fyll inn tittel, undertittel og tilleggstekst, 
 
 Klikk på linjen i kildeteksten for å redigere en tittelside eller innholdsfortegnelse. Klikk på verktøyet som har fått en blyant. Velg **Oppdater** eller **Avbryt**. Linje Writer lagrer tittelfeltene i `linje:document`. Sett tilbake linjen med samme nummer for å hente tilbake en fjernet side.
 
-Avslutt en overskrift med `{-toc}` for å utelate bare den overskriften fra alle innholdsfortegnelser. Underoverskrifter, nummerering, disposisjon og PDF-bokmerker beholdes. Bruk `# Forord {-} {-toc}` for å utelate både nummer og oppføring.
+Avslutt en overskrift med `{-toc}` for å utelate bare den overskriften fra alle innholdsfortegnelser. Underoverskrifter, nummerering, disposisjon og PDF-bokmerker beholdes. Bruk begge i valgfri rekkefølge, som i `# Forord {-} {-toc}` eller `# Forord {-toc} {-}`.
 
 Alle sider telles. På sider som bare har en plassert innholdsfortegnelse, gjelder valgene for innholdsfortegnelsen under **Topptekst og bunntekst**. Sider som også har brødtekst, beholder vanlige felt. Genererte tittelsider følger egne valg. PDF-forsider har ingen slike felt.
 

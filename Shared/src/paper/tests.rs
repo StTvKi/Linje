@@ -1077,7 +1077,10 @@ fn outline_contents_and_anchors_follow_selective_numbering() {
             }
         );
         assert_eq!(paper.outline[3].title, "References");
-        assert_eq!(paper.outline[4].title, "Sources");
+        assert_eq!(
+            paper.outline[4].title,
+            if numbered { "2  Sources" } else { "Sources" }
+        );
         assert_eq!(paper.outline[4].level, 2);
         let pdf = paper.pdf().unwrap();
         let contents = crate::native::pdf_page_text(&pdf, 0);
@@ -2799,6 +2802,62 @@ fn placed_pages_keep_real_numbers_and_independent_margins() {
                 "{i}: {text}"
             );
         }
+    }
+}
+
+#[test]
+fn heading_flags_are_local_across_page_breaks_and_contents_lists() {
+    for flags in ["{-} {-toc}", "{-toc} {-}"] {
+        let text = format!(
+            "# Plan {{-toc}}\n\n<!-- linje:contents local 3 | Overview -->\n\n## Intro {{-}}\n\n### Purpose\n\n<!-- linje:pagebreak -->\n\n## Strategy\n\n# Notes {flags}\n\n## Scope\n\n# End"
+        );
+        let paper = compose(
+            &text,
+            Settings {
+                numbered_headings: true,
+                contents: true,
+                contents_depth: crate::document::ContentsDepth::ALL[2],
+                ..Default::default()
+            },
+        );
+        let titles: Vec<_> = paper
+            .outline
+            .iter()
+            .map(|h| (h.level, h.title.as_str()))
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                (1, "1  Plan"),
+                (2, "Intro"),
+                (3, "1.1  Purpose"),
+                (2, "1.2  Strategy"),
+                (1, "Notes"),
+                (2, "2  Scope"),
+                (1, "3  End")
+            ]
+        );
+        let links = |page: usize| {
+            paper.pages[page]
+                .0
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Jump { heading, .. } => Some(*heading),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(links(0), [1, 2, 3, 5, 6]);
+        assert_eq!(links(1), [1, 2, 3]);
+        let pdf = paper.pdf().unwrap();
+        let toc = crate::native::pdf_page_text(&pdf, 0);
+        assert!(
+            toc.contains("Purpose")
+                && toc.contains("Scope")
+                && !toc.contains("Plan")
+                && !toc.contains("Notes"),
+            "{toc}"
+        );
     }
 }
 

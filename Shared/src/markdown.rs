@@ -638,10 +638,11 @@ fn finish_blocks(
     blocks
 }
 
-// A numbered heading takes the next number from its closest semantic parent.
+// Only numbered ancestors supply prefixes. Keep the source ranks intact for
+// contents, links and bookmarks, even when a heading skips the counter.
 pub fn number_headings(blocks: &mut [Block]) {
     let mut root_count = 0;
-    let mut parents = Vec::<(usize, Option<String>, usize)>::new();
+    let mut parents = Vec::<(usize, String, usize)>::new();
     for block in blocks {
         let BlockKind::Heading(level) = block.kind else {
             continue;
@@ -649,19 +650,19 @@ pub fn number_headings(blocks: &mut [Block]) {
         while parents.last().is_some_and(|parent| parent.0 >= level) {
             parents.pop();
         }
-        let number = if block.omit_heading_number {
-            None
-        } else if let Some((_, prefix, children)) = parents.last_mut() {
-            prefix.as_ref().map(|prefix| {
-                *children += 1;
-                format!("{prefix}.{children}")
-            })
+        if block.omit_heading_number {
+            block.heading_number = None;
+            continue;
+        }
+        let number = if let Some((_, prefix, children)) = parents.last_mut() {
+            *children += 1;
+            format!("{prefix}.{children}")
         } else {
             root_count += 1;
-            Some(root_count.to_string())
+            root_count.to_string()
         };
         parents.push((level, number.clone(), 0));
-        block.heading_number = number;
+        block.heading_number = Some(number);
     }
 }
 
@@ -1418,7 +1419,7 @@ mod tests {
 
 ## Appendix {-}
 
-### Hidden
+### Included
 
 ## Next
 
@@ -1447,20 +1448,20 @@ Setext title {-}
             headings,
             [
                 (1, "Préface", None),
-                (2, "Under preface", None),
+                (2, "Under preface", Some("1")),
                 (1, "Introduction", None),
-                (3, "Under introduction", None),
-                (1, "Main", Some("1")),
-                (3, "Skipped level", Some("1.1")),
-                (2, "Earlier level", Some("1.2")),
-                (3, "Child", Some("1.2.1")),
+                (3, "Under introduction", Some("2")),
+                (1, "Main", Some("3")),
+                (3, "Skipped level", Some("3.1")),
+                (2, "Earlier level", Some("3.2")),
+                (3, "Child", Some("3.2.1")),
                 (2, "Appendix", None),
-                (3, "Hidden", None),
-                (2, "Next", Some("1.3")),
+                (3, "Included", Some("3.3")),
+                (2, "Next", Some("3.4")),
                 (2, "Setext title", None),
-                (1, "Literal {-}", Some("2")),
-                (1, "Escaped {-}", Some("3")),
-                (1, "{-} in the middle", Some("4")),
+                (1, "Literal {-}", Some("4")),
+                (1, "Escaped {-}", Some("5")),
+                (1, "{-} in the middle", Some("6")),
             ]
         );
         assert!(

@@ -47,7 +47,7 @@ Save a new or recovered file manually first. Auto Save updates an eligible file 
 
 Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.
 
-Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip numbering for its section or `{-toc}` to omit that heading from all contents lists. Combine them as `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
+Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering or `{-toc}` to omit that heading from all contents lists. Use both in either order, as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
 
 ## Word export
 

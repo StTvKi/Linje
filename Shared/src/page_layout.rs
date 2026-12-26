@@ -844,8 +844,8 @@ fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> 
         help(
             ui,
             tr(
-                "End a heading with {-} to leave its section unnumbered.",
-                "Avslutt overskriften med {-} for en unummerert del.",
+                "End a heading with {-} to skip its number only.",
+                "Bruk {-} til slutt for å hoppe over bare denne overskriften i nummereringen.",
             ),
         );
     }
@@ -1903,11 +1903,7 @@ mod tests {
             test.panel.sync_markers(1, &blocks);
             test.render(vec![]);
             let output = test.render(vec![]).0;
-            let hint = label(
-                &output,
-                "End a heading with {-} to leave its section unnumbered.",
-            )
-            .unwrap();
+            let hint = label(&output, "End a heading with {-} to skip its number only.").unwrap();
             assert!(label(&output, "Number headings").unwrap().bottom() <= hint.top());
             assert!(hint.bottom() <= label(&output, "Header & Footer").unwrap().top());
             for name in [

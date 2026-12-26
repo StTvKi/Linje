@@ -134,7 +134,16 @@ To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. F
 
 Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing, **Margins** for page edges or **Notes** for placement and numbering. Opening a section closes the previous one.
 
-To number headings, choose **Layout & Export → Document Style → Number headings**. End a heading with `{-}` to leave it and its subheadings unnumbered. For example, `# Preface {-}` stays in the table of contents. Numbering resumes at the next heading of the same or higher rank.
+To number headings, choose **Layout & Export → Document Style → Number headings**. End a heading with `{-}` to skip just that heading in the count. Its subheadings take the next number under the nearest numbered ancestor, or start at the top level if there is none. The heading stays in the table of contents.
+
+```text
+# Test plan
+## Introduction {-}
+### Purpose
+## Strategy
+```
+
+Here **Test plan** is 1, **Introduction** has no number, **Purpose** is 1.1 and **Strategy** is 1.2. **Purpose** remains a level-three heading.
 
 ### Place title pages and contents in the text
 
@@ -156,7 +165,7 @@ Choose **Title page** on the left. Enter a title, subtitle and details. For a de
 
 To edit either element, click its line in **Source**. Click the tool with the pencil and choose **Update** when ready. **Cancel** discards the draft. Linje Writer stores title page fields in `linje:document`, so restoring the line with the same number restores the page.
 
-End a heading with `{-toc}` to omit just that heading from all contents lists. Its subheadings, number, Outline entry and PDF bookmark remain. Combine both options as in `# Preface {-} {-toc}`. Link to it with `[Preface](#preface)`.
+End a heading with `{-toc}` to omit just that heading from all contents lists. Its subheadings, number, Outline entry and PDF bookmark remain. Use both in either order, as in `# Preface {-} {-toc}` or `# Preface {-toc} {-}`. Link to it with `[Preface](#preface)`.
 
 All pages count. Pages containing only manually placed contents follow the contents switches in **Header & Footer**. Mixed pages keep the normal document fields. Generated title pages have their own switches. Linked PDF covers never receive running fields.
 

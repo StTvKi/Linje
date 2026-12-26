@@ -12,7 +12,7 @@ Leave a blank line between paragraphs. Use heading levels to organize the docume
 ### Subsection
 ```
 
-Turn on **Number headings** under **Layout & Export → Document Style**. Use `{-}` to omit numbering for a heading and its subheadings. Use `{-toc}` to exclude one heading from contents lists. Combine them as `# Preface {-} {-toc}`. The heading remains in Outline and PDF bookmarks.
+Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering. Its subheadings still count. Use `{-toc}` to exclude one heading from contents lists. Combine them in either order, as in `# Preface {-toc} {-}`. The heading remains in Outline and PDF bookmarks.
 
 ```text
 # Preface {-}

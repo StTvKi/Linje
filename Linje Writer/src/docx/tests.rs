@@ -295,6 +295,24 @@ fn report() -> Document {
 }
 
 #[test]
+fn skipped_heading_numbers_match_the_cached_word_contents() {
+    let mut doc = Document::from_markdown(
+        "# Plan {-toc}\n\n## Intro {-}\n\n### Purpose\n\n## Strategy\n\n# End {-toc} {-}\n\n## More",
+    );
+    doc.settings.numbered_headings = true;
+    doc.settings.contents = true;
+    doc.settings.contents_depth = ark_desktop::document::ContentsDepth::ALL[2];
+    let bytes = export(&doc, Some("en")).unwrap();
+    let xml = xml_part(&bytes, "word/document.xml");
+    for label in ["1.1", "1.2", "2"] {
+        assert_eq!(xml.matches(&format!(">{label} </w:t>")).count(), 2);
+    }
+    assert_eq!(xml.matches(">1 </w:t>").count(), 1);
+    assert_eq!(xml.matches(">Intro</w:t>").count(), 2);
+    assert!(!xml.contains("{-"));
+}
+
+#[test]
 fn individual_list_fields_and_excluded_styles_are_written_to_word() {
     let doc = Document::from_markdown(
         "<!-- linje:contents 1 | First -->\n\n# Main\n\n<!-- linje:contents local 3 | Second -->\n\n## Private {-toc}\n\n### Child\n\n# Final {-toc} {-}",
