@@ -11,7 +11,7 @@ for pattern in (
     ".cargo/config.toml", "Cargo.toml", "Cargo.lock", "BYGG.cmd", "Bygg.ps1",
     "test.sh", "build.sh", "packaging/make-icns.py", "packaging/make-icons.py",
     "packaging/macos_install.py", "packaging/test_macos_install.py", "packaging/test_mcp.py",
-    "packaging/windows-source.py", "packaging/notices.rs", "packaging/resources.rs",
+    "packaging/windows-source.py", "packaging/notices.rs", "packaging/release.rs", "packaging/resources.rs",
     "packaging/app.manifest", "packaging/audit.py", "packaging/test_audit.py",
     "packaging/test_documentation.py", "packaging/test_docx.py", "packaging/prepare-cmaps.py",
     "Shared/palette.json", "Shared/build.rs",

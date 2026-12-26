@@ -29,6 +29,10 @@ Install the audit tool with `cargo install cargo-audit --version 0.23.0 --locked
 
 The separate **Dependency security** workflow runs weekly on the default branch, on manual dispatch and on dependency or audit changes in pull requests and pushes to `main`. It uses a Linux runner with read-only access. It checks the full lockfile against Cargo's dependency graphs for Apple Silicon, Intel Macs and Windows x64, including build dependencies, tests and optional features. Vulnerabilities and unsound dependencies in those graphs fail the check. Review maintenance warnings, yanked packages and findings for other targets in the log. The workflow does not run desktop applications or publish packages.
 
+### Build paths in distribution packages
+
+Use `./build.sh` or `.\BYGG.cmd` to create packages for sharing. Both scripts use [the release helper](packaging/release.rs) to replace local home, workspace and Rust toolchain paths in compiler output. They check the executable extracted from each ZIP for remaining build paths before installing the package in `dist`. If the check fails, review custom Rust flags and dependencies that embed absolute paths. Direct `cargo build` commands skip these packaging steps.
+
 ## macOS 13 or later
 
 Install Xcode Command Line Tools and Python 3. Build one application or run `./build.sh` for all four.

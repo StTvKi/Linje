@@ -25,6 +25,7 @@ function Invoke-Checked {
 }
 
 $noticeTool = $null
+$releaseTool = $null
 Push-Location -LiteralPath $PSScriptRoot
 try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Linje krever 64-bit Windows.' }
@@ -69,7 +70,7 @@ try {
     }
     $common = @('--locked','--manifest-path',$manifest,'--target',$target)
     Invoke-Checked cargo.exe @('fmt','-p',$package,'-p','ark-desktop','-p','ark-core','--check')
-    Invoke-Checked rustfmt.exe @('--edition','2024','--check','packaging/notices.rs')
+    Invoke-Checked rustfmt.exe @('--edition','2024','--check','packaging/notices.rs','packaging/release.rs')
     try {
         Invoke-Checked cargo.exe (@('fetch') + $common)
     } catch {
@@ -82,7 +83,9 @@ try {
     if ($Product -eq 'Linje Binder') {
         Invoke-Checked cargo.exe (@('test') + $common + @('-p',$package,'--all-features','language_and_date_formats','--','--ignored'))
     }
-    Invoke-Checked cargo.exe (@('build') + $common + @('-p',$package,'--release'))
+    $releaseTool = Join-Path $env:CARGO_TARGET_DIR ("release-" + [Guid]::NewGuid().ToString('N') + ".exe")
+    Invoke-Checked rustc.exe @('--edition=2024','-O','packaging/release.rs','-o',$releaseTool)
+    Invoke-Checked $releaseTool @('build',$sysroot,$target,'--manifest-path',$manifest,'--target',$target,'-p',$package)
     $noticeTool = Join-Path $env:CARGO_TARGET_DIR ("notices-" + [Guid]::NewGuid().ToString('N') + ".exe")
     Invoke-Checked rustc.exe @('--edition=2024','packaging/notices.rs','-o',$noticeTool)
     $null = New-Item -ItemType Directory -Path $dist -Force
@@ -167,6 +170,7 @@ try {
             throw "Feil i ZIP-filen for $copy."
         }
     }
+    Invoke-Checked $releaseTool @('check',$sysroot,(Join-Path $check "$Product\$Product.exe"))
     Move-Item -LiteralPath $zip -Destination (Join-Path $dist "$name.zip") -Force
     # Keep only the verified package in dist, even after a version change.
     $previous = Join-Path $env:CARGO_TARGET_DIR ("previous-" + [Guid]::NewGuid().ToString('N'))
@@ -180,9 +184,10 @@ try {
     Write-Host "Ferdig. Pakk ut ZIP-filen og start $Product.exe" -ForegroundColor Green
     Write-Host "Pakke i $dist\$name.zip"
 } finally {
-    if ($noticeTool) {
-        Remove-Item -LiteralPath $noticeTool -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath ([IO.Path]::ChangeExtension($noticeTool, 'pdb')) -Force -ErrorAction SilentlyContinue
+    foreach ($tool in @($noticeTool, $releaseTool)) {
+        if (!$tool) { continue }
+        Remove-Item -LiteralPath $tool -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath ([IO.Path]::ChangeExtension($tool, 'pdb')) -Force -ErrorAction SilentlyContinue
     }
     Pop-Location
 }

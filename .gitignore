@@ -181,6 +181,7 @@
 !/packaging/make-icons.py
 !/packaging/prepare-cmaps.py
 !/packaging/notices.rs
+!/packaging/release.rs
 !/packaging/resources.rs
 !/packaging/windows-source.py
 
