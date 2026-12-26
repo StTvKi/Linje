@@ -840,6 +840,20 @@ impl Document {
         values
     }
 
+    /// A placement stored by another version may not be represented in the
+    /// editable settings. Renaming its key would detach it from the note.
+    pub fn has_unknown_note_position(&self, id: &str) -> bool {
+        self.metadata_field("notes")
+            .and_then(|notes| notes.get("overrides"))
+            .and_then(Value::as_object)
+            .is_some_and(|positions| {
+                positions.keys().any(|key| {
+                    key.to_lowercase() == id
+                        && (key != id || !self.saved_settings.notes.overrides.contains_key(key))
+                })
+            })
+    }
+
     /// Read an extension in the existing Markdown comment without interpreting it.
     pub fn metadata_field(&self, key: &str) -> Option<&Value> {
         self.metadata.as_ref()?.get(key)

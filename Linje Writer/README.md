@@ -33,7 +33,7 @@ For English menus and Norwegian spelling and callout titles, keep the display la
 
 Enable **Open documents in tabs** in Settings or use **View → Tab Bar** for the current window. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
 
-Choose **Notes** to insert a note. In **Layout & Export → Advanced Settings → Notes**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
+Choose **Notes** to insert a note. Place the caret in a note or reference and click the pencil on **Notes** to rename or move it. In **Notes → Note Settings…**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
 
 Choose **File → Save As…** to save a copy or replace an existing file after confirmation. Open previously saved templates under **New from Template… → My Templates**.
 

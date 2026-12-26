@@ -132,7 +132,7 @@ To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. F
 - `{pdf.author}`, `{pdf.organization}`, `{pdf.subject}`, `{pdf.keywords}`, `{pdf.copyright}`, `{pdf.number}` and `{pdf.revision}` show the corresponding values. An empty field leaves surrounding text intact.
 - Type `{{pdf.author}` to print `{pdf.author}` literally.
 
-Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing, **Margins** for page edges or **Notes** for placement and numbering. Opening a section closes the previous one.
+Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing or **Margins** for page edges. Opening a section closes the previous one.
 
 To number headings, choose **Layout & Export → Document Style → Number headings**. End a heading with `{-}` to skip just that heading in the count. Its subheadings take the next number under the nearest numbered ancestor, or start at the top level if there is none. The heading stays in the table of contents.
 
@@ -200,20 +200,22 @@ Use **Help → Markdown Cheat Sheet** for copyable examples. Start with headings
 
 ## Footnotes and endnotes
 
-Choose **Notes** on the left. **Note Settings…** opens the **Notes** section directly. Pick **Footnote**, **Endnote · Chapter** or **Endnote · Document**. The default comes first. Linje Writer inserts a reference at the caret and takes you to the definition at the end of the Markdown. Type the note there. Undoing the insertion removes both parts together.
+Choose **Notes** on the left. Pick **Footnote**, **Endnote · Chapter** or **Endnote · Document**. The default comes first. Linje Writer inserts a reference at the caret and takes you to the definition at the end of the Markdown. Type the note there. Undoing the insertion removes both parts together.
 
-In **Layout & Export → Advanced Settings → Notes**, set **Default position** and **Numbering** for this document. The default is continuous numbering with footnotes at the bottom of the reference page. Long notes continue on the next column or page. A top-level heading (`#`) starts a chapter. Chapter notes appear before the next chapter. Document notes follow the last chapter.
+Place the caret in a reference or its note text. Click the pencil on **Notes** to open **Edit Note**. Change **Note name** or **Position** and choose **Update**. Enter just the name, for example `source`. Writer updates every reference, the definition and the saved position together. One **Undo** reverses the change.
 
-- To convert one note, place the caret in its reference or definition and change **Current note**. **Use default for all notes** removes individual placements. The words and Markdown labels stay intact.
+Under **Entire document**, choose **Default position** and **Numbering**. You can also open **Notes → Note Settings…** with the caret outside a note. The default is continuous numbering with footnotes at the bottom of the reference page. Long notes continue on the next column or page. A top-level heading (`#`) starts a chapter. Chapter notes appear before the next chapter. Document notes follow the last chapter.
+
+- Choose **Default** under **Position** to let one note follow the document setting. **Use default for all notes** clears all individual positions when you choose **Update**.
 - Footnotes use 1, 2, 3 and endnotes use i, ii, iii. The first reference determines the number and position. Choose **Per page** or **Per chapter** to restart both series. A prefix such as **2·i** identifies page or chapter 2 when the collected notes need that context.
 - Hover over a reference in Preview to read the note. Click the reference to follow it and the note label to return to the first reference. The links also work in exported PDFs. In Markdown, hold **⌘** while clicking either marker.
 - New notes get short names such as `[^n1]` and `[^n2]`. The name stays with the note when you move text or change its position. The number in Preview and PDF can change. Existing notes keep their names.
 
 You can also write a new note by hand. Choose an unused name without spaces, for example `[^source]` in the text and `[^source]: Further reading.` at the end. Names are case-insensitive. You can refer to the same note several times.
 
-Edit the text after the colon freely. Keep the name in the definition and every reference. The document settings comment stores individual positions by name. If you rename a note manually throughout the text, check **Current note** as well. Otherwise the note may revert to the default position.
+Edit the text after the colon freely. Use the pencil to rename the note. Changing a name directly in Markdown can break references or leave the saved position under the old name.
 
-When moving a reference within a document, cut and paste the marker alone. When copying a note into another document, copy its definition as well. Give both markers a new matching label if that label is already in use, then check the position under **Advanced Settings → Notes**.
+When moving a reference within a document, cut and paste the marker alone. When copying a note into another document, copy its definition as well. Give both markers a new matching label if that label is already in use, then check **Position** in **Edit Note**.
 
 ## Edit a table, equation or diagram
 
@@ -305,7 +307,7 @@ The file uses one column even for Editorial. Callouts have square corners. Conte
 - Tasks become Word checkboxes. Readers without checkbox support may display the saved state as a symbol.
 - Heading numbers, calculated results, dates, filenames and metadata in headers and footers become text. Page number and page count use Word fields. Callouts use a bold title in the document language.
 - The Word file can contain the title, author, subject, keywords and document number. Check **PDF metadata** and any values supplied by Binder before sharing.
-- Under **Advanced Settings → Notes**, combine footnotes with endnotes at either chapter end or document end. Choose one placement for all endnotes. Footnotes use numbers and endnotes use lower-case Roman numerals.
+- Use **Notes** to combine footnotes with endnotes at either chapter end or document end. Choose one placement for all endnotes. Footnotes use numbers and endnotes use lower-case Roman numerals.
 - Choose continuous numbering or restart by chapter. A chapter that follows chapter endnotes or a numbering restart begins on a new page. Per-page numbering requires footnotes with one reference each.
 - Repeating a note label creates a Word cross-reference to the first reference. Update the fields in Word after moving notes. If the recipient uses Apple Pages, choose only one note type. Pages can combine mixed notes into one sequence and the repeated numbers may no longer match.
 - Apple Pages can omit a footnote referenced inside a table cell. If the recipient uses Pages, put the reference in a sentence below the table or send a PDF. Linje Writer keeps the reference in the original cell when exporting to Word.

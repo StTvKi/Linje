@@ -84,6 +84,23 @@ impl Editor {
         else {
             return;
         };
+        if apply && let Some(element_editor::Editor::Note(draft)) = &mut self.tool_editor {
+            if !draft.is_current(self.tab.source_revision, &self.tab.document.settings.notes) {
+                self.error = Some(
+                    tr(
+                        "The document changed. Open Notes again.",
+                        "Dokumentet er endret. Åpne Noter på nytt.",
+                    )
+                    .into(),
+                );
+                self.tool_editor = None;
+                ctx.memory_mut(|m| m.request_focus(Self::text_id()));
+                return;
+            }
+            if !draft.prepare(&self.tab.document) {
+                return;
+            }
+        }
         let editor = self.tool_editor.take().unwrap();
         cover::folio::disconnect_linje(ctx);
         let id = Self::text_id();
@@ -106,6 +123,10 @@ impl Editor {
             *self.tab.document.settings.title_mut(number) = page;
             (number, imported)
         });
+        let note_caret = change.notes.take().map(|(settings, caret)| {
+            self.tab.document.settings.notes = settings;
+            caret
+        });
         let mut at = Self::caret(ctx);
         let changed = change.changes_text(&self.tab.document.text);
         if changed {
@@ -115,6 +136,10 @@ impl Editor {
                 &mut self.tab.document.text,
                 |text, before| {
                     let after = change.apply(text, before);
+                    if let Some(caret) = note_caret {
+                        at = caret;
+                        return writing::cursors(at..at);
+                    }
                     at = after.primary.index.0;
                     after
                 },
@@ -136,16 +161,42 @@ impl Editor {
 
     pub(super) fn insert_markdown(&mut self, ctx: &egui::Context, action: toolbar::InsertAction) {
         let id = Self::text_id();
-        if let toolbar::InsertAction::Editor(kind, template) = action {
-            self.parse_document();
-            match element_editor::Editor::open(
-                kind,
-                template,
-                &self.tab.document,
-                &self.tab.blocks,
-                Self::caret(ctx),
-                self.target(ctx),
-            ) {
+        let editor = match action {
+            toolbar::InsertAction::Editor(kind, template) => {
+                self.parse_document();
+                Some(element_editor::Editor::open(
+                    kind,
+                    template,
+                    &self.tab.document,
+                    &self.tab.blocks,
+                    Self::caret(ctx),
+                    self.target(ctx),
+                ))
+            }
+            toolbar::InsertAction::EditNote | toolbar::InsertAction::NoteSettings => {
+                let caret = Self::caret(ctx);
+                let note = if matches!(action, toolbar::InsertAction::EditNote) {
+                    let Some((note, _)) = self.note_at(caret) else {
+                        return;
+                    };
+                    Some(note)
+                } else {
+                    None
+                };
+                Some(
+                    element_editor::note::Draft::new(
+                        &self.tab.document,
+                        self.tab.source_revision,
+                        note,
+                        caret,
+                    )
+                    .map(|draft| element_editor::Editor::Note(Box::new(draft))),
+                )
+            }
+            _ => None,
+        };
+        if let Some(editor) = editor {
+            match editor {
                 Ok(editor) => {
                     self.tool_editor = Some(editor);
                     ctx.memory_mut(|m| m.stop_text_input());
@@ -165,17 +216,14 @@ impl Editor {
             });
         };
         match action {
-            toolbar::InsertAction::Editor(..) => unreachable!(),
+            toolbar::InsertAction::Editor(..)
+            | toolbar::InsertAction::EditNote
+            | toolbar::InsertAction::NoteSettings => unreachable!(),
             toolbar::InsertAction::Markdown(insertion) => {
                 edit(&|text, before| insertion.apply(text, before))
             }
             toolbar::InsertAction::Link => edit(&link),
             toolbar::InsertAction::List(task) => edit(&|text, before| list(text, before, task)),
-            toolbar::InsertAction::NoteSettings => {
-                self.show_page_layout(ctx, true);
-                self.tab.layout_panel.open_note_settings();
-                return;
-            }
             toolbar::InsertAction::Note(placement) => {
                 selection = writing::insert_note(ctx, id, &mut self.tab.document, placement);
             }

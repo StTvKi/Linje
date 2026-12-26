@@ -13,6 +13,7 @@ pub enum InsertAction {
     Link,
     LocalImage { copy: bool },
     Note(NotePlacement),
+    EditNote,
     NoteSettings,
     List(bool),
 }
@@ -125,6 +126,7 @@ fn callouts() -> [(&'static str, Insertion); 5] {
 pub fn insert_panel(
     root: &mut eframe::egui::Ui,
     active: Option<Element>,
+    on_note: bool,
     default_note: NotePlacement,
 ) -> Option<InsertAction> {
     sidebar::editor_rail(root, "markdown-tools")
@@ -243,6 +245,7 @@ pub fn insert_panel(
                     sidebar::group(ui);
                 }
                 let edit = match (tool, active) {
+                    (Icon::Footnote, _) if on_note => Some(tr("Edit Note", "Rediger note")),
                     (Icon::TitlePage, Some(Element::TitlePage)) => Some(tr("Edit Title Page", "Rediger tittelside")),
                     (Icon::Contents, Some(Element::Contents)) => Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse")),
                     (Icon::Table, Some(Element::Table)) => Some(tr("Edit Table", "Rediger tabell")),
@@ -257,6 +260,7 @@ pub fn insert_panel(
                 let hint = edit.unwrap_or(hint);
                 let button = egui::Button::new("").frame(false).min_size(size);
                 let direct = match tool {
+                    Icon::Footnote if on_note => Some(InsertAction::EditNote),
                     Icon::Link => Some(InsertAction::Link),
                     Icon::TitlePage => Some(InsertAction::Editor(Element::TitlePage,None)),
                     Icon::Contents => Some(InsertAction::Editor(Element::Contents,None)),
@@ -310,12 +314,6 @@ pub fn insert_panel(
                                 choice = Some(InsertAction::NoteSettings);
                                 ui.close();
                             }
-                            ui.separator();
-                            let example = tr(
-                                "Choose a name in Markdown\nText[^source]\n[^source]: Note text\nKeep the name when editing.",
-                                "Velg et navn i Markdown\nTekst[^kilde]\n[^kilde]: Notetekst\nBehold navnet når du redigerer.",
-                            );
-                            ui.add(egui::Label::new(egui::RichText::new(example).size(12.).weak()).extend());
                         } else if matches!(tool, Icon::Image) {
                             if ui.button(tr("Choose Image…", "Velg bilde…")).clicked() {
                                 choice = Some(InsertAction::LocalImage { copy: false });
@@ -499,7 +497,7 @@ mod tests {
                         events,
                         ..Default::default()
                     },
-                    |root| action = insert_panel(root, Some(kind), NotePlacement::Page),
+                    |root| action = insert_panel(root, Some(kind), false, NotePlacement::Page),
                 );
             }
             assert!(
@@ -510,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn compact_note_menu_shows_an_example_and_keeps_the_default_first() {
+    fn compact_note_menu_keeps_the_default_first_and_settings_visible() {
         for dark in [false, true] {
             let ctx = egui::Context::default();
             crate::chrome::install(&ctx, dark);
@@ -525,7 +523,7 @@ mod tests {
                         screen_rect: Some(screen),
                         ..Default::default()
                     },
-                    |root| action = insert_panel(root, None, NotePlacement::Chapter),
+                    |root| action = insert_panel(root, None, false, NotePlacement::Chapter),
                 );
                 (output, action)
             };
@@ -561,9 +559,7 @@ mod tests {
             };
             let first = bounds("Endnote · Chapter");
             assert!(first.top() < bounds("Footnote").top());
-            let hint = bounds("[^source]:");
-            assert!(hint.top() > bounds("Note Settings…").bottom());
-            assert!(screen.contains_rect(hint));
+            assert!(screen.contains_rect(bounds("Note Settings…")));
             assert!(matches!(
                 click(first.center()),
                 Some(InsertAction::Note(NotePlacement::Chapter))
@@ -584,7 +580,7 @@ mod tests {
                     ..egui::RawInput::default()
                 },
                 |root| {
-                    assert!(insert_panel(root, None, NotePlacement::Page).is_none());
+                    assert!(insert_panel(root, None, false, NotePlacement::Page).is_none());
                     assert_eq!(root.available_rect_before_wrap().left(), 38.);
                 },
             );

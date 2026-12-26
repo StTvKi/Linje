@@ -163,9 +163,40 @@ fn link_tool_below_images_preserves_selected_text_and_undo() {
     assert_eq!(editor.tab.document.text, source);
 }
 
+fn click_tool(editor: &mut Editor, ctx: &egui::Context, label: &str) {
+    use egui::accesskit::{Action, ActionRequest};
+    accessible_frame(editor, ctx, vec![]);
+    let tree = accessible_frame(editor, ctx, vec![]);
+    let (id, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| {
+            n.label()
+                .is_some_and(|text| text == label || (label != "Insert" && text.starts_with(label)))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "Missing {label}: {:?}",
+                tree.nodes
+                    .iter()
+                    .filter_map(|(_, n)| n.label())
+                    .collect::<Vec<_>>()
+            )
+        });
+    accessible_frame(
+        editor,
+        ctx,
+        vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Click,
+            target_node: *id,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            data: None,
+        })],
+    );
+}
+
 #[test]
 fn structure_tools_use_drafts_and_the_selected_marker() {
-    use egui::accesskit::{Action, ActionRequest};
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -175,37 +206,7 @@ fn structure_tools_use_drafts_and_the_selected_marker() {
     doc.settings.title_mut(2).subtitle = "Øya".into();
     editor.replace_document(&ctx, doc).unwrap();
     editor.select_in_document(&ctx, 5..5, true);
-    let click = |editor: &mut Editor, label: &str| {
-        accessible_frame(editor, &ctx, vec![]);
-        let tree = accessible_frame(editor, &ctx, vec![]);
-        let (id, _) = tree
-            .nodes
-            .iter()
-            .find(|(_, n)| {
-                n.label().is_some_and(|text| {
-                    text == label || (label != "Insert" && text.starts_with(label))
-                })
-            })
-            .unwrap_or_else(|| {
-                panic!(
-                    "Missing {label}: {:?}",
-                    tree.nodes
-                        .iter()
-                        .filter_map(|(_, n)| n.label())
-                        .collect::<Vec<_>>()
-                )
-            });
-        accessible_frame(
-            editor,
-            &ctx,
-            vec![egui::Event::AccessKitActionRequest(ActionRequest {
-                action: Action::Click,
-                target_node: *id,
-                target_tree: egui::accesskit::TreeId::ROOT,
-                data: None,
-            })],
-        );
-    };
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     editor.show_page_layout(&ctx, false);
     click(&mut editor, "Insert a title page");
     assert!(editor.tool_editor.is_some());
@@ -1407,6 +1408,11 @@ fn note_insertion_and_conversion_share_the_document_history() {
     frame(&mut editor, vec![]);
     editor.insert_markdown(&ctx, toolbar::InsertAction::Note(NotePlacement::Document));
     frame(&mut editor, vec![]);
+    editor.layout_document();
+    assert!(
+        editor.note_at(Editor::caret(&ctx)).is_some(),
+        "new empty note"
+    );
     let inserted = editor.tab.document.text.clone();
     assert_eq!(inserted, "Øvelse[^n1] i noter.\n\n[^n1]: ");
     frame(
@@ -1785,4 +1791,69 @@ fn preview_performance() {
             samples.last().unwrap()
         );
     }
+}
+
+#[test]
+fn note_pencil_renames_references_and_placement_in_one_undo() {
+    use document::NotePlacement;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Å[^n1] og [^n2].\n\n# Øy[^N1]\n\n| A | B |\n|---|---|\n| Ø[^n1] | 2 |\n\n`[^n1]` og \\[^n1]\n\n[^N1]: Første **note**.\n\n[^n2]: Andre.";
+    let mut doc = Document::from_markdown(source);
+    doc.settings
+        .notes
+        .set_placement("n1", NotePlacement::Document);
+    doc.settings
+        .notes
+        .set_placement("n2", NotePlacement::Chapter);
+    editor.replace_document(&ctx, doc).unwrap();
+    editor.show_page_layout(&ctx, false);
+    let click = |editor: &mut Editor, name| click_tool(editor, &ctx, name);
+    editor.select_in_document(&ctx, 3..3, true);
+    click(&mut editor, "Edit Note");
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("N2".into())]);
+    click(&mut editor, "Update");
+    assert!(editor.tool_editor.is_some(), "reserved label");
+    click(&mut editor, "Use default for all notes");
+    click(&mut editor, "Cancel");
+    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.document.settings.notes.overrides.len(), 2);
+    let at = source[..source.find("Første").unwrap()].chars().count() + 2;
+    editor.select_in_document(&ctx, at..at, true);
+    click(&mut editor, "Edit Note");
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("Kilde-Ø".into())]);
+    click(&mut editor, "Update");
+    assert!(editor.tool_editor.is_none() && !editor.page_layout_open);
+    let expected = source
+        .replace("[^N1]", "[^Kilde-Ø]")
+        .replacen("[^n1]", "[^Kilde-Ø]", 2);
+    assert_eq!(editor.tab.document.text, expected);
+    editor.layout_document();
+    let (note, definition) = editor.note_at(Editor::caret(&ctx)).unwrap();
+    assert!(definition);
+    assert_eq!(note.id, "kilde-ø");
+    assert_eq!(note.references.len(), 3);
+    let saved = Document::from_markdown(&editor.tab.document.current_source().unwrap());
+    assert_eq!(saved.text, expected);
+    assert_eq!(
+        saved.settings.notes.placement_for("kilde-ø"),
+        NotePlacement::Document
+    );
+    assert_eq!(
+        saved.settings.notes.placement_for("n2"),
+        NotePlacement::Chapter
+    );
+    assert!(!saved.settings.notes.overrides.contains_key("n1"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(
+        editor.tab.document.settings.notes.placement_for("n1"),
+        NotePlacement::Document
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, expected);
+    assert_eq!(editor.tab.document.settings.notes, saved.settings.notes);
 }

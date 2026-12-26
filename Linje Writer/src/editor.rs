@@ -1221,6 +1221,7 @@ impl Editor {
             && let Some(action) = toolbar::insert_panel(
                 root,
                 self.target(ctx).map(|t| t.kind),
+                self.note_at(Self::caret(ctx)).is_some(),
                 self.tab.document.settings.notes.placement,
             )
         {
@@ -1678,9 +1679,6 @@ impl Editor {
             .layout_panel
             .sync_markers(self.tab.parsed_revision, &self.tab.blocks);
         self.tab.layout_panel.empty_source = self.tab.document.text.trim().is_empty();
-        self.tab.layout_panel.current_note = self
-            .note_at(Self::caret(ctx))
-            .map(|(note, _)| note.id.clone());
         let (change, export) = page_layout::show(
             root,
             &mut self.tab.document.settings,

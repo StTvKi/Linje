@@ -1,3 +1,4 @@
+pub use crate::footnotes::reserved_note_labels;
 use crate::locale::pick as tr;
 use std::ops::Range;
 use std::sync::{Arc, Weak};

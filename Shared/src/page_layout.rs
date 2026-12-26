@@ -7,8 +7,8 @@ use eframe::egui::{
 use crate::{
     Action, chrome,
     document::{
-        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, MarginFields, NoteNumbering,
-        NotePlacement, NoteSettings, PaperSize, Settings,
+        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, MarginFields, PaperSize,
+        Settings,
     },
     paper::{Ink, MarginIssue, MarginWarning, MarginWarnings, preview_color},
 };
@@ -112,7 +112,6 @@ pub struct PanelState {
     reveal_header_footer: bool,
     pub saved_control: crate::pdf::Metadata,
     advanced_open: bool,
-    pub current_note: Option<String>,
     advanced: DisclosureGroup<AdvancedSection>,
     reveal_advanced: bool,
 }
@@ -121,7 +120,6 @@ pub struct PanelState {
 enum AdvancedSection {
     Typography,
     Margins,
-    Notes,
     PdfMetadata,
 }
 
@@ -144,12 +142,6 @@ impl PanelState {
     pub fn open_header_footer(&mut self) {
         self.header_footer_open = true;
         self.reveal_header_footer = true;
-    }
-
-    pub fn open_note_settings(&mut self) {
-        self.advanced_open = true;
-        self.advanced = DisclosureGroup::with_open(AdvancedSection::Notes);
-        self.reveal_advanced = true;
     }
 }
 
@@ -703,21 +695,6 @@ fn settings(
                     changed |= page_margins(ui, options);
                 },
             );
-            if !notebook {
-                if reveal && sections.open == Some(AdvancedSection::Notes) {
-                    ui.scroll_to_cursor(Some(egui::Align::Min));
-                }
-                sections.section(
-                    ui,
-                    AdvancedSection::Notes,
-                    tr("Notes", "Noter"),
-                    false,
-                    |ui| {
-                        changed |=
-                            note_settings(ui, &mut options.notes, panel.current_note.as_deref());
-                    },
-                );
-            }
             if reveal && sections.open == Some(AdvancedSection::PdfMetadata) {
                 ui.scroll_to_cursor(Some(egui::Align::Min));
             }
@@ -1003,88 +980,6 @@ fn adaptive_row(
     } else {
         setting_row(ui, label, field)
     }
-}
-
-fn note_settings(ui: &mut egui::Ui, notes: &mut NoteSettings, current: Option<&str>) -> bool {
-    let placement = |ui: &mut egui::Ui, label: &str, selected: &mut NotePlacement| {
-        adaptive_row(ui, label, |ui| {
-            let previous = *selected;
-            let combo = egui::ComboBox::from_id_salt(label)
-                .width(SELECT_WIDTH + 12.)
-                .selected_text(selected.label())
-                .show_ui(ui, |ui| {
-                    for choice in NotePlacement::ALL {
-                        ui.selectable_value(selected, choice, choice.label());
-                    }
-                });
-            (combo.response, previous != *selected)
-        })
-    };
-    let mut changed = placement(
-        ui,
-        tr("Default position", "Standardplassering"),
-        &mut notes.placement,
-    );
-    changed |= adaptive_row(ui, tr("Numbering", "Nummerering"), |ui| {
-        let choices = [
-            (NoteNumbering::Continuous, tr("Continuous", "Fortløpende")),
-            (NoteNumbering::Page, tr("Per page", "Per side")),
-            (NoteNumbering::Chapter, tr("Per chapter", "Per kapittel")),
-        ];
-        let previous = notes.numbering;
-        let combo = egui::ComboBox::from_id_salt("note-numbering")
-            .width(SELECT_WIDTH + 12.)
-            .selected_text(choices.iter().find(|(n, _)| *n == previous).unwrap().1)
-            .show_ui(ui, |ui| {
-                for (choice, name) in choices {
-                    ui.selectable_value(&mut notes.numbering, choice, name);
-                }
-            });
-        (combo.response, previous != notes.numbering)
-    });
-    help(
-        ui,
-        tr(
-            "Footnotes use 1, 2, 3. Endnotes use i, ii, iii. Heading 1 starts a chapter.",
-            "Fotnoter bruker 1, 2, 3. Sluttnoter bruker i, ii, iii. Overskrift 1 starter et kapittel.",
-        ),
-    );
-    if let Some(id) = current {
-        let mut selected = notes.placement_for(id);
-        if placement(ui, tr("Current note", "Valgt note"), &mut selected) {
-            notes.set_placement(id, selected);
-            changed = true;
-        }
-        if notes.overrides.contains_key(id) {
-            help(
-                ui,
-                tr(
-                    "This position is saved under the note name. Keep the name when editing the text.",
-                    "Plasseringen er lagret på notens navn. Behold navnet når du redigerer teksten.",
-                ),
-            );
-        }
-    } else {
-        help(
-            ui,
-            tr(
-                "Place the caret in a reference or note to change just that note.",
-                "Sett markøren i en henvisning eller note for å flytte bare den noten.",
-            ),
-        );
-    }
-    if !notes.overrides.is_empty()
-        && ui
-            .button(tr(
-                "Use default for all notes",
-                "Bruk standard for alle noter",
-            ))
-            .clicked()
-    {
-        notes.overrides.clear();
-        changed = true;
-    }
-    changed
 }
 
 pub fn contents_depth_picker(
@@ -1845,13 +1740,7 @@ mod tests {
                 &["Document Style", "Header & Footer", "Advanced Settings"][..],
                 &["Style", "Paper size", "Header", "Footer", "Left"],
                 &["Title", "Author"],
-                &[
-                    "Document language",
-                    "Typography",
-                    "Margins",
-                    "Notes",
-                    "PDF metadata",
-                ],
+                &["Document language", "Typography", "Margins", "PDF metadata"],
             ] {
                 for &item in group {
                     assert!((left(item) - left(group[0])).abs() < 1., "{item}");
@@ -1866,39 +1755,6 @@ mod tests {
             ] {
                 assert!(label(&output, name).is_none());
             }
-        }
-    }
-
-    #[test]
-    fn note_options_are_reachable_in_both_themes() {
-        for dark in [false, true] {
-            let mut test = TestPanel::new(dark, 640., 780.);
-            test.panel.current_note = Some("one".into());
-            test.render(vec![]);
-            let output = test.render(vec![]).0;
-            assert!(label(&output, "Notes").is_none());
-            test.click(label(&output, "Advanced Settings").unwrap().center());
-            for _ in 0..30 {
-                test.render(vec![]);
-            }
-            let output = test.render(vec![]).0;
-            test.click(label(&output, "Notes").unwrap().center());
-            for _ in 0..30 {
-                test.render(vec![]);
-            }
-            for (before, after) in [("Continuous", "Per page"), ("Page bottom", "Chapter end")] {
-                let output = test.render(vec![]).0;
-                test.click(label(&output, before).unwrap().center());
-                let output = test.render(vec![]).0;
-                assert_eq!(
-                    test.click(label(&output, after).unwrap().center()).1,
-                    Some(Change::Layout)
-                );
-            }
-            assert_eq!(test.options.notes.numbering, NoteNumbering::Page);
-            let output = test.render(vec![]).0;
-            assert!(label(&output, "Current note").is_some());
-            assert!(label(&output, "Export PDF").is_some());
         }
     }
 
@@ -2002,7 +1858,7 @@ mod tests {
     }
 
     #[test]
-    fn note_and_advanced_disclosures_leave_style_editable() {
+    fn advanced_disclosures_leave_style_editable() {
         for dark in [false, true] {
             // Leave room to compare every open section in a single frame.
             let mut test = TestPanel::new(dark, 690., 1240.);
@@ -2046,16 +1902,10 @@ mod tests {
                     assert!(rect.top() > previous, "{name}");
                     previous = rect.bottom();
                 }
-                for name in [
-                    "Document language",
-                    "Typography",
-                    "Margins",
-                    "Notes",
-                    "PDF metadata",
-                ] {
+                for name in ["Document language", "Typography", "Margins", "PDF metadata"] {
                     assert_eq!(label(&output, name).is_some(), open, "{name}");
                 }
-                for name in ["Line spacing", "Top", "Bottom", "Default position"] {
+                for name in ["Line spacing", "Top", "Bottom", "Notes", "Default position"] {
                     assert!(label(&output, name).is_none(), "{name}");
                 }
                 assert!(label(&output, "Show on table of contents").is_none());
@@ -2067,7 +1917,7 @@ mod tests {
     }
 
     #[test]
-    fn advanced_subsections_are_nested_and_the_note_shortcut_reveals_the_selection() {
+    fn advanced_subsections_are_nested_and_mutually_exclusive() {
         for dark in [false, true] {
             let mut test = TestPanel::new(dark, 760., 1120.);
             let saved = test.options.clone();
@@ -2078,14 +1928,14 @@ mod tests {
             for (section, control) in [
                 ("Typography", "Body text"),
                 ("Margins", "Top"),
-                ("Notes", "Numbering"),
+                ("PDF metadata", "Author"),
             ] {
                 let output = test.render(vec![]).0;
                 let row = label(&output, section).unwrap();
                 assert!(row.left() > parent.left() && row.top() > parent.bottom());
                 assert_eq!(test.click(row.center()).1, None);
                 let output = test.render(vec![]).0;
-                for name in ["Body text", "Top", "Numbering"] {
+                for name in ["Body text", "Top", "Author"] {
                     assert_eq!(
                         label(&output, name).is_some(),
                         name == control,
@@ -2093,17 +1943,6 @@ mod tests {
                     );
                 }
             }
-            test.click(parent.center());
-            test.screen.set_height(470.);
-            test.panel.current_note = Some("one".into());
-            test.panel.open_note_settings();
-            for _ in 0..40 {
-                test.render(vec![]);
-            }
-            let output = test.render(vec![]).0;
-            assert!(label(&output, "Default position").is_some());
-            assert!(label(&output, "Current note").is_some());
-            assert!(label(&output, "Export PDF").is_some());
             assert_eq!(test.options, saved);
         }
     }

@@ -16,14 +16,17 @@ use eframe::egui::{
 };
 use std::ops::Range;
 
+pub mod note;
 mod structure;
 
 pub enum Editor {
+    Note(Box<note::Draft>),
     Structure(Box<structure::Draft>),
     Table(Box<TableEditor>),
     Graphic(Draft),
 }
 pub struct Change {
+    pub notes: Option<(crate::document::NoteSettings, usize)>,
     pub title: Option<(u32, crate::document::TitlePage)>,
     range: Option<Range<usize>>,
     source: String,
@@ -99,6 +102,7 @@ impl Editor {
 
     pub fn show(&mut self, ctx: &egui::Context, settings: &Settings) -> Option<bool> {
         match self {
+            Self::Note(d) => d.show(ctx),
             Self::Structure(d) => d.show(ctx, settings),
             Self::Table(t) => t.show(ctx),
             Self::Graphic(d) => d.show(ctx, settings),
@@ -106,6 +110,7 @@ impl Editor {
     }
     pub fn finish(self, text: &str) -> Option<Change> {
         let change = match self {
+            Self::Note(d) => return d.finish(text),
             Self::Structure(d) => return d.finish(text),
             Self::Table(t) => {
                 if !t.changed() {
@@ -113,6 +118,7 @@ impl Editor {
                 }
                 Change {
                     title: None,
+                    notes: None,
                     source: t.markdown(),
                     range: t.range,
                     block: true,
@@ -120,6 +126,7 @@ impl Editor {
             }
             Self::Graphic(d) => Change {
                 title: None,
+                notes: None,
                 source: d.markdown(),
                 range: d.range,
                 block: d.kind != Element::InlineMath,

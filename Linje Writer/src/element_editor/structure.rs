@@ -126,6 +126,7 @@ impl Draft {
             source.push_str("\n\n");
         }
         let change = Change {
+            notes: None,
             range: self.range,
             source,
             block: true,

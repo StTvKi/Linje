@@ -18,7 +18,7 @@ pub(crate) fn valid_label(label: &str) -> bool {
     !label.is_empty() && !label.contains(['[', ']']) && !label.chars().any(char::is_whitespace)
 }
 
-pub(crate) fn unused_label(doc: &crate::document::Document) -> String {
+pub fn reserved_note_labels(doc: &crate::document::Document) -> impl Iterator<Item = &str> {
     // Scan the current source, including orphan references and unused definitions.
     // The parsed blocks can lag behind the editor or omit incomplete notes.
     let markers = doc
@@ -35,8 +35,11 @@ pub(crate) fn unused_label(doc: &crate::document::Document) -> String {
         .into_iter()
         .flat_map(|map| map.keys());
     let reserved = doc.settings.notes.overrides.keys().chain(saved);
-    let used: std::collections::HashSet<_> = markers
-        .chain(reserved.map(String::as_str))
+    markers.chain(reserved.map(String::as_str))
+}
+
+pub(crate) fn unused_label(doc: &crate::document::Document) -> String {
+    let used: std::collections::HashSet<_> = reserved_note_labels(doc)
         .filter_map(|label| {
             let digits = label.strip_prefix(['n', 'N'])?;
             if digits.starts_with(['0', '+']) {
@@ -124,6 +127,24 @@ pub(crate) fn resolve_indexed(
             );
         }
     }
+    // Inline spans omit trailing spaces and Markdown delimiters. Include the
+    // final caret position, even for a freshly inserted empty definition.
+    let line_end = |block: &Block| {
+        let end = block
+            .spans
+            .iter()
+            .filter_map(|s| s.source.as_ref().map(|r| r.end))
+            .max()
+            .or(block.source_start)?;
+        let mut at = end.saturating_sub(1);
+        while characters
+            .get(at)
+            .is_some_and(|&byte| source.as_bytes()[byte] != b'\n')
+        {
+            at += 1;
+        }
+        Some(at)
+    };
     for (key, (index, prefix)) in definitions {
         let Some(number) = numbers.get(&key) else {
             continue;
@@ -131,6 +152,7 @@ pub(crate) fn resolve_indexed(
         let block = &mut blocks[index];
         block.kind = BlockKind::Footnote(*number);
         block.note_id = Some(key);
+        block.note_end = line_end(block);
         let first = &mut block.spans[0];
         let count = first.text[..prefix].chars().count();
         first.text.drain(..prefix);
@@ -151,6 +173,7 @@ pub(crate) fn resolve_indexed(
                 })
         {
             let continuation = blocks.remove(index + 1);
+            blocks[index].note_end = blocks[index].note_end.max(line_end(&continuation));
             let content: String = continuation
                 .spans
                 .iter()

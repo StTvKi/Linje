@@ -86,6 +86,7 @@ pub struct Block {
     /// Stable Markdown identity on a resolved definition. The numeric key in
     /// BlockKind and Span is only a local handle for this parse.
     pub note_id: Option<String>,
+    pub(crate) note_end: Option<usize>,
     /// Binder resolves per-file settings before joining independent namespaces.
     pub note_placement: Option<crate::document::NotePlacement>,
     pub kind: BlockKind,
@@ -122,6 +123,7 @@ impl Default for Block {
         Self {
             kind: BlockKind::Text,
             note_id: None,
+            note_end: None,
             note_placement: None,
             sheet: None,
             calculation_table: false,
@@ -340,12 +342,7 @@ impl Block {
     pub(crate) fn note_range(&self) -> Option<Range<usize>> {
         self.note_id.as_ref()?;
         let start = self.source_start?;
-        let end = self
-            .spans
-            .iter()
-            .filter_map(|s| s.source.as_ref().map(|r| r.end))
-            .max()
-            .unwrap_or(start);
+        let end = self.note_end?;
         Some(start..end + 1)
     }
 

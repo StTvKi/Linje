@@ -70,14 +70,14 @@ impl Notes {
                 .is_some_and(|position| position != placement)
             {
                 return Err(Error::other(tr(
-                    "Choose either chapter end or document end for all endnotes in Advanced Settings → Notes, or use PDF to keep both placements.",
-                    "Velg enten kapittelslutt eller dokumentslutt for alle sluttnoter under Avanserte innstillinger → Noter, eller bruk PDF for å beholde begge plasseringene.",
+                    "Choose either chapter end or document end for all endnotes in Notes, or use PDF to keep both placements.",
+                    "Velg enten kapittelslutt eller dokumentslutt for alle sluttnoter under Noter, eller bruk PDF for å beholde begge plasseringene.",
                 )));
             }
             if settings.numbering == NoteNumbering::Page {
                 return Err(Error::other(tr(
-                    "For Word endnotes, choose continuous or per-chapter numbering in Advanced Settings → Notes.",
-                    "For sluttnoter i Word velger du fortløpende nummerering eller nummerering per kapittel under Avanserte innstillinger → Noter.",
+                    "For Word endnotes, choose continuous or per-chapter numbering in Notes.",
+                    "For sluttnoter i Word velger du fortløpende nummerering eller nummerering per kapittel under Noter.",
                 )));
             }
             notes.end_ids.insert(id);
@@ -141,8 +141,8 @@ impl Notes {
         if let Some(label) = self.labels.get(&id) {
             if self.numbering == NoteNumbering::Page {
                 return Err(Error::other(tr(
-                    "For repeated Word note references, choose continuous or per-chapter numbering in Advanced Settings → Notes.",
-                    "For gjentatte notehenvisninger i Word velger du fortløpende nummerering eller nummerering per kapittel under Avanserte innstillinger → Noter.",
+                    "For repeated Word note references, choose continuous or per-chapter numbering in Notes.",
+                    "For gjentatte notehenvisninger i Word velger du fortløpende nummerering eller nummerering per kapittel under Noter.",
                 )));
             }
             self.has_repeats = true;

@@ -108,7 +108,7 @@ Velg **+** og et felt under **PDF-metadata** for å bruke en verdi fra PDF-egens
 - `{pdf.author}`, `{pdf.organization}`, `{pdf.subject}`, `{pdf.keywords}`, `{pdf.copyright}`, `{pdf.number}` og `{pdf.revision}` viser de tilsvarende verdiene. Teksten rundt et tomt felt blir stående.
 - Skriv `{{pdf.author}` for å vise selve teksten `{pdf.author}`.
 
-Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll og merknadstitler. Velg **Typografi** for skriftstørrelse og avstand, **Marger** for sidekantene eller **Noter** for plassering og nummerering. Når du åpner én del, lukkes den forrige.
+Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll og merknadstitler. Velg **Typografi** for skriftstørrelse og avstand eller **Marger** for sidekantene. Når du åpner én del, lukkes den forrige.
 
 ### Plasser tittelsider og innhold i teksten
 
@@ -160,20 +160,22 @@ Plasser markøren i et element for å åpne det med samme verktøy. Formler bruk
 
 ## Fotnoter og sluttnoter
 
-Velg **Noter** til venstre og deretter **Fotnote**, **Sluttnote · kapittel** eller **Sluttnote · dokument**. Standardvalget står først. **Noteinnstillinger…** åpner **Noter** direkte. Linje Writer setter inn en henvisning ved markøren og flytter deg til definisjonen nederst i Markdown-teksten. Skriv noten der. Når du angrer innsettingen, fjernes begge delene samtidig.
+Velg **Noter** til venstre og deretter **Fotnote**, **Sluttnote · kapittel** eller **Sluttnote · dokument**. Standardvalget står først. Linje Writer setter inn en henvisning ved markøren og flytter deg til definisjonen nederst i Markdown-teksten. Skriv noten der. Når du angrer innsettingen, fjernes begge delene samtidig.
 
-Under **Oppsett og eksport → Avanserte innstillinger → Noter** velger du **Standardplassering** og **Nummerering** for dokumentet. Som standard står fotnoter nederst på siden med henvisningen og nummereres fortløpende. Lange noter fortsetter i neste spalte eller på neste side. Overskrift på nivå 1 (`#`) starter et kapittel. Kapittelnoter står før neste kapittel. Dokumentnoter følger etter siste kapittel.
+Sett markøren i en henvisning eller i noteteksten. Klikk på blyanten på **Noter** for å åpne **Rediger note**. Endre **Notenavn** eller **Plassering** og velg **Oppdater**. Skriv bare navnet, for eksempel `kilde`. Writer oppdaterer alle henvisningene, definisjonen og den lagrede plasseringen sammen. Ett trykk på **Angre** tilbakestiller endringen.
 
-- Sett markøren i henvisningen eller definisjonen og endre **Valgt note** for å flytte én note. **Bruk standard for alle noter** fjerner individuelle plasseringer. Tekst og etiketter beholdes.
+Under **Hele dokumentet** velger du **Standardplassering** og **Nummerering**. Du kan også åpne **Noter → Noteinnstillinger…** når markøren står utenfor en note. Som standard står fotnoter nederst på siden med henvisningen og nummereres fortløpende. Lange noter fortsetter i neste spalte eller på neste side. Overskrift på nivå 1 (`#`) starter et kapittel. Kapittelnoter står før neste kapittel. Dokumentnoter følger etter siste kapittel.
+
+- Velg **Standard** under **Plassering** for å la én note følge dokumentets standardplassering. **Bruk standard for alle noter** fjerner alle individuelle plasseringer når du velger **Oppdater**.
 - Fotnoter bruker 1, 2, 3 og sluttnoter bruker i, ii, iii. Første henvisning bestemmer nummer og plassering. Velg **Per side** eller **Per kapittel** for å starte begge seriene på nytt. Et prefiks som **2·i** viser til side eller kapittel 2 når notene er samlet og trenger en slik presisering.
 - Hold pekeren over en henvisning i forhåndsvisningen for å lese noten. Klikk på henvisningen for å gå til noten og på notenummeret for å gå tilbake til første henvisning. Lenkene virker også i eksportert PDF. I Markdown kan du holde **⌘** inne mens du klikker på en av markørene.
 - Nye noter får korte navn som `[^n1]` og `[^n2]`. Navnet følger noten når du flytter tekst eller bytter notetype. Nummeret i forhåndsvisningen og PDF-en kan endre seg. Eldre noter beholder navnene sine.
 
 Du kan også skrive en ny note selv. Bruk et ledig navn uten mellomrom, for eksempel `[^kilde]` i teksten og `[^kilde]: Les mer her.` nederst. Store og små bokstaver regnes som like. Du kan vise til samme note flere ganger.
 
-Rediger gjerne teksten etter kolon. Behold navnet i alle henvisningene og i definisjonen. En egen plassering er lagret under navnet i dokumentkommentaren. Hvis du endrer navnet manuelt alle steder i teksten, må du også kontrollere **Valgt note**. Ellers kan noten få standardplasseringen.
+Rediger gjerne teksten etter kolon. Bruk blyanten for å gi noten nytt navn. Endrer du navnet direkte i Markdown, kan henvisninger slutte å virke eller plasseringen bli liggende på det gamle navnet.
 
-Når du flytter en henvisning i samme dokument, klipper du ut og limer inn selve markøren. Skal noten inn i et annet dokument, kopierer du også definisjonen. Hvis etiketten er i bruk der, gir du begge markørene samme nye etikett. Kontroller plasseringen under **Avanserte innstillinger → Noter**.
+Når du flytter en henvisning i samme dokument, klipper du ut og limer inn selve markøren. Skal noten inn i et annet dokument, kopierer du også definisjonen. Hvis etiketten er i bruk der, gir du begge markørene samme nye etikett. Kontroller **Plassering** i **Rediger note**.
 
 ## Tabellredigering
 
@@ -218,7 +220,7 @@ Filen bruker én spalte også med Editorial. Informasjonsfelt får rette hjørne
 - Oppgaver blir avkrysningsbokser i Word. Andre programmer kan vise avkrysningsstatusen som et symbol.
 - Overskriftsnumre, beregnede verdier, datoer, filnavn og metadata i topptekst og bunntekst blir til tekst. Sidetall og totalt antall sider blir Word-felt. Informasjonsfelt får en fet tittel på dokumentspråket.
 - Word-filen kan inneholde tittel, forfatter, emne, nøkkelord og dokumentnummer. Sjekk **PDF-metadata** og eventuelle verdier fra Binder før deling.
-- Under **Avanserte innstillinger → Noter** kan du kombinere fotnoter med sluttnoter ved kapittelslutt eller dokumentslutt. Velg samme plassering for alle sluttnotene. Fotnotene får vanlige tall og sluttnotene får små romertall.
+- Med **Noter** kan du kombinere fotnoter med sluttnoter ved kapittelslutt eller dokumentslutt. Velg samme plassering for alle sluttnotene. Fotnotene får vanlige tall og sluttnotene får små romertall.
 - Velg fortløpende nummerering eller start på nytt per kapittel. Neste kapittel starter på ny side etter kapittelnoter eller når notenummereringen starter på nytt. Nummerering per side krever fotnoter med én henvisning hver.
 - Når du bruker samme noteetikett flere ganger, blir de neste henvisningene kryssreferanser til den første. Oppdater feltene i Word etter at du har flyttet noter. Velg én notetype hvis mottakeren bruker Apple Pages. Pages kan slå sammen noteseriene slik at gjentatte henvisninger får feil nummer.
 - Apple Pages kan utelate fotnoter med henvisning i en tabellcelle. Hvis mottakeren bruker Pages, kan du sette henvisningen i en setning under tabellen eller sende en PDF. Linje Writer beholder henvisningen i cellen ved Word-eksport.
