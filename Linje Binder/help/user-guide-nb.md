@@ -82,6 +82,8 @@ Statuslinjen viser antall dokumenter og hvor mange du har valgt. I forhåndsvisn
 
 Klikk på et dokument for å lese det. Merk av for dokumentene du vil behandle sammen. Kontroller antall og utvalg før du gjør endringer eller eksporterer. Over dokumentet finner du **Nytt dokument** og **Rediger i Linje Writer**. I smale vinduer ligger begge i **Linje Writer**-menyen. Redigering åpner dokumentet som vises, også når flere filer er krysset av. Binder følger med på det valgte dokumentet og oppdaterer visningen etter lagring i Linje Writer, også ved autolagring. Oppdateringen venter mens du redigerer et skjema eller kjører en jobb. Bruk ⌘R for å oppdatere hele mappen.
 
+Hvis Binder ikke finner Linje Writer, kan du velge **Vis i Finder** på Mac eller **Vis i Filutforsker** på Windows. Da kan du åpne den lagrede filen i en annen teksteditor. Ved **Nytt dokument** åpnes prosjektmappen. Hvis du avbryter før du velger et filnavn, opprettes ingen fil. På Windows kan du velge **Finn programmet…** og peke på **Linje Writer.exe**.
+
 Velg **Leserekkefølge** for å dra dokumenter til ny plass i prosjektet. Andre sorteringer endrer bare visningen. Grupper etter mappe eller opprett **Kategorier**. En overordnet kategori inkluderer underkategoriene. Kategorier flytter ingen filer på disken.
 
 ## Prosjektinnstillinger
@@ -185,6 +187,8 @@ Slå på **Forside** og velg **Bruk PDF-forside…** for å erstatte den generer
 Velg en lokal, ukryptert PDF fra et hvilket som helst program. Filen må ha én side med samme papirstørrelse og retning som dokumentet. Bruk PDF 1.7 eller eldre, maks 32 MiB, med hele arket synlig. Gjør skjemaer og kommentarer om til vanlig sideinnhold og fjern vedlegg først. Lenker på forsiden blir inaktive. Komplekse filer kan bli avvist. Kontroller formatet på nytt ved endring av kapittelrekkefølgen.
 
 Velg **Lag i Linje Layout…** for å åpne en redigerbar forside med samme stil, papirstørrelse og retning som dokumentet. For en samlet PDF brukes stilen til første kapittel hvis du ikke overstyrer den. Lagre den redigerbare .layout-filen separat. I Linje Layout velger du **Save & Insert in Linje Binder…** og lagrer PDF-en i dokumentmappen. Binder setter forsiden inn i det åpne skjemaet. Kontroller den før du tar endringen i bruk. Har du byttet visning, går du tilbake til det opprinnelige utvalget og velger **Sett inn** med filnavnet.
+
+Hvis programmet ikke finner Linje Layout, kan du velge **Velg PDF…** eller **Avbryt**. Avbryt beholder tittelsiden og det du har skrevet. På Windows kan du bruke **Finn programmet…** for å velge **Linje Layout.exe**. **Utgivelser på GitHub** åpner prosjektets utgivelsesside i nettleseren.
 
 Behold PDF-en sammen med dokumentet. Hvis du bekrefter overskriving av en eksisterende PDF, må du velge den på nytt i andre dokumenter som bruker den. **Export PDF Only** lagrer en PDF uten å sette den inn.
 

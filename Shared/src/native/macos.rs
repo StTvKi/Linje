@@ -186,6 +186,11 @@ pub fn open_url(url: &NSURL) {
     NSWorkspace::sharedWorkspace().openURL(url);
 }
 
+pub(crate) fn open_releases() -> bool {
+    NSURL::URLWithString(&NSString::from_str(super::RELEASES))
+        .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
+}
+
 pub fn terminate_after_event() {
     // AppKit's termination notification re-enters winit. Wait until the
     // current event has returned before letting AppKit end the session.
@@ -1229,7 +1234,7 @@ define_class!(
     }
 );
 
-pub(super) fn after_event(action: impl FnOnce() + 'static) {
+pub fn after_event(action: impl FnOnce() + 'static) {
     let once = Cell::new(Some(action));
     let block = block2::RcBlock::new(move || {
         if let Some(action) = once.take() {

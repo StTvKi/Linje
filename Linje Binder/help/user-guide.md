@@ -169,7 +169,9 @@ Click a row to preview its saved pages. Double-click a title to show just that f
 
 To start a document, choose **New document** beside **Edit in Linje Writer** above the document. Narrow windows group both commands in the **Linje Writer** menu. The save dialog starts in the open project folder. Choose a new .md filename there or in a subfolder to use the project settings. You can also choose a location outside the project. Binder creates a Markdown file with a heading and opens it in Linje Writer.
 
-**Edit in Linje Writer** opens the highlighted Markdown file. On macOS install Linje Writer in Applications or beside Binder. On Windows locate Linje Writer.exe the first time. Save in Linje Writer and return to Binder. Binder checks the highlighted file when it regains focus and continues checking for later saves, including Auto Save. Automatic refresh waits while you edit a form or run a job. Use **Refresh** (⌘R) to pick up all changes, including added files and images. Click the folder icon beside **Edit in Linje Writer** to reveal the file in Finder or File Explorer. Manage names and folders in Finder or Explorer.
+**Edit in Linje Writer** opens the highlighted Markdown file. On macOS install Linje Writer in Applications or beside Binder. On Windows, use **Locate app…** to select **Linje Writer.exe** if needed. Save in Linje Writer and return to Binder. Binder checks the highlighted file when it regains focus and continues checking for later saves, including Auto Save. Automatic refresh waits while you edit a form or run a job. Use **Refresh** (⌘R) to pick up all changes, including added files and images. Click the folder icon beside **Edit in Linje Writer** to reveal the file in Finder or File Explorer. Manage names and folders in Finder or Explorer.
+
+If Binder cannot find Linje Writer, choose **Reveal in Finder** on Mac or **Reveal in File Explorer** on Windows to open the saved file in another editor. For **New document**, this opens the project folder. Cancel before choosing a filename to leave the folder unchanged.
 
 ## Use external images
 
@@ -208,6 +210,8 @@ Use **Today** or follow the example in the date field. Enter a four-digit year. 
 **Page layout** opens by default in **Properties**. It groups style, paper, document structure, header and footer. Open another group to focus on that task. The panel shows the current values. **Margins & spacing** shows **Style defaults**, **Custom** or **Varies**. Choose **Use style defaults** to clear custom measurements. For several files, **Match page layout from a document** also copies heading numbers and contents choices. This option is also available during PDF export. Under **Document structure**, turn on **Table of contents** to choose the depth. **Follow project layout and structure** removes those overrides after review. Header and footer overrides are separate.
 
 Choose **Design in Linje Layout…** to open an editable cover matching the document style, paper size and orientation. For a combined PDF, the first chapter sets the starting style unless you override it. Save the editable .layout file separately. In Linje Layout, choose **Save & Insert in Linje Binder…** and save the PDF beside the document. Binder adds the cover to the open form. Review it before applying. If you switched away, return to the original selection and choose **Insert** with the filename.
+
+If Linje Layout cannot be found, use **Choose PDF…** or **Cancel**. Cancel keeps the current title page and any text you entered. On Windows, use **Locate app…** to select **Linje Layout.exe**. **GitHub Releases** opens the project’s releases page in your browser.
 
 Keep the linked PDF with the document. If you confirm replacement of an existing PDF, select it again in any other documents that use it. **Export PDF Only** saves a PDF without inserting it.
 

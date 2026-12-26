@@ -17,6 +17,10 @@ Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspa
 | Change a tool | Product MCP module and `Shared/src/mcp.rs` | Saved-file revision, dry run, stale edits, live consent and the exported file |
 | Change help or packaging | Product guides, `packaging/test_documentation.py` and `packaging/windows-source.py` | Local links, both languages, platform names and contents of the extracted transfer |
 
+### Check standalone use
+
+Test on a machine without the other apps. On macOS, moving a sibling alone may leave a registered copy available. In Writer and Binder, enter a cover title and choose **Design in Linje Layout**. Cancel the alert and the PDF picker separately. Check that the title remains editable. Select a matching PDF and confirm it in the original form. In Binder, test **New document**, **Edit in Linje Writer** and editing temporary files. Reveal the folder or file and verify that no file was created or overwritten. On Windows, cancel **Locate app…**, reject a different executable and try the correct one. Verify that a missing Layout insert blocks book export with a localised message while PDF and Solve inserts still work. Background rendering and MCP must never prompt.
+
 ## Local checks and optional GitHub Actions
 
 Run the applicable checks locally for each change. Use `./test.sh` and `./build.sh` on macOS and `.\BYGG.cmd -Eksempler` on Windows. Local tests, builds and packaging work independently of GitHub Actions.

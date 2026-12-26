@@ -131,6 +131,8 @@ I vinduet **Tittelside** velger du **Velg PDF**. Velg en lokal, ukryptert PDF fr
 
 Velg **Lag i Linje Layout** for å åpne en redigerbar forside med samme stil, papirstørrelse og retning som dokumentet. Velg stil før du åpner Linje Layout. En senere stilendring lar PDF-forsiden være som den er. Lagre den redigerbare .layout-filen separat. I Linje Layout velger du **Save & Insert in Linje Writer…** og lagrer PDF-en i dokumentmappen. La vinduet stå åpent og bekreft PDF-en i Linje Writer med **Sett inn** eller **Oppdater**. Med Angre får du tilbake forrige innstilling for tittelsiden.
 
+Hvis programmet ikke finner Linje Layout, kan du velge **Velg PDF…** eller **Avbryt**. Avbryt beholder tittelsiden og det du har skrevet. På Windows kan du bruke **Finn programmet…** for å velge **Linje Layout.exe**. **Utgivelser på GitHub** åpner prosjektets utgivelsesside i nettleseren.
+
 Behold PDF-en sammen med dokumentet. Hvis du bekrefter overskriving av en eksisterende PDF, må du velge den på nytt i andre dokumenter som bruker den. **Export PDF Only** lagrer en PDF uten å sette den inn.
 
 Velg **Bruk tekst** for å hente tilbake tittelfeltene.

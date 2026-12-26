@@ -166,6 +166,8 @@ In the **Title page** editor, click **Choose PDF**. Choose a local, unencrypted 
 
 Choose **Design in Linje Layout** to open an editable cover matching the document style, paper size and orientation. Choose the style before opening Linje Layout. Changing the style later keeps the linked PDF as designed. Save the editable .layout file separately. In Linje Layout, choose **Save & Insert in Linje Writer…** and save the PDF beside the document. Keep the editor open and confirm the returned PDF with **Insert** or **Update**. Use Undo to restore the previous title page setting.
 
+If Linje Layout cannot be found, use **Choose PDF…** or **Cancel**. Cancel keeps the current title page and any text you entered. On Windows, use **Locate app…** to select **Linje Layout.exe**. **GitHub Releases** opens the project’s releases page in your browser.
+
 Keep the linked PDF with the document. If you confirm replacement of an existing PDF, select it again in any other documents that use it. **Export PDF Only** saves a PDF without inserting it.
 
 Choose **Use text** to restore the saved title fields.

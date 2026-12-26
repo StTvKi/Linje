@@ -165,6 +165,7 @@ impl Draft {
             ui.add_space(4.);
             let height = (ui.available_height() - ui.spacing().interact_size.y - 30.).max(50.);
             let mut valid = true;
+            let mut reveal_error = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .max_height(height)
@@ -186,7 +187,10 @@ impl Draft {
                                         page.enabled = true;
                                         self.error = None;
                                     }
-                                    Err(e) => self.error = Some(e.to_string()),
+                                    Err(e) => {
+                                        self.error = Some(e.to_string());
+                                        reveal_error = true;
+                                    }
                                 }
                             }
                             if page.pdf.is_none() {
@@ -263,7 +267,10 @@ impl Draft {
                         }
                     }
                     if let Some(message) = &self.error {
-                        ui.colored_label(ui.visuals().error_fg_color, message);
+                        let error = ui.colored_label(ui.visuals().error_fg_color, message);
+                        if reveal_error {
+                            error.scroll_to_me(Some(egui::Align::Max));
+                        }
                     }
                 });
             self.initial = false;

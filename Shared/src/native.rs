@@ -16,6 +16,8 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+pub(crate) const RELEASES: &str = "https://github.com/StTvKi/Linje/releases";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(isize)]
 pub enum Action {

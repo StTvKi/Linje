@@ -29,6 +29,62 @@ pub fn open_url(url: &str) {
         let _ = webbrowser::open(url);
     }
 }
+
+pub(crate) fn open_releases() -> bool {
+    webbrowser::open(super::RELEASES).is_ok()
+}
+
+// rfd supports three custom buttons. Use native command links so Locate app
+// and the task-specific alternative are both available without a second alert.
+pub(crate) fn companion_dialog(title: &str, message: &str, labels: [&str; 4]) -> isize {
+    use ::windows::{
+        Win32::UI::{
+            Controls::{
+                TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TDF_ALLOW_DIALOG_CANCELLATION,
+                TDF_USE_COMMAND_LINKS, TaskDialogIndirect,
+            },
+            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+        },
+        core::{HSTRING, PCWSTR},
+    };
+    let title = HSTRING::from(title);
+    let message = HSTRING::from(message);
+    let labels = labels.map(HSTRING::from);
+    let buttons = [0, 1, 2, 3].map(|i| TASKDIALOG_BUTTON {
+        nButtonID: 100 + i as i32,
+        pszButtonText: PCWSTR(labels[i].as_ptr()),
+    });
+    let mut selected = 0;
+    // SAFETY: The strings, buttons and result live through the synchronous call.
+    // Only use a parent belonging to this process, even if focus has changed.
+    let result = unsafe {
+        let parent = GetForegroundWindow();
+        let mut pid = 0;
+        GetWindowThreadProcessId(parent, Some(&mut pid));
+        let config = TASKDIALOGCONFIG {
+            cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+            hwndParent: if pid == std::process::id() {
+                parent
+            } else {
+                Default::default()
+            },
+            dwFlags: TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS,
+            pszWindowTitle: PCWSTR(title.as_ptr()),
+            pszMainInstruction: PCWSTR(title.as_ptr()),
+            pszContent: PCWSTR(message.as_ptr()),
+            cButtons: buttons.len() as u32,
+            pButtons: buttons.as_ptr(),
+            ..Default::default()
+        };
+        TaskDialogIndirect(&config, Some(&mut selected), None, None)
+    };
+    if result.is_err() {
+        document_message(&title.to_string_lossy(), &message.to_string_lossy());
+        return -1;
+    }
+    selected as isize - 100
+}
+
 pub fn clipboard() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }

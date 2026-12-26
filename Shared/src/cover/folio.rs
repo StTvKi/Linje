@@ -61,22 +61,97 @@ fn start(
     layout: &PageLayout,
     owner: Option<&Path>,
     style: DocumentStyle,
-) -> io::Result<Response> {
-    let mut command = Command::new(crate::companion::folio()?);
-    command
+) -> Response {
+    let app = crate::companion::folio();
+    let args = crate::companion::cover_arguments(product, layout, owner, style);
+    let response = Response::default();
+    if let Some(path) = &app
+        && launch(path, &args, &ctx, &response).is_ok()
+    {
+        return response;
+    }
+
+    let reply = response.clone();
+    let ask = move || {
+        use crate::companion::{Choice, Task};
+        if Arc::strong_count(&reply) == 1 {
+            return;
+        }
+        let result = match Task::DesignCover.prompt(app.is_some()) {
+            Choice::Cancel => Reply::Closed,
+            Choice::Alternative => manual_cover(crate::native::cover_panel()),
+            #[cfg(windows)]
+            Choice::Located(path) => {
+                if launch(&path, &args, &ctx, &reply).is_ok() {
+                    return;
+                }
+                crate::native::document_message(
+                    tr(
+                        "Could not open Linje Layout",
+                        "Kunne ikke åpne Linje Layout",
+                    ),
+                    tr(
+                        "Check the installation or choose a one-page PDF.",
+                        "Sjekk installasjonen eller velg en PDF med én side.",
+                    ),
+                );
+                Reply::Closed
+            }
+        };
+        *reply.lock().unwrap() = result;
+        ctx.request_repaint();
+    };
+    #[cfg(target_os = "macos")]
+    crate::native::after_event(ask);
+    #[cfg(windows)]
+    ask();
+    response
+}
+
+// Bind the alternative to the same form and file revision as a Layout reply.
+fn manual_cover(path: Option<PathBuf>) -> Reply {
+    let Some(path) = path else {
+        return Reply::Closed;
+    };
+    let inspect = || -> io::Result<Reply> {
+        local(&path)?;
+        let path = path.canonicalize()?;
+        local(&path)?;
+        if path.metadata()?.len() > LIMIT {
+            return Err(invalid());
+        }
+        let stamp = file_io::revision(&path)?;
+        Ok(Reply::Ready(path, stamp.token()))
+    };
+    inspect().unwrap_or_else(|error| Reply::Failed(error.to_string()))
+}
+
+fn launch(
+    path: &Path,
+    args: &[std::ffi::OsString; 5],
+    ctx: &egui::Context,
+    response: &Response,
+) -> io::Result<()> {
+    let mut child = Command::new(path)
         .arg("--design-cover")
-        .args(crate::companion::cover_arguments(
-            product, layout, owner, style,
-        ));
-    let mut child = command
+        .args(args)
         .stdout(Stdio::piped())
         .stdin(Stdio::null())
         .spawn()?;
-    let pipe = child.stdout.take().unwrap();
-    let result = Response::default();
-    let reply = result.clone();
-    std::thread::spawn(move || {
-        let received = receive(pipe).unwrap_or_else(|e| Reply::Failed(e.to_string()));
+    let pipe = child.stdout.take().ok_or_else(invalid)?;
+    let ctx = ctx.clone();
+    let reply = response.clone();
+    std::thread::Builder::new().spawn(move || {
+        let mut received = receive(pipe).unwrap_or_else(|e| Reply::Failed(e.to_string()));
+        if matches!(received, Reply::Closed) && !child.wait().is_ok_and(|s| s.success()) {
+            received = Reply::Failed(
+                tr(
+                    "Linje Layout closed unexpectedly. Try again or choose a PDF.",
+                    "Linje Layout ble uventet avsluttet. Prøv igjen eller velg en PDF.",
+                )
+                .into(),
+            );
+        }
         let focus = matches!(received, Reply::Ready(..));
         *reply.lock().unwrap() = received;
         if focus && Arc::strong_count(&reply) > 1 {
@@ -85,8 +160,8 @@ fn start(
         }
         ctx.request_repaint();
         let _ = child.wait();
-    });
-    Ok(result)
+    })?;
+    Ok(())
 }
 
 fn selected(
@@ -267,8 +342,7 @@ pub fn design(
             ui.ctx().request_repaint();
         }
     } else if design_button(ui, product).clicked() {
-        let response = start(ui.ctx().clone(), product, layout, owner, style)
-            .unwrap_or_else(|e| Arc::new(Mutex::new(Reply::Failed(e.to_string()))));
+        let response = start(ui.ctx().clone(), product, layout, owner, style);
         request = Some(Session {
             response,
             initial: egui::Id::unique(current),
@@ -292,6 +366,49 @@ pub fn design(
         }
     });
     link
+}
+
+#[test]
+fn canceling_the_pdf_picker_releases_the_request_and_keeps_the_title() {
+    let ctx = egui::Context::default();
+    let title = TitlePage {
+        title: "Ulagret tittel".into(),
+        pdf: Some(PdfCover {
+            path: "Første.pdf".into(),
+            sha256: "saved".into(),
+        }),
+        enabled: true,
+        ..Default::default()
+    };
+
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            linje_id(),
+            Session {
+                response: Arc::new(Mutex::new(manual_cover(None))),
+                initial: egui::Id::unique(&title),
+                number: 2,
+                last_pass: 0,
+                automatic: true,
+            },
+        )
+    });
+    assert!(linje_pending(&ctx));
+    assert!(linje_return(&ctx, 2, &title, None, &Default::default()).is_none());
+    assert!(!linje_pending(&ctx));
+}
+
+#[test]
+fn manual_fallback_rejects_a_replaced_pdf() {
+    let path = std::env::temp_dir().join(format!("Linje manuell ø {}.pdf", std::process::id()));
+    let stamp = file_io::write_checked(&path, b"initial", None).unwrap();
+    let Reply::Ready(file, token) = manual_cover(Some(path.clone())) else {
+        panic!()
+    };
+    assert_eq!(token, stamp.token());
+    file_io::write_checked(&path, b"changed", Some(&stamp)).unwrap();
+    assert!(selected(&file, &token, None, &Default::default()).is_err());
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -381,7 +498,7 @@ fn studio_only_inserts_automatically_in_the_unchanged_open_form() {
     let bytes = crate::paper::Paper::compose(&doc, &blocks, "Today", None, None)
         .pdf()
         .unwrap();
-    let stamp = file_io::write_checked(&path, &bytes, None).unwrap();
+    file_io::write_checked(&path, &bytes, None).unwrap();
     for (hide, changed) in [(false, false), (true, false), (false, true)] {
         let ctx = egui::Context::default();
         let response = Response::default();
@@ -427,7 +544,7 @@ fn studio_only_inserts_automatically_in_the_unchanged_open_form() {
             });
         };
         frame(true, false);
-        *response.lock().unwrap() = Reply::Ready(path.clone(), stamp.token());
+        *response.lock().unwrap() = manual_cover(Some(path.clone()));
         frame(!hide, changed);
         frame(true, changed);
         assert_eq!(notice.is_some(), hide);
