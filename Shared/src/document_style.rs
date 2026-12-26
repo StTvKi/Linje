@@ -112,8 +112,8 @@ impl DocumentStyle {
     pub fn description(self) -> &'static str {
         match self {
             Self::Contemporary => tr(
-                "Georgia text with ink-blue headings, sage table rows and warm accents for quotes and diagrams.",
-                "Georgia med blekkblå overskrifter, salviegrønne tabellrader og varme toner i sitater og diagrammer.",
+                "Ink-blue chapter headings and lightly shaded tables for reports, guides and proposals.",
+                "Blekkblå kapitteloverskrifter og lett tonede tabellrader for rapporter, veiledninger og forslag.",
             ),
             Self::Signature => tr(
                 "Timeless, balanced and refined. An elegant all-purpose style for articles, reports, letters and everyday writing.",

@@ -4,7 +4,7 @@
 
 Åpne prosjektmappen med den skjulte prosjektfilen. Nye prosjekter bruker `.linje-binder.md`. Binder åpner og oppdaterer en eksisterende `.linje-studio.md` på samme sted. Behold bare én prosjektfil i hver mappe. Eldre innlegg i `.tall` og `.folio` kan ligge der de er.
 
-Nye dokumenter og tomme prosjekter starter med **Contemporary**, med skriften Georgia, blekkblå overskrifter og salviegrønt på annenhver tabellrad. Har prosjektet en egen stil, brukes den når du oppretter et dokument i prosjektet.
+Nye dokumenter og tomme prosjekter starter med **Contemporary**, med blekkblå kapitteloverskrifter og salviegrønt på annenhver tabellrad. Har prosjektet en egen stil, brukes den når du oppretter et dokument i prosjektet.
 
 Marker tekst i et felt og bruk ⌘C for å kopiere eller ⌘X for å klippe ut. Lim inn med ⌘V, også i andre programmer. Velg **Rediger i Linje Writer** for å endre selve kapittelteksten.
 

@@ -1998,14 +1998,13 @@ fn title_and_contents_have_independent_page_breaks() {
         let mut body_numbers = Vec::new();
         for (index, mark) in body.iter().enumerate() {
             if let Mark::Destination { heading, .. } = mark {
-                let Mark::Text {
-                    line,
-                    ink: Ink::Accent,
-                    ..
-                } = &body[index + 1]
-                else {
+                let Mark::Text { line, ink, .. } = &body[index + 1] else {
                     panic!("Missing body heading number");
                 };
+                assert!(matches!(
+                    (heading, ink),
+                    (1, Ink::Body) | (0 | 2, Ink::Accent)
+                ));
                 body_numbers.push((*heading, line.width));
             }
         }
@@ -2015,18 +2014,71 @@ fn title_and_contents_have_independent_page_breaks() {
         };
         for (index, number) in ["1", "1.1", "2"].into_iter().enumerate() {
             assert_eq!(body_numbers[index].0, index);
+            let metrics = paper.style.headings[usize::from(index == 1)];
             near(
                 body_numbers[index].1,
                 typesetter
                     .unwrapped(
                         number,
-                        paper.style.headings[0].family.regular(),
-                        paper.style.number_size,
+                        metrics
+                            .family
+                            .regular()
+                            .with_emphasis(metrics.bold, metrics.italic),
+                        metrics.size,
                     )
                     .unwrap()
                     .width,
             );
         }
+    }
+}
+
+#[test]
+fn heading_labels_follow_the_first_baseline_and_style() {
+    for style in DocumentStyle::ALL {
+        let paper = compose(
+            "# Overordnet metode for testing av programvare med en lang overskrift som brytes over flere linjer\n\n## Innledning\n\n### Formål",
+            Settings {
+                document_style: Some(style),
+                numbered_headings: true,
+                ..Default::default()
+            },
+        );
+        let mut count = 0;
+        for page in &paper.pages {
+            for marks in page.0.windows(3) {
+                let [
+                    Mark::Destination { heading, .. },
+                    Mark::Text {
+                        line: label,
+                        baseline: label_y,
+                        x: left,
+                        ..
+                    },
+                    Mark::Text {
+                        line, baseline, x, ..
+                    },
+                ] = marks
+                else {
+                    continue;
+                };
+                assert_eq!(*heading, count);
+                count += 1;
+                near(*label_y, *baseline);
+                assert!(*left >= 0. && left + label.width < *x);
+                assert!(label.base_face == line.base_face);
+                assert!(
+                    label.base_size >= line.base_size * 0.75 && label.base_size <= line.base_size
+                );
+                if *heading == 0 {
+                    assert_eq!(
+                        *left < paper.geometry.left,
+                        paper.style.heading_numbers_in_margin
+                    );
+                }
+            }
+        }
+        assert_eq!(count, 3, "{style:?}");
     }
 }
 

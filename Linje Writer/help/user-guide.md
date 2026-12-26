@@ -108,7 +108,7 @@ The language menu in the review bar changes the same **Document language** as **
 
 Open **View → Layout & Export** (⇧⌘,) or use the toolbar. Expand **Document Style** to choose a style, paper size and orientation. A short description appears below the selected style. Page size, contents and other explicit layout choices belong to the document.
 
-- **Contemporary** is the default for new documents. Georgia text, ink-blue headings and alternating sage-green rows help readers follow longer reports. A4 pages have 25 mm margins and room around quotes and callouts. Quotes have a terracotta rule. Flowcharts use softly rounded boxes for steps and ochre diamonds for decisions.
+- **Contemporary** is the default for new documents. Ink-blue chapter headings and alternating sage-green table rows help readers follow longer reports. A4 pages have 25 mm margins and room around quotes and callouts. Quotes have a terracotta rule. Flowcharts use softly rounded boxes for steps and ochre diamonds for decisions.
 - **Signature** uses balanced serif typography for letters, articles and general reports.
 - **Corporate** pairs navy sans-serif headings with fine rules and shaded table headers for policies, procedures and business reports.
 - **Editorial** uses a wide opening headline and flowing two-column body text for magazine features and essays.

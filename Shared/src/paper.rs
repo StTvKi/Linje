@@ -1470,6 +1470,13 @@ struct PendingNote {
     start: bool,
 }
 
+struct HeadingLines {
+    lines: Vec<Line>,
+    label: Option<Line>,
+    label_offset: f64,
+    gutter: f64,
+}
+
 struct Heading {
     omit_from_contents: bool,
     block: usize,
@@ -2584,16 +2591,8 @@ impl<'a> Composer<'a> {
             sum += match block.kind {
                 BlockKind::Heading(level @ 3..=6) => {
                     let metrics = self.style.headings[level - 1];
-                    let width = self.reading_width(self.flow_width() - self.inset(block));
-                    let lines = self.typesetter.lines(
-                        &block.spans,
-                        metrics
-                            .family
-                            .regular()
-                            .with_emphasis(metrics.bold, metrics.italic),
-                        metrics.size,
-                        width,
-                    );
+                    let width = self.flow_width() - self.inset(block);
+                    let lines = self.heading_lines(block, metrics, width).lines;
                     metrics.before
                         + lines
                             .iter()
@@ -2975,29 +2974,7 @@ impl<'a> Composer<'a> {
                 BlockKind::PageBreak | BlockKind::Contents { .. } | BlockKind::Title(_) => break,
                 BlockKind::Heading(level) => {
                     let metrics = self.style.headings[level - 1];
-                    let face = metrics
-                        .family
-                        .regular()
-                        .with_emphasis(metrics.bold, metrics.italic);
-                    let mut spans = block.spans.clone();
-                    let number = block
-                        .heading_number
-                        .as_deref()
-                        .filter(|_| self.settings.numbered_headings)
-                        .unwrap_or_default();
-                    let (_, _, gutter) = self.heading_number(
-                        number,
-                        &mut spans,
-                        block.marker.is_none(),
-                        self.label_face(),
-                        width,
-                    );
-                    let lines = self.typesetter.lines(
-                        &spans,
-                        face,
-                        metrics.size,
-                        self.reading_width(width) - gutter,
-                    );
+                    let lines = self.heading_lines(block, metrics, width).lines;
                     total += (metrics.before - previous_gap).max(0.0)
                         + self.measured_opening(&lines, metrics.line, lines.len())
                         + metrics.after;
@@ -3779,46 +3756,88 @@ impl<'a> Composer<'a> {
         self.y += padding;
     }
 
-    // Return the label's offset from the heading and the space reserved before its text.
-    fn heading_number(
+    // Pagination and placement must wrap a heading at the same width.
+    fn heading_lines(
+        &mut self,
+        block: &Block,
+        metrics: crate::document_style::Heading,
+        width: f64,
+    ) -> HeadingLines {
+        let face = metrics
+            .family
+            .regular()
+            .with_emphasis(metrics.bold, metrics.italic);
+        let mut spans = std::borrow::Cow::Borrowed(block.spans.as_slice());
+        let width = self.reading_width(width);
+        let mut label = None;
+        let mut label_offset = 0.;
+        let mut gutter = 0.;
+        if self.settings.numbered_headings
+            && let Some(number) = &block.heading_number
+        {
+            if block.marker.is_none()
+                && let Some((line, offset, space)) =
+                    self.heading_label(number, face, metrics.size, width)
+            {
+                label = Some(line);
+                label_offset = offset;
+                gutter = space;
+            } else {
+                // A long number or a list marker needs to flow with the text.
+                spans.to_mut().insert(0, plain(format!("{number}  ")));
+            }
+        }
+        let lines = self
+            .typesetter
+            .lines(&spans, face, metrics.size, width - gutter);
+        HeadingLines {
+            lines,
+            label,
+            label_offset,
+            gutter,
+        }
+    }
+
+    fn heading_label(
         &mut self,
         number: &str,
-        spans: &mut Vec<Span>,
-        separate: bool,
         face: Face,
+        size: f64,
         width: f64,
-    ) -> (Option<Line>, f64, f64) {
-        if number.is_empty() {
-            return (None, 0.0, 0.0);
+    ) -> Option<(Line, f64, f64)> {
+        let digits = self.typesetter.digits;
+        // In the text column the number is part of the heading. Margin
+        // styles use a quieter label, including in narrow editorial columns.
+        let (face, size) = if self.style.legacy {
+            (self.label_face(), self.style.number_size)
+        } else {
+            self.typesetter.digits = Digits::Tabular;
+            let size = if self.style.heading_numbers_in_margin {
+                (size * 0.75).max(self.style.number_size)
+            } else {
+                size
+            };
+            (face, size)
+        };
+        let number_line = self.typesetter.unwrapped(number, face, size);
+        self.typesetter.digits = digits;
+        let label = number_line?;
+        if self.columns.top.is_none()
+            && self.style.heading_numbers_in_margin
+            && label.width <= self.geometry.left - 28.0
+        {
+            let offset = -label.width - 12.0;
+            return Some((label, offset, 0.0));
         }
-        if separate {
-            let digits = self.typesetter.digits;
-            if !self.style.legacy {
-                self.typesetter.digits = Digits::Tabular;
-            }
-            let number_line = self
-                .typesetter
-                .unwrapped(number, face, self.style.number_size);
-            self.typesetter.digits = digits;
-            if let Some(label) = number_line {
-                if self.columns.top.is_none()
-                    && self.style.heading_numbers_in_margin
-                    && label.width <= self.geometry.left - 28.0
-                {
-                    let offset = -label.width - 12.0;
-                    return (Some(label), offset, 0.0);
-                }
-                if !self.style.legacy {
-                    let gutter = (label.width + 9.0).max(self.style.list_indent * 2.0);
-                    if gutter <= width * 0.35 {
-                        let offset = gutter - 9.0 - label.width;
-                        return (Some(label), offset, gutter);
-                    }
-                }
+        if !self.style.legacy {
+            let gutter = (label.width + 9.0).max(self.style.list_indent * 2.0);
+            if gutter <= width * 0.35 {
+                let offset = gutter - 9.0 - label.width;
+                return Some((label, offset, gutter));
             }
         }
-        spans.insert(0, plain(format!("{number}  ")));
-        (None, 0.0, 0.0)
+
+        None
     }
 
     fn contents(

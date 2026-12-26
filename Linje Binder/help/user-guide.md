@@ -4,7 +4,7 @@ Choose **Open Project…** to open a folder of Markdown documents, or drag the f
 
 Open the project folder, including its hidden project file. New projects use `.linje-binder.md`. Binder opens and updates an existing `.linje-studio.md` in place. Keep only one project file per folder. Older `.tall` and `.folio` inserts can stay where they are.
 
-New documents and empty projects start in **Contemporary**, with Georgia text, ink-blue headings and alternating sage-green rows. A project style takes precedence when you create a document in the project.
+New documents and empty projects start in **Contemporary**, with ink-blue chapter headings and alternating sage-green table rows. A project style takes precedence when you create a document in the project.
 
 In a text field, select text and press ⌘C to copy or ⌘X to cut. Press ⌘V to paste, including in another app. To change the chapter text itself, choose **Edit in Linje Writer**.
 

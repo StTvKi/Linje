@@ -167,24 +167,12 @@ impl<'a> Composer<'a> {
         let block = &blocks[index];
         debug_assert_eq!(heading.block, index);
         let metrics = self.style.headings[level - 1];
-        let face = metrics
-            .family
-            .regular()
-            .with_emphasis(metrics.bold, metrics.italic);
-        let mut spans = block.spans.clone();
-        let (label, label_offset, gutter) = self.heading_number(
-            &heading.number,
-            &mut spans,
-            block.marker.is_none(),
-            self.label_face(),
-            width,
-        );
-        let mut lines = self.typesetter.lines(
-            &spans,
-            face,
-            metrics.size,
-            self.reading_width(width) - gutter,
-        );
+        let HeadingLines {
+            mut lines,
+            label,
+            label_offset,
+            gutter,
+        } = self.heading_lines(block, metrics, width);
         let heading_height = self.measured_opening(&lines, metrics.line, lines.len());
         let before = (metrics.before - self.preceding_gap(&blocks[..index])).max(0.0);
         let lead =
@@ -227,7 +215,7 @@ impl<'a> Composer<'a> {
         }
         if let Some(mut label) = label {
             label.tag = crate::pdf::TextTag::new(level, false);
-            if gutter > 0.0
+            if !self.style.legacy
                 && let Some(first) = lines.first()
             {
                 let baseline = self.y
@@ -236,7 +224,11 @@ impl<'a> Composer<'a> {
                     x: x + label_offset,
                     baseline,
                     line: label,
-                    ink: Ink::Accent,
+                    ink: if self.style.heading_numbers_in_margin {
+                        Ink::Accent
+                    } else {
+                        ink
+                    },
                 });
             } else {
                 self.line(
