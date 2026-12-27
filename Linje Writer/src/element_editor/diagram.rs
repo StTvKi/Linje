@@ -215,7 +215,10 @@ impl Tools {
             }
             ui.add_space(4.);
             let height = (ui.available_height() - ui.spacing().interact_size.y - 15.).max(82.);
-            let wide = ui.available_width() >= 795.;
+            // Keep the action buttons reachable when the fixed flowchart
+            // controls leave too little room for a side-by-side editor.
+            let flow = self.sheet.visual && matches!(self.sheet.model, Some(Model::Flow(_)));
+            let wide = ui.available_width() >= 795. && (!flow || height >= 170.);
             let preview = tr("Preview", "Forhåndsvisning");
             let edit = if self.sheet.visual {
                 tr("Details", "Detaljer")

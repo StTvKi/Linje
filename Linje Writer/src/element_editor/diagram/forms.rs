@@ -1,4 +1,5 @@
 use super::{model::*, tr, tr_format};
+use crate::mermaid::Routing;
 use eframe::egui::{self, TextEdit, Ui, vec2};
 
 fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) -> bool {
@@ -35,6 +36,115 @@ fn choose(
         .show_ui(ui, |ui| {
             for &(id, text) in options {
                 picked |= ui.selectable_value(value, id.to_owned(), text).clicked();
+            }
+        })
+        .response
+        .on_hover_text(label);
+    picked || response.clicked() || response.has_focus()
+}
+
+fn arrowhead(ui: &Ui, tip: egui::Pos2, stroke: egui::Stroke) {
+    ui.painter()
+        .line(vec![tip - vec2(4., 3.5), tip, tip - vec2(4., -3.5)], stroke);
+}
+
+fn route_icon(mode: Routing) -> egui::Atom<'static> {
+    egui::Atom::paint(vec2(31., 19.), move |ui, args| {
+        let center = args.rect.center();
+        let pt = |x, y| center + vec2(x, y);
+        let stroke = egui::Stroke::new(1.6, args.fallback_text_color);
+        let start = pt(-14., -5.);
+        let end = pt(14., 5.);
+        let mut path = vec![start];
+        match mode {
+            Routing::Orthogonal => path.extend([pt(-2., -5.), pt(-2., 5.)]),
+            Routing::Rounded => {
+                for i in 0..=8 {
+                    let (s, c) = (i as f32 * std::f32::consts::FRAC_PI_2 / 8.).sin_cos();
+                    path.push(pt(-6. + 4. * s, -1. - 4. * c));
+                }
+                for i in 0..=8 {
+                    let (s, c) = (i as f32 * std::f32::consts::FRAC_PI_2 / 8.).sin_cos();
+                    path.push(pt(2. - 4. * c, 1. + 4. * s));
+                }
+            }
+            Routing::Curved => {
+                for i in 1..=20 {
+                    let t = i as f32 / 20.;
+                    path.push(pt(-14. + 23. * t, 10. * t * t * (3. - 2. * t) - 5.));
+                }
+            }
+        }
+        path.push(end);
+        ui.painter().line(path, stroke);
+        arrowhead(ui, end, stroke);
+    })
+}
+
+fn routing(ui: &mut Ui, mode: &mut Routing) {
+    let options = [
+        (Routing::Orthogonal, tr("Orthogonal", "Rettvinklet")),
+        (Routing::Rounded, tr("Rounded", "Avrundet")),
+        (Routing::Curved, tr("Curved", "Buet")),
+    ];
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        let width = ((ui.available_width() - 8.) / 3.).floor();
+        for (value, label) in options {
+            let button =
+                egui::Button::new((route_icon(value), egui::RichText::new(label).size(12.)))
+                    .selected(*mode == value)
+                    .corner_radius(5);
+            if ui
+                .add_sized(vec2(width, 30.), button)
+                .on_hover_text(tr_format!(
+                    "Line routing · {label}\nApplies to all bends in this flowchart. Straight connections stay straight.",
+                    "Linjeføring · {label}\nGjelder alle svinger i flytskjemaet. Rette koblinger forblir rette."
+                ))
+                .clicked()
+            {
+                *mode = value;
+            }
+        }
+    });
+}
+
+fn line_sample(token: &str) -> egui::Atom<'static> {
+    let dashed = token == "-.->";
+    let arrow = token != "---";
+    let thick = token == "==>";
+    egui::Atom::paint(vec2(29., 16.), move |ui, args| {
+        let stroke = egui::Stroke::new(if thick { 2.9 } else { 1.35 }, args.fallback_text_color);
+        let center = args.rect.center();
+        let start = center - vec2(13., 0.);
+        let end = center + vec2(13., 0.);
+        if dashed {
+            for i in 0..4 {
+                let a = start + vec2(7. * i as f32, 0.);
+                ui.painter().line_segment([a, a + vec2(5., 0.)], stroke);
+            }
+        } else {
+            ui.painter().line_segment([start, end], stroke);
+        }
+        if arrow {
+            arrowhead(ui, end, stroke);
+        }
+    })
+}
+
+fn line_style(ui: &mut Ui, value: &mut String, options: &[(&str, &str)], width: f32) -> bool {
+    let label = tr("Line style", "Linjetype");
+    let &(token, name) = options.iter().find(|o| o.0 == value).unwrap();
+    let mut picked = false;
+    let response = egui::ComboBox::from_id_salt(label)
+        .width(width)
+        .truncate()
+        .selected_text((line_sample(token), name))
+        .show_ui(ui, |ui| {
+            for &(id, text) in options {
+                picked |= ui
+                    .selectable_value(value, id.to_owned(), (line_sample(id), text))
+                    .clicked();
             }
         })
         .response
@@ -204,6 +314,7 @@ impl Forms {
                 self.active = Some(Active::Link(pos));
             }
         });
+        routing(ui, &mut g.routing);
         ui.separator();
     }
 
@@ -357,13 +468,17 @@ impl Forms {
                         ui.available_width() - 134.,
                         self.select(ui, "link", i),
                     );
-                    used |= choose(
-                        ui,
-                        tr("Line style", "Linjetype"),
-                        &mut l.arrow,
-                        &styles,
-                        125.,
-                    );
+                    used |= if flow {
+                        line_style(ui, &mut l.arrow, &styles, 125.)
+                    } else {
+                        choose(
+                            ui,
+                            tr("Line style", "Linjetype"),
+                            &mut l.arrow,
+                            &styles,
+                            125.,
+                        )
+                    };
                 });
                 if i + 1 < len {
                     ui.add_space(3.);

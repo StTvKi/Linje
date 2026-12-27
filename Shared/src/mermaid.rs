@@ -30,6 +30,39 @@ pub enum LineStyle {
     Thick,
 }
 
+/// Flowcharts without a Linje comment retain the original layout.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Routing {
+    #[default]
+    Orthogonal,
+    Rounded,
+    Curved,
+}
+
+impl Routing {
+    pub fn comment(self) -> Option<&'static str> {
+        match self {
+            Self::Orthogonal => None,
+            Self::Rounded => Some("%% linje:routing rounded"),
+            Self::Curved => Some("%% linje:routing curved"),
+        }
+    }
+
+    /// Only a recognized comment immediately after the flowchart header
+    /// describes routing. Other comments are left for the source editor.
+    pub fn read<'a>(lines: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>) -> Self {
+        for mode in [Self::Rounded, Self::Curved] {
+            if lines
+                .next_if(|line| Some(line.trim()) == mode.comment())
+                .is_some()
+            {
+                return mode;
+            }
+        }
+        Self::default()
+    }
+}
+
 pub enum Shape {
     Box {
         x: f64,
@@ -265,7 +298,12 @@ fn parse(source: &str) -> Result<Scene, DiagramError> {
                 if header.next().is_some() {
                     return Err(invalid());
                 }
-                flowchart(direction, &rest)
+                let mut body = source
+                    .lines()
+                    .skip(header_line + 1)
+                    .filter(|s| !s.trim().is_empty())
+                    .peekable();
+                flowchart(direction, &rest, Routing::read(&mut body))
             }
             "sequenceDiagram" if header.next().is_none() => sequence(&rest),
             "pie" => {
@@ -378,7 +416,7 @@ struct Edge {
     label: Option<String>,
 }
 
-fn flowchart(direction: &str, lines: &[&str]) -> Option<Scene> {
+fn flowchart(direction: &str, lines: &[&str], routing: Routing) -> Option<Scene> {
     let horizontal = matches!(direction, "LR" | "RL");
     let reverse = matches!(direction, "RL" | "BT");
     if !matches!(direction, "LR" | "RL" | "TD" | "TB" | "BT") {
@@ -428,7 +466,7 @@ fn flowchart(direction: &str, lines: &[&str]) -> Option<Scene> {
     if nodes.is_empty() {
         return None;
     }
-    let mut scene = flow::layout(&nodes, &edges, horizontal, reverse);
+    let mut scene = flow::layout(&nodes, &edges, horizontal, reverse, routing);
     scene.identifiers.resize(names.len(), String::new());
     for (id, index) in names {
         scene.identifiers[index] = id;

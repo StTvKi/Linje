@@ -243,6 +243,7 @@ Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** off
 Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons. Each keeps a separate draft while this window is open. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
 
 - **Flowchart**. Use **+ Step** to insert a step between Start and Done. Choose **Decision** from the shape list for a question, **Start / End** for a terminal or **Circle** for a connector. **Rounded** gives a rectangle rounded corners.
+  - Below **Direction**, choose **Orthogonal**, **Rounded** or **Curved** for the whole flowchart. New flowcharts use rounded corners on connections. Straight connections stay straight. Use the menu on each connection to choose a regular, dashed or thick arrow, or a line without an arrowhead.
   - Click in a step and choose **+ Step** to insert below it. If the step has one outgoing arrow to another step, Writer splits that arrow. At a branch, click in the connection you want to split first. Its label stays on the first part.
   - Click in a connection and choose **+ Connection** to add a row below it. Choose the endpoints and line style. If you start from a step, the new connection starts there.
 - **Sequence diagram**. Give participants names. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.

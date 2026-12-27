@@ -176,6 +176,7 @@ Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Ma
 Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappene med ikoner. Hver diagramtype har sitt eget utkast mens vinduet er åpent. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
 
 - **Flytskjema**. Velg **+ Trinn** for å sette inn et trinn mellom Start og Ferdig. Velg **Beslutning** i listen over former for et spørsmål, **Start / slutt** for et endepunkt eller **Sirkel** for et koblingspunkt. **Avrundet** gir et rektangel med avrundede hjørner.
+  - Under **Retning** velger du **Rettvinklet**, **Avrundet** eller **Buet** for hele flytskjemaet. Nye flytskjemaer får avrundede hjørner på koblingene. Rette koblinger forblir rette. I menyen på hver kobling kan du velge vanlig, stiplet eller tykk pil, eller en linje uten pilspiss.
   - Klikk i et trinn og velg **+ Trinn** for å sette inn et nytt trinn under det. Hvis én pil går videre til et annet trinn, deler Writer pilen. Ved en forgrening kan du først klikke i koblingen du vil dele. Teksten på pilen blir stående på den første delen.
   - Klikk i en kobling og velg **+ Kobling** for å legge til en rad under den. Velg endepunkter og linjetype. Hvis du starter fra et trinn, går den nye koblingen fra dette trinnet.
 - **Sekvensdiagram**. Gi deltakerne navn. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.

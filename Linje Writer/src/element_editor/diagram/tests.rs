@@ -202,7 +202,7 @@ fn dropdowns_change_direction_and_shapes_without_mermaid() {
     assert!(w.draft.body.starts_with("flowchart LR"));
     w.click("Start / End");
     w.frame(vec![]);
-    w.click("Rounded");
+    w.click_n("Rounded", 1); // Shape menu, below the routing controls.
     assert!(w.draft.body.contains("A(Start)"));
     w.click("Arrow");
     w.frame(vec![]);
@@ -220,7 +220,7 @@ fn steps_split_the_chosen_connection_and_undo_restores_the_whole_path() {
     w.type_in("Check");
     assert_eq!(
         w.draft.body,
-        "flowchart TD\nA([Start])\nN1[Check]\nB([Done])\nA --> N1\nN1 --> B"
+        "flowchart TD\n%% linje:routing rounded\nA([Start])\nN1[Check]\nB([Done])\nA --> N1\nN1 --> B"
     );
     w.click("Rectangle");
     w.frame(vec![]);
@@ -324,4 +324,81 @@ fn circle_and_thick_arrow_are_distinct_in_the_actual_preview() {
     );
     assert!(crate::docx::export(&doc, None, &Default::default()).is_ok());
     assert_eq!(Model::read(&w.draft.body).unwrap().write(), w.draft.body);
+}
+
+#[test]
+fn routing_is_a_diagram_choice_and_preserves_individual_arrows() {
+    use mermaid::Routing;
+    for (dark, width, height) in [
+        (false, 1180., 820.),
+        (true, 640., 430.),
+        (true, 1050., 360.),
+    ] {
+        let mut w = window(0, dark, width, height);
+        let start = w.draft.body.clone();
+        assert!(start.contains("%% linje:routing rounded"));
+        w.click("Curved");
+        assert!(w.draft.body.contains("%% linje:routing curved"));
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, start);
+        w.click("Orthogonal");
+        assert!(!w.draft.body.contains("%%"));
+        w.click("Rounded");
+        assert!(w.draft.body.contains("%% linje:routing rounded"));
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+    }
+    let mut w = window(0, false, 1180., 840.);
+    let original =
+        "graph LR\nA([Start]) --> B{Ready?}\nB ==>|Yes| C([Finish])\nB -.->|No| D[Check]\nD --- B";
+    let raw = format!("~~~mermaid\n{original}\n~~~");
+    w.draft = Draft::new(Element::Diagram, &raw, Some(0..raw.len()), None).unwrap();
+    w.frame(vec![]);
+    let Model::Flow(initial) = Model::read(original).unwrap() else {
+        panic!()
+    };
+    assert_eq!(initial.routing, Routing::Orthogonal);
+    assert_eq!(w.draft.markdown(), raw);
+    let straight = w.draft.render(&Settings::default(), false).unwrap();
+    w.click("Rounded");
+    let rounded = w.draft.render(&Settings::default(), false).unwrap();
+    assert!(straight.pixels() != rounded.pixels());
+    w.click("Curved");
+    let curved = w.draft.render(&Settings::default(), false).unwrap();
+    assert!(rounded.pixels() != curved.pixels());
+    w.click("Source");
+    w.click("Visual");
+    let changed = w.draft.markdown();
+    assert_eq!(w.click("Update Diagram"), Some(true));
+    let reopened = Draft::new(Element::Diagram, &changed, Some(0..changed.len()), None).unwrap();
+    let Model::Flow(g) = Model::read(&reopened.body).unwrap() else {
+        panic!()
+    };
+    assert_eq!(g.routing, Routing::Curved);
+    assert_eq!(g.nodes, initial.nodes);
+    assert_eq!(g.links, initial.links);
+    assert_eq!(reopened.markdown(), changed);
+    let doc = Document::from_markdown(&changed);
+    let blocks = markdown::parse(&doc.text, None);
+    assert!(
+        Paper::compose(&doc, &blocks, "Today", None, None)
+            .pdf()
+            .unwrap()
+            .starts_with(b"%PDF-")
+    );
+    assert!(crate::docx::export(&doc, None, &Default::default()).is_ok());
+}
+
+#[test]
+fn routing_does_not_consume_user_comments_or_unknown_settings() {
+    for comment in [
+        "%% another note",
+        "%% linje:routing unknown",
+        "%% linje:routing curved\n%% Original",
+        "%% linje:routing rounded\n%% linje:routing curved",
+    ] {
+        let body = format!("flowchart LR\n{comment}\nA --> B");
+        assert!(mermaid::cached(&body).is_ok());
+        assert!(Model::read(&body).is_none());
+    }
+    assert!(Model::read("sequenceDiagram\n%% linje:routing curved\nA->>B: Hi").is_none());
 }

@@ -15,6 +15,7 @@ pub enum Model {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Graph {
     pub direction: String,
+    pub routing: mermaid::Routing,
     pub numbers: bool,
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
@@ -272,7 +273,11 @@ impl Graph {
 
     fn write(&self, flow: bool) -> String {
         let mut out = if flow {
-            format!("flowchart {}", self.direction)
+            let mut header = format!("flowchart {}", self.direction);
+            if let Some(comment) = self.routing.comment() {
+                write!(header, "\n{comment}").unwrap();
+            }
+            header
         } else if self.numbers {
             "sequenceDiagram\nautonumber".into()
         } else {
@@ -434,7 +439,7 @@ impl Plan {
 impl Model {
     pub fn read(body: &str) -> Option<Self> {
         // Leave comments, custom headers and unknown syntax in Source.
-        if body.len() > 32768 || body.lines().any(|l| l.trim_start().starts_with("%%")) {
+        if body.len() > 32768 {
             return None;
         }
         mermaid::cached(body).ok()?;
@@ -444,6 +449,15 @@ impl Model {
             .split_once(char::is_whitespace)
             .unwrap_or((header, ""));
         let args = args.trim();
+        let mut lines = lines.peekable();
+        let routing = if matches!(kind, "graph" | "flowchart") {
+            mermaid::Routing::read(&mut lines)
+        } else {
+            mermaid::Routing::default()
+        };
+        if lines.clone().any(|s| s.starts_with("%%")) {
+            return None;
+        }
         match kind {
             "graph" | "flowchart" => {
                 let direction = if args.is_empty() {
@@ -453,6 +467,7 @@ impl Model {
                 };
                 let mut graph = Graph {
                     direction: direction.into(),
+                    routing,
                     ..Default::default()
                 };
                 for l in lines {

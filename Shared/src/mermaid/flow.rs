@@ -1,6 +1,6 @@
 // Lay out every flow in (across, along) coordinates. Only the final transform
 // depends on direction, so headings and edge text always stay upright.
-use super::{Border, Edge, Kind, Node, Scene};
+use super::{Border, Edge, Kind, Node, Routing, Scene, Shape};
 
 type Point = (f64, f64);
 const PAD: f64 = 16.;
@@ -165,8 +165,15 @@ impl Gap {
         self.top + 12. + index as f64 * 10.
     }
 
-    fn place(&mut self, top: f64, minimum: f64) -> f64 {
-        self.top = top;
+    fn place(&mut self, top: f64, minimum: f64, routing: Routing) -> f64 {
+        // Give broad curves space to leave a node and straighten before
+        // the arrowhead. Aligned nodes need no extra space.
+        let extra = if routing == Routing::Curved && !self.tracks.is_empty() {
+            8.
+        } else {
+            0.
+        };
+        self.top = top + extra;
         let bottom = if self.tracks.is_empty() {
             top
         } else {
@@ -177,7 +184,7 @@ impl Gap {
         } else {
             0.
         };
-        let end = (bottom + label_space + 12.).max(top + minimum);
+        let end = (bottom + label_space + 12. + extra).max(top + minimum);
         self.label_center = end - 12. - self.label_height / 2.;
         end
     }
@@ -290,7 +297,13 @@ fn separate_exits(edges: &[Edge], routes: &mut [Route], rank: &[usize], gap_coun
     }
 }
 
-pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: bool) -> Scene {
+pub(super) fn layout(
+    nodes: &[Node],
+    edges: &[Edge],
+    horizontal: bool,
+    reverse: bool,
+    routing: Routing,
+) -> Scene {
     let axes = |(w, h)| if horizontal { (h, w) } else { (w, h) };
     let rank = ranks(nodes.len(), edges);
     let depth = rank.iter().max().unwrap() + 1;
@@ -425,7 +438,7 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
     let mut y = PAD;
     for (i, lane) in lanes.iter().enumerate() {
         if i > 0 || !gaps[i].tracks.is_empty() {
-            y = gaps[i].place(y, if horizontal { 40. } else { 18. });
+            y = gaps[i].place(y, if horizontal { 40. } else { 18. }, routing);
         }
         let height = lane.iter().map(|&n| boxes[n].height).fold(0., f64::max);
         for &n in lane {
@@ -434,7 +447,7 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
         y += height;
     }
     if !gaps[depth].tracks.is_empty() {
-        y = gaps[depth].place(y, 0.);
+        y = gaps[depth].place(y, 0., routing);
     }
     let length = y + PAD;
     let across = content + outside[0] + outside[1] + 2. * PAD;
@@ -478,38 +491,153 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
             &node.label,
         );
     }
+    if routing != Routing::Orthogonal {
+        smooth(&mut scene, routing);
+    }
     scene
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rect {
+    left: f64,
+    right: f64,
+    top: f64,
+    bottom: f64,
+}
+
+impl Rect {
+    fn overlaps(self, other: Self) -> bool {
+        self.left <= other.right
+            && other.left <= self.right
+            && self.top <= other.bottom
+            && other.top <= self.bottom
+    }
+    fn segment(a: Point, b: Point) -> Self {
+        Self {
+            left: a.0.min(b.0),
+            right: a.0.max(b.0),
+            top: a.1.min(b.1),
+            bottom: a.1.max(b.1),
+        }
+    }
+}
+
+// Smooth the already routed connectors once, in page coordinates. Every
+// renderer consumes these same points, including the final straight segment
+// from which it derives the arrow direction.
+fn smooth(scene: &mut Scene, routing: Routing) {
+    let obstacles: Vec<_> = scene
+        .shapes
+        .iter()
+        .filter_map(|s| match *s {
+            Shape::Box { x, y, w, h, .. } => Some(Rect::segment((x, y), (x + w, y + h))),
+            Shape::Text {
+                x,
+                y,
+                width,
+                height,
+                ..
+            } => Some(Rect::segment(
+                (x, y - height / 2.),
+                (x + width, y + height / 2.),
+            )),
+            _ => None,
+        })
+        .collect();
+    for shape in &mut scene.shapes {
+        let Shape::Path { points, .. } = shape else {
+            continue;
+        };
+        if points.len() < 3 {
+            continue;
+        }
+        let mut path = vec![points[0]];
+        for (i, triple) in points.windows(3).enumerate() {
+            let (a, b, c) = (triple[0], triple[1], triple[2]);
+            let reach = |p: Point, endpoint: bool| {
+                let length = (b.0 - p.0).hypot(b.1 - p.1);
+                // Adjacent bends share their segment. Reserve space for the tip.
+                if endpoint {
+                    (length - 7.).max(0.)
+                } else {
+                    length / 2.
+                }
+            };
+            let mut left = reach(a, i == 0);
+            let mut right = reach(c, i + 3 == points.len());
+            if routing == Routing::Rounded {
+                left = left.min(right).min(7.);
+                right = left;
+            } else {
+                left = left.min(90.);
+                right = right.min(90.);
+            }
+            let mut turn = Vec::new();
+            // Shorten a turn locally if cutting the corner would run into a
+            // box or a caption. The original bend is always the fallback.
+            while left.min(right) > 0.25 {
+                bend(&mut turn, routing, a, b, c, left, right);
+                if !turn.windows(2).any(|pair| {
+                    let mut bounds = Rect::segment(pair[0], pair[1]);
+                    bounds.left -= 1.;
+                    bounds.right += 1.;
+                    bounds.top -= 1.;
+                    bounds.bottom += 1.;
+                    obstacles.iter().any(|item| item.overlaps(bounds))
+                }) {
+                    break;
+                }
+                turn.clear();
+                left *= 0.5;
+                right *= 0.5;
+            }
+            if turn.is_empty() {
+                path.push(b);
+            } else {
+                let last = path.last().unwrap();
+                let joined = (last.0 - turn[0].0).hypot(last.1 - turn[0].1) < 1e-6;
+                path.extend_from_slice(&turn[usize::from(joined)..]);
+            }
+        }
+        path.push(*points.last().unwrap());
+        *points = path;
+    }
+}
+
+fn bend(
+    turn: &mut Vec<Point>,
+    routing: Routing,
+    a: Point,
+    b: Point,
+    c: Point,
+    left: f64,
+    right: f64,
+) {
+    let offset = |p: Point, len: f64| {
+        let (dx, dy) = (p.0 - b.0, p.1 - b.1);
+        let scale = len / dx.hypot(dy);
+        (dx * scale, dy * scale)
+    };
+    let u = offset(a, left);
+    let v = offset(c, right);
+    let steps = if routing == Routing::Rounded { 8 } else { 16 };
+    for j in 0..=steps {
+        let t = j as f64 / steps as f64;
+        let (s, e) = if routing == Routing::Rounded {
+            let (sin, cos) = (t * std::f64::consts::FRAC_PI_2).sin_cos();
+            (1. - sin, 1. - cos)
+        } else {
+            // A quadratic Bezier with the bend as control point.
+            ((1. - t) * (1. - t), t * t)
+        };
+        turn.push((b.0 + u.0 * s + v.0 * e, b.1 + u.1 * s + v.1 * e));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mermaid::{Shape, cached};
-
-    #[derive(Debug, Clone, Copy)]
-    struct Rect {
-        left: f64,
-        right: f64,
-        top: f64,
-        bottom: f64,
-    }
-
-    impl Rect {
-        fn overlaps(self, other: Self) -> bool {
-            self.left <= other.right
-                && other.left <= self.right
-                && self.top <= other.bottom
-                && other.top <= self.bottom
-        }
-        fn segment(a: Point, b: Point) -> Self {
-            Self {
-                left: a.0.min(b.0),
-                right: a.0.max(b.0),
-                top: a.1.min(b.1),
-                bottom: a.1.max(b.1),
-            }
-        }
-    }
 
     fn check(scene: &Scene, edges: &[(usize, usize)], labels: &[&str]) {
         let mut boxes = vec![];
@@ -773,6 +901,49 @@ mod tests {
         }
     }
     #[test]
+    fn routing_preserves_arrows_labels_branches_and_returns() {
+        use crate::mermaid::LineStyle;
+        for direction in ["TD", "BT", "RL", "LR"] {
+            let diagram = format!("flowchart {direction}");
+            let code = "A([Start]) --> B{Ready?}\nB ==>|Yes| C((1))\nB -.->|No| D[Check]\nD --> B\nD -->|Again| D\nC --- E([End])";
+            let mut previous = None;
+            for routing in [Routing::Orthogonal, Routing::Rounded, Routing::Curved] {
+                let source = format!("{diagram}\n{}\n{code}", routing.comment().unwrap_or(""));
+                let scene = cached(&source).unwrap();
+                check(
+                    &scene,
+                    &[(0, 1), (1, 2), (1, 3), (3, 1), (3, 3), (2, 4)],
+                    &["Yes", "No", "Again"],
+                );
+                let paths: Vec<_> = scene
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match s {
+                        Shape::Path {
+                            points,
+                            arrow,
+                            style,
+                        } => Some((points, *arrow, *style)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(paths[1].2, LineStyle::Thick);
+                assert_eq!(paths[2].2, LineStyle::Dashed);
+                assert!(!paths[5].1);
+                let curved = paths.iter().any(|(points, ..)| {
+                    points
+                        .windows(2)
+                        .any(|p| p[0].0 != p[1].0 && p[0].1 != p[1].1)
+                });
+                assert_eq!(curved, routing != Routing::Orthogonal);
+                let branch = paths[1].0;
+                assert_ne!(previous.as_ref(), Some(branch));
+                previous = Some(branch.clone());
+            }
+        }
+    }
+
+    #[test]
     fn generated_flows_keep_separate_labels_and_routes() {
         // Fixed seed for reproducible arrangements of loops and parallel edges.
         let mut state = 142151u64;
@@ -795,12 +966,15 @@ mod tests {
                 edges.push((a, b));
                 labels.push(l);
             }
+            let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
             let scene = super::super::parse(&code).unwrap();
-            check(
-                &scene,
-                &edges,
-                &labels.iter().map(String::as_str).collect::<Vec<_>>(),
-            );
+            check(&scene, &edges, &labels);
+            // Also exercise dense layouts with each smoothing method.
+            let (head, lines) = code.split_once('\n').unwrap();
+            for route in [Routing::Rounded, Routing::Curved] {
+                let source = format!("{head}\n{}\n{lines}", route.comment().unwrap());
+                check(&super::super::parse(&source).unwrap(), &edges, &labels);
+            }
         }
     }
 }

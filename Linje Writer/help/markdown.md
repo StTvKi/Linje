@@ -184,11 +184,14 @@ Insert a page break in Preview, PDF and print.
 
 Flowchart directions include `TD`, `TB`, `BT`, `LR` and `RL`. Use `A([Start])` for a terminal, `B[Step]` for a rectangle, `C(Rounded)` for rounded corners, `D{Ready?}` for a decision and `E((1))` for a circle. Use `-->` for an arrow, `==>` for a thick arrow, `-.->` for a dashed arrow and `---` for a line. A flowchart can also start with `graph`.
 
+Linje stores the routing choice in a Mermaid comment on the line after `flowchart` or `graph`. Use `%% linje:routing rounded` for rounded corners or `%% linje:routing curved` for curves. Omit the comment for right angles.
+
 A return arrow can send a step back for another check. Start with the main path, put each branch label between vertical bars and add the return arrow last. For a loop with no separate starting point, the first declared step sets the starting point.
 
 ````text
 ```mermaid
 flowchart TD
+%% linje:routing rounded
 A([Start]) --> B{Checked?}
 B ==>|Yes| C([Done])
 B -->|No| D[Check again]
