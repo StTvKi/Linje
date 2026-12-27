@@ -260,7 +260,7 @@ If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttes
 
 ### Windows verification
 
-The Windows target is checked with `cargo check` and Clippy from macOS. Earlier builds passed focused preview and process shutdown checks on Windows 11 x64. Run the following checks on Windows before distributing a build. Record the revision, whether the binaries came from a build or an extracted ZIP, and which desktop checks are still pending.
+[GitHub Actions run 52111748839](https://github.com/StTvKi/Linje/actions/runs/52111748839) passed on Windows x64 (`windows-2025`) and macOS at `3bfd348` on 27 December 2026. The Windows job built and verified all four ZIPs, checked 28 DOCX samples and ran the full MCP suite with the extracted executables. All eight PDF preview processes returned the requested image widths and exited normally. Local image paths, Binder history and affected chapters, mixed books, archive restoration and linked covers passed.
 
 On 27 December 2026, the Windows 11 x64 retest of `78e364a` (based on `b1b8ee4`) used direct Cargo debug builds. All four apps saved startup screenshots and exited normally. The workspace passed 864 tests with 12 ignored. Binder's language and date test passed separately, leaving 11 unrun. All 28 DOCX samples passed structural checks. Writer preserved escaped note references during renaming. Both MCP suites passed, including Binder's affected chapters, private history and preview shutdown. A forced failure also confirmed that the test server released its temporary files.
 
