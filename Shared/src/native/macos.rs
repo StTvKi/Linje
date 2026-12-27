@@ -747,7 +747,7 @@ impl Menu {
             item(
                 &edit,
                 &handler,
-                tr("Copy as Markdown", "Kopier som Markdown"),
+                tr("Copy Document as Markdown", "Kopier dokument som Markdown"),
                 Action::CopyMarkdown,
                 "",
                 command,

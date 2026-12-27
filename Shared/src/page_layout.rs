@@ -557,12 +557,6 @@ fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
                     tr("MD file with fixed values", "MD-fil med faste verdier"),
                     Action::ExportMarkdown,
                 ),
-                (
-                    None,
-                    tr("Copy as Markdown", "Kopier som Markdown"),
-                    "",
-                    Action::CopyMarkdown,
-                ),
             ] {
                 if let Some(group) = group {
                     ui.separator();
@@ -1669,10 +1663,11 @@ mod tests {
                     "Markdown\nMD file with fixed values",
                     Action::ExportMarkdown,
                 ),
-                ("Copy as Markdown", Action::CopyMarkdown),
             ] {
                 assert_eq!(test.click(arrow).2, None);
                 let menu = test.render(vec![]).0;
+                assert!(label(&menu, "Copy as Markdown").is_none());
+                assert!(label(&menu, "Copy Document as Markdown").is_none());
                 let entry = label(&menu, title).unwrap_or_else(|| panic!("missing {title}"));
                 assert!(entry.top() > 0. && entry.bottom() < main.top());
                 assert_eq!(test.click(entry.center()).2, Some(action));

@@ -55,7 +55,7 @@ Choose **Diagrams → Pie chart** in the development version and enter category 
 
 ## Share a Markdown copy
 
-In the development version, choose **File → Export Markdown…** or **Edit → Copy as Markdown** to share the whole current document with fixed table results. The copy keeps LaTeX, Mermaid and image links. Move local images with it. Keep the original for formulas, page settings and Binder metadata. See [Share a Markdown copy](help/user-guide.md#share-a-markdown-copy).
+In the development version, choose **File → Export Markdown…** or **Edit → Copy Document as Markdown** to share the whole current document with fixed table results. The copy keeps LaTeX, Mermaid and image links. Move local images with it. Keep the original for formulas, page settings and Binder metadata. See [Share a Markdown copy](help/user-guide.md#share-a-markdown-copy).
 
 ## Word export
 

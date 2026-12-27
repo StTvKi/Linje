@@ -236,7 +236,11 @@ pub fn actions(
                         ),
                         (
                             CopyMarkdown,
-                            tr("Copy as Markdown", "Kopier som Markdown"),
+                            if tall {
+                                tr("Copy as Markdown", "Kopier som Markdown")
+                            } else {
+                                tr("Copy Document as Markdown", "Kopier dokument som Markdown")
+                            },
                             "",
                         ),
                         (Paste, tr("Paste", "Lim inn"), "Ctrl+V"),

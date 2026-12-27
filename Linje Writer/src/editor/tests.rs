@@ -946,6 +946,13 @@ fn first_save_suggestions_follow_the_latest_heading_and_respect_overrides() {
     app.document_changed(true);
     let suggestion = ("Årsmøte Tromsø 2026.md".to_owned(), Some(folder.clone()));
     assert_eq!(app.save_suggestion(), suggestion);
+    assert_eq!(
+        app.markdown_export_suggestion(),
+        (
+            "Årsmøte Tromsø 2026 - export.md".into(),
+            Some(folder.clone())
+        )
+    );
     app.layout_document();
     assert_eq!(app.save_suggestion(), suggestion);
     app.finish_dialog(&ctx, Reply::Save(Ok(None)), None)
@@ -1983,6 +1990,10 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
     fs::hard_link(&image, &image_alias).unwrap();
     app.tab.document = Document::load(source.clone()).unwrap();
     app.tab.document.text = "# Ændring {-}\n\n| A | B |\n| --- | --- |\n| 5 | =A1*2 |".into();
+    assert_eq!(
+        app.markdown_export_suggestion(),
+        ("Original - export.md".into(), Some(root.clone()))
+    );
     app.perform(&ctx, Action::CopyMarkdown).unwrap();
     let Some(egui::OutputCommand::CopyText(text)) = ctx.output_mut(|o| o.commands.pop()) else {
         panic!()

@@ -230,7 +230,9 @@ Klikk på den første advarselen i statuslinjen for å gå til teksten eller sid
 
 ## Del en Markdown-kopi
 
-Velg **Fil → Eksporter Markdown…** for å lagre en egen `.md`-fil eller **Rediger → Kopier som Markdown** for å kopiere hele dokumentet til utklippstavlen. Begge valgene finnes også under pilen ved **Eksporter PDF** i **Oppsett og eksport**. Ulagrede endringer blir med, og originalen forblir åpen. Lagre originalen som vanlig for å beholde redigerbare formler og sideoppsett.
+Velg **Fil → Eksporter Markdown…** eller klikk på pilen ved **Eksporter PDF** i **Oppsett og eksport** og velg **Markdown**. For `Rapport.md` foreslår Writer `Rapport - eksport.md`. Du kan endre navnet før du eksporterer.
+
+Velg **Rediger → Kopier dokument som Markdown** for å kopiere hele dokumentet til utklippstavlen, også når du har markert tekst. Begge handlingene tar med ulagrede endringer og lar originalen stå åpen. Lagre originalen som vanlig for å beholde redigerbare formler og sideoppsett.
 
 Hvis B1 inneholder 5 og C1 inneholder 10, viser kopien `50` i stedet for `=B1*C1`. Les eventuelle varsler før du fortsetter. Beregninger med feil vises som feilkoder. Matematiske uttrykk beholder LaTeX-koden og diagrammer beholder Mermaid-koden. Mottakerens program avgjør hvordan de vises.
 

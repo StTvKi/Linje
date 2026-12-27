@@ -315,7 +315,9 @@ Click the first warning in the status bar to go to the affected text or page set
 
 ## Share a Markdown copy
 
-Choose **File → Export Markdown…** to save a separate `.md` file or **Edit → Copy as Markdown** to copy the whole document to the clipboard. Both actions are also available from the arrow beside **Export PDF** in **Layout & Export**. They include unsaved edits and leave the original open. Save the original as usual to keep the editable formulas and page settings.
+Choose **File → Export Markdown…** or open the arrow beside **Export PDF** in **Layout & Export** and choose **Markdown**. For `Report.md`, Writer suggests `Report - export.md`. You can change the name before exporting.
+
+Choose **Edit → Copy Document as Markdown** to copy the whole document to the clipboard, even when text is selected. Both actions include unsaved edits and leave the original open. Save the original as usual to keep the editable formulas and page settings.
 
 For example, if B1 contains 5 and C1 contains 10, the copy shows `50` in place of `=B1*C1`. Check any warnings before continuing. Failed calculations appear as error codes. Mathematical expressions keep their LaTeX source and diagrams keep their Mermaid source. The reader's software controls how they appear.
 

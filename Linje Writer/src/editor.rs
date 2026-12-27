@@ -850,6 +850,14 @@ impl Editor {
         }
     }
 
+    fn markdown_export_suggestion(&self) -> (String, Option<PathBuf>) {
+        let (name, directory) = self.save_suggestion();
+        let name = PathBuf::from(name);
+        let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+        let title = tr_format!("{stem} - export.md", "{stem} - eksport.md");
+        (title, directory)
+    }
+
     fn share_markdown(
         &mut self,
         ctx: &egui::Context,
@@ -870,10 +878,7 @@ impl Editor {
             ctx.copy_text(copy.text);
             return Ok(());
         }
-        let (name, directory) = self.save_suggestion();
-        let name = PathBuf::from(name);
-        let stem = name.file_stem().unwrap_or_default().to_string_lossy();
-        let title = tr_format!("{stem} - copy.md", "{stem} - kopi.md");
+        let (title, directory) = self.markdown_export_suggestion();
         self.ask(ctx, move || {
             let path = native::markdown_panel(&title, directory.as_deref());
             Reply::Markdown(path.map(SaveTarget::inspect).transpose(), copy)
