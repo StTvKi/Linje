@@ -243,6 +243,15 @@ When launched from PowerShell 7, `BYGG.cmd` clears the inherited `PSModulePath` 
 
 The shared test executable needs its own Common Controls v6 manifest. Keep `Shared/build.rs` in Git and in the source transfer. Before compilation, the script checks that it can read the Rust copyright notice and the license files. It copies and verifies the licenses and checks the extracted package against the staging directory.
 
+### Cargo home during Windows packaging
+
+If Linje Solve builds but package verification fails, try setting `CARGO_HOME` explicitly in the same PowerShell session. This resolved a packaging issue during the Windows desktop test without source changes. For a standard rustup installation, run these commands from the project root. If you use a custom Cargo home, substitute its actual path.
+
+```powershell
+$env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo'
+& ".\Linje Solve\BYGG.cmd" -Starttest -Eksempler
+```
+
 ### Rust license checks on Windows
 
 If the script reports **Tilgang nektet**, repeat the read check in a regular PowerShell window under the same account. Use the stable x64 toolchain selected by the build script.
@@ -259,6 +268,10 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 27 December 2026, the Windows tester reported 896 passing automated tests and zero failures (Writer 148, Binder 185, Solve 36, Layout 227 and shared libraries 300). All four apps started graphically and passed ZIP packaging and verification. The `windows-testing` branch pointed to `a5e23b7` at review time. The report did not identify the exact build or whether the desktop session used direct builds or extracted ZIPs.
+
+Manual use focused on Linje Writer. Checks passed for visual formula and diagram editing, Markdown export, 28 DOCX samples, PDF export and preview, and integration between apps. The later change in `768ae8e` needs a separate Windows desktop check. In Writer, open **Diagrams → Sequence diagram** and confirm that **Actor** shows a stick figure with the name below and **Participant** shows a box around the name. Switch roles, undo and check the PDF preview.
 
 [GitHub Actions run 52111748839](https://github.com/StTvKi/Linje/actions/runs/52111748839) passed on Windows x64 (`windows-2025`) and macOS at `3bfd348` on 27 December 2026. The Windows job built and verified all four ZIPs, checked 28 DOCX samples and ran the full MCP suite with the extracted executables. All eight PDF preview processes returned the requested image widths and exited normally. Local image paths, Binder history and affected chapters, mixed books, archive restoration and linked covers passed.
 

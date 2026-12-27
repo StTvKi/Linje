@@ -14,7 +14,7 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 **In active development.** This repository starts with a source snapshot of four working applications. Each app has its own version number. Build the apps from source using the instructions below.
 
 - **macOS 13+** — All four apps have been built and tested on Apple silicon. Local builds use ad hoc signing and are not notarized.
-- **Windows 11 x64** — Direct builds passed startup checks on Windows 11. All four ZIP packages passed [automated verification and MCP integration tests](BUILD.md#windows-verification) on a Windows x64 runner. Interactive desktop testing is pending. Windows builds are unsigned.
+- **Windows 11 x64** — All four apps passed startup and ZIP checks. [Windows testing](BUILD.md#windows-verification) included 896 passing automated tests and desktop use focused on Linje Writer. Windows builds are unsigned.
 - **Document output** — Writer also exports [editable Word documents](Linje%20Writer/README.md#word-export). Word can reflow pages. Check the exported document in the application your readers use. Manual PDF testing with VoiceOver and NVDA is [still pending](BUILD.md#manual-screen-reader-tests).
 
 Keep backups of important files. When reporting a problem, include the app version, operating system and steps to reproduce it. Use a small example without personal information.
