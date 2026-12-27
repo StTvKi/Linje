@@ -199,13 +199,14 @@ D --> B
 ```
 ````
 
-Use participants or actors, aliases, arrows with message labels and optional `autonumber` in a sequence diagram.
+In a sequence diagram, `actor` draws a stick figure with the name below it. `participant` puts the name inside a box. Use `as` to give a short identifier a display name. Add `autonumber` to number messages.
 
 ````text
 ```mermaid
 sequenceDiagram
-participant R as Reader
-R->>Linje Writer: Open a document
+actor R as Reader
+participant W as Linje Writer
+R->>W: Open a document
 ```
 ````
 

@@ -969,7 +969,7 @@ D --> B
 
 ~~~Mermaid
 sequenceDiagram
-participant R as Redaktør
+actor R as Redaktør
 participant F as Forfatter
 R->>F: Kan du se over?
 F-->>R: Ferdig

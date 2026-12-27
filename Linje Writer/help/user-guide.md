@@ -246,7 +246,7 @@ Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons
   - Below **Direction**, choose **Orthogonal**, **Rounded** or **Curved** for the whole flowchart. New flowcharts use rounded corners on connections. Straight connections stay straight. Use the menu on each connection to choose a regular, dashed or thick arrow, or a line without an arrowhead.
   - Click in a step and choose **+ Step** to insert below it. If the step has one outgoing arrow to another step, Writer splits that arrow. At a branch, click in the connection you want to split first. Its label stays on the first part.
   - Click in a connection and choose **+ Connection** to add a row below it. Choose the endpoints and line style. If you start from a step, the new connection starts there.
-- **Sequence diagram**. Give participants names. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
+- **Sequence diagram**. Enter a name and choose **Actor** for a stick figure with the name below it or **Participant** for a box with the name inside. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
 - **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
 - **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Add section headings, set status and mark critical tasks or milestones. Keep each task below those it depends on.
 

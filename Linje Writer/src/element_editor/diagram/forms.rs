@@ -132,18 +132,47 @@ fn line_sample(token: &str) -> egui::Atom<'static> {
     })
 }
 
-fn line_style(ui: &mut Ui, value: &mut String, options: &[(&str, &str)], width: f32) -> bool {
-    let label = tr("Line style", "Linjetype");
+fn role_sample(role: &str) -> egui::Atom<'static> {
+    let actor = role == "actor";
+    egui::Atom::paint(vec2(19., 18.), move |ui, args| {
+        let p = ui.painter();
+        let center = args.rect.center();
+        let pt = |x, y| center + vec2(x, y);
+        let stroke = egui::Stroke::new(1.35, args.fallback_text_color);
+        if actor {
+            p.circle_stroke(pt(0., -5.5), 2.5, stroke);
+            p.line_segment([pt(0., -3.), pt(0., 3.)], stroke);
+            p.line_segment([pt(-5., -1.), pt(5., -1.)], stroke);
+            p.line(vec![pt(-4., 8.), pt(0., 3.), pt(4., 8.)], stroke);
+        } else {
+            p.rect_stroke(
+                egui::Rect::from_center_size(center, vec2(17., 12.)),
+                3.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+    })
+}
+
+fn choose_with_sample(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut String,
+    options: &[(&str, &str)],
+    width: f32,
+    sample: fn(&str) -> egui::Atom<'static>,
+) -> bool {
     let &(token, name) = options.iter().find(|o| o.0 == value).unwrap();
     let mut picked = false;
     let response = egui::ComboBox::from_id_salt(label)
         .width(width)
         .truncate()
-        .selected_text((line_sample(token), name))
+        .selected_text((sample(token), name))
         .show_ui(ui, |ui| {
             for &(id, text) in options {
                 picked |= ui
-                    .selectable_value(value, id.to_owned(), (line_sample(id), text))
+                    .selectable_value(value, id.to_owned(), (sample(id), text))
                     .clicked();
             }
         })
@@ -361,6 +390,7 @@ impl Forms {
             }
         });
         ui.push_id("nodes", |ui| {
+            let type_width = if flow { 115. } else { 132. };
             rows(ui, &mut g.nodes, |ui, i, n, len| {
                 let mut used = false;
                 let action = ui
@@ -369,10 +399,21 @@ impl Forms {
                             ui,
                             &mut n.name,
                             tr("Name", "Navn"),
-                            ui.available_width() - 206.,
+                            ui.available_width() - 91. - type_width,
                             self.select(ui, "node", i),
                         );
-                        used |= choose(ui, tr("Type", "Type"), &mut n.shape, shapes, 115.);
+                        used |= if flow {
+                            choose(ui, tr("Type", "Type"), &mut n.shape, shapes, type_width)
+                        } else {
+                            choose_with_sample(
+                                ui,
+                                tr("Role", "Rolle"),
+                                &mut n.shape,
+                                shapes,
+                                type_width,
+                                role_sample,
+                            )
+                        };
                         controls(
                             ui,
                             i,
@@ -469,7 +510,14 @@ impl Forms {
                         self.select(ui, "link", i),
                     );
                     used |= if flow {
-                        line_style(ui, &mut l.arrow, &styles, 125.)
+                        choose_with_sample(
+                            ui,
+                            tr("Line style", "Linjetype"),
+                            &mut l.arrow,
+                            &styles,
+                            125.,
+                            line_sample,
+                        )
                     } else {
                         choose(
                             ui,

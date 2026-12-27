@@ -110,7 +110,18 @@ Bruk `A([Start])` for et endepunkt, `B[Trinn]` for et rektangel, `C(Avrundet)` f
 
 Linje lagrer linjeføringen i en Mermaid-kommentar på linjen etter `flowchart` eller `graph`. Bruk `%% linje:routing rounded` for avrundede hjørner eller `%% linje:routing curved` for buer. Uten kommentaren får koblingene rette vinkler.
 
-Linje Writer støtter også sequenceDiagram, pie og gantt. Velg **Diagrammer → Sektordiagram** og skriv kategorier og verdier. Under **Visuell** oppdateres forhåndsvisningen mens du skriver. **Kilde** viser Mermaid uten kodegjerder. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
+I et sekvensdiagram gir `actor` en strekmann med navnet under. `participant` plasserer navnet i en boks. Bruk `as` for å gi en kort ID et visningsnavn. Legg til `autonumber` for å nummerere meldingene.
+
+````text
+```mermaid
+sequenceDiagram
+actor L as Leser
+participant W as Linje Writer
+L->>W: Åpne et dokument
+```
+````
+
+Linje Writer støtter også pie og gantt. Velg **Diagrammer → Sektordiagram** og skriv kategorier og verdier. Under **Visuell** oppdateres forhåndsvisningen mens du skriver. **Kilde** viser Mermaid uten kodegjerder. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
 
 ## Tittelsider og innhold
 

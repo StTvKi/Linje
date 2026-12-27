@@ -486,34 +486,56 @@ fn flowchart(direction: &str, lines: &[&str], routing: Routing) -> Option<Scene>
     Some(scene)
 }
 
+struct Participant<'a> {
+    label: &'a str,
+    actor: bool,
+}
+
 fn participant<'a>(
     names: &mut HashMap<&'a str, usize>,
-    labels: &mut Vec<String>,
+    participants: &mut Vec<Participant<'a>>,
     name: &'a str,
-    label: Option<&str>,
 ) -> Option<usize> {
     let name = name.trim();
     if name.is_empty() || name.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
         return None;
     }
     if let Some(&index) = names.get(name) {
-        if let Some(label) = label {
-            labels[index] = label.into();
-        }
         return Some(index);
     }
-    let index = labels.len();
+    let index = participants.len();
     if index >= 12 {
         return None;
     }
     names.insert(name, index);
-    labels.push(label.unwrap_or(name).into());
+    participants.push(Participant {
+        label: name,
+        actor: false,
+    });
     Some(index)
+}
+
+// The figure is 30 pt tall. The label's top inset leaves 2 pt below its feet.
+const ACTOR_SPACE: f64 = 28.;
+
+fn draw_actor(scene: &mut Scene, x: f64, y: f64) {
+    scene.box_at(x - 5., y, 10., 10., Border::Circle, 0);
+    scene.path(&[(x, y + 10.), (x, y + 21.)], false, LineStyle::Solid);
+    scene.path(
+        &[(x - 9., y + 14.), (x + 9., y + 14.)],
+        false,
+        LineStyle::Solid,
+    );
+    scene.path(
+        &[(x - 7., y + 30.), (x, y + 21.), (x + 7., y + 30.)],
+        false,
+        LineStyle::Solid,
+    );
 }
 
 fn sequence(lines: &[&str]) -> Option<Scene> {
     let mut names = HashMap::new();
-    let mut labels = Vec::new();
+    let mut participants = Vec::new();
     let mut messages = Vec::new();
     let mut numbers = false;
     for line in lines {
@@ -521,22 +543,23 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
             numbers = true;
             continue;
         }
-        if let Some(spec) = line
-            .strip_prefix("participant ")
-            .or_else(|| line.strip_prefix("actor "))
-        {
+        if let Some((role @ ("participant" | "actor"), spec)) = line.split_once(' ') {
             let (name, label) = spec
                 .split_once(" as ")
                 .map_or((spec, None), |(a, b)| (a, Some(b)));
-            participant(&mut names, &mut labels, name, label)?;
+            let index = participant(&mut names, &mut participants, name)?;
+            participants[index].actor = role == "actor";
+            if let Some(label) = label {
+                participants[index].label = label;
+            }
             continue;
         }
         let (route, message) = line.split_once(':')?;
         let (arrow, start, end) = ["-->>", "->>", "-->", "->"]
             .into_iter()
             .find_map(|arrow| route.split_once(arrow).map(|(a, b)| (arrow, a, b)))?;
-        let a = participant(&mut names, &mut labels, start, None)?;
-        let b = participant(&mut names, &mut labels, end, None)?;
+        let a = participant(&mut names, &mut participants, start)?;
+        let b = participant(&mut names, &mut participants, end)?;
         let text = if numbers {
             format!("{}  {}", messages.len() + 1, message.trim())
         } else {
@@ -549,17 +572,23 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
         };
         messages.push((a, b, style, arrow.ends_with(">>"), text));
     }
-    if labels.is_empty() {
+    if participants.is_empty() {
         return None;
     }
     let mut identifiers = vec![String::new(); names.len()];
     for (id, index) in names {
         identifiers[index] = id.into();
     }
-    let names = crate::paper::diagram_label_sizes(labels.iter().map(String::as_str));
+    let names = crate::paper::diagram_label_sizes(participants.iter().map(|p| p.label));
     let captions =
         crate::paper::diagram_label_sizes(messages.iter().map(|(_, _, _, _, text)| text.as_str()));
-    let head = names.iter().map(|&(_, height)| height).fold(34.0, f64::max);
+    let label_height = names.iter().map(|&(_, height)| height).fold(34.0, f64::max);
+    let head = label_height
+        + if participants.iter().any(|p| p.actor) {
+            ACTOR_SPACE
+        } else {
+            0.
+        };
     let step = names
         .iter()
         .map(|&(width, _)| width + 12.0)
@@ -581,7 +610,7 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
     let bottom = 8.0 + head + (0..messages.len()).map(height).sum::<f64>() + 12.0;
     let overflow = if messages
         .iter()
-        .any(|(a, b, ..)| a == b && *a == labels.len() - 1)
+        .any(|(a, b, ..)| a == b && *a == participants.len() - 1)
     {
         step / 2.0
     } else {
@@ -589,22 +618,33 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
     };
     let mut scene = Scene::new(
         Kind::Sequence,
-        labels.len() as f64 * step + overflow + 16.0,
+        participants.len() as f64 * step + overflow + 16.0,
         bottom + 9.0,
     );
     scene.identifiers = identifiers;
     let at = |index| 8.0 + (index as f64 + 0.5) * step;
-    for (index, (label, &(width, _))) in labels.iter().zip(&names).enumerate() {
+    for (index, (person, &(width, _))) in participants.iter().zip(&names).enumerate() {
         let x = at(index);
-        scene.box_at(x - width / 2.0, 8.0, width, head, Border::Rounded, 0);
+        let top = if person.actor {
+            draw_actor(&mut scene, x, 8.);
+            8. + ACTOR_SPACE
+        } else {
+            let y = 8. + (head - label_height) / 2.;
+            scene.box_at(x - width / 2., y, width, label_height, Border::Rounded, 0);
+            y
+        };
         scene.label(
             x - width / 2.0 + 10.0,
-            8.0 + head / 2.0,
+            top + label_height / 2.0,
             width - 20.0,
-            head - 8.0,
-            label,
+            label_height - 8.0,
+            person.label,
         );
-        scene.path(&[(x, 8.0 + head), (x, bottom)], false, LineStyle::Dashed);
+        scene.path(
+            &[(x, top + label_height), (x, bottom)],
+            false,
+            LineStyle::Dashed,
+        );
     }
     let mut top = 10.0 + head;
     for (row, (a, b, style, arrow, text)) in messages.iter().enumerate() {
@@ -1489,6 +1529,69 @@ mod tests {
                 .iter()
                 .any(|shape| matches!(shape, Shape::Text { label, .. } if label.contains("75.0%")))
         );
+    }
+
+    #[test]
+    fn sequence_actor_keeps_its_alias_and_lifeline_across_messages() {
+        let source = "sequenceDiagram\nactor A as Åse\nparticipant B as Butikk\nA->>B: Hei\nB-->>A: Svar\nA->>A: Kontroller";
+        let mixed = cached(source).unwrap();
+        let boxes = cached(&source.replace("actor A", "participant A")).unwrap();
+        assert_eq!(mixed.identifiers, ["A", "B"]);
+        assert_eq!(mixed.width, boxes.width);
+        assert_eq!(mixed.height, boxes.height + ACTOR_SPACE);
+        let mut figures = 0;
+        let mut rectangles = 0;
+        let mut lifelines = Vec::new();
+        let mut labels = Vec::new();
+        for shape in &mixed.shapes {
+            match shape {
+                Shape::Box {
+                    border: Border::Circle,
+                    ..
+                } => figures += 1,
+                Shape::Box {
+                    border: Border::Rounded,
+                    ..
+                } => rectangles += 1,
+                Shape::Text {
+                    label, y, height, ..
+                } => labels.push((label.as_str(), y + height / 2.)),
+                Shape::Path {
+                    points,
+                    arrow: false,
+                    style: LineStyle::Dashed,
+                } => lifelines.push(points),
+                _ => {}
+            }
+        }
+        assert_eq!((figures, rectangles), (1, 1));
+        assert_eq!(
+            labels.iter().map(|l| l.0).collect::<Vec<_>>(),
+            ["Åse", "Butikk", "Hei", "Svar", "Kontroller"]
+        );
+        assert_eq!(lifelines.len(), 2);
+        for (i, line) in lifelines.iter().enumerate() {
+            assert!(line[0].1 > labels[i].1);
+            assert_eq!(line[0].0, line[1].0);
+            assert_eq!(line[1].1, lifelines[0][1].1);
+        }
+        // A message can introduce a participant before its role is declared.
+        let late = cached("sequenceDiagram\nA->>B: Test\nactor A\nB-->>A: OK").unwrap();
+        assert_eq!(late.identifiers, ["A", "B"]);
+        assert!(late.shapes.iter().any(|s| matches!(
+            s,
+            Shape::Box {
+                border: Border::Circle,
+                ..
+            }
+        )));
+        assert!(late.shapes.iter().any(|s| matches!(
+            s,
+            Shape::Box {
+                border: Border::Rounded,
+                ..
+            }
+        )));
     }
 
     #[test]

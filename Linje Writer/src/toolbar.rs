@@ -33,8 +33,8 @@ pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
             tr("Sequence diagram", "Sekvensdiagram"),
             Block(
                 tr(
-                    "```mermaid\nsequenceDiagram\nparticipant A as Customer\nparticipant B as Store\nA->>B: ",
-                    "```mermaid\nsequenceDiagram\nparticipant A as Kunde\nparticipant B as Butikk\nA->>B: ",
+                    "```mermaid\nsequenceDiagram\nactor A as Customer\nparticipant B as Store\nA->>B: ",
+                    "```mermaid\nsequenceDiagram\nactor A as Kunde\nparticipant B as Butikk\nA->>B: ",
                 ),
                 tr("Hello", "Hei"),
                 tr("\nB-->>A: Reply\n```", "\nB-->>A: Svar\n```"),

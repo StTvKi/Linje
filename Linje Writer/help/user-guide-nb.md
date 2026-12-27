@@ -179,7 +179,7 @@ Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappen
   - Under **Retning** velger du **Rettvinklet**, **Avrundet** eller **Buet** for hele flytskjemaet. Nye flytskjemaer får avrundede hjørner på koblingene. Rette koblinger forblir rette. I menyen på hver kobling kan du velge vanlig, stiplet eller tykk pil, eller en linje uten pilspiss.
   - Klikk i et trinn og velg **+ Trinn** for å sette inn et nytt trinn under det. Hvis én pil går videre til et annet trinn, deler Writer pilen. Ved en forgrening kan du først klikke i koblingen du vil dele. Teksten på pilen blir stående på den første delen.
   - Klikk i en kobling og velg **+ Kobling** for å legge til en rad under den. Velg endepunkter og linjetype. Hvis du starter fra et trinn, går den nye koblingen fra dette trinnet.
-- **Sekvensdiagram**. Gi deltakerne navn. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
+- **Sekvensdiagram**. Skriv inn et navn og velg **Aktør** for en strekmann med navnet under eller **Deltaker** for en boks med navnet inni. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
 - **Sektordiagram**. Bytt ut kategoriene og verdiene i eksempelet. Legg til en kategori med **+ Sektor**. Skriv positive tall. Writer regner ut prosentandelene. Velg **Vis verdier** for å vise tallene i tegnforklaringen.
 - **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Legg til seksjonsoverskrifter, velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av.
 

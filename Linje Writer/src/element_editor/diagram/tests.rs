@@ -291,6 +291,31 @@ fn new_connection_follows_the_selected_row_without_replacing_either_branch() {
 }
 
 #[test]
+fn sequence_role_changes_the_preview_and_survives_reopening() {
+    for dark in [false, true] {
+        let mut w = window(1, dark, 1100., 800.);
+        let original = w.draft.body.clone();
+        assert!(original.contains("actor A as Customer\nparticipant B as Store"));
+        let actor = w.draft.render(&Settings::default(), dark).unwrap();
+        w.click("Actor");
+        w.frame(vec![]);
+        w.click_n("Participant", 1);
+        assert_eq!(w.draft.body, original.replace("actor A", "participant A"));
+        let boxes = w.draft.render(&Settings::default(), dark).unwrap();
+        assert!(actor.pixels() != boxes.pixels());
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, original);
+        w.click("Source");
+        w.click("Visual");
+        let raw = w.draft.markdown();
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+        let reopened = Draft::new(Element::Diagram, &raw, Some(0..raw.len()), None).unwrap();
+        assert_eq!(reopened.body, original);
+        assert_eq!(Model::read(&reopened.body).unwrap().write(), original);
+    }
+}
+
+#[test]
 fn circle_and_thick_arrow_are_distinct_in_the_actual_preview() {
     let mut w = window(0, true, 1100., 800.);
     w.click("Start / End");
