@@ -1798,7 +1798,23 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    let source = "Å[^n1] og [^n2].\n\n# Øy[^N1]\n\n| A | B |\n|---|---|\n| Ø[^n1] | 2 |\n\n`[^n1]` og \\[^n1]\n\n[^N1]: Første **note**.\n\n[^n2]: Andre.";
+    let source = r"Å[^n1] og [^n2].
+
+# Øy[^N1]
+
+| A | B |
+|---|---|
+| Ø[^n1] | 2 |
+
+`[^n1]` og \[^n1] og \\[^n1] og \\\[^n1]
+
+```
+[^n1]
+```
+
+[^N1]: Første **note**.
+
+[^n2]: Andre.";
     let mut doc = Document::from_markdown(source);
     doc.settings
         .notes
@@ -1828,13 +1844,14 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     assert!(editor.tool_editor.is_none() && !editor.page_layout_open);
     let expected = source
         .replace("[^N1]", "[^Kilde-Ø]")
+        .replace(r"og \\[^n1]", r"og \\[^Kilde-Ø]")
         .replacen("[^n1]", "[^Kilde-Ø]", 2);
     assert_eq!(editor.tab.document.text, expected);
     editor.layout_document();
     let (note, definition) = editor.note_at(Editor::caret(&ctx)).unwrap();
     assert!(definition);
     assert_eq!(note.id, "kilde-ø");
-    assert_eq!(note.references.len(), 3);
+    assert_eq!(note.references.len(), 4);
     let saved = Document::from_markdown(&editor.tab.document.current_source().unwrap());
     assert_eq!(saved.text, expected);
     assert_eq!(

@@ -112,21 +112,19 @@ pub fn located(
                     if !crate::footnotes::valid_label(key) {
                         continue;
                     }
-                    if let Some(range) = &span.source
-                        && let Some(&byte) =
-                            offsets.get(range.start + span.text[..i].chars().count())
-                        && (!doc.text[byte..].starts_with("[^") || doc.text[..byte].ends_with('\\'))
-                    {
-                        continue;
-                    }
-                    let marker = span
-                        .source
-                        .as_ref()
-                        .map(|range| {
-                            let start = range.start + span.text[..i].chars().count();
-                            start..start + key.chars().count() + 3
-                        })
-                        .or_else(|| source.clone());
+                    let marker = if span.source.is_some() {
+                        let Some(range) = crate::footnotes::marker_range(
+                            span,
+                            i..i + key.len() + 3,
+                            &doc.text,
+                            offsets,
+                        ) else {
+                            continue;
+                        };
+                        Some(range)
+                    } else {
+                        source.clone()
+                    };
                     report(
                         marker,
                         if tail.starts_with(':') {

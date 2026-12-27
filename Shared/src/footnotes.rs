@@ -1,17 +1,61 @@
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ops::Range, path::Path};
 
 use crate::markdown::{Block, BlockKind, Span};
 
-fn definition(spans: &[Span]) -> Option<(&str, usize)> {
+fn definition<'a>(
+    spans: &'a [Span],
+    source: &str,
+    characters: &[usize],
+) -> Option<(&'a str, usize)> {
     let first = spans.first()?;
+    if first.code || first.link.is_some() || first.image.is_some() {
+        return None;
+    }
     let (label, tail) = first.text.strip_prefix("[^")?.split_once("]:")?;
     if !valid_label(label) {
         return None;
     }
+    marker_range(first, 0..label.len() + 4, source, characters)?;
     Some((
         label,
         first.text.len() - tail.trim_start_matches([' ', '\t']).len(),
     ))
+}
+
+// A parser may start the span at the escaped bracket (pulldown-cmark)
+// or keep the escape in the source range but omit it in the text (Foundation).
+pub(crate) fn marker_range(
+    span: &Span,
+    marker: Range<usize>,
+    source: &str,
+    characters: &[usize],
+) -> Option<Range<usize>> {
+    let range = span.source.as_ref()?;
+    let prefix = &span.text[..marker.start];
+    let mut start = range.start + prefix.chars().count();
+    if range.len() > span.text.chars().count() {
+        let mut raw = source[*characters.get(range.start)?..].chars().peekable();
+        for visible in prefix.chars() {
+            let mut ch = raw.next()?;
+            if ch == '\\' && raw.peek().is_some_and(char::is_ascii_punctuation) {
+                ch = raw.next()?;
+                start += 1;
+            }
+            if ch != visible {
+                return None;
+            }
+        }
+    }
+    let byte = *characters.get(start)?;
+    let text = &span.text[marker];
+    let end = start + text.chars().count();
+    let slashes = source.as_bytes()[..byte]
+        .iter()
+        .rev()
+        .take_while(|&&b| b == b'\\')
+        .count();
+    (end <= range.end && source[byte..].starts_with(text) && slashes.is_multiple_of(2))
+        .then_some(start..end)
 }
 
 pub(crate) fn valid_label(label: &str) -> bool {
@@ -85,12 +129,7 @@ pub(crate) fn resolve_indexed(
         if block.indent == 0
             && block.quote_depth == 0
             && matches!(block.kind, BlockKind::Text)
-            && let Some((key, prefix)) = definition(&block.spans)
-            && let Some(&byte) = block.spans[0]
-                .source
-                .as_ref()
-                .and_then(|range| characters.get(range.start))
-            && source[byte..].starts_with("[^")
+            && let Some((key, prefix)) = definition(&block.spans, source, characters)
         {
             definitions
                 .entry(key.to_lowercase())
@@ -110,7 +149,7 @@ pub(crate) fn resolve_indexed(
         }
         // Keep duplicate definitions visible for export checks. They must
         // never turn into references to the first definition.
-        if definition(&block.spans).is_some() {
+        if definition(&block.spans, source, characters).is_some() {
             continue;
         }
         if let BlockKind::TableRow { cells, .. } = &mut block.kind {
@@ -213,6 +252,7 @@ fn references(
             continue;
         }
         let mut emitted = 0;
+        let mut remaining = span.source.clone();
         let mut search = 0;
         while let Some(open) = span.text[search..].find("[^") {
             let start = search + open;
@@ -225,50 +265,82 @@ fn references(
             if !definitions.contains_key(&key) {
                 continue;
             }
-            let left = span.text[..start].chars().count();
-            if span.source.as_ref().is_some_and(|range| {
-                characters
-                    .get(range.start + left)
-                    .is_none_or(|&byte| !source[byte..].starts_with(&span.text[start..end]))
-            }) {
-                continue;
-            }
+            let (before, marker) = if let Some(rest) = &mut remaining {
+                let Some(range) = marker_range(&span, start..end, source, characters) else {
+                    continue;
+                };
+                let before = rest.start..range.start;
+                rest.start = range.end;
+                (Some(before), Some(range))
+            } else {
+                (None, None)
+            };
             if emitted < start {
-                spans.push(piece(&span, emitted, start));
+                spans.push(Span {
+                    text: span.text[emitted..start].into(),
+                    source: before,
+                    ..span.clone()
+                });
             }
             let next = numbers.len() + 1;
             let number = *numbers.entry(key).or_insert(next);
-            let mut reference = piece(&span, start, end);
-            reference.text = number.to_string();
-            reference.link = Some(format!("#linje-footnote-{number}"));
-            reference.script = 1;
-            reference.footnote = Some(number);
-            spans.push(reference);
+            spans.push(Span {
+                text: number.to_string(),
+                link: Some(format!("#linje-footnote-{number}")),
+                script: 1,
+                footnote: Some(number),
+                source: marker,
+                ..span.clone()
+            });
             emitted = end;
             search = end;
         }
         if emitted == 0 {
             spans.push(span);
         } else if emitted < span.text.len() {
-            spans.push(piece(&span, emitted, span.text.len()));
+            spans.push(Span {
+                text: span.text[emitted..].into(),
+                source: remaining,
+                ..span
+            });
         }
     }
-}
-
-fn piece(span: &Span, start: usize, end: usize) -> Span {
-    let mut piece = span.clone();
-    piece.text = span.text[start..end].into();
-    piece.source = span.source.as_ref().map(|source| {
-        let start = (source.start + span.text[..start].chars().count()).min(source.end);
-        start..(start + piece.text.chars().count()).min(source.end)
-    });
-    piece
 }
 
 #[cfg(test)]
 mod tests {
     use super::unused_label;
     use crate::document::{Document, NotePlacement};
+    use crate::{export, markdown};
+
+    #[test]
+    fn note_markers_follow_backslash_parity_and_keep_source_positions() {
+        for count in 0..=5 {
+            let prefix = format!("Ø 🦊 {}", "\\".repeat(count));
+            let text = format!("{prefix}[^å] og [^å] og `[^å]`");
+            let mut expected = vec![];
+            if count % 2 == 0 {
+                let at = prefix.chars().count();
+                expected.push(at..at + 4);
+            }
+            let at = prefix.chars().count() + "[^å] og ".chars().count();
+            expected.push(at..at + 4);
+
+            let doc = Document::from_markdown(&text);
+            let blocks = markdown::parse(&doc.text, None);
+            let warnings = export::located(&doc, &blocks, None);
+            let ranges: Vec<_> = warnings.into_iter().map(|w| w.source.unwrap()).collect();
+            assert_eq!(ranges, expected, "{text}");
+
+            let source = format!("{text}\n\n[^å]: Kilde.");
+            let doc = Document::from_markdown(&source);
+            let blocks = markdown::parse(&doc.text, None);
+            let notes = markdown::EditorContent::from_blocks(&blocks).notes;
+            assert_eq!(notes.len(), 1, "{source}");
+            assert_eq!(notes[0].references, expected, "{source}");
+            assert!(export::issues(&doc, &blocks, None).is_empty(), "{source}");
+        }
+    }
 
     #[test]
     fn note_names_reserve_orphans_definitions_and_saved_positions() {

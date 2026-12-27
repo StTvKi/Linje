@@ -67,6 +67,8 @@ Bruk en overskrift som `## Resultater` som lenkemål. I en Binder-bok må målka
 
 **Noter** lager korte navn som `[^n1]`. Rediger noteteksten etter kolon. For å gi noten nytt navn setter du markøren i henvisningen eller definisjonen og klikker på blyanten på **Noter**. Skriv **Notenavn** uten klammer og velg **Oppdater**. Writer oppdaterer alle henvisningene og beholder plasseringen.
 
+Skriv `\[^n1]` eller bruk kode for å vise `[^n1]` som vanlig tekst. Eksemplene blir stående når du gir noten nytt navn. Med to omvendte skråstreker gir `\\[^n1]` én synlig skråstrek etterfulgt av en aktiv henvisning.
+
 Sett markøren i `[^mer]`, klikk på **Noter** og velg **Plassering → Dokumentslutt** og deretter **Oppdater** for å kombinere fotnoter og sluttnoter.
 
 Med fortløpende nummerering og fotnoter nederst på siden som standard viser eksempelet nå **1** og **i**. Flytt en henvisning og se hvordan forhåndsvisningen oppdateres. En overskrift som `# Resultater` starter et nytt kapittel for kapittelnoter.

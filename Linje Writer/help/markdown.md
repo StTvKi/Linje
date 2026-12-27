@@ -121,6 +121,8 @@ Term
 
 **Notes** creates short names such as `[^n1]`. Edit the note text after the colon. To rename a note, place the caret in its reference or definition and click the pencil on **Notes**. Enter **Note name** without brackets and choose **Update**. Writer keeps all references and the position together.
 
+To show `[^n1]` as literal text, type `\[^n1]` or put it in code. Renaming the note leaves these examples unchanged. With two backslashes, `\\[^n1]` prints one backslash followed by an active reference.
+
 To mix note types, place the caret in `[^detail]`, click **Notes** and choose **Position → Document end**, then **Update**.
 
 With continuous numbering and page-bottom footnotes as the default, the example now shows **1** and **i**. Move either reference to see the preview update. A heading such as `# Results` starts a new chapter for chapter notes.
