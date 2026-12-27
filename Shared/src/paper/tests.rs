@@ -808,6 +808,62 @@ fn editorial_only_spans_display_formulas_that_need_the_extra_width() {
 }
 
 #[test]
+fn cube_root_has_a_continuous_bar_and_a_separate_raised_degree_in_every_style() {
+    use egui::{Rect, pos2};
+
+    // Check the rendered ink. Overlapping line boxes do not guarantee that
+    // the top of the radical actually touches the bar in the selected font.
+    for style in DocumentStyle::ALL {
+        let settings = Settings {
+            document_style: Some(style),
+            ..Default::default()
+        };
+        let image = editor_preview(
+            &settings,
+            false,
+            crate::markdown::Element::InlineMath,
+            r"$\sqrt[{3}]{9}$",
+        )
+        .unwrap();
+        let mut ink = HashSet::new();
+        for (i, pixel) in image.pixels().iter().enumerate() {
+            if pixel.r() < 180 {
+                ink.insert((i % image.width(), i / image.width()));
+            }
+        }
+        let mut parts = Vec::new();
+        while let Some(&start) = ink.iter().next() {
+            ink.remove(&start);
+            let mut stack = vec![start];
+            let mut bounds = Rect::NOTHING;
+            while let Some((x, y)) = stack.pop() {
+                bounds.extend_with(pos2(x as f32, y as f32));
+                for a in x.saturating_sub(1)..=x + 1 {
+                    for b in y.saturating_sub(1)..=y + 1 {
+                        if ink.remove(&(a, b)) {
+                            stack.push((a, b));
+                        }
+                    }
+                }
+            }
+            parts.push(bounds);
+        }
+        parts.sort_by(|a, b| a.center().x.total_cmp(&b.center().x));
+        let [degree, root, nine] = parts.as_slice() else {
+            panic!("{style:?}: {parts:?}");
+        };
+        assert!(
+            root.right() >= nine.right() && root.top() < nine.top(),
+            "{style:?}: {parts:?}"
+        );
+        assert!(
+            degree.right() < nine.left() && degree.bottom() < root.center().y,
+            "{style:?}: {parts:?}"
+        );
+    }
+}
+
+#[test]
 fn accents_and_limits_compose_in_display_and_inline_math() {
     let text = r"$$ \bar{x} = \frac{1}{n}\sum_{i=1}^{n}x_i $$
 

@@ -278,30 +278,45 @@ impl Graphic {
             }
             Expression::Root(degree, value) => {
                 let body = Self::compose(value, face, size, typesetter);
-                let root_size = (body.ascent + body.descent).max(size);
-                let radical = Self::text("√", root_size, face, typesetter);
-                let radical_y = body.ascent - radical.ascent + size * 0.1;
-                let offset = if let Some(degree) = degree {
+                let (_, _, top, bottom) = body.ink_bounds();
+                let thickness = (size * 0.045).max(0.4);
+                let rule_y = top.max(size * 0.65) + size * 0.12;
+                let roof = rule_y + thickness;
+
+                // Fit the visible radical around the radicand. Font ascent and
+                // advance include very different amounts of space around √.
+                let sample = Self::text("√", size, face, typesetter);
+                let (_, _, high, low) = sample.ink_bounds();
+                let height = roof - bottom.min(-size * 0.08);
+                let root_size = size * height / (high - low).max(size * 0.5);
+                let mut radical = Self::text("√", root_size, face, typesetter);
+                let (left, width, high, low) = radical.ink_bounds();
+                let radical_y = roof - high;
+                radical.ascent = high;
+                radical.descent = -low;
+
+                let mut offset = 0.0;
+                if let Some(degree) = degree {
                     let index = Self::compose(degree, face, size * 0.55, typesetter);
-                    let width = (index.width - radical.width * 0.28).max(0.0);
-                    output.place(index, 0.0, body.ascent * 0.56);
-                    width
-                } else {
-                    0.0
-                };
-                let start = (offset + radical.width - size * 0.07).max(0.0);
-                let rule_y = body.ascent + size * 0.08;
-                let rule_width = body.width + size * 0.10;
+                    let (x, w, _, bottom) = index.ink_bounds();
+                    // Tuck the degree above the hook, even for a wide index.
+                    let shift = left + width * 0.45 - (x + w);
+                    offset = (-shift).max(0.0);
+                    output.place(index, shift.max(0.0), roof - (high - low) * 0.32 - bottom);
+                }
+                let tip = offset + left + width;
+                // Overlap the tip so rasterisation cannot open a seam.
+                let start = tip - thickness * 1.25;
+                let end = tip + body.width + size * 0.08;
                 output.place(radical, offset, radical_y);
-                output.place(body, start, 0.0);
+                output.place(body, tip, 0.0);
                 output.marks.push(Mark::Rule {
                     x: start,
                     y: rule_y,
-                    w: rule_width,
-                    h: (size * 0.04).max(0.4),
+                    w: end - start,
+                    h: thickness,
                 });
-                output.ascent = output.ascent.max(rule_y + size * 0.05);
-                output.width = output.width.max(start + rule_width);
+                output.width = output.width.max(end);
             }
             Expression::Accent(accent, value) => {
                 let mut body = Self::compose(value, face, size, typesetter);
