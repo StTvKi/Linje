@@ -181,7 +181,7 @@ impl Preview {
 // Use the native vector renderer for both screen and print. Paired bars
 // share a baseline. Every point has its own searchable label and value.
 fn plot(row: &Line) -> crate::mermaid::Scene {
-    use crate::mermaid::{Border, Kind, Scene, Shape};
+    use crate::mermaid::{Border, Kind, LineStyle, Scene, Shape};
     let mut shapes = Vec::new();
     let n = row.bars.len();
     let grouped = row.plot == Plot::Grouped;
@@ -197,7 +197,7 @@ fn plot(row: &Line) -> crate::mermaid::Scene {
     shapes.push(Shape::Path {
         points: vec![(0., zero), (432., zero)],
         arrow: false,
-        dashed: true,
+        style: LineStyle::Dashed,
     });
     let mut points = vec![];
     for (i, b) in row.bars.iter().enumerate() {
@@ -232,7 +232,7 @@ fn plot(row: &Line) -> crate::mermaid::Scene {
         shapes.push(Shape::Path {
             points,
             arrow: false,
-            dashed: false,
+            style: LineStyle::Solid,
         });
     }
     Scene {

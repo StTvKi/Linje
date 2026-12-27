@@ -15,7 +15,7 @@ use super::{
 };
 #[cfg(windows)]
 use super::{Canvas, Face, Ink, Line, Palette, Typesetter, line_height, plain};
-use crate::mermaid::{Border, Kind, Scene, Shape};
+use crate::mermaid::{Border, Kind, LineStyle, Scene, Shape};
 
 pub(super) struct Diagram {
     pub(super) width: f64,
@@ -62,11 +62,12 @@ fn box_outline(x: f64, y: f64, w: f64, h: f64, border: Border, radius: f64) -> V
     }
     // A single chord preserves the bevel used by the original styles.
     let (r, steps) = match (radius, border) {
-        (0., _) => (3., 1),
-        (_, Border::Rounded) => (radius * 2., 8),
-        _ => (radius, 6),
+        (_, Border::Terminal | Border::Circle) => (w.min(h) / 2., 20),
+        (0., _) => (3.0_f64.min(w / 4.).min(h / 4.), 1),
+        (_, Border::Rounded) => ((radius * 2.).min(w / 4.).min(h / 4.), 8),
+        _ => (radius.min(w / 4.).min(h / 4.), 6),
     };
-    let r = r.min(w / 4.).min(h / 4.);
+
     let mut points = Vec::with_capacity(4 * (steps + 1));
     for (corner, (cx, cy)) in [
         (right - r, bottom - r),
@@ -106,10 +107,18 @@ fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8
         }
         (Kind::Flow | Kind::Sequence, _, Some(accents)) => match border {
             Border::Diamond => palette.tint(accents.ochre, 0.28),
-            Border::Rounded => palette.tint(accents.clay, 0.18),
+            Border::Rounded | Border::Terminal | Border::Circle => palette.tint(accents.clay, 0.18),
             Border::Square => palette.tint(accents.sage, 0.18),
         },
         _ => palette.rgb(Ink::Code),
+    }
+}
+
+fn rule(style: LineStyle, normal: f64) -> f64 {
+    if style == LineStyle::Thick {
+        normal * 2.8
+    } else {
+        normal
     }
 }
 
@@ -270,15 +279,17 @@ impl Diagram {
                 Shape::Path {
                     points,
                     arrow,
-                    dashed,
+                    style,
                 } => {
                     let points: Vec<_> = points.iter().map(|&(x, top)| (x, y(top))).collect();
-                    if *dashed {
+                    canvas.save();
+                    canvas.set_line_width(rule(*style, palette.style.graphics.diagram_rule));
+                    if *style == LineStyle::Dashed {
                         canvas.set_line_dash(0.0, &[3.0, 3.0]);
                     }
                     path(canvas, &points);
                     canvas.stroke_path();
-                    if *dashed {
+                    if *style == LineStyle::Dashed {
                         canvas.set_line_dash(0.0, &[]);
                     }
                     if *arrow && let [.., (x, y), (tip_x, tip_y)] = points.as_slice() {
@@ -296,6 +307,7 @@ impl Diagram {
                         );
                         canvas.stroke_path();
                     }
+                    canvas.restore();
                 }
                 Shape::Wedge {
                     x,
@@ -334,7 +346,7 @@ impl Diagram {
         palette: Palette,
     ) {
         let point = |x: f64, y: f64| (origin + x * scale, top + y * scale);
-        let path = |canvas: &mut Canvas, points: &[(f64, f64)], closed: bool, dashed: bool| {
+        let path = |canvas: &mut Canvas, points: &[(f64, f64)], closed: bool, style: LineStyle| {
             let points: Vec<_> = points.iter().map(|&(x, y)| point(x, y)).collect();
             canvas.artifact(|c| {
                 c.path(
@@ -342,8 +354,8 @@ impl Diagram {
                     closed,
                     Some((
                         palette.rgb(Ink::Muted),
-                        palette.style.graphics.diagram_rule * scale,
-                        dashed,
+                        rule(style, palette.style.graphics.diagram_rule) * scale,
+                        style == LineStyle::Dashed,
                     )),
                 )
             });
@@ -362,7 +374,7 @@ impl Diagram {
                     canvas.fill = fill_color(self.kind, *color, *border, palette);
                     let points =
                         box_outline(*x, *top, *w, *h, *border, box_radius(self.kind, palette));
-                    path(canvas, &points, true, false);
+                    path(canvas, &points, true, LineStyle::Solid);
                 }
                 Shape::Text {
                     x,
@@ -408,9 +420,9 @@ impl Diagram {
                 Shape::Path {
                     points,
                     arrow,
-                    dashed,
+                    style,
                 } => {
-                    path(canvas, points, false, *dashed);
+                    path(canvas, points, false, *style);
                     if *arrow && let [.., (x, y), (tip_x, tip_y)] = points.as_slice() {
                         let (dx, dy) = (tip_x - x, tip_y - y);
                         let length = dx.hypot(dy).max(1.0);
@@ -424,7 +436,11 @@ impl Diagram {
                                 (base_x + uy * 2.9, base_y - ux * 2.9),
                             ],
                             false,
-                            false,
+                            if *style == LineStyle::Dashed {
+                                LineStyle::Solid
+                            } else {
+                                *style
+                            },
                         );
                     }
                 }
@@ -443,7 +459,7 @@ impl Diagram {
                         let angle = start + (end - start) * part as f64 / steps as f64;
                         points.push((x + radius * angle.cos(), top - radius * angle.sin()));
                     }
-                    path(canvas, &points, true, false);
+                    path(canvas, &points, true, LineStyle::Solid);
                 }
             }
         }

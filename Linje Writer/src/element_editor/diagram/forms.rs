@@ -1,7 +1,7 @@
 use super::{model::*, tr, tr_format};
 use eframe::egui::{self, TextEdit, Ui, vec2};
 
-fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) {
+fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) -> bool {
     let mut input = TextEdit::singleline(value)
         .hint_text(name)
         .desired_width(width.max(32.))
@@ -13,24 +13,33 @@ fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) 
         crate::writing::set_selection(&mut input.state, 0..value.chars().count());
         input.state.store(ui.ctx(), input.response.id);
     }
+    select || input.response.has_focus() || input.response.clicked()
 }
 
-fn choose(ui: &mut Ui, label: &str, value: &mut String, options: &[(&str, &str)], width: f32) {
+fn choose(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut String,
+    options: &[(&str, &str)],
+    width: f32,
+) -> bool {
     let selected = options
         .iter()
         .find(|(id, _)| *id == value)
         .map_or(value.as_str(), |p| p.1);
-    egui::ComboBox::from_id_salt(label)
+    let mut picked = false;
+    let response = egui::ComboBox::from_id_salt(label)
         .width(width.max(45.))
         .truncate()
         .selected_text(selected.to_owned())
         .show_ui(ui, |ui| {
             for &(id, text) in options {
-                ui.selectable_value(value, id.to_owned(), text);
+                picked |= ui.selectable_value(value, id.to_owned(), text).clicked();
             }
         })
         .response
         .on_hover_text(label);
+    picked || response.clicked() || response.has_focus()
 }
 
 #[derive(Clone, Copy)]
@@ -93,10 +102,41 @@ fn rows<T>(
 
 #[derive(Default)]
 pub struct Forms {
+    active: Option<Active>,
     focus: Option<(&'static str, usize)>,
 }
 
 impl Forms {
+    fn track(&mut self, ui: &Ui, row: Active, used: bool, action: Option<Move>) {
+        if let Some(m) = action {
+            let i = match row {
+                Active::Step(i) | Active::Link(i) => i,
+            };
+            let index = match m {
+                Move::Delete => {
+                    self.active = None;
+                    return;
+                }
+                Move::Up => i - 1,
+                Move::Down => i + 1,
+            };
+            self.active = Some(match row {
+                Active::Step(_) => Active::Step(index),
+                Active::Link(_) => Active::Link(index),
+            });
+        } else if used {
+            self.active = Some(row);
+        }
+        if self.active == Some(row) {
+            let rect = ui.min_rect();
+            ui.painter().vline(
+                rect.left() - 2.,
+                rect.y_range(),
+                egui::Stroke::new(2., ui.visuals().strong_text_color()),
+            );
+        }
+    }
+
     fn select(&mut self, ui: &Ui, group: &'static str, index: usize) -> bool {
         if self.focus == Some((group, index)) && !ui.is_sizing_pass() {
             self.focus = None;
@@ -116,30 +156,62 @@ impl Forms {
         }
     }
 
-    fn graph(&mut self, ui: &mut Ui, g: &mut Graph, flow: bool) {
-        if flow {
-            ui.horizontal(|ui| {
-                let label = tr("Direction", "Retning");
-                ui.label(label);
-                let top = if g.direction == "TB" { "TB" } else { "TD" };
-                choose(
-                    ui,
-                    label,
-                    &mut g.direction,
-                    &[
-                        (top, tr("Top to bottom", "Ovenfra og ned")),
-                        ("BT", tr("Bottom to top", "Nedenfra og opp")),
-                        ("LR", tr("Left to right", "Venstre mot høyre")),
-                        ("RL", tr("Right to left", "Høyre mot venstre")),
-                    ],
-                    170.,
-                );
-            });
-        } else {
-            ui.checkbox(&mut g.numbers, tr("Number messages", "Nummerer meldinger"));
-        }
+    // Keep both insertion commands reachable while scrolling a long flow.
+    pub fn flow_actions(&mut self, ui: &mut Ui, g: &mut Graph) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            let label = tr("Direction", "Retning");
+            ui.label(label);
+            let top = if g.direction == "TB" { "TB" } else { "TD" };
+            choose(
+                ui,
+                label,
+                &mut g.direction,
+                &[
+                    (top, tr("Top to bottom", "Ovenfra og ned")),
+                    ("BT", tr("Bottom to top", "Nedenfra og opp")),
+                    ("LR", tr("Left to right", "Venstre mot høyre")),
+                    ("RL", tr("Right to left", "Høyre mot venstre")),
+                ],
+                (ui.available_width() - 178.).clamp(116., 160.),
+            );
+
+            if ui
+                .add_enabled(
+                    g.nodes.len() < 40,
+                    egui::Button::new(tr("+ Step", "+ Trinn")),
+                )
+                .on_hover_text(tr(
+                    "Insert after the selected step or split the selected connection.",
+                    "Sett inn etter valgt trinn eller del den valgte koblingen.",
+                ))
+                .clicked()
+            {
+                let pos = g.insert_step(self.active, tr("Step", "Trinn"));
+                self.focus = Some(("node", pos));
+                self.active = Some(Active::Step(pos));
+            }
+            if ui
+                .button(tr("+ Connection", "+ Kobling"))
+                .on_hover_text(tr(
+                    "Insert below the selected connection or start from the selected step.",
+                    "Sett inn under valgt kobling eller start fra valgt trinn.",
+                ))
+                .clicked()
+            {
+                let pos = g.insert_link(self.active);
+                self.focus = Some(("link", pos));
+                self.active = Some(Active::Link(pos));
+            }
+        });
         ui.separator();
-        let step = tr("Step", "Trinn");
+    }
+
+    fn graph(&mut self, ui: &mut Ui, g: &mut Graph, flow: bool) {
+        if !flow {
+            ui.checkbox(&mut g.numbers, tr("Number messages", "Nummerer meldinger"));
+            ui.separator();
+        }
         let decision = tr("Decision", "Beslutning");
         let person = tr("Participant", "Deltaker");
         let shapes: &[(&str, &str)] = if flow {
@@ -147,6 +219,8 @@ impl Forms {
                 ("[", tr("Rectangle", "Rektangel")),
                 ("(", tr("Rounded", "Avrundet")),
                 ("{", decision),
+                ("([", tr("Start / End", "Start / slutt")),
+                ("((", tr("Circle", "Sirkel")),
             ]
         } else {
             &[("participant", person), ("actor", tr("Actor", "Aktør"))]
@@ -157,82 +231,52 @@ impl Forms {
             } else {
                 tr("Participants", "Deltakere")
             });
-            let add = if flow {
-                tr("+ Step", "+ Trinn")
-            } else {
-                tr("+ Participant", "+ Deltaker")
-            };
-            let limit = if flow { 40 } else { 12 };
-            let new = if ui
-                .add_enabled(g.nodes.len() < limit, egui::Button::new(add))
-                .clicked()
-            {
-                Some(if flow {
-                    ("[", step)
-                } else {
-                    ("participant", person)
-                })
-            } else if flow
+            if !flow
                 && ui
                     .add_enabled(
-                        g.nodes.len() < limit,
-                        egui::Button::new(tr("+ Decision", "+ Beslutning")),
+                        g.nodes.len() < 12,
+                        egui::Button::new(tr("+ Participant", "+ Deltaker")),
                     )
                     .clicked()
             {
-                Some(("{", decision))
-            } else {
-                None
-            };
-            if let Some((shape, label)) = new {
+                let pos = g.nodes.len();
                 let id = unique(g.nodes.iter().map(|n| n.id.as_str()));
-                self.focus = Some(("node", g.nodes.len()));
                 g.nodes.push(Node {
                     id,
-                    name: format!("{label} {}", g.nodes.len() + 1),
-                    shape: shape.into(),
+                    name: format!("{person} {}", pos + 1),
+                    shape: "participant".into(),
                 });
+                self.focus = Some(("node", pos));
             }
         });
         ui.push_id("nodes", |ui| {
             rows(ui, &mut g.nodes, |ui, i, n, len| {
-                ui.horizontal(|ui| {
-                    field(
-                        ui,
-                        &mut n.name,
-                        tr("Name", "Navn"),
-                        ui.available_width() - 206.,
-                        self.select(ui, "node", i),
-                    );
-                    choose(ui, tr("Type", "Type"), &mut n.shape, shapes, 115.);
-                    controls(
-                        ui,
-                        i,
-                        len,
-                        len > 1 && !g.links.iter().any(|l| l.from == n.id || l.to == n.id),
-                    )
-                })
-                .inner
+                let mut used = false;
+                let action = ui
+                    .horizontal(|ui| {
+                        used |= field(
+                            ui,
+                            &mut n.name,
+                            tr("Name", "Navn"),
+                            ui.available_width() - 206.,
+                            self.select(ui, "node", i),
+                        );
+                        used |= choose(ui, tr("Type", "Type"), &mut n.shape, shapes, 115.);
+                        controls(
+                            ui,
+                            i,
+                            len,
+                            len > 1 && !g.links.iter().any(|l| l.from == n.id || l.to == n.id),
+                        )
+                    })
+                    .inner;
+                if flow {
+                    self.track(ui, Active::Step(i), used, action);
+                }
+                action
             })
         });
         ui.separator();
-        let names: Vec<_> = g
-            .nodes
-            .iter()
-            .map(|n| {
-                if g.nodes.iter().filter(|m| m.name == n.name).count() > 1 {
-                    format!("{} ({})", n.name, n.id)
-                } else {
-                    n.name.clone()
-                }
-            })
-            .collect();
-        let options: Vec<_> = g
-            .nodes
-            .iter()
-            .zip(&names)
-            .map(|(n, s)| (n.id.as_str(), s.as_str()))
-            .collect();
         let arrows = if flow { FLOW } else { SEQUENCE };
         let styles = [
             (arrows[0], tr("Arrow", "Pil")),
@@ -255,44 +299,54 @@ impl Forms {
             ),
         ];
         let msg = tr("Message", "Melding");
-        if ui
-            .horizontal(|ui| {
-                ui.strong(if flow {
-                    tr("Connections", "Koblinger")
-                } else {
-                    tr("Messages", "Meldinger")
-                });
-                ui.button(if flow {
-                    tr("+ Connection", "+ Kobling")
-                } else {
-                    tr("+ Message", "+ Melding")
-                })
-                .clicked()
-            })
-            .inner
-        {
-            let n = g.nodes.len();
-            self.focus = Some(("link", g.links.len()));
-            g.links.push(Link {
-                from: g.nodes[n.saturating_sub(2)].id.clone(),
-                to: g.nodes[n - 1].id.clone(),
-                arrow: arrows[0].into(),
-                label: if flow { String::new() } else { msg.into() },
+        ui.horizontal(|ui| {
+            ui.strong(if flow {
+                tr("Connections", "Koblinger")
+            } else {
+                tr("Messages", "Meldinger")
             });
-        }
+            if !flow && ui.button(tr("+ Message", "+ Melding")).clicked() {
+                let n = g.nodes.len();
+                self.focus = Some(("link", g.links.len()));
+                g.links.push(Link {
+                    from: g.nodes[n.saturating_sub(2)].id.clone(),
+                    to: g.nodes[n - 1].id.clone(),
+                    arrow: arrows[0].into(),
+                    label: msg.into(),
+                });
+            }
+        });
+        let names: Vec<_> = g
+            .nodes
+            .iter()
+            .map(|n| {
+                if g.nodes.iter().filter(|m| m.name == n.name).count() > 1 {
+                    format!("{} ({})", n.name, n.id)
+                } else {
+                    n.name.clone()
+                }
+            })
+            .collect();
+        let options: Vec<_> = g
+            .nodes
+            .iter()
+            .zip(&names)
+            .map(|(n, s)| (n.id.as_str(), s.as_str()))
+            .collect();
         ui.push_id("links", |ui| {
             rows(ui, &mut g.links, |ui, i, l, len| {
+                let mut used = false;
                 let width = (ui.available_width() - 85.) / 2.;
                 let action = ui
                     .horizontal(|ui| {
-                        choose(ui, tr("From", "Fra"), &mut l.from, &options, width);
+                        used |= choose(ui, tr("From", "Fra"), &mut l.from, &options, width);
                         ui.label("→");
-                        choose(ui, tr("To", "Til"), &mut l.to, &options, width - 24.);
+                        used |= choose(ui, tr("To", "Til"), &mut l.to, &options, width - 24.);
                         controls(ui, i, len, true)
                     })
                     .inner;
                 ui.horizontal(|ui| {
-                    field(
+                    used |= field(
                         ui,
                         &mut l.label,
                         if flow {
@@ -303,7 +357,7 @@ impl Forms {
                         ui.available_width() - 134.,
                         self.select(ui, "link", i),
                     );
-                    choose(
+                    used |= choose(
                         ui,
                         tr("Line style", "Linjetype"),
                         &mut l.arrow,
@@ -313,6 +367,9 @@ impl Forms {
                 });
                 if i + 1 < len {
                     ui.add_space(3.);
+                }
+                if flow {
+                    self.track(ui, Active::Link(i), used, action);
                 }
                 action
             })

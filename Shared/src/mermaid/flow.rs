@@ -189,18 +189,26 @@ struct BoxLayout {
     width: f64,
     height: f64,
     slot: f64,
-    diamond: bool,
+    border: Border,
     used: [bool; 2],
 }
 
 impl BoxLayout {
     fn port(&self, x: f64, sign: f64) -> Point {
-        let factor = if self.diamond {
-            1. - 2. * (x - self.x).abs() / self.width
-        } else {
-            1.
+        let dx = (x - self.x).abs();
+        let half = self.height / 2.;
+        let offset = match self.border {
+            Border::Diamond => half * (1. - 2. * dx / self.width),
+            // Intersect the incoming line with the actual circular end cap.
+            // This also works in horizontal flows where the axes are swapped.
+            Border::Circle | Border::Terminal => {
+                let r = half.min(self.width / 2.);
+                let u = (dx - self.width / 2. + r).max(0.);
+                half - r + (r * r - u * u).max(0.).sqrt()
+            }
+            _ => half,
         };
-        (x, self.y + sign * factor * self.height / 2.)
+        (x, self.y + sign * offset)
     }
     fn side(&self, side: f64) -> Point {
         (self.x + side * self.width / 2., self.y)
@@ -247,6 +255,9 @@ fn ports(
         routes[edge].enter -= x / 2.;
     }
     node.width = node.width.max(x + 16.);
+    if matches!(node.border, Border::Circle) {
+        node.height = node.width;
+    }
     node.slot = node.width.max(x - 2. * low).max(2. * high - x);
 }
 
@@ -288,15 +299,26 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
         lanes[r].push(i);
     }
     let sizes = crate::paper::diagram_label_sizes(nodes.iter().map(|n| n.label.as_str()));
+    let mut circle_widths = crate::paper::diagram_axis_widths(
+        nodes
+            .iter()
+            .filter(|n| matches!(n.border, Border::Circle))
+            .map(|n| n.label.as_str()),
+    )
+    .into_iter();
     let mut boxes: Vec<_> = nodes
         .iter()
         .zip(sizes)
         .map(|(n, (w, h))| {
-            let diamond = matches!(n.border, Border::Diamond);
-            let (width, height) = axes(if diamond {
-                (w * 1.45, h * 1.47)
-            } else {
-                (w, h - 5.)
+            let (width, height) = axes(match n.border {
+                Border::Diamond => (w * 1.45, h * 1.47),
+                Border::Circle => {
+                    let text = circle_widths.next().unwrap().min(w - 20.);
+                    let diameter = (text + 18.).hypot(h - 8.).max(40.);
+                    (diameter, diameter)
+                }
+                Border::Terminal => (w + (h - 31.).max(0.), h - 5.),
+                _ => (w, h - 5.),
             });
             BoxLayout {
                 x: 0.,
@@ -304,7 +326,7 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
                 width,
                 height,
                 slot: 0.,
-                diamond,
+                border: n.border,
                 used: [false; 2],
             }
         })
@@ -428,7 +450,7 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
         let (a, b) = (edge.from, edge.to);
         let points = r.points(edge, &rank, &boxes, &gaps);
         let points: Vec<_> = points.into_iter().map(position).collect();
-        scene.path(&points, edge.arrow, edge.dashed);
+        scene.path(&points, edge.arrow, edge.style);
         if let Some(label) = &edge.label {
             let leg = if r.side == 0. { r.enter } else { r.outer };
             let (x, y) = position((
@@ -443,7 +465,11 @@ pub(super) fn layout(nodes: &[Node], edges: &[Edge], horizontal: bool, reverse: 
         let (x, y) = position((b.x, b.y));
         let (w, h) = axes((b.width, b.height));
         scene.box_at(x - w / 2., y - h / 2., w, h, node.border, 0);
-        let usable = if b.diamond { w / 1.45 } else { w };
+        let usable = if matches!(b.border, Border::Diamond) {
+            w / 1.45
+        } else {
+            w
+        };
         scene.label(
             x - (usable - 20.) / 2.,
             y,
@@ -566,6 +592,66 @@ mod tests {
     }
 
     #[test]
+    fn curved_ports_follow_the_outline_in_every_direction() {
+        use crate::mermaid::LineStyle;
+        for direction in ["TD", "LR", "BT", "RL"] {
+            let scene=cached(&format!("flowchart {direction}\nA([Begin]) ==> B((1))\nA --> C((2))\nB -.-> D([Finish])\nC --> D")).unwrap();
+            let boxes: Vec<_> = scene
+                .shapes
+                .iter()
+                .filter_map(|s| {
+                    if let Shape::Box {
+                        x, y, w, h, border, ..
+                    } = s
+                    {
+                        if matches!(border, Border::Circle) {
+                            assert_eq!(w, h);
+                        }
+                        Some((x + w / 2., y + h / 2., *w, *h))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let paths: Vec<_> = scene
+                .shapes
+                .iter()
+                .filter_map(|s| {
+                    if let Shape::Path { points, style, .. } = s {
+                        Some((points, *style))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(boxes.len(), 4);
+            assert_eq!(paths.len(), 4);
+            for (i, (from, to, style)) in [
+                (0, 1, LineStyle::Thick),
+                (0, 2, LineStyle::Solid),
+                (1, 3, LineStyle::Dashed),
+                (2, 3, LineStyle::Solid),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (points, actual) = paths[i];
+                assert_eq!(actual, style);
+                for (node, &(x, y)) in [
+                    (from, points.first().unwrap()),
+                    (to, points.last().unwrap()),
+                ] {
+                    let (cx, cy, w, h) = boxes[node];
+                    let radius = w.min(h) / 2.;
+                    let dx = ((x - cx).abs() - w / 2. + radius).max(0.);
+                    let dy = ((y - cy).abs() - h / 2. + radius).max(0.);
+                    assert!((dx.hypot(dy) - radius).abs() < 1e-6, "{direction} {node}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn decision_branches_and_return_have_independent_paths() {
         for dir in ["TD", "TB", "BT", "LR", "RL"] {
             let scene=cached(&format!("flowchart {dir}\nA[Start] --> B{{Kontrollert?}}\nB -->|Ja| C[Ferdig]\nB -->|Nei| D[Ny kontroll]\nD --> B")).unwrap();
@@ -625,7 +711,7 @@ mod tests {
             from,
             to,
             arrow: true,
-            dashed: false,
+            style: crate::mermaid::LineStyle::Solid,
             label: None,
         };
         let graph = [
@@ -659,7 +745,7 @@ mod tests {
                 s,
                 Shape::Path {
                     arrow: true,
-                    dashed: true,
+                    style: crate::mermaid::LineStyle::Dashed,
                     ..
                 }
             )));

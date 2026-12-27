@@ -242,7 +242,9 @@ Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** off
 
 Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons. Each keeps a separate draft while this window is open. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
 
-- **Flowchart**. Choose a direction. Click **+ Decision**, type a question and use **+ Connection** to choose the start and end steps. Label the two branches Yes and No. A connection can also lead back to an earlier step.
+- **Flowchart**. Use **+ Step** to insert a step between Start and Done. Choose **Decision** from the shape list for a question, **Start / End** for a terminal or **Circle** for a connector. **Rounded** gives a rectangle rounded corners.
+  - Click in a step and choose **+ Step** to insert below it. If the step has one outgoing arrow to another step, Writer splits that arrow. At a branch, click in the connection you want to split first. Its label stays on the first part.
+  - Click in a connection and choose **+ Connection** to add a row below it. Choose the endpoints and line style. If you start from a step, the new connection starts there.
 - **Sequence diagram**. Give participants names. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
 - **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
 - **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Add section headings, set status and mark critical tasks or milestones. Keep each task below those it depends on.

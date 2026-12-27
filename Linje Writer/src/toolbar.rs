@@ -24,9 +24,9 @@ pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
         (
             tr("Flowchart", "Flytskjema"),
             Block(
-                "```mermaid\nflowchart TD\nA[",
+                "```mermaid\nflowchart TD\nA([",
                 "Start",
-                tr("] --> B[Done]\n```", "] --> B[Ferdig]\n```"),
+                tr("]) --> B([Done])\n```", "]) --> B([Ferdig])\n```"),
             ),
         ),
         (

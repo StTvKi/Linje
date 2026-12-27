@@ -61,10 +61,15 @@ impl Sheet {
                 .corner_radius(6)
                 .inner_margin(10)
                 .show(ui, |ui| {
+                    let top = ui.cursor().top();
+                    if let Model::Flow(g) = model {
+                        self.forms.flow_actions(ui, g);
+                    }
+                    let header = ui.cursor().top() - top;
                     egui::ScrollArea::vertical()
                         .id_salt("diagram-fields")
                         .auto_shrink([false, false])
-                        .max_height(h - 22.)
+                        .max_height((h - 22. - header).max(30.))
                         .show(ui, |ui| {
                             self.forms.show(ui, model);
                         });
@@ -82,6 +87,7 @@ impl Sheet {
             });
             draft.source(ui, (h - 32.).max(48.), id);
             if body != draft.body {
+                self.forms = Default::default();
                 self.model = Model::read(&draft.body);
                 self.error = None;
             }
@@ -250,6 +256,11 @@ impl Tools {
                 tr(
                     "Writer adds the code fences.",
                     "Writer legger til kodegjerdet.",
+                )
+            } else if matches!(self.sheet.model, Some(Model::Flow(_))) {
+                tr(
+                    "Select a step or connection to insert after it.",
+                    "Velg et trinn eller en kobling for å sette inn etter valget.",
                 )
             } else if locked {
                 tr(

@@ -77,7 +77,108 @@ pub fn unique<'a>(ids: impl Iterator<Item = &'a str> + Clone) -> String {
     unreachable!()
 }
 
+fn closing(open: &str) -> &'static str {
+    mermaid::FLOW_SHAPES
+        .into_iter()
+        .find(|(s, ..)| *s == open)
+        .expect("flow shape")
+        .1
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Active {
+    Step(usize),
+    Link(usize),
+}
+
 impl Graph {
+    // Split only a chosen arrow or an unambiguous continuation. Keep its
+    // label on the original side, especially on Yes/No branches.
+    pub fn insert_step(&mut self, active: Option<Active>, label: &str) -> usize {
+        let starter = self.nodes.len() == 2
+            && self.nodes.iter().all(|n| n.shape == "([")
+            && self.links.len() == 1
+            && self.links[0].from == self.nodes[0].id
+            && self.links[0].to == self.nodes[1].id;
+        let (pos, split) = match active {
+            Some(Active::Link(i)) => {
+                let at = self
+                    .nodes
+                    .iter()
+                    .position(|n| n.id == self.links[i].from)
+                    .unwrap();
+                (at + 1, Some(i))
+            }
+            Some(Active::Step(i)) => {
+                let mut routes = self
+                    .links
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| l.from == self.nodes[i].id);
+                let split = match (routes.next(), routes.next()) {
+                    (Some((j, l)), None) if l.from != l.to => Some(j),
+                    _ => None,
+                };
+                (i + 1, split)
+            }
+            None if starter => (1, Some(0)),
+            None => (self.nodes.len(), None),
+        };
+        let id = unique(self.nodes.iter().map(|n| n.id.as_str()));
+        self.nodes.insert(
+            pos,
+            Node {
+                id: id.clone(),
+                name: format!("{label} {}", self.nodes.len() + 1),
+                shape: "[".into(),
+            },
+        );
+        if let Some(j) = split {
+            let to = std::mem::replace(&mut self.links[j].to, id.clone());
+            self.links.insert(
+                j + 1,
+                Link {
+                    from: id,
+                    to,
+                    arrow: self.links[j].arrow.clone(),
+                    label: String::new(),
+                },
+            );
+        }
+        pos
+    }
+
+    pub fn insert_link(&mut self, active: Option<Active>) -> usize {
+        let count = self.nodes.len();
+        let (pos, from, to) = match active {
+            Some(Active::Link(i)) => {
+                let l = &self.links[i];
+                let at = self.nodes.iter().position(|n| n.id == l.to).unwrap();
+                let next = (at + 1..at + 1 + count)
+                    .map(|x| x % count)
+                    .find(|&j| self.nodes[j].id != l.from && self.nodes[j].id != l.to)
+                    .unwrap_or(at);
+                (i + 1, l.from.clone(), next)
+            }
+            Some(Active::Step(i)) => (self.links.len(), self.nodes[i].id.clone(), (i + 1) % count),
+            None => (
+                self.links.len(),
+                self.nodes[count.saturating_sub(2)].id.clone(),
+                count - 1,
+            ),
+        };
+        self.links.insert(
+            pos,
+            Link {
+                from,
+                to: self.nodes[to].id.clone(),
+                arrow: FLOW[0].into(),
+                label: String::new(),
+            },
+        );
+        pos
+    }
+
     fn node(&mut self, id: &str, shape: &str, label: Option<&str>) -> Option<String> {
         if id.is_empty() || !id.chars().all(|c| c.is_alphanumeric() || c == '_') {
             return None;
@@ -105,7 +206,7 @@ impl Graph {
             .count();
         let (id, tail) = line.split_at(end);
         let tail = tail.trim_start();
-        for (shape, close) in [("[", ']'), ("(", ')'), ("{", '}')] {
+        for (shape, close, _) in mermaid::FLOW_SHAPES {
             if let Some(rest) = tail.strip_prefix(shape) {
                 let (label, rest) = rest.split_once(close)?;
                 return Some((self.node(id, shape, Some(label))?, rest.trim_start()));
@@ -179,11 +280,7 @@ impl Graph {
         };
         for Node { id, name, shape } in &self.nodes {
             if flow {
-                let close = match shape.as_str() {
-                    "[" => ']',
-                    "{" => '}',
-                    _ => ')',
-                };
+                let close = closing(shape);
                 write!(out, "\n{id}{shape}{name}{close}").unwrap();
             } else {
                 write!(out, "\n{shape} {id} as {name}").unwrap();
@@ -448,14 +545,10 @@ impl Model {
                 ))
             }
             Self::Flow(g)
-                if g.nodes.iter().any(|n| {
-                    n.name.contains(';')
-                        || n.name.contains(match n.shape.as_str() {
-                            "[" => ']',
-                            "{" => '}',
-                            _ => ')',
-                        })
-                }) || g.links.iter().any(|l| l.label.contains([';', '|'])) =>
+                if g.nodes
+                    .iter()
+                    .any(|n| n.name.contains(';') || n.name.contains(closing(&n.shape)))
+                    || g.links.iter().any(|l| l.label.contains([';', '|'])) =>
             {
                 Some(tr(
                     "Remove the closing bracket or separator in the label.",

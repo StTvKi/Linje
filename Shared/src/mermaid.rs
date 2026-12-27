@@ -9,6 +9,25 @@ pub enum Border {
     Rounded,
     Square,
     Diamond,
+    Terminal,
+    Circle,
+}
+
+// Match longer openers before the single parenthesis for rounded boxes.
+// Writer uses the same delimiters to edit and serialize its visual fields.
+pub const FLOW_SHAPES: [(&str, &str, Border); 5] = [
+    ("([", "])", Border::Terminal),
+    ("((", "))", Border::Circle),
+    ("[", "]", Border::Square),
+    ("(", ")", Border::Rounded),
+    ("{", "}", Border::Diamond),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineStyle {
+    Solid,
+    Dashed,
+    Thick,
 }
 
 pub enum Shape {
@@ -32,7 +51,7 @@ pub enum Shape {
     Path {
         points: Vec<(f64, f64)>,
         arrow: bool,
-        dashed: bool,
+        style: LineStyle,
     },
     Wedge {
         x: f64,
@@ -99,11 +118,11 @@ impl Scene {
         });
     }
 
-    fn path(&mut self, points: &[(f64, f64)], arrow: bool, dashed: bool) {
+    fn path(&mut self, points: &[(f64, f64)], arrow: bool, style: LineStyle) {
         self.shapes.push(Shape::Path {
             points: points.to_vec(),
             arrow,
-            dashed,
+            style,
         });
     }
 }
@@ -314,15 +333,11 @@ fn flow_node<'a>(
     let name = &node[..end];
     let mut rest = node[end..].trim_start();
     let mut label = None;
-    if let Some((open, close, border)) = [
-        ('[', ']', Border::Square),
-        ('(', ')', Border::Rounded),
-        ('{', '}', Border::Diamond),
-    ]
-    .into_iter()
-    .find(|(open, ..)| rest.starts_with(*open))
+    if let Some((open, close, border)) = FLOW_SHAPES
+        .into_iter()
+        .find(|(open, ..)| rest.starts_with(open))
     {
-        let (caption, tail) = rest[open.len_utf8()..].split_once(close)?;
+        let (caption, tail) = rest[open.len()..].split_once(close)?;
         let caption = caption.trim_matches('"');
         if caption.is_empty() {
             return None;
@@ -359,7 +374,7 @@ struct Edge {
     from: usize,
     to: usize,
     arrow: bool,
-    dashed: bool,
+    style: LineStyle,
     label: Option<String>,
 }
 
@@ -396,7 +411,11 @@ fn flowchart(direction: &str, lines: &[&str]) -> Option<Scene> {
                 from,
                 to,
                 arrow: token != "---",
-                dashed: token == "-.->",
+                style: match token {
+                    "==>" => LineStyle::Thick,
+                    "-.->" => LineStyle::Dashed,
+                    _ => LineStyle::Solid,
+                },
                 label,
             });
             if edges.len() > 100 {
@@ -485,7 +504,12 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
         } else {
             message.trim().into()
         };
-        messages.push((a, b, arrow.starts_with("--"), arrow.ends_with(">>"), text));
+        let style = if arrow.starts_with("--") {
+            LineStyle::Dashed
+        } else {
+            LineStyle::Solid
+        };
+        messages.push((a, b, style, arrow.ends_with(">>"), text));
     }
     if labels.is_empty() {
         return None;
@@ -542,10 +566,10 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
             head - 8.0,
             label,
         );
-        scene.path(&[(x, 8.0 + head), (x, bottom)], false, true);
+        scene.path(&[(x, 8.0 + head), (x, bottom)], false, LineStyle::Dashed);
     }
     let mut top = 10.0 + head;
-    for (row, (a, b, dashed, arrow, text)) in messages.iter().enumerate() {
+    for (row, (a, b, style, arrow, text)) in messages.iter().enumerate() {
         let label_height = captions[row].1 - 12.0;
         let y = top + label_height + 3.0;
         let middle = top + label_height / 2.0;
@@ -560,11 +584,11 @@ fn sequence(lines: &[&str]) -> Option<Scene> {
                     (ax, y + 13.0),
                 ],
                 *arrow,
-                *dashed,
+                *style,
             );
             scene.label(ax + 5.0, middle, step - 10.0, label_height, text);
         } else {
-            scene.path(&[(ax, y), (bx, y)], *arrow, *dashed);
+            scene.path(&[(ax, y), (bx, y)], *arrow, *style);
             scene.label(
                 ax.min(bx) + 5.0,
                 middle,
@@ -1210,7 +1234,7 @@ fn gantt_scene(
     }
     for tick in ticks {
         let x = x_at(tick.day);
-        scene.path(&[(x, top), (x, height - 9.0)], false, true);
+        scene.path(&[(x, top), (x, height - 9.0)], false, LineStyle::Dashed);
         scene.text(x - tick.width / 2.0, top - 10.0, tick.width, &tick.label);
     }
     let mut y = top;

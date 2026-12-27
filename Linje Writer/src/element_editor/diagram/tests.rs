@@ -40,7 +40,7 @@ fn supported_sources_reopen_without_rewriting_the_markdown() {
 #[test]
 fn all_four_starters_edit_and_export_with_the_document_renderer() {
     let mut md = String::new();
-    for (i, button) in ["+ Decision", "+ Message", "+ Slice", "+ Task"]
+    for (i, button) in ["+ Step", "+ Message", "+ Slice", "+ Task"]
         .into_iter()
         .enumerate()
     {
@@ -200,7 +200,7 @@ fn dropdowns_change_direction_and_shapes_without_mermaid() {
     w.frame(vec![]);
     w.click("Left to right");
     assert!(w.draft.body.starts_with("flowchart LR"));
-    w.click("Rectangle");
+    w.click("Start / End");
     w.frame(vec![]);
     w.click("Rounded");
     assert!(w.draft.body.contains("A(Start)"));
@@ -209,4 +209,119 @@ fn dropdowns_change_direction_and_shapes_without_mermaid() {
     w.click("Dashed");
     assert!(w.draft.body.contains("A -.-> B"));
     assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn steps_split_the_chosen_connection_and_undo_restores_the_whole_path() {
+    let mut w = window(0, false, 1180., 880.);
+    let start = w.draft.body.clone();
+    assert!(start.contains("A([Start]) --> B([Done])"));
+    w.click("+ Step");
+    w.type_in("Check");
+    assert_eq!(
+        w.draft.body,
+        "flowchart TD\nA([Start])\nN1[Check]\nB([Done])\nA --> N1\nN1 --> B"
+    );
+    w.click("Rectangle");
+    w.frame(vec![]);
+    w.click("Decision");
+    let before = w.draft.body.clone();
+    assert!(before.contains("N1{Check}"));
+    w.click("Start");
+    w.click("+ Step");
+    assert!(
+        w.draft.body.contains("A --> N2\nN2 --> N1\nN1 --> B"),
+        "{}",
+        w.draft.body
+    );
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, before);
+    w.click("Source");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.frame(vec![egui::Event::Paste(
+        "flowchart TD\nA{Ready?} ==>|Yes| B([Finish])\nA -->|No| C((A))".into(),
+    )]);
+    w.click("Visual");
+    w.click("Yes");
+    w.click("+ Step");
+    w.type_in("Send");
+    assert!(
+        w.draft
+            .body
+            .contains("A{Ready?}\nN1[Send]\nB([Finish])\nC((A))"),
+        "{}",
+        w.draft.body
+    );
+    assert!(
+        w.draft
+            .body
+            .contains("A ==>|Yes| N1\nN1 ==> B\nA -->|No| C")
+    );
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn new_connection_follows_the_selected_row_without_replacing_either_branch() {
+    let mut w = window(0, true, 1200., 860.);
+    w.click("Source");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.frame(vec![egui::Event::Paste(
+        "flowchart TD\nA{Ready?} -->|Yes| B[Go]\nA -->|No| C[Wait]".into(),
+    )]);
+    w.click("Visual");
+    w.click("Yes");
+    w.click("+ Connection");
+    w.type_in("Maybe");
+    assert!(
+        w.draft
+            .body
+            .contains("A -->|Yes| B\nA -->|Maybe| C\nA -->|No| C"),
+        "{}",
+        w.draft.body
+    );
+    w.click("Ready?");
+    w.click("+ Step");
+    w.type_in("Inspect");
+    assert!(w.draft.body.contains("A{Ready?}\nN1[Inspect]\nB[Go]"));
+    assert!(
+        w.draft
+            .body
+            .ends_with("A -->|Yes| B\nA -->|Maybe| C\nA -->|No| C")
+    );
+}
+
+#[test]
+fn circle_and_thick_arrow_are_distinct_in_the_actual_preview() {
+    let mut w = window(0, true, 1100., 800.);
+    w.click("Start / End");
+    w.frame(vec![]);
+    w.click("Circle");
+    assert!(w.draft.body.contains("A((Start))"), "{}", w.draft.body);
+    let normal = w.draft.render(&Settings::default(), false).unwrap();
+    w.click("Arrow");
+    w.frame(vec![]);
+    w.click("Thick");
+    assert!(w.draft.body.contains("A ==> B"));
+    let thick = w.draft.render(&Settings::default(), false).unwrap();
+    assert_eq!(normal.resolution(), thick.resolution());
+    assert!(
+        normal
+            .pixels()
+            .iter()
+            .zip(thick.pixels())
+            .filter(|(a, b)| a != b)
+            .count()
+            > 30
+    );
+    let text = w.draft.markdown();
+    let doc = Document::from_markdown(&text);
+    let blocks = markdown::parse(&doc.text, None);
+    assert!(
+        Paper::compose(&doc, &blocks, "Today", None, None)
+            .pdf()
+            .unwrap()
+            .starts_with(b"%PDF-")
+    );
+    assert!(crate::docx::export(&doc, None, &Default::default()).is_ok());
+    assert_eq!(Model::read(&w.draft.body).unwrap().write(), w.draft.body);
 }

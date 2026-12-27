@@ -102,9 +102,11 @@ Kopier hele eksemplet, inkludert linjene med tre gravistegn. Bruk et språknavn 
 ````text
 ```mermaid
 flowchart TD
-A[Start] --> B[Slutt]
+A([Start]) --> B([Slutt])
 ```
 ````
+
+Bruk `A([Start])` for et endepunkt, `B[Trinn]` for et rektangel, `C(Avrundet)` for avrundede hjørner, `D{Klar?}` for en beslutning og `E((1))` for en sirkel. Velg `-->` for en vanlig pil, `==>` for en tykk pil, `-.->` for en stiplet pil eller `---` for en linje.
 
 Linje Writer støtter også sequenceDiagram, pie og gantt. Velg **Diagrammer → Sektordiagram** og skriv kategorier og verdier. Under **Visuell** oppdateres forhåndsvisningen mens du skriver. **Kilde** viser Mermaid uten kodegjerder. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
 
