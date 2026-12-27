@@ -115,8 +115,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("Linje concurrent ø {}", std::process::id()));
         let path = dir.join("Settings.json");
         let barrier = std::sync::Barrier::new(2);
-        std::thread::scope(|scope| {
-            for field in ["a", "b"] {
+        let pending = std::thread::scope(|scope| {
+            let writers = ["a", "b"].map(|field| {
                 let path = &path;
                 let barrier = &barrier;
                 scope.spawn(move || {
@@ -124,12 +124,48 @@ mod tests {
                     let mut view = Snapshot::new(&local);
                     local[field] = json!(true);
                     barrier.wait();
-                    view.save(path, &local).unwrap();
-                });
-            }
+                    match view.save(path, &local) {
+                        Ok(()) => None,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Some((view, local)),
+                        Err(e) => panic!("{e}"),
+                    }
+                })
+            });
+            writers.map(|writer| writer.join().unwrap())
         });
+        // The editor has a bounded lock wait. On a slow disk the other
+        // writer can still be committing when that wait expires.
+        assert!(pending.iter().any(Option::is_none));
+        for (mut view, local) in pending.into_iter().flatten() {
+            view.save(&path, &local).unwrap();
+        }
         assert_eq!(
             serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
+            json!({"a":true,"b":true})
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn busy_settings_preserve_disk_and_pending_changes() {
+        let dir = std::env::temp_dir().join(format!("Linje locked ø {}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Settings.json");
+        let mut view = Snapshot::new(&json!({"a":false,"b":false}));
+        let local = json!({"a":true,"b":false});
+        let lock = fs::File::create(dir.join("Settings.lock")).unwrap();
+        lock.try_lock().unwrap();
+        let other = json!({"a":false,"b":true}).to_string();
+        fs::write(&path, &other).unwrap();
+        assert_eq!(
+            view.save(&path, &local).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), other);
+        drop(lock);
+        view.save(&path, &local).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
             json!({"a":true,"b":true})
         );
         fs::remove_dir_all(dir).unwrap();
