@@ -286,8 +286,13 @@ mod tests {
         assert_eq!(prefs.recent.len(), 8);
         assert_eq!(prefs.projects(Section::Active, "")[0], &roots[0]);
         assert_eq!(prefs.projects(Section::Favorites, "ÅRSPLAN"), [&roots[0]]);
-        assert_eq!(prefs.projects(Section::Archived, "ø 1"), [&roots[1]]);
-        assert_eq!(prefs.projects(Section::Active, "Ø 7"), [&roots[7]]);
+        // Search includes the parent path, whose temporary name contains "ø <pid>".
+        assert_eq!(prefs.projects(Section::Active, "prosjektmapper").len(), 7);
+        assert_eq!(
+            prefs.projects(Section::Archived, "Årsplan ø 1"),
+            [&roots[1]]
+        );
+        assert_eq!(prefs.projects(Section::Active, "ÅRSPLAN Ø 7"), [&roots[7]]);
         let new = dir.0.join("Flyttet");
         fs::rename(&roots[0], &new).unwrap();
         assert!(recent::read(&roots[0]).is_err());
