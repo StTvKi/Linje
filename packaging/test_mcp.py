@@ -223,6 +223,10 @@ def server(servers, app, folder):
             raise AssertionError((app, tool, result))
         if tool in ("preview", "preview_pdf") and not fail:
             assert result["content"][1]["mimeType"] == "image/png"
+            if tool == "preview_pdf":
+                png = base64.b64decode(result["content"][1]["data"], validate=True)
+                assert png.startswith(b"\x89PNG\r\n\x1a\n"), (app, args)
+                return png
         return result.get("structuredContent")
 
     init = request("initialize", protocolVersion="2025-06-18")
@@ -785,7 +789,6 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
         with tempfile.TemporaryDirectory(prefix="Mixed ø ") as mixed, ExitStack() as mixed_servers:
             src = Path(mixed)
             (src/"Body.md").write_text("# Body\n\n### Detail")
-            (src/"Insert.layout").write_text("# Divider")
             (src/"Rates.solve").write_text("Annual = 10 kWp × 950 kWh/kWp")
             process, call = server(mixed_servers, "Linje Binder",src)
             # This book picks up More.md after the first export.
@@ -794,17 +797,38 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
             call("create_project",**opts,apply=True,snapshot=plan["snapshot"],review=plan["review"])
             items=[dict(path="Insert.layout",before="Body.md",title="Opening"),
                    dict(path="Rates.solve",title="Totals"),dict(path="Insert.layout",show_margins=True)]
-            plan=call("set_inserts", items=items)
             project_file=src/".linje-binder.md"
             header=project_file.read_text().split("```json")[0]
-            project_file.write_text(header+"```json\n"+json.dumps(plan["proposal"]["settings"])+"\n```\n")
-            result=call("export_pdf",pdf_path="Book.pdf")
-            assert result["pages"]==5
+
+            def render_inserts(title, output):
+                (src/"Insert.layout").write_text("# " + title)
+                plan = call("set_inserts", items=items)
+                settings = json.dumps(plan["proposal"]["settings"])
+                project_file.write_text(header+"```json\n"+settings+"\n```\n")
+                result = call("export_pdf", pdf_path=output)
+                assert result["pages"] == 5, result
+                return [call("preview_pdf", path=output, page=i, width=400) for i in (2, 3, 5)]
+
+            # Windows reads page-level ActualText, which can omit imported PDF
+            # forms. Changing just the Layout heading must change both rendered
+            # inserts while leaving the intervening Markdown page untouched.
+            before = render_inserts("Previous heading", "Before.pdf")
+            after = render_inserts("Divider", "Book.pdf")
+            changed = [a != b for a, b in zip(before, after)]
+            assert changed == [True, False, True], changed
+            for page in (2, 5):
+                layout = call("inspect_layout", page=page)["layout"]
+                sheet, = [e["bounds"] for e in layout["elements"] if e["kind"] == "pdf_page"]
+                if page == 2:
+                    assert sheet["width"] == layout["width"] and sheet["x"] == 0, sheet
+                else:
+                    assert 0 < sheet["width"] < layout["width"] and sheet["x"] > 0, sheet
             pages=[call("inspect_pdf",path="Book.pdf",page=i)["text"] for i in range(1,6)]
             assert "Opening" in pages[0] and "Detail" not in pages[0]
-            assert "Divider" in pages[1] and "Portfolio" not in pages[1]
+            assert "Portfolio" not in pages[1] and "Portfolio" in pages[4], pages
+            if sys.platform == "darwin":
+                assert "Divider" in pages[1] and "Divider" in pages[4], pages
             assert "Body" in pages[2] and "Annual" in pages[3]
-            assert "Divider" in pages[4] and "Portfolio" in pages[4]
             # Include an earlier fixed page, the contents and a link to a nested heading.
             (src/"More.md").write_text("# More\n\n[See details](Body.md#detail)")
             call("export_pdf", pdf_path="Linked.pdf")

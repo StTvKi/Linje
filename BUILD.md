@@ -350,7 +350,7 @@ For the three source editors, read the file and its revision before editing. Use
 
 Binder accepts project-relative .layout, .solve and .pdf inserts through set_inserts. Use the adjacent installed Linje Layout executable for .layout pages. The same worker that prepares covers isolates PDF inserts. Linje Solve feeds the shared paginator directly. Review changes with inspect_project, inspect_links and refresh_link. Keep .ark.json provenance records beside their files. archive_project uses a bounded, uncompressed ZIP with CRC checks from the existing crc32fast dependency. The inventory already includes its license.
 
-After export, use inspect_pdf and preview_pdf to check the file on disk. The pdf_revision is an opaque file token. The sha256 field measures file content. macOS uses PDFKit and Quartz. Windows uses the existing Hayro Syntax reader for tagged ActualText and Windows.Data.Pdf for rendering. Text coverage differs for imported graphics and untagged PDFs.
+After export, use inspect_pdf and preview_pdf to check the file on disk. The pdf_revision is an opaque file token. The sha256 field measures file content. macOS uses PDFKit and Quartz. Windows MCP reads page-level ActualText with Hayro Syntax and renders pages with Hayro on the CPU. Text inside an imported PDF form can be absent from the extraction. The mixed-book test changes a Layout heading and compares rendered PDF pages to check both placements and the intervening chapter. It checks Binder's running text separately.
 
 ## Application data and licenses
 
