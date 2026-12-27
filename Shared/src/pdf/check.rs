@@ -147,14 +147,8 @@ pub(super) fn verify(
     } else if let Profile::PdfX4(press) = &profile {
         press::verify(&doc, xml, press)?;
     }
-    if catalog.has(b"StructTreeRoot")
-        && (!tagged(&doc, catalog)
-            || headings(&doc, catalog).is_none_or(|report| report.level_jumps != 0))
-    {
-        return Err(invalid(tr(
-            "Check the PDF tag tree and heading levels.",
-            "Kontroller taggstrukturen og overskriftsnivåene i PDF-en.",
-        )));
+    if catalog.has(b"StructTreeRoot") {
+        verify_tags(&doc, catalog)?;
     }
     let count = catalog
         .get_deref(b"Pages", &doc)
@@ -267,6 +261,33 @@ struct HeadingJump {
     heading: usize,
     from: u8,
     to: u8,
+}
+
+fn verify_tags(doc: &Document, catalog: &Dictionary) -> io::Result<()> {
+    let unreadable = || {
+        invalid(tr(
+            "Linje could not verify the reading order in the generated PDF. No PDF was saved.",
+            "Linje kunne ikke kontrollere leserekkefølgen i den genererte PDF-en. Ingen PDF ble lagret.",
+        ))
+    };
+    if !tagged(doc, catalog) {
+        return Err(unreadable());
+    }
+    let report = headings(doc, catalog).ok_or_else(unreadable)?;
+    if let Some(HeadingJump { heading, from, to }) = report.first_jump {
+        return Err(invalid(if from == 0 {
+            crate::tr_format!(
+                "Linje tagged the first PDF heading as H{to}. It must start at H1. No PDF was saved.",
+                "Linje merket den første overskriften i PDF-en som H{to}. Den må starte på H1. Ingen PDF ble lagret."
+            )
+        } else {
+            crate::tr_format!(
+                "Linje jumped from H{from} to H{to} when tagging heading {heading} in the PDF. No PDF was saved.",
+                "Linje hoppet fra H{from} til H{to} ved overskrift {heading} i PDF-en. Ingen PDF ble lagret."
+            )
+        }));
+    }
+    Ok(())
 }
 
 // Follow /K in reading order, including nested lists and sections. Inspecting

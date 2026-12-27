@@ -360,7 +360,9 @@ When Binder document control is active, Linje Writer uses the document name, aut
 
 Choose **Layout & Export → Advanced Settings → PDF metadata** to override the automatic title or enter author, organization, subject, comma-separated keywords, copyright, document number and revision. The document language also sets the PDF language. These fields are visible in the PDF properties and XMP.
 
-Before writing the file, Linje reopens the finished PDF in memory and checks the page count, page sizes, metadata and embedded fonts, including fonts in placed pages. A failed check stops the export and leaves any previous file intact. This check does not certify PDF/A, PDF/UA or PDF/X. The local MCP tool **inspect_pdf** reports metadata, language, XMP presence, fonts, links and bookmark availability for a saved PDF.
+The status bar shows issues you can address in the text or page settings. During export, Linje also checks the finished PDF before saving it. This includes the page count, page sizes, metadata and embedded fonts, including fonts in placed pages. For tagged PDFs, Linje also checks the tag structure and heading levels. A failed check stops the export and leaves any previous file intact.
+
+This check does not certify PDF/A, PDF/UA or PDF/X. The local MCP tool **inspect_pdf** reports metadata, language, XMP presence, fonts, links and bookmark availability for a saved PDF.
 
 A revision in the PDF properties is independent of a version typed on the page. Check both when you publish. If the revision is filled in, the archive copy includes its XMP field definition. Readers can interpret the metadata locally. Keep sensitive details out of these public fields.
 

@@ -42,6 +42,13 @@ impl HeadingPath {
     }
 }
 
+fn set_heading_level(doc: &mut Document, id: ObjectId, level: u8) -> io::Result<()> {
+    doc.get_dictionary_mut(id)
+        .map_err(invalid)?
+        .set("S", Object::Name(vec![b'H', b'0' + level]));
+    Ok(())
+}
+
 impl ReadingOrder {
     pub(crate) fn push(&mut self, tag: TextTag) {
         if tag.role != TextRole::Artifact {
@@ -124,6 +131,7 @@ impl ReadingOrder {
         let mut leaves = Vec::new();
         let mut groups = Groups::default();
         let mut headings = HeadingPath::default();
+        let mut generated = Vec::new();
         let mut images = self.layer_images.into_iter().peekable();
         let mut layers = Layers::default();
         for child in children {
@@ -138,17 +146,25 @@ impl ReadingOrder {
                 b"P" | b"H1" | b"H2" | b"H3" | b"H4" | b"H5" | b"H6" | b"Formula"
             ) {
                 let tag = self.text.get(leaves.len()).ok_or_else(mismatch)?;
-                if let TextRole::Heading(source) = tag.role
-                    && tag.member != Member::FrontMatter
-                {
+                if let TextRole::Heading(source) = tag.role {
                     if role != [b'H', b'0' + source] {
                         return Err(mismatch());
                     }
-                    let level = headings.level(source);
-                    if level != source {
-                        doc.get_dictionary_mut(child)
-                            .map_err(invalid)?
-                            .set("S", Object::Name(vec![b'H', b'0' + level]));
+                    if tag.member == Member::FrontMatter {
+                        generated.push(child);
+                    } else {
+                        let level = headings.level(source);
+                        // Inserted titles and contents are peers of the next body
+                        // heading. They never enter the source path. Leading and
+                        // trailing titles keep their native H1.
+                        for id in generated.drain(..) {
+                            if level > 1 {
+                                set_heading_level(doc, id, level)?;
+                            }
+                        }
+                        if level != source {
+                            set_heading_level(doc, child, level)?;
+                        }
                     }
                 }
                 if images
@@ -755,6 +771,19 @@ mod tests {
         assert!(!nodes(&pdf, b"Link").is_empty());
         assert_eq!(nodes(&pdf, b"LI").len(), 2);
         assert_eq!(doc.text, text);
+    }
+
+    #[test]
+    fn tagged_pdf_inserted_titles_and_contents_are_peers_of_the_next_section() {
+        let source = "# Start\n\n## Topic\n\nText\n\n<!-- linje:title 1 -->\n\n<!-- linje:contents -->\n\n#### Detail\n\n#### Peer\n\n<!-- linje:contents local 6 -->\n\n##### Child\n\n<!-- linje:title 1 -->\n\n## Return\n\n<!-- linje:title 1 -->\n\n# End";
+        let mut doc = crate::document::Document::from_markdown(source);
+        doc.settings.title_mut(1).title = "Inserted".into();
+        doc.settings.numbered_headings = true;
+        let blocks = crate::markdown::parse(&doc.text, None);
+        let paper = crate::paper::Paper::compose(&doc, &blocks, "", None, Some("nb"));
+        let pdf = Document::load_mem(&paper.pdf().unwrap()).unwrap();
+        assert_eq!(heading_roles(&pdf), [1, 2, 3, 3, 3, 3, 4, 4, 2, 2, 1, 1]);
+        assert!(!nodes(&pdf, b"Link").is_empty());
     }
 
     #[test]

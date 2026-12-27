@@ -534,7 +534,7 @@ mod tests {
 
     #[test]
     fn preflight_rejects_wrong_geometry_missing_fonts_and_metadata_damage() {
-        let doc = document::Document::from_markdown("# Overskrift");
+        let doc = document::Document::from_markdown("# Overskrift\n\n## Del");
         let paper = Paper::compose(
             &doc,
             &markdown::parse(&doc.text, None),
@@ -570,21 +570,36 @@ mod tests {
         assert!(verify(&bytes, 1, (10., 10.), &xml).is_err());
         assert!(verify(&bytes, 1, size, "bad XMP").is_err());
         assert!(verify(b"%PDF-", 1, size, &xml).is_err());
-        let mut pdf = Document::load_mem(&bytes).unwrap();
-        let heading = pdf
-            .objects
-            .values_mut()
-            .filter_map(|obj| obj.as_dict_mut().ok())
-            .find(|node| node.get(b"S").and_then(Object::as_name).ok() == Some(b"H1"))
-            .unwrap();
-        heading.set("S", "H3");
-        let mut skipped = vec![];
-        pdf.save_to(&mut skipped).unwrap();
+        let retag = |from: &[u8], to: &str| {
+            let mut pdf = saved.clone();
+            let heading = pdf
+                .objects
+                .values_mut()
+                .filter_map(|obj| obj.as_dict_mut().ok())
+                .find(|node| node.get(b"S").and_then(Object::as_name).ok() == Some(from))
+                .unwrap();
+            heading.set("S", to);
+            let mut changed = vec![];
+            pdf.save_to(&mut changed).unwrap();
+            changed
+        };
+        let skipped = retag(b"H1", "H3");
         assert_eq!(
             inspect(&skipped).unwrap()["headings"]["first_jump"],
             serde_json::json!({"heading":1,"from":0,"to":3})
         );
-        assert!(verify(&skipped, 1, size, &xml).is_err());
+        let message = verify(&skipped, 1, size, &xml).unwrap_err().to_string();
+        assert!(message.contains("H3") && message.contains("H1") && !message.contains("H0"));
+        let jumped = retag(b"H2", "H4");
+        let message = verify(&jumped, 1, size, &xml).unwrap_err().to_string();
+        assert!(message.contains("heading 2") || message.contains("overskrift 2"));
+        assert!(message.contains("H1") && message.contains("H4"));
+        let mut pdf = saved;
+        pdf.catalog_mut().unwrap().remove(b"MarkInfo");
+        let mut unmarked = vec![];
+        pdf.save_to(&mut unmarked).unwrap();
+        let message = verify(&unmarked, 1, size, &xml).unwrap_err().to_string();
+        assert!(message.contains("reading order") || message.contains("leserekkefølgen"));
         let mut pdf = Document::load_mem(&bytes).unwrap();
         let font = pdf
             .add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Unembedded"});

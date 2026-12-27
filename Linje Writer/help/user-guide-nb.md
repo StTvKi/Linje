@@ -275,7 +275,9 @@ Når dokumentkontroll er aktiv, bruker Linje Writer dokumentnavn, forfatter, dok
 
 Velg **Oppsett og eksport → Avanserte innstillinger → PDF-metadata** for å overstyre automatisk tittel eller angi forfatter, organisasjon, emne, kommaseparerte nøkkelord, opphavsrett, dokumentnummer og revisjon. Dokumentspråket styrer også PDF-språket. Feltene lagres i PDF-egenskapene og XMP.
 
-Før lagring åpner Linje den ferdige PDF-en på nytt i minnet og kontrollerer sidetall, sideformat, metadata og innebygde skrifttyper, også i innlagte sider. Ved feil stopper eksporten og en eventuell tidligere fil beholdes. Kontrollen sertifiserer ikke PDF/A, PDF/UA eller PDF/X. Det lokale MCP-verktøyet **inspect_pdf** viser metadata, språk, om XMP finnes, skrifttyper, antall lenker og om en lagret PDF har bokmerker.
+Statuslinjen viser problemer du kan rette i teksten eller sideoppsettet. Ved eksport kontrollerer Linje også den ferdige PDF-en før lagring. Linje sjekker sideantall, sideformat, metadata og innebygde skrifttyper, også i innlagte sider. For taggede PDF-er sjekker Linje også taggstrukturen og overskriftsnivåene. Ved feil stopper eksporten og en eventuell tidligere fil beholdes.
+
+Kontrollen sertifiserer ikke PDF/A, PDF/UA eller PDF/X. Det lokale MCP-verktøyet **inspect_pdf** viser metadata, språk, om XMP finnes, skrifttyper, antall lenker og om en lagret PDF har bokmerker.
 
 Revisjonen i PDF-egenskapene er uavhengig av versjonsnummeret du skriver på siden. Kontroller begge før publisering. Hvis revisjonen er fylt ut, tar arkivkopien med en beskrivelse av XMP-feltet. Opplysningene kan leses lokalt. Hold sensitive opplysninger utenfor disse offentlige feltene.
 
