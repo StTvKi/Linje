@@ -15,6 +15,10 @@ $target = 'x86_64-pc-windows-msvc'
 $manifest = Join-Path $PSScriptRoot 'Cargo.toml'
 $env:CARGO_TARGET_DIR = Join-Path $PSScriptRoot 'target'
 $env:CARGO_BUILD_BUILD_DIR = $env:CARGO_TARGET_DIR
+# Give the release helper an explicit prefix for Cargo dependency paths.
+if (-not $env:CARGO_HOME) {
+    $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo'
+}
 $dist = Join-Path $PSScriptRoot 'dist\windows'
 
 function Invoke-Checked {

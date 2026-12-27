@@ -245,7 +245,9 @@ The shared test executable needs its own Common Controls v6 manifest. Keep `Shar
 
 ### Cargo home during Windows packaging
 
-If Linje Solve builds but package verification fails, try setting `CARGO_HOME` explicitly in the same PowerShell session. This resolved a packaging issue during the Windows desktop test without source changes. For a standard rustup installation, run these commands from the project root. If you use a custom Cargo home, substitute its actual path.
+`Bygg.ps1` sets `CARGO_HOME` to `%USERPROFILE%\.cargo` when the variable is unset. This lets the release helper remap paths to dependencies in the default Cargo directory. An existing custom setting takes precedence. The change stays within the build process when you launch `BYGG.cmd`.
+
+Setting this variable explicitly resolved a Linje Solve package verification failure during Windows desktop testing. To reproduce the check with a custom Cargo home, substitute its actual path below and run the commands from the project root.
 
 ```powershell
 $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo'
