@@ -565,7 +565,10 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
         process, call = server(servers, app, folder)
         if app == "Linje Writer":
             (folder / "Logo.png").write_bytes((root / "Shared/assets/Writer.png").read_bytes())
-            assert call("validate", path=path, source="![Logo](Logo.png)")["valid"]
+            logo = call("validate", path=path, source="![Logo](Logo.png)")
+            assert logo["valid"], (folder, logo["path"], logo["issues"])
+            (folder / ".private.png").write_bytes((folder / "Logo.png").read_bytes())
+            assert not call("validate", path=path, source="![Private](.private.png)")["valid"]
         saved = call("save_document", path=path, source=source)
         call("read_open_document", path=path, fail=True)
         call("propose_open_edit", path="../" + path, live_revision="x", find="A", replace="B", fail=True)
@@ -711,7 +714,8 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
     process.stdin.close()
     assert process.wait(timeout=10) == 0
     process, call = server(servers, "Linje Writer", work)
-    assert call("validate", source="![Bars](Bars.png)", path="Inline.md")["valid"]
+    bars = call("validate", source="![Bars](Bars.png)", path="Inline.md")
+    assert bars["valid"], (work, bars["path"], bars["issues"])
     (work / "Report.txt").write_text("# {{project.title}} · {{tall.Netto}}")
     req = dict(path="Report.txt", sources=["Values.json","Numbers.json"], output_path="Result.md")
     report = call("fill_template", **req)

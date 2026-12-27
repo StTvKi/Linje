@@ -268,6 +268,19 @@ pub fn text(data: Value) -> Value {
 // too, including a dangling link that would otherwise look like a new file.
 fn visible(root: &Path, input: &Path) -> io::Result<PathBuf> {
     let relative = input.strip_prefix(root).unwrap_or(input);
+    // A file URL drops the verbatim drive prefix. Its expanded directory
+    // names can also differ from the short names used to launch the server.
+    // Match only the trusted project root and check every remaining component.
+    #[cfg(windows)]
+    let relative = if relative.is_absolute()
+        && let Some(plain) = root.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && Path::new(plain).is_absolute()
+        && let Ok(tail) = input.strip_prefix(plain)
+    {
+        tail
+    } else {
+        relative
+    };
     // Keep accepting fully qualified paths in the original launch spelling.
     // A narrower project folder must still be respected.
     #[cfg(windows)]
@@ -499,6 +512,28 @@ pub fn render_tools(properties: Value, required: &[&str]) -> Vec<Value> {
             false,
         ),
     ]
+}
+
+#[cfg(windows)]
+#[test]
+fn file_url_paths_stay_within_the_canonical_project() {
+    let root = Path::new(r"\\?\C:\Long folder name\Bok ø");
+    let file = root.join("Logo.png");
+    let image = url::Url::from_file_path(&file)
+        .unwrap()
+        .to_file_path()
+        .unwrap();
+    assert_eq!(image, Path::new(r"C:\Long folder name\Bok ø\Logo.png"));
+    assert_eq!(visible(root, &image).unwrap(), file);
+    for other in [
+        r"C:\Long folder name\Bok ø 2\Logo.png",
+        r"C:\Long folder name\Bok ø\..\Logo.png",
+        r"C:\Long folder name\Bok ø\.hidden\Logo.png",
+        r"C:\Long folder name\Bok ø\Logo.png:stream",
+        r"D:\Long folder name\Bok ø\Logo.png",
+    ] {
+        assert!(visible(root, Path::new(other)).is_err(), "{other}");
+    }
 }
 
 #[cfg(target_os = "macos")]
