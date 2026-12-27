@@ -262,7 +262,9 @@ If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttes
 
 The Windows target is checked with `cargo check` and Clippy from macOS. Earlier builds passed focused preview and process shutdown checks on Windows 11 x64. Run the following checks on Windows before distributing a build. Record the revision, whether the binaries came from a build or an extracted ZIP, and which desktop checks are still pending.
 
-On 27 December 2026, the Windows x64 build report for `develop` (identified by the tester as `dc876cb`) recorded successful startup screenshots and normal exits for all four direct Cargo builds. The packaging run stopped at a denied read of the Rust license directory. A separate test run failed when Writer renamed an escaped note. Repeat the tests and verify the ZIPs, MCP shutdown and desktop interaction on Windows after the fixes.
+On 27 December 2026, the Windows 11 x64 retest of `78e364a` (based on `b1b8ee4`) used direct Cargo debug builds. All four apps saved startup screenshots and exited normally. The workspace passed 864 tests with 12 ignored. Binder's language and date test passed separately, leaving 11 unrun. All 28 DOCX samples passed structural checks. Writer preserved escaped note references during renaming. Both MCP suites passed, including Binder's affected chapters, private history and preview shutdown. A forced failure also confirmed that the test server released its temporary files.
+
+The earlier packaging attempt failed to read Rust licenses inside a sandbox. The same user could read all 12 licenses and the library copyright file outside it. The retest did not build ZIPs or exercise installed companion apps. Check installation, opening chapters from Binder, Norwegian AltGr input, display scaling, printing and Word on a Windows desktop before distribution.
 
 To test a pushed branch from a Mac with GitHub CLI, run the following in the repository. This uses a GitHub-hosted Windows runner and requires no sign-in on a second computer.
 
