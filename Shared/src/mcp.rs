@@ -161,9 +161,12 @@ impl Server {
                 };
                 let empty = json!({});
                 let args = params.get("arguments").unwrap_or(&empty);
-                match check(&tool["inputSchema"], args)
-                    .and_then(|()| links::dispatch(self, root, name, args))
-                {
+                // The stdio server has no AppKit event loop to drain temporary
+                // Foundation objects between requests. Only owned JSON escapes.
+                let result = check(&tool["inputSchema"], args).and_then(|()| {
+                    crate::platform::pool(|| links::dispatch(self, root, name, args))
+                });
+                match result {
                     Ok(result) => result,
                     Err(e) => {
                         json!({"isError":true,"content":[{"type":"text","text":e.to_string()}]})
@@ -496,4 +499,50 @@ pub fn render_tools(properties: Value, required: &[&str]) -> Vec<Value> {
             false,
         ),
     ]
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn tool_calls_release_temporary_objects_on_success_and_error() {
+    use objc2::rc::{Retained, Weak};
+    use objc2::runtime::NSObject;
+    use std::cell::Cell;
+
+    thread_local! {
+        static TEMP: Cell<Option<Weak<NSObject>>> = const { Cell::new(None) };
+    }
+    let server = Server {
+        name: "test",
+        version: "1",
+        instructions: "",
+        catalog: vec![tool(
+            "probe",
+            "",
+            json!({"fail":{"type":"boolean"}}),
+            &[],
+            true,
+        )],
+        call: |_, _, args| {
+            let object = NSObject::new();
+            TEMP.set(Some(Weak::from_retained(&object)));
+            let _ = Retained::autorelease_ptr(object);
+            if args["fail"] == true {
+                return Err(Error::other("expected"));
+            }
+            Ok(text(json!({"ok":true})))
+        },
+    };
+    // Keep an outer pool alive so only a per-call drain can release the object.
+    crate::platform::pool(|| {
+        let mut initialized = true;
+        for fail in [false, true] {
+            let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+                "params":{"name":"probe","arguments":{"fail":fail}}});
+            let reply = server
+                .dispatch(Path::new("."), &mut initialized, request)
+                .unwrap();
+            assert_eq!(reply["result"]["isError"] == true, fail);
+            assert!(TEMP.take().unwrap().load().is_none(), "fail={fail}");
+        }
+    });
 }
