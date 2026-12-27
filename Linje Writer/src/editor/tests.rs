@@ -1007,6 +1007,89 @@ fn failed_first_save_keeps_the_unsaved_document_and_recovery_draft() {
 }
 
 #[test]
+fn preview_zoom_buttons_keep_the_reading_position_near_the_end() {
+    for paused in [true, false] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+        let text = ["Text"; 16].join("\n\n<!-- linje:pagebreak -->\n\n");
+        editor
+            .replace_document(&ctx, Document::from_markdown(&text))
+            .unwrap();
+        editor.tab.scroll_sync.paused = paused;
+        editor.tab.view.zoom = toolbar::Zoom::Fixed(1.);
+        accessible_frame(&mut editor, &ctx, vec![]);
+        editor.tab.scroll_sync.destination = Some(paper::PagePosition { page: 14, y: 250. });
+        let page_top = |editor: &mut Editor| {
+            accessible_frame(editor, &ctx, vec![])
+                .nodes
+                .into_iter()
+                .find(|(_, node)| node.label() == Some("PDF page 15"))
+                .expect("page 15 stays visible")
+                .1
+                .bounds()
+                .unwrap()
+                .y0
+        };
+        let before = page_top(&mut editor);
+        let source = editor.tab.scroll_sync.source;
+        click_tool(&mut editor, &ctx, "Zoom In");
+        assert!(editor.tab.view.zoom.scale() > 1.);
+        let zoomed = page_top(&mut editor);
+        for _ in 0..8 {
+            let top = page_top(&mut editor);
+            assert!((top - zoomed).abs() < 1., "{zoomed} -> {top}");
+        }
+        click_tool(&mut editor, &ctx, "Zoom Out");
+        assert!((page_top(&mut editor) - before).abs() < 1.);
+        click_tool(&mut editor, &ctx, "Zoom to Fit");
+        assert!(matches!(editor.tab.view.zoom, toolbar::Zoom::Fit(_)));
+        let fitted = page_top(&mut editor);
+        click_tool(&mut editor, &ctx, "Zoom In");
+        click_tool(&mut editor, &ctx, "Zoom Out");
+        assert!((page_top(&mut editor) - fitted).abs() < 1.);
+        assert_eq!(editor.tab.scroll_sync.source, source);
+    }
+}
+
+#[test]
+fn preview_style_change_keeps_the_source_when_pagination_grows() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let text = "A paragraph for measuring the preview. ".repeat(4) + "\n\n";
+    let source = text.chars().count() * 112;
+    let mut doc = Document::from_markdown(&text.repeat(120));
+    doc.settings.document_style = Some(document::DocumentStyle::Technical);
+    editor.replace_document(&ctx, doc).unwrap();
+    accessible_frame(&mut editor, &ctx, vec![]);
+    editor
+        .tab
+        .scroll_sync
+        .editor_moved(source, PreviewMovement::Align);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let pages = editor.tab.paper.page_count();
+    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Literary);
+    editor
+        .tab
+        .scroll_sync
+        .layout_changed(page_layout::Change::Layout);
+    editor.apply_layout();
+    let target = editor.tab.paper.position_for_source(source).unwrap().page;
+    assert!(target >= pages);
+    let label = format!("PDF page {}", target + 1);
+    for _ in 0..8 {
+        let tree = accessible_frame(&mut editor, &ctx, vec![]);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(&label))
+        );
+        assert_eq!(editor.tab.scroll_sync.source, Some(source));
+    }
+}
+
+#[test]
 fn only_command_wheel_zooms_and_both_directions_are_bounded() {
     let wheel = |delta: f32, command| egui::Event::MouseWheel {
         phase: egui::TouchPhase::Move,

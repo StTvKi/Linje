@@ -405,6 +405,7 @@ pub struct PageView {
     id: String,
     pub zoom: Zoom,
     geometry: Option<PreviewGeometry>,
+    scroll_limit: Vec2,
     raster: (usize, bool),
     resize_until: f64,
     pages: HashMap<usize, egui::TextureHandle>,
@@ -416,6 +417,7 @@ impl PageView {
             id: id.into(),
             zoom: Zoom::default(),
             geometry: None,
+            scroll_limit: Vec2::ZERO,
             raster: (0, false),
             resize_until: 0.,
             pages: HashMap::new(),
@@ -534,6 +536,14 @@ impl PageView {
             }
             .clamp(0.0, max_offset)
         };
+        // egui runs its overscroll spring against the previous frame's bounds
+        // before measuring the rows. A zoom or reflow can legitimately put the
+        // reading point beyond those bounds. Don't turn that into a fling.
+        let skip_spring = (horizontal > self.scroll_limit.x || offset > self.scroll_limit.y)
+            && ui.spacing().scroll.kinetic.rubber_band;
+        if skip_spring {
+            ui.spacing_mut().scroll.kinetic.rubber_band = false;
+        }
         let scroll = egui::ScrollArea::both()
             .id_salt(self.id.as_str())
             // Native save panels can consume a mouse-up event. Never pan the sheet
@@ -647,8 +657,12 @@ impl PageView {
                     });
                 }
             });
+        if skip_spring {
+            ui.spacing_mut().scroll.kinetic.rubber_band = true;
+        }
+        self.scroll_limit = (scroll.content_size - scroll.inner_rect.size()).max(Vec2::ZERO);
         let actual_offset = scroll.state.clamped_offset().y;
-        let actual_max = (scroll.content_size.y - scroll.inner_rect.height()).max(0.0);
+        let actual_max = self.scroll_limit.y;
         // Compare against the clamped request so a layout or viewport change cannot echo back.
         if interactive
             && layout_current
@@ -727,7 +741,12 @@ mod tests {
                 |root| {
                     egui::CentralPanel::default().show(root, |ui| {
                         ui.visuals_mut().dark_mode = dark;
+                        let kinetic = ui.spacing().scroll.kinetic;
                         view.show(ui, &paper, &mut sync, true, true);
+                        assert_eq!(ui.spacing().scroll.kinetic, kinetic);
+                        let id = ui.make_persistent_id(egui::IdSalt::new("test-pages"));
+                        let state = egui::scroll_area::State::load(&ctx, id).unwrap();
+                        assert_eq!(state.velocity(), Vec2::ZERO);
                     });
                 },
             );
@@ -775,6 +794,7 @@ mod tests {
         );
         assert!(!last.contains_key(&0));
         assert!(last.contains_key(&(paper.page_count() - 1)));
+        frame(true, None, 260., 0.72, zoom(1.2));
     }
 
     #[test]
