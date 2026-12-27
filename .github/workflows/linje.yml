@@ -76,10 +76,10 @@ jobs:
           .\BYGG.cmd -Eksempler
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 -B packaging/test_docx.py $env:ARK_DOCX_SAMPLES
-      - name: Check packaged Windows PDF preview shutdown and Binder inserts
+      - name: Test MCP shutdown and cross-app workflows from all four Windows ZIPs
         if: runner.os == 'Windows'
         shell: pwsh
         timeout-minutes: 10
-        run: python -X utf8 -B packaging/test_mcp.py --smoke
+        run: python -X utf8 -B packaging/test_mcp.py
     env:
       RUSTUP_TOOLCHAIN: stable
