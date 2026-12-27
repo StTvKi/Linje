@@ -1,0 +1,212 @@
+use super::super::{Element, test_window::Window};
+use super::*;
+use crate::{document::Document, markdown, mermaid, paper::Paper};
+
+fn window(index: usize, dark: bool, w: f32, h: f32) -> Window {
+    Window::open(
+        dark,
+        w,
+        h,
+        Element::Diagram,
+        Some(toolbar::diagrams()[index].1),
+    )
+}
+
+#[test]
+fn supported_sources_reopen_without_rewriting_the_markdown() {
+    for source in [
+        "graph LR\nA(Start) --> B{Ready?}\nB -->|Yes| C[Done]\nB -.->|No| A",
+        "flowchart BT\nA[Å] ==> B --- C; C --> D",
+        "sequenceDiagram\nautonumber\nactor A as Åse\nparticipant B as Bjørn\nA->>B: Test\nB-->>A: Ja\nA-->A: End\nB->A: Hei",
+        "pie showData\ntitle Time\n\"Tekst\": 2.5\n\"Foto\": 4",
+        "gantt\ntitle Paper\ndateFormat DD.MM.YYYY\naxisFormat %d.%m\nsection A\nPrint :done, a, 01.02.2026, 3d\nSend :active, b, after a, 1w\nsection B\nCheck :crit, milestone, after a b, 0d",
+        "gantt\nTask :2026-02-27, 2026-03-01\nNext :2w",
+    ] {
+        let model = Model::read(source).unwrap_or_else(|| panic!("{source}"));
+        let body = model.write();
+        assert_eq!(model.error(&body), None, "{body}");
+        assert_eq!(Model::read(&body).unwrap(), model, "{body}");
+        let raw = format!("~~~mermaid\n  {source}  \n~~~");
+        let mut w = window(0, false, 1150., 800.);
+        w.draft = Draft::new(Element::Diagram, &raw, Some(0..raw.len()), None).unwrap();
+        w.frame(vec![]);
+        w.click("Source");
+        w.click("Visual");
+        assert_eq!(w.draft.markdown(), raw);
+        assert_eq!(w.click("Update Diagram"), Some(true));
+    }
+}
+
+#[test]
+fn all_four_starters_edit_and_export_with_the_document_renderer() {
+    let mut md = String::new();
+    for (i, button) in ["+ Decision", "+ Message", "+ Slice", "+ Task"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut w = window(i, i % 2 == 1, 1200., 1120.);
+        assert!(w.draft.diagram.as_ref().unwrap().sheet.visual);
+        w.click(button);
+        w.frame(vec![]);
+        w.type_in("Åpen");
+        if i == 0 {
+            w.click("+ Connection");
+            w.frame(vec![]);
+            w.type_in("Ja");
+            assert!(w.draft.body.contains("-->|Ja|"));
+        }
+        assert!(w.draft.body.contains("Åpen"), "{}", w.draft.body);
+        assert_eq!(
+            w.click("Insert Diagram"),
+            Some(true),
+            "{} {:?}",
+            w.draft.body,
+            w.draft.diagram.as_ref().unwrap().sheet.error
+        );
+        md.push_str(&w.draft.markdown());
+        md.push_str("\n\n");
+    }
+    let doc = Document::from_markdown(&md);
+    let blocks = markdown::parse(&doc.text, None);
+    assert_eq!(markdown::editor_targets(&doc.text, &blocks).len(), 4);
+    let paper = Paper::compose(&doc, &blocks, "Today", None, None);
+    assert!(paper.pdf().unwrap().starts_with(b"%PDF-"));
+    let word = crate::docx::export(&doc, None, &Default::default()).unwrap();
+    assert!(
+        String::from_utf8_lossy(&word.bytes)
+            .matches("<w:drawing>")
+            .count()
+            >= 4
+    );
+}
+
+#[test]
+fn switching_starters_keeps_separate_drafts_and_local_history() {
+    let mut w = window(0, false, 1150., 840.);
+    let original = w.draft.body.clone();
+    w.click("+ Step");
+    let step = w.draft.body.clone();
+    assert_ne!(step, original);
+    w.click("Sequence diagram");
+    w.click("Number messages");
+    let sequence = w.draft.body.clone();
+    assert!(sequence.contains("autonumber"));
+    w.click("Pie chart");
+    w.click("Show values");
+    let pie = w.draft.body.clone();
+    assert!(!pie.contains("showData"));
+    w.click("Gantt chart");
+    assert!(w.draft.body.starts_with("gantt"));
+    w.click("Flowchart");
+    assert_eq!(w.draft.body, step);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, original);
+    w.key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert_eq!(w.draft.body, step);
+    w.click("Sequence diagram");
+    assert_eq!(w.draft.body, sequence);
+    w.click("Pie chart");
+    assert_eq!(w.draft.body, pie);
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn bad_values_block_insert_and_do_not_disable_visual_fields() {
+    let mut w = window(2, false, 1100., 790.);
+    w.click("One");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("x\"y");
+    assert!(w.draft.diagram.as_ref().unwrap().sheet.error.is_some());
+    assert_eq!(w.click("Insert Diagram"), None);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert!(w.draft.body.contains("One"));
+    w.click("3");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("-1");
+    assert_eq!(w.click("Insert Diagram"), None);
+    w.click("-1");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("2,5");
+    assert!(w.draft.body.contains(": 2.5"));
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn compact_source_and_comment_fallback_preserve_content() {
+    for dark in [true, false] {
+        let mut w = window(0, dark, 640., 430.);
+        w.click("Pie chart");
+        w.click("Source");
+        w.key(Key::A, Modifiers::COMMAND);
+        let source = "pie\n%% preserve me\n\"Lønn\": 4";
+        w.frame(vec![egui::Event::Paste(source.into())]);
+        assert_eq!(w.draft.body, source);
+        assert!(w.draft.diagram.as_ref().unwrap().sheet.model.is_none());
+        assert!(mermaid::cached(&w.draft.body).is_ok());
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+        assert_eq!(w.draft.markdown(), format!("```mermaid\n{source}\n```"));
+    }
+}
+
+#[test]
+fn gantt_dependencies_stay_attached_after_edits_and_bad_order_is_reversible() {
+    let src = "gantt\nsection Bygg\nRåbygg :2027-01-01, 5d\nTak :3d\nKontroll :N1, 2027-01-10, 1d";
+    let mut model = Model::read(src).unwrap();
+    let Model::Gantt(p) = &mut model else {
+        panic!()
+    };
+    assert_eq!(p.tasks[1].after, [p.tasks[0].id.clone()]);
+    assert_ne!(p.tasks[0].id, "N1");
+    p.tasks[0].name = "Vegger".into();
+    p.tasks.swap(0, 1);
+    assert!(model.error(&model.write()).is_some());
+    let mut w = window(3, false, 1200., 800.);
+    let original = w.draft.body.clone();
+    w.click_n("↓", 0);
+    assert!(w.draft.diagram.as_ref().unwrap().sheet.error.is_some());
+    assert_eq!(w.click("Insert Diagram"), None);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, original);
+    w.click("Critical");
+    assert!(
+        w.draft.body.contains("done, crit, draft"),
+        "{}",
+        w.draft.body
+    );
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn visual_source_visual_keeps_edges_and_edits_the_target_not_its_name() {
+    let mut w = window(0, false, 1100., 800.);
+    w.click("Source");
+    w.key(Key::A, Modifiers::COMMAND);
+    let text = "flowchart LR\nA(Start) --> B{Go?}\nB -->|Yes| C[Finish]\nB -->|No| A";
+    w.frame(vec![egui::Event::Paste(text.into())]);
+    w.click("Visual");
+    w.click("Go?");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("Klar?");
+    assert!(w.draft.body.contains("B{Klar?}"));
+    assert!(w.draft.body.contains("B -->|No| A"));
+    assert!(w.draft.body.contains("B -->|Yes| C"));
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn dropdowns_change_direction_and_shapes_without_mermaid() {
+    let mut w = window(0, false, 1150., 840.);
+    w.click("Top to bottom");
+    w.frame(vec![]);
+    w.click("Left to right");
+    assert!(w.draft.body.starts_with("flowchart LR"));
+    w.click("Rectangle");
+    w.frame(vec![]);
+    w.click("Rounded");
+    assert!(w.draft.body.contains("A(Start)"));
+    w.click("Arrow");
+    w.frame(vec![]);
+    w.click("Dashed");
+    assert!(w.draft.body.contains("A -.-> B"));
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}

@@ -1,0 +1,535 @@
+//! Editable subset of Writer's Mermaid dialect. Never regenerate the source
+//! just for opening a diagram, switching views or rendering a preview.
+use super::{tr, tr_format};
+use crate::mermaid;
+use std::fmt::Write;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Model {
+    Flow(Graph),
+    Sequence(Graph),
+    Pie(Pie),
+    Gantt(Plan),
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Graph {
+    pub direction: String,
+    pub numbers: bool,
+    pub nodes: Vec<Node>,
+    pub links: Vec<Link>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub id: String,
+    pub name: String,
+    pub shape: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub from: String,
+    pub to: String,
+    pub arrow: String,
+    pub label: String,
+}
+
+pub const FLOW: [&str; 4] = ["-->", "-.->", "==>", "---"];
+pub const SEQUENCE: [&str; 4] = ["->>", "-->>", "->", "-->"];
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Pie {
+    pub title: String,
+    pub values: bool,
+    pub slices: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Plan {
+    pub title: String,
+    pub dates: String,
+    pub axis: String,
+    pub tasks: Vec<Task>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Task {
+    pub section: Option<String>,
+    pub name: String,
+    pub id: String,
+    pub date: String,
+    pub after: Vec<String>,
+    pub duration: String,
+    pub unit: String,
+    pub status: String,
+    pub critical: bool,
+    pub milestone: bool,
+}
+
+pub fn unique<'a>(ids: impl Iterator<Item = &'a str> + Clone) -> String {
+    for i in 1.. {
+        let id = format!("N{i}");
+        if !ids.clone().any(|v| v == id) {
+            return id;
+        }
+    }
+    unreachable!()
+}
+
+impl Graph {
+    fn node(&mut self, id: &str, shape: &str, label: Option<&str>) -> Option<String> {
+        if id.is_empty() || !id.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            return None;
+        }
+        if let Some(node) = self.nodes.iter_mut().find(|n| n.id == id) {
+            if let Some(name) = label {
+                node.name = name.into();
+                node.shape = shape.into();
+            }
+        } else {
+            self.nodes.push(Node {
+                id: id.into(),
+                shape: shape.into(),
+                name: label.unwrap_or(id).into(),
+            });
+        }
+        Some(id.into())
+    }
+
+    fn step<'a>(&mut self, line: &'a str) -> Option<(String, &'a str)> {
+        let line = line.trim_start();
+        let end = line
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            .count();
+        let (id, tail) = line.split_at(end);
+        let tail = tail.trim_start();
+        for (shape, close) in [("[", ']'), ("(", ')'), ("{", '}')] {
+            if let Some(rest) = tail.strip_prefix(shape) {
+                let (label, rest) = rest.split_once(close)?;
+                return Some((self.node(id, shape, Some(label))?, rest.trim_start()));
+            }
+        }
+        Some((self.node(id, "(", None)?, tail))
+    }
+
+    fn flow(&mut self, line: &str) -> Option<()> {
+        for stmt in line.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            let (mut from, mut tail) = self.step(stmt)?;
+            while !tail.is_empty() {
+                let arrow = FLOW.into_iter().find(|s| tail.starts_with(s))?;
+                tail = tail[arrow.len()..].trim_start();
+                let mut label = "";
+                if let Some(rest) = tail.strip_prefix('|') {
+                    (label, tail) = rest.split_once('|')?;
+                }
+                let (to, rest) = self.step(tail)?;
+                self.links.push(Link {
+                    from,
+                    to: to.clone(),
+                    arrow: arrow.into(),
+                    label: label.trim().into(),
+                });
+                from = to;
+                tail = rest;
+            }
+        }
+        Some(())
+    }
+
+    fn sequence(&mut self, line: &str) -> Option<()> {
+        if line == "autonumber" {
+            if !self.links.is_empty() {
+                return None;
+            }
+            self.numbers = true;
+            return Some(());
+        }
+        for role in ["participant", "actor"] {
+            if let Some(spec) = line.strip_prefix(role).and_then(|s| s.strip_prefix(' ')) {
+                let (id, name) = spec.split_once(" as ").unwrap_or((spec, spec));
+                self.node(id, role, Some(name))?;
+                return Some(());
+            }
+        }
+        let (route, message) = line.split_once(':')?;
+        // Match the longest token first: -->> also contains ->>.
+        let (arrow, (a, b)) = ["-->>", "->>", "-->", "->"]
+            .into_iter()
+            .find_map(|s| route.split_once(s).map(|ends| (s, ends)))?;
+        let from = self.node(a.trim(), "participant", None)?;
+        let to = self.node(b.trim(), "participant", None)?;
+        self.links.push(Link {
+            from,
+            to,
+            arrow: arrow.into(),
+            label: message.trim().into(),
+        });
+        Some(())
+    }
+
+    fn write(&self, flow: bool) -> String {
+        let mut out = if flow {
+            format!("flowchart {}", self.direction)
+        } else if self.numbers {
+            "sequenceDiagram\nautonumber".into()
+        } else {
+            "sequenceDiagram".into()
+        };
+        for Node { id, name, shape } in &self.nodes {
+            if flow {
+                let close = match shape.as_str() {
+                    "[" => ']',
+                    "{" => '}',
+                    _ => ')',
+                };
+                write!(out, "\n{id}{shape}{name}{close}").unwrap();
+            } else {
+                write!(out, "\n{shape} {id} as {name}").unwrap();
+            }
+        }
+        for Link {
+            from,
+            to,
+            arrow,
+            label,
+        } in &self.links
+        {
+            if flow {
+                write!(out, "\n{from} {arrow}").unwrap();
+                if !label.is_empty() {
+                    write!(out, "|{label}|").unwrap()
+                }
+                write!(out, " {to}").unwrap()
+            } else {
+                write!(out, "\n{from}{arrow}{to}: {label}").unwrap()
+            }
+        }
+        out
+    }
+}
+
+impl Pie {
+    pub fn value(s: &str) -> Option<f64> {
+        s.trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && *n > 0.)
+    }
+    fn write(&self) -> String {
+        let mut out = "pie".to_owned();
+        if self.values {
+            out.push_str(" showData")
+        }
+        if !self.title.trim().is_empty() {
+            write!(out, " title {}", self.title).unwrap()
+        }
+        for (name, value) in &self.slices {
+            writeln!(out).unwrap();
+            write!(out, "\"{name}\": {}", value.trim().replace(',', ".")).unwrap()
+        }
+        out
+    }
+}
+
+impl Task {
+    fn read(line: &str, section: String) -> Option<Self> {
+        let (name, tail) = line.split_once(':')?;
+        let mut task = Self {
+            name: name.trim().into(),
+            section: (!section.is_empty()).then_some(section),
+            ..Default::default()
+        };
+        let mut parts = tail.split(',').map(str::trim).peekable();
+        while let Some(tag) =
+            parts.next_if(|s| matches!(*s, "done" | "active" | "crit" | "milestone"))
+        {
+            match tag {
+                "crit" => task.critical = true,
+                "milestone" => task.milestone = true,
+                _ if task.status.is_empty() => task.status = tag.into(),
+                _ => return None,
+            }
+        }
+        let parts: Vec<_> = parts.collect();
+        let (id, start, end) = match parts.as_slice() {
+            [id, start, end] => (*id, *start, *end),
+            [start, end] => ("", *start, *end),
+            [end] => ("", "", *end),
+            _ => return None,
+        };
+        task.id = id.into();
+        if let Some(deps) = start
+            .strip_prefix("after")
+            .filter(|s| s.starts_with(char::is_whitespace))
+        {
+            task.after = deps.split_whitespace().map(str::to_string).collect();
+        } else {
+            task.date = start.into()
+        }
+        if end.ends_with(['d', 'w']) {
+            task.unit = end[end.len() - 1..].into();
+            task.duration = end[..end.len() - 1].into();
+        } else {
+            task.duration = end.into()
+        }
+        Some(task)
+    }
+}
+
+impl Plan {
+    // Mermaid allows tasks without an ID and an implicit start after the
+    // previous row. Resolve these once so references survive renames and moves.
+    // This representation is only serialized after a visual edit.
+    fn resolve_dependencies(&mut self) {
+        for i in 0..self.tasks.len() {
+            if self.tasks[i].id.is_empty() {
+                self.tasks[i].id = unique(self.tasks.iter().map(|t| t.id.as_str()));
+            }
+            if i > 0 && self.tasks[i].date.is_empty() && self.tasks[i].after.is_empty() {
+                let previous = self.tasks[i - 1].id.clone();
+                self.tasks[i].after.push(previous);
+            }
+        }
+    }
+
+    fn write(&self) -> String {
+        let mut out = "gantt".to_owned();
+        for (name, value) in [
+            ("title", &self.title),
+            ("dateFormat", &self.dates),
+            ("axisFormat", &self.axis),
+        ] {
+            if !value.trim().is_empty() {
+                write!(out, "\n{name} {value}").unwrap()
+            }
+        }
+        for t in &self.tasks {
+            if let Some(heading) = &t.section {
+                write!(out, "\nsection {}", heading).unwrap()
+            }
+            write!(out, "\n{} :", t.name).unwrap();
+            if !t.status.is_empty() {
+                write!(out, "{}, ", t.status).unwrap()
+            }
+            if t.critical {
+                out.push_str("crit, ")
+            }
+            if t.milestone {
+                out.push_str("milestone, ")
+            }
+            if !t.id.is_empty() {
+                write!(out, "{}, ", t.id).unwrap()
+            }
+            if !t.after.is_empty() {
+                write!(out, "after {}, ", t.after.join(" ")).unwrap()
+            } else if !t.date.is_empty() {
+                write!(out, "{}, ", t.date).unwrap()
+            }
+            write!(out, "{}{}", t.duration, t.unit).unwrap();
+        }
+        out
+    }
+}
+
+impl Model {
+    pub fn read(body: &str) -> Option<Self> {
+        // Leave comments, custom headers and unknown syntax in Source.
+        if body.len() > 32768 || body.lines().any(|l| l.trim_start().starts_with("%%")) {
+            return None;
+        }
+        mermaid::cached(body).ok()?;
+        let mut lines = body.lines().map(str::trim).filter(|l| !l.is_empty());
+        let header = lines.next()?;
+        let (kind, args) = header
+            .split_once(char::is_whitespace)
+            .unwrap_or((header, ""));
+        let args = args.trim();
+        match kind {
+            "graph" | "flowchart" => {
+                let direction = if args.is_empty() {
+                    "TD"
+                } else {
+                    args.trim_end_matches(';')
+                };
+                let mut graph = Graph {
+                    direction: direction.into(),
+                    ..Default::default()
+                };
+                for l in lines {
+                    graph.flow(l)?
+                }
+                Some(Self::Flow(graph))
+            }
+            "sequenceDiagram" => {
+                let mut graph = Graph::default();
+                for l in lines {
+                    graph.sequence(l)?
+                }
+                Some(Self::Sequence(graph))
+            }
+            "pie" => {
+                let mut pie = Pie::default();
+                let args = if let Some(title) = args.strip_prefix("showData") {
+                    pie.values = true;
+                    title.trim()
+                } else {
+                    args
+                };
+                if !args.is_empty() {
+                    pie.title = args.strip_prefix("title ")?.trim().into()
+                }
+                for line in lines {
+                    if let Some(title) = line.strip_prefix("title ") {
+                        if !pie.title.is_empty() {
+                            return None;
+                        }
+                        pie.title = title.trim().into()
+                    } else {
+                        let (name, tail) = line.strip_prefix('"')?.split_once('"')?;
+                        pie.slices.push((
+                            name.into(),
+                            tail.trim_start().strip_prefix(':')?.trim().into(),
+                        ))
+                    }
+                }
+                Some(Self::Pie(pie))
+            }
+            "gantt" => {
+                let mut plan = Plan::default();
+                let mut section = String::new();
+                for line in lines {
+                    let (k, v) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+                    let field = match k {
+                        "title" => &mut plan.title,
+                        "axisFormat" => &mut plan.axis,
+                        "dateFormat" => &mut plan.dates,
+                        "section" => &mut section,
+                        _ => {
+                            plan.tasks
+                                .push(Task::read(line, std::mem::take(&mut section))?);
+                            continue;
+                        }
+                    };
+                    if !field.is_empty() || v.trim().is_empty() {
+                        return None;
+                    }
+                    *field = v.trim().into();
+                }
+                if !section.is_empty() {
+                    return None;
+                }
+                plan.resolve_dependencies();
+                Some(Self::Gantt(plan))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn write(&self) -> String {
+        match self {
+            Self::Flow(g) => g.write(true),
+            Self::Sequence(g) => g.write(false),
+            Self::Pie(p) => p.write(),
+            Self::Gantt(g) => g.write(),
+        }
+    }
+
+    pub fn error(&self, source: &str) -> Option<String> {
+        let bad = match self {
+            Self::Flow(g) | Self::Sequence(g)
+                if g.nodes.iter().any(|n| n.name.trim().is_empty()) =>
+            {
+                Some(tr(
+                    "Give each step or participant a name.",
+                    "Gi hvert trinn eller hver deltaker et navn.",
+                ))
+            }
+            Self::Flow(g)
+                if g.nodes.iter().any(|n| {
+                    n.name.contains(';')
+                        || n.name.contains(match n.shape.as_str() {
+                            "[" => ']',
+                            "{" => '}',
+                            _ => ')',
+                        })
+                }) || g.links.iter().any(|l| l.label.contains([';', '|'])) =>
+            {
+                Some(tr(
+                    "Remove the closing bracket or separator in the label.",
+                    "Fjern sluttparentesen eller skilletegnet i teksten.",
+                ))
+            }
+            Self::Pie(p)
+                if p.slices.iter().any(|(n, v)| {
+                    n.trim().is_empty() || n.contains('"') || Pie::value(v).is_none()
+                }) =>
+            {
+                Some(tr(
+                    "Use a category without double quotes and a value above zero.",
+                    "Bruk et kategorinavn uten doble anførselstegn og en verdi over null.",
+                ))
+            }
+            Self::Gantt(g)
+                if g.tasks
+                    .iter()
+                    .any(|t| t.section.as_ref().is_some_and(|s| s.trim().is_empty())) =>
+            {
+                Some(tr(
+                    "Name the section or remove its heading.",
+                    "Gi seksjonen et navn eller fjern overskriften.",
+                ))
+            }
+            Self::Gantt(g)
+                if g.tasks.iter().enumerate().any(|(i, t)| {
+                    t.after
+                        .iter()
+                        .any(|id| !g.tasks[..i].iter().any(|p| &p.id == id))
+                }) =>
+            {
+                Some(tr(
+                    "Move each task below the tasks it depends on.",
+                    "Flytt hver oppgave under oppgavene den avhenger av.",
+                ))
+            }
+            Self::Gantt(g)
+                if g.tasks.iter().any(|t| {
+                    t.name.contains(':')
+                        || t.name.trim().is_empty()
+                        || t.date.contains(',')
+                        || t.duration.contains(',')
+                }) =>
+            {
+                Some(tr(
+                    "Check task names, start dates and durations. Avoid colons in task names.",
+                    "Sjekk oppgavenavn, startdatoer og varighet. Unngå kolon i oppgavenavn.",
+                ))
+            }
+            _ => None,
+        };
+        if let Some(s) = bad {
+            return Some(s.into());
+        }
+        if let Err(e) = mermaid::cached(source) {
+            return Some(tr_format!(
+                "Line {} · {}",
+                "Linje {} · {}",
+                e.line + 1,
+                e.message
+            ));
+        }
+        // A label must never silently turn into extra Mermaid statements.
+        if Self::read(source).is_none_or(|model| model.write() != source) {
+            return Some(
+                tr(
+                    "Check labels for reserved characters or extra spaces.",
+                    "Se etter reserverte tegn eller ekstra mellomrom i feltene.",
+                )
+                .into(),
+            );
+        }
+        None
+    }
+}

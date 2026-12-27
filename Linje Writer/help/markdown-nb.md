@@ -106,7 +106,7 @@ A[Start] --> B[Slutt]
 ```
 ````
 
-Linje Writer støtter også sequenceDiagram, pie og gantt. Bruk verktøyet for diagrammer for å sette inn et eksempel. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
+Linje Writer støtter også sequenceDiagram, pie og gantt. Velg **Diagrammer → Sektordiagram** og skriv kategorier og verdier. Under **Visuell** oppdateres forhåndsvisningen mens du skriver. **Kilde** viser Mermaid uten kodegjerder. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
 
 ## Tittelsider og innhold
 

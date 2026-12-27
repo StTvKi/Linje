@@ -19,7 +19,7 @@ pub enum InsertAction {
 }
 
 const PAGE_BREAK: Insertion = Block("<!-- linje:pagebreak -->\n\n", "", "");
-fn diagrams() -> [(&'static str, Insertion); 4] {
+pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
     [
         (
             tr("Flowchart", "Flytskjema"),
@@ -32,7 +32,10 @@ fn diagrams() -> [(&'static str, Insertion); 4] {
         (
             tr("Sequence diagram", "Sekvensdiagram"),
             Block(
-                "```mermaid\nsequenceDiagram\nA->>B: ",
+                tr(
+                    "```mermaid\nsequenceDiagram\nparticipant A as Customer\nparticipant B as Store\nA->>B: ",
+                    "```mermaid\nsequenceDiagram\nparticipant A as Kunde\nparticipant B as Butikk\nA->>B: ",
+                ),
                 tr("Hello", "Hei"),
                 tr("\nB-->>A: Reply\n```", "\nB-->>A: Svar\n```"),
             ),
@@ -158,11 +161,11 @@ pub fn insert_panel(
                     Icon::Diagram,
                     tr("Diagrams", "Diagrammer"),
                     tr(
-                        "Choose a diagram type and insert a Mermaid diagram",
-                        "Velg diagramtype og sett inn et Mermaid-diagram",
+                        "Insert a diagram",
+                        "Sett inn et diagram",
                     ),
                     None,
-                    &diagrams()[..],
+                    &[][..],
                 ),
                 (
                     Icon::Image,
@@ -234,6 +237,7 @@ pub fn insert_panel(
                     Icon::Table => Some(InsertAction::Editor(Element::Table, None)),
                     _ if edit.is_some() => active.map(|kind| InsertAction::Editor(kind, None)),
                     Icon::Math => Some(InsertAction::Editor(Element::InlineMath, None)),
+                    Icon::Diagram => Some(InsertAction::Editor(Element::Diagram, Some(diagrams()[0].1))),
                     _ => insertion.map(InsertAction::Markdown),
                 };
                 let response = if let Some(action) = direct {
@@ -308,12 +312,7 @@ pub fn insert_panel(
                         } else {
                             for &(label, insertion) in menu {
                                 if ui.button(label).clicked() {
-                                    choice = Some(match tool {
-                                        Icon::Diagram => {
-                                            InsertAction::Editor(Element::Diagram, Some(insertion))
-                                        }
-                                        _ => InsertAction::Markdown(insertion),
-                                    });
+                                    choice = Some(InsertAction::Markdown(insertion));
                                     ui.close();
                                 }
                             }

@@ -154,6 +154,15 @@ impl<F: PartialEq + Clone> History<F> {
         if self.current.text.as_ref() == text {
             return;
         }
+        self.source_with_format(ctx, text, self.current.format.clone());
+    }
+
+    /// Keep a structured draft (including incomplete fields) in the same
+    /// typing run as its serialized source.
+    pub fn source_with_format(&mut self, ctx: &Context, text: &str, format: F) {
+        if self.current.text.as_ref() == text && self.current.format == format {
+            return;
+        }
         let run = ctx.input(|i| {
             let mut run = None;
             for event in &i.events {
@@ -207,11 +216,7 @@ impl<F: PartialEq + Clone> History<F> {
                 let index = text.chars().count().saturating_sub(trailing);
                 CCursorRange::one(eframe::egui::text::CCursor::new(index))
             });
-        self.record(
-            text,
-            self.current.format.clone(),
-            if selection { None } else { run },
-        );
+        self.record(text, format, if selection { None } else { run });
         if let Some(cursor) = paste_cursor {
             self.current.cursor = Some(cursor);
         }

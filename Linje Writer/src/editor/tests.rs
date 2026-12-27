@@ -1916,3 +1916,51 @@ fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert_eq!(editor.tab.document.text, inserted);
 }
+
+#[test]
+fn diagram_button_keeps_cancel_and_both_document_undo_boundaries() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Økonomi\n\n";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    let at = source.chars().count();
+    editor.select_in_document(&ctx, at..at, true);
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
+    click(&mut editor, "Insert a diagram");
+    click(&mut editor, "Pie chart");
+    click(&mut editor, "+ Slice");
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("Salg".into())]);
+    assert_eq!(editor.tab.document.text, source);
+    click(&mut editor, "Insert Diagram");
+    let inserted = editor.tab.document.text.clone();
+    assert!(
+        inserted.contains("pie showData") && inserted.contains("\"Salg\": 1"),
+        "{inserted}"
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    editor.layout_document();
+    for update in [false, true] {
+        editor.select_in_document(&ctx, at + 14..at + 14, true);
+        click(&mut editor, "Edit Diagram");
+        click(&mut editor, "Show values");
+        click(
+            &mut editor,
+            if update { "Update Diagram" } else { "Cancel" },
+        );
+        assert_eq!(
+            editor.tab.document.text,
+            if update {
+                inserted.replace("pie showData", "pie")
+            } else {
+                inserted.clone()
+            }
+        );
+    }
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, inserted);
+}

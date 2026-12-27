@@ -131,7 +131,7 @@ With continuous numbering and page-bottom footnotes as the default, the example 
 
 Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Check the preview and choose **Insert Formula**. Writer adds the dollar signs. Use **Source** to edit the expression directly.
 
-Choose **Diagrams** to preview Mermaid text without the code fences. To reopen a formula or diagram, place the caret inside it and click the tool with the pencil.
+Choose **Diagrams → Pie chart** and enter categories and values. **Visual** updates the preview as you type. **Source** shows the Mermaid text without code fences. To reopen a formula or diagram, place the caret inside it and click the tool with the pencil.
 
 ```text
 $x^2$

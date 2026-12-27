@@ -1,0 +1,585 @@
+use super::{model::*, tr, tr_format};
+use eframe::egui::{self, TextEdit, Ui, vec2};
+
+fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) {
+    let mut input = TextEdit::singleline(value)
+        .hint_text(name)
+        .desired_width(width.max(32.))
+        .show(ui);
+    input.response.response.clone().on_hover_text(name);
+    if select && !ui.is_sizing_pass() {
+        input.response.request_focus();
+        input.response.scroll_to_me(None);
+        crate::writing::set_selection(&mut input.state, 0..value.chars().count());
+        input.state.store(ui.ctx(), input.response.id);
+    }
+}
+
+fn choose(ui: &mut Ui, label: &str, value: &mut String, options: &[(&str, &str)], width: f32) {
+    let selected = options
+        .iter()
+        .find(|(id, _)| *id == value)
+        .map_or(value.as_str(), |p| p.1);
+    egui::ComboBox::from_id_salt(label)
+        .width(width.max(45.))
+        .truncate()
+        .selected_text(selected.to_owned())
+        .show_ui(ui, |ui| {
+            for &(id, text) in options {
+                ui.selectable_value(value, id.to_owned(), text);
+            }
+        })
+        .response
+        .on_hover_text(label);
+}
+
+#[derive(Clone, Copy)]
+enum Move {
+    Up,
+    Down,
+    Delete,
+}
+
+fn controls(ui: &mut Ui, i: usize, len: usize, remove: bool) -> Option<Move> {
+    let mut action = None;
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.;
+        for (a, enabled, key, hint) in [
+            (Move::Up, i > 0, "↑", tr("Move up", "Flytt opp")),
+            (Move::Down, i + 1 < len, "↓", tr("Move down", "Flytt ned")),
+            (Move::Delete, remove, "×", tr("Remove", "Fjern")),
+        ] {
+            if ui
+                .add_enabled(enabled, egui::Button::new(key).min_size(vec2(22., 22.)))
+                .on_hover_text(hint)
+                .on_disabled_hover_text(if matches!(a, Move::Delete) {
+                    tr(
+                        "Keep at least one row and remove its connections first.",
+                        "Behold minst én rad og fjern koblingene først.",
+                    )
+                } else {
+                    hint
+                })
+                .clicked()
+            {
+                action = Some(a)
+            }
+        }
+    });
+    action
+}
+
+// Apply after drawing the row, so its fields keep stable IDs for this frame.
+fn rows<T>(
+    ui: &mut Ui,
+    list: &mut Vec<T>,
+    mut row: impl FnMut(&mut Ui, usize, &mut T, usize) -> Option<Move>,
+) {
+    let len = list.len();
+    for (i, item) in list.iter_mut().enumerate() {
+        if let Some(action) = ui.push_id(i, |ui| row(ui, i, item, len)).inner {
+            match action {
+                Move::Up => list.swap(i, i - 1),
+                Move::Down => list.swap(i, i + 1),
+                Move::Delete => {
+                    list.remove(i);
+                }
+            }
+            ui.ctx().request_repaint();
+            break;
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Forms {
+    focus: Option<(&'static str, usize)>,
+}
+
+impl Forms {
+    fn select(&mut self, ui: &Ui, group: &'static str, index: usize) -> bool {
+        if self.focus == Some((group, index)) && !ui.is_sizing_pass() {
+            self.focus = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, model: &mut Model) {
+        ui.spacing_mut().item_spacing = vec2(5., 6.);
+        match model {
+            Model::Flow(g) => self.graph(ui, g, true),
+            Model::Sequence(g) => self.graph(ui, g, false),
+            Model::Pie(p) => self.pie(ui, p),
+            Model::Gantt(p) => self.gantt(ui, p),
+        }
+    }
+
+    fn graph(&mut self, ui: &mut Ui, g: &mut Graph, flow: bool) {
+        if flow {
+            ui.horizontal(|ui| {
+                let label = tr("Direction", "Retning");
+                ui.label(label);
+                let top = if g.direction == "TB" { "TB" } else { "TD" };
+                choose(
+                    ui,
+                    label,
+                    &mut g.direction,
+                    &[
+                        (top, tr("Top to bottom", "Ovenfra og ned")),
+                        ("BT", tr("Bottom to top", "Nedenfra og opp")),
+                        ("LR", tr("Left to right", "Venstre mot høyre")),
+                        ("RL", tr("Right to left", "Høyre mot venstre")),
+                    ],
+                    170.,
+                );
+            });
+        } else {
+            ui.checkbox(&mut g.numbers, tr("Number messages", "Nummerer meldinger"));
+        }
+        ui.separator();
+        let step = tr("Step", "Trinn");
+        let decision = tr("Decision", "Beslutning");
+        let person = tr("Participant", "Deltaker");
+        let shapes: &[(&str, &str)] = if flow {
+            &[
+                ("[", tr("Rectangle", "Rektangel")),
+                ("(", tr("Rounded", "Avrundet")),
+                ("{", decision),
+            ]
+        } else {
+            &[("participant", person), ("actor", tr("Actor", "Aktør"))]
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(if flow {
+                tr("Steps", "Trinn")
+            } else {
+                tr("Participants", "Deltakere")
+            });
+            let add = if flow {
+                tr("+ Step", "+ Trinn")
+            } else {
+                tr("+ Participant", "+ Deltaker")
+            };
+            let limit = if flow { 40 } else { 12 };
+            let new = if ui
+                .add_enabled(g.nodes.len() < limit, egui::Button::new(add))
+                .clicked()
+            {
+                Some(if flow {
+                    ("[", step)
+                } else {
+                    ("participant", person)
+                })
+            } else if flow
+                && ui
+                    .add_enabled(
+                        g.nodes.len() < limit,
+                        egui::Button::new(tr("+ Decision", "+ Beslutning")),
+                    )
+                    .clicked()
+            {
+                Some(("{", decision))
+            } else {
+                None
+            };
+            if let Some((shape, label)) = new {
+                let id = unique(g.nodes.iter().map(|n| n.id.as_str()));
+                self.focus = Some(("node", g.nodes.len()));
+                g.nodes.push(Node {
+                    id,
+                    name: format!("{label} {}", g.nodes.len() + 1),
+                    shape: shape.into(),
+                });
+            }
+        });
+        ui.push_id("nodes", |ui| {
+            rows(ui, &mut g.nodes, |ui, i, n, len| {
+                ui.horizontal(|ui| {
+                    field(
+                        ui,
+                        &mut n.name,
+                        tr("Name", "Navn"),
+                        ui.available_width() - 206.,
+                        self.select(ui, "node", i),
+                    );
+                    choose(ui, tr("Type", "Type"), &mut n.shape, shapes, 115.);
+                    controls(
+                        ui,
+                        i,
+                        len,
+                        len > 1 && !g.links.iter().any(|l| l.from == n.id || l.to == n.id),
+                    )
+                })
+                .inner
+            })
+        });
+        ui.separator();
+        let names: Vec<_> = g
+            .nodes
+            .iter()
+            .map(|n| {
+                if g.nodes.iter().filter(|m| m.name == n.name).count() > 1 {
+                    format!("{} ({})", n.name, n.id)
+                } else {
+                    n.name.clone()
+                }
+            })
+            .collect();
+        let options: Vec<_> = g
+            .nodes
+            .iter()
+            .zip(&names)
+            .map(|(n, s)| (n.id.as_str(), s.as_str()))
+            .collect();
+        let arrows = if flow { FLOW } else { SEQUENCE };
+        let styles = [
+            (arrows[0], tr("Arrow", "Pil")),
+            (arrows[1], tr("Dashed", "Stiplet")),
+            (
+                arrows[2],
+                if flow {
+                    tr("Thick", "Tykk")
+                } else {
+                    tr("Line", "Linje")
+                },
+            ),
+            (
+                arrows[3],
+                if flow {
+                    tr("Line", "Linje")
+                } else {
+                    tr("Dashed line", "Stiplet linje")
+                },
+            ),
+        ];
+        let msg = tr("Message", "Melding");
+        if ui
+            .horizontal(|ui| {
+                ui.strong(if flow {
+                    tr("Connections", "Koblinger")
+                } else {
+                    tr("Messages", "Meldinger")
+                });
+                ui.button(if flow {
+                    tr("+ Connection", "+ Kobling")
+                } else {
+                    tr("+ Message", "+ Melding")
+                })
+                .clicked()
+            })
+            .inner
+        {
+            let n = g.nodes.len();
+            self.focus = Some(("link", g.links.len()));
+            g.links.push(Link {
+                from: g.nodes[n.saturating_sub(2)].id.clone(),
+                to: g.nodes[n - 1].id.clone(),
+                arrow: arrows[0].into(),
+                label: if flow { String::new() } else { msg.into() },
+            });
+        }
+        ui.push_id("links", |ui| {
+            rows(ui, &mut g.links, |ui, i, l, len| {
+                let width = (ui.available_width() - 85.) / 2.;
+                let action = ui
+                    .horizontal(|ui| {
+                        choose(ui, tr("From", "Fra"), &mut l.from, &options, width);
+                        ui.label("→");
+                        choose(ui, tr("To", "Til"), &mut l.to, &options, width - 24.);
+                        controls(ui, i, len, true)
+                    })
+                    .inner;
+                ui.horizontal(|ui| {
+                    field(
+                        ui,
+                        &mut l.label,
+                        if flow {
+                            tr("Label (optional)", "Tekst (valgfri)")
+                        } else {
+                            msg
+                        },
+                        ui.available_width() - 134.,
+                        self.select(ui, "link", i),
+                    );
+                    choose(
+                        ui,
+                        tr("Line style", "Linjetype"),
+                        &mut l.arrow,
+                        &styles,
+                        125.,
+                    );
+                });
+                if i + 1 < len {
+                    ui.add_space(3.);
+                }
+                action
+            })
+        });
+    }
+
+    fn pie(&mut self, ui: &mut Ui, p: &mut Pie) {
+        let title = tr("Title", "Tittel");
+        ui.horizontal(|ui| {
+            ui.label(title);
+            field(
+                ui,
+                &mut p.title,
+                tr("Optional", "Valgfritt"),
+                ui.available_width(),
+                false,
+            );
+        });
+        let category = tr("Category", "Kategori");
+        let value = tr("Value", "Verdi");
+        if ui
+            .horizontal(|ui| {
+                ui.checkbox(&mut p.values, tr("Show values", "Vis verdier"));
+                ui.add_enabled(
+                    p.slices.len() < 20,
+                    egui::Button::new(tr("+ Slice", "+ Sektor")),
+                )
+                .clicked()
+            })
+            .inner
+        {
+            self.focus = Some(("slice", p.slices.len()));
+            p.slices
+                .push((format!("{category} {}", p.slices.len() + 1), "1".into()))
+        }
+        ui.separator();
+        let name_w = ui.available_width() - 230.;
+        ui.horizontal(|ui| {
+            for (w, name) in [
+                (name_w, category),
+                (72., value),
+                (58., tr("Share", "Andel")),
+            ] {
+                ui.allocate_ui(vec2(w, 18.), |ui| {
+                    ui.set_width(w);
+                    ui.strong(name);
+                });
+            }
+        });
+        let total: Option<f64> = p.slices.iter().map(|(_, v)| Pie::value(v)).sum();
+        rows(ui, &mut p.slices, |ui, i, (name, v), len| {
+            ui.horizontal(|ui| {
+                field(ui, name, category, name_w, self.select(ui, "slice", i));
+                field(ui, v, value, 72., false);
+                let share = total.zip(Pie::value(v)).map_or_else(
+                    || "–".to_owned(),
+                    |(sum, n)| format!("{:.1}%", n / sum * 100.),
+                );
+                ui.allocate_ui(vec2(58., 20.), |ui| {
+                    ui.set_width(58.);
+                    ui.label(share);
+                });
+                controls(ui, i, len, len > 1)
+            })
+            .inner
+        });
+    }
+
+    fn gantt(&mut self, ui: &mut Ui, plan: &mut Plan) {
+        let title = tr("Title", "Tittel");
+        let pattern = if plan.dates.is_empty() {
+            "YYYY-MM-DD"
+        } else {
+            &plan.dates
+        };
+        ui.horizontal(|ui| {
+            ui.label(title);
+            field(
+                ui,
+                &mut plan.title,
+                tr("Optional", "Valgfritt"),
+                ui.available_width(),
+                false,
+            );
+        });
+        let mut earlier = Vec::<(String, String)>::new();
+        let task = tr("Task", "Oppgave");
+        let section = tr("Section", "Seksjon");
+        let date = tr("Date", "Dato");
+
+        if ui
+            .horizontal(|ui| {
+                ui.strong(tr("Tasks", "Oppgaver"));
+                let add = ui.button(tr("+ Task", "+ Oppgave")).clicked();
+                ui.weak(pattern);
+                add
+            })
+            .inner
+        {
+            self.focus = Some(("task", plan.tasks.len()));
+            let mut t = Task {
+                name: format!("{task} {}", plan.tasks.len() + 1),
+                duration: "1".into(),
+                unit: "d".into(),
+                ..Default::default()
+            };
+            if let Some(prev) = plan.tasks.last() {
+                t.id = unique(plan.tasks.iter().map(|p| p.id.as_str()));
+                t.after.push(prev.id.clone());
+            }
+            plan.tasks.push(t)
+        }
+        let linked: Vec<_> = plan
+            .tasks
+            .iter()
+            .flat_map(|t| t.after.iter().cloned())
+            .collect();
+
+        rows(ui, &mut plan.tasks, |ui, i, t, len| {
+            ui.separator();
+            if let Some(heading) = &mut t.section {
+                let remove = ui
+                    .horizontal(|ui| {
+                        ui.label(section);
+                        field(
+                            ui,
+                            heading,
+                            section,
+                            ui.available_width() - 36.,
+                            self.select(ui, "section", i),
+                        );
+                        ui.button("×")
+                            .on_hover_text(tr("Remove section heading", "Fjern seksjonsoverskrift"))
+                            .clicked()
+                    })
+                    .inner;
+                if remove {
+                    t.section = None;
+                }
+            }
+            let action = ui
+                .horizontal(|ui| {
+                    field(
+                        ui,
+                        &mut t.name,
+                        task,
+                        ui.available_width() - 87.,
+                        self.select(ui, "task", i),
+                    );
+                    controls(ui, i, len, len > 1 && !linked.contains(&t.id))
+                })
+                .inner;
+            ui.horizontal(|ui| {
+                let label = tr("Start", "Start");
+                ui.label(label);
+                let trigger = if !t.after.is_empty() {
+                    let names = t
+                        .after
+                        .iter()
+                        .map(|id| {
+                            earlier
+                                .iter()
+                                .find(|(key, _)| key == id)
+                                .map_or(id.as_str(), |(_, s)| s.as_str())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    tr_format!("After {names}", "Etter {names}")
+                } else {
+                    date.into()
+                };
+                egui::ComboBox::from_id_salt("start")
+                    .width(if t.date.is_empty() && !t.after.is_empty() {
+                        ui.available_width() - 5.
+                    } else {
+                        150.
+                    })
+                    .truncate()
+                    .selected_text(trigger)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(t.after.is_empty() && !t.date.is_empty(), date)
+                            .clicked()
+                        {
+                            t.after.clear();
+                            if t.date.is_empty() {
+                                t.date = today(pattern);
+                            }
+                        }
+                        for (key, name) in &earlier {
+                            let after = tr_format!("After {name}", "Etter {name}");
+                            if ui.selectable_label(t.after.contains(key), after).clicked() {
+                                t.date.clear();
+                                t.after = vec![key.clone()];
+                            }
+                        }
+                    });
+                if t.after.is_empty() {
+                    field(ui, &mut t.date, pattern, ui.available_width(), false);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tr("Duration", "Varighet"));
+                ui.add_enabled_ui(!t.milestone, |ui| {
+                    field(
+                        ui,
+                        &mut t.duration,
+                        if t.unit.is_empty() {
+                            pattern
+                        } else {
+                            tr("Number", "Antall")
+                        },
+                        125.,
+                        false,
+                    );
+                    choose(
+                        ui,
+                        tr("Unit", "Enhet"),
+                        &mut t.unit,
+                        &[
+                            ("d", tr("Days", "Dager")),
+                            ("w", tr("Weeks", "Uker")),
+                            ("", tr("End date", "Sluttdato")),
+                        ],
+                        116.,
+                    );
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                choose(
+                    ui,
+                    tr("Status", "Status"),
+                    &mut t.status,
+                    &[
+                        ("", tr("Planned", "Planlagt")),
+                        ("active", tr("Active", "Pågår")),
+                        ("done", tr("Done", "Ferdig")),
+                    ],
+                    105.,
+                );
+                ui.checkbox(&mut t.critical, tr("Critical", "Kritisk"));
+                if ui
+                    .checkbox(&mut t.milestone, tr("Milestone", "Milepæl"))
+                    .changed()
+                {
+                    t.duration = if t.milestone { "0" } else { "1" }.into();
+                    t.unit = "d".into();
+                }
+                if t.section.is_none() && ui.small_button(tr("+ Section", "+ Seksjon")).clicked() {
+                    t.section = Some(section.into());
+                    self.focus = Some(("section", i));
+                }
+            });
+            if !t.id.is_empty() {
+                earlier.push((t.id.clone(), t.name.clone()));
+            }
+            action
+        });
+    }
+}
+
+fn today(pattern: &str) -> String {
+    let iso = crate::native::local_date();
+    let sep = match pattern {
+        "DD.MM.YYYY" => ".",
+        "DD-MM-YYYY" => "-",
+        _ => return iso,
+    };
+    iso.split('-').rev().collect::<Vec<_>>().join(sep)
+}

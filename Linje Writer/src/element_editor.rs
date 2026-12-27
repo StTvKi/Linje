@@ -16,9 +16,12 @@ use eframe::egui::{
 };
 use std::ops::Range;
 
+mod diagram;
 mod formula;
 pub mod note;
 mod structure;
+#[cfg(test)]
+mod test_window;
 
 pub enum Editor {
     Note(Box<note::Draft>),
@@ -158,6 +161,7 @@ pub struct Draft {
     suffix: String,
     initial: Option<Range<usize>>,
     formula: Option<Box<formula::Tools>>,
+    diagram: Option<Box<diagram::Tools>>,
     preview: Option<Result<egui::TextureHandle, String>>,
 }
 
@@ -244,6 +248,7 @@ impl Draft {
             prefix: raw[..start].into(),
             suffix: raw[end..].into(),
             body: body.into(),
+            diagram: (kind == Element::Diagram).then(|| Box::new(diagram::Tools::new(body))),
             formula: (kind != Element::Diagram)
                 .then(|| Box::new(formula::Tools::new(body, initial.clone()))),
             initial: Some(initial),
@@ -296,42 +301,12 @@ impl Draft {
             self.formula = Some(tools);
             return done;
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
-            return Some(false);
-        }
-        let title = tr("Diagram Editor", "Diagramredigering");
-        let id = Id::unique(title).with("source");
-        let mut done = None;
-        dialog::editor(ctx, title, vec2(850., 446.), |ui| {
-            dialog::editor_title(ui, title, "Mermaid");
-            let dark = ui.visuals().dark_mode;
-            ui.horizontal(|ui| {
-                ui.set_min_height(ui.spacing().interact_size.y);
-                self.diagram_tools(ui, id);
-                ui.label(
-                    RichText::new(tr(
-                        "Edit the Mermaid source to update the preview.",
-                        "Rediger Mermaid-koden for å oppdatere forhåndsvisningen.",
-                    ))
-                    .color(crate::secondary_ink(ui))
-                    .size(12.),
-                );
-            });
-            ui.add_space(4.);
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 26.).max(112.);
-            ui.columns(2, |columns| {
-                self.source(&mut columns[0], height, id);
-                self.show_preview(&mut columns[1], height, settings, dark);
-            });
-            ui.add_space(6.);
-            done = self.actions(
-                ui,
-                tr(
-                    "Linje Writer adds the Mermaid code fences.",
-                    "Linje Writer legger til kodegjerdet rundt Mermaid-koden.",
-                ),
-            );
-        });
+        let mut tools = self
+            .diagram
+            .take()
+            .expect("graphic draft has a diagram or formula");
+        let done = tools.show(ctx, self, settings);
+        self.diagram = Some(tools);
         done
     }
     fn actions(&self, ui: &mut Ui, hint: &str) -> Option<bool> {
@@ -426,7 +401,14 @@ impl Draft {
             Err(message) => {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
                     ui.set_clip_rect(inner);
-                    ui.label(RichText::new(tr("Check the source", "Kontroller koden")).strong());
+                    ui.label(
+                        RichText::new(if self.kind == Element::Diagram {
+                            tr("Check the diagram", "Kontroller diagrammet")
+                        } else {
+                            tr("Check the source", "Kontroller koden")
+                        })
+                        .strong(),
+                    );
                     ui.label(message);
                 });
             }

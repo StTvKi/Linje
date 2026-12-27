@@ -224,7 +224,7 @@ Place the caret inside a table, a supported equation or a Mermaid block. The mat
 Drag the title or the dotted grip to move an editor within Linje Writer. Drag an edge or corner to resize it. The window remembers its position and size during the session. **Cancel** or Esc leaves the Markdown untouched.
 
 - **Math** opens the **Math Editor**. Choose a template or type an expression and check the live preview.
-- **Diagram Editor** opens from **Diagrams**. Choose a starter, then edit the Mermaid text beside the live preview. Add a step, message, slice or task with the button above the source. Linje Writer supplies the code fences.
+- **Diagrams** opens the **Diagram Editor**. Choose a diagram type and edit the fields beside the live preview or above it in a narrow window.
 - If the preview reports an error, correct the source before choosing **Insert** or **Update**. Each confirmed change is one document undo step. You can always edit the Markdown directly.
 
 ### Insert a formula
@@ -237,6 +237,19 @@ Drag the title or the dotted grip to move an editor within Linje Writer. Drag an
 Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** offers one to four rows and columns. Tab moves across each row. To remove a structure, click in one of its fields and choose **Remove** followed by its name.
 
 **Source** shows the formula without the surrounding dollar signs. Writer opens this view when a formula cannot be shown as editable fields. **Cancel** leaves the document unchanged.
+
+### Insert a diagram
+
+Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons. Each keeps a separate draft while this window is open. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
+
+- **Flowchart**. Choose a direction. Click **+ Decision**, type a question and use **+ Connection** to choose the start and end steps. Label the two branches Yes and No. A connection can also lead back to an earlier step.
+- **Sequence diagram**. Give participants names. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
+- **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
+- **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Add section headings, set status and mark critical tasks or milestones. Keep each task below those it depends on.
+
+Use the arrows to reorder rows. Remove a connection or change a dependency before deleting a step, participant or task that is still referenced. Check the preview before inserting.
+
+To edit a diagram, put the caret inside it, click the pencil on **Diagrams** and choose **Update Diagram** when done. **Source** lets you edit Mermaid without code fences. Writer opens diagrams with comments or unsupported field structures in **Source**. Switching views alone preserves the original text. Editing fields can reformat the Mermaid and assign identifiers.
 
 ## Table Editor
 

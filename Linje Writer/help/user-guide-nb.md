@@ -158,7 +158,7 @@ Merk tekst på én linje og velg **Lenke** under **Bilder**. Skriv eller lim inn
 
 Velg PNG, JPEG eller WebP. **Kopier til images/ og sett inn…** legger en kopi i mappen images ved det lagrede dokumentet. Angre fjerner lenken og beholder filen. Behold lokale bilder sammen med dokumentet. Last bare eksterne bilder fra adresser du stoler på. Kontroller at bildene er med i forhåndsvisningen før eksport.
 
-Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det. For diagrammer redigerer du Mermaid-koden og kontrollerer forhåndsvisningen før du velger **Oppdater diagram**.
+Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det.
 
 ### Sett inn en formel
 
@@ -170,6 +170,19 @@ Plasser markøren i et element og klikk på blyanten på det samme verktøyet fo
 Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
 
 **Kilde** viser formelen uten dollartegnene rundt. Writer åpner denne visningen når en formel ikke kan vises som redigerbare felt. **Avbryt** lar dokumentet stå uendret. Du kan angre hele innsettingen eller oppdateringen i ett steg.
+
+### Sett inn et diagram
+
+Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappene med ikoner. Hver diagramtype har sitt eget utkast mens vinduet er åpent. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
+
+- **Flytskjema**. Velg retning. Klikk på **+ Beslutning**, skriv et spørsmål og velg **+ Kobling** for å angi hvor pilen går fra og til. Gi grenene teksten Ja og Nei. Du kan også koble tilbake til et tidligere trinn.
+- **Sekvensdiagram**. Gi deltakerne navn. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
+- **Sektordiagram**. Bytt ut kategoriene og verdiene i eksempelet. Legg til en kategori med **+ Sektor**. Skriv positive tall. Writer regner ut prosentandelene. Velg **Vis verdier** for å vise tallene i tegnforklaringen.
+- **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Legg til seksjonsoverskrifter, velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av.
+
+Bruk pilene for å flytte rader. Fjern koblinger eller endre avhengigheter før du sletter et trinn, en deltaker eller en oppgave som er i bruk. Kontroller forhåndsvisningen ved siden av feltene eller under dem i smale vinduer.
+
+Sett markøren i et diagram og klikk på blyanten på **Diagrammer** for å redigere det. Velg **Oppdater diagram** når du er ferdig. I **Kilde** kan du redigere Mermaid direkte uten kodegjerder. Writer åpner diagrammer med kommentarer eller innhold som feltene ikke kan gjengi, i **Kilde**. Du kan bytte visning uten å endre teksten. Når du redigerer feltene, kan Writer omformatere koden og gi elementer egne ID-er.
 
 ## Fotnoter og sluttnoter
 
