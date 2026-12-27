@@ -381,6 +381,14 @@ impl Task {
     }
 }
 
+pub fn date_pattern(dates: &str) -> &str {
+    if dates.is_empty() {
+        "YYYY-MM-DD"
+    } else {
+        dates
+    }
+}
+
 impl Plan {
     // Mermaid allows tasks without an ID and an implicit start after the
     // previous row. Resolve these once so references survive renames and moves.
@@ -433,6 +441,62 @@ impl Plan {
             write!(out, "{}{}", t.duration, t.unit).unwrap();
         }
         out
+    }
+}
+
+// Use the same checks for highlighting fields and blocking a visual edit.
+pub enum Field<'a> {
+    Optional,
+    Step(&'a str),
+    Participant,
+    Connection,
+    Category,
+    Value,
+    Section,
+    Task,
+    Date(&'a str),
+    Duration,
+}
+
+impl Field<'_> {
+    pub fn warning(&self, text: &str) -> Option<&'static str> {
+        let empty = text.trim().is_empty();
+        Some(match self {
+            Self::Step(_) if empty => tr("Name the step.", "Gi trinnet et navn."),
+            Self::Participant if empty => tr("Name the participant.", "Gi deltakeren et navn."),
+            Self::Step(shape) if text.contains(';') || text.contains(closing(shape)) => tr(
+                "Remove the closing bracket or semicolon.",
+                "Fjern sluttparentesen eller semikolonet.",
+            ),
+            Self::Connection if text.contains([';', '|']) => tr(
+                "Remove the semicolon or vertical bar.",
+                "Fjern semikolonet eller den loddrette streken.",
+            ),
+            Self::Category if empty || text.contains('"') => tr(
+                "Enter a category without double quotes.",
+                "Skriv et kategorinavn uten doble anførselstegn.",
+            ),
+            Self::Value if Pie::value(text).is_none() => {
+                tr("Enter a value above zero.", "Skriv en verdi over null.")
+            }
+            Self::Section if empty => tr(
+                "Name the section or remove its heading with ×.",
+                "Gi seksjonen et navn eller fjern overskriften med ×.",
+            ),
+            Self::Task if empty || text.contains(':') => tr(
+                "Enter a task name without a colon.",
+                "Skriv et oppgavenavn uten kolon.",
+            ),
+            Self::Date(pattern) if !mermaid::valid_gantt_date(pattern, text) => tr(
+                "Enter a date in the format shown.",
+                "Skriv en dato i formatet som vises.",
+            ),
+            Self::Duration if empty || !text.bytes().all(|b| b.is_ascii_digit()) => tr(
+                "Enter a whole number of days or weeks.",
+                "Skriv et helt antall dager eller uker.",
+            ),
+            _ => return None,
+        })
     }
 }
 
@@ -551,71 +615,54 @@ impl Model {
 
     pub fn error(&self, source: &str) -> Option<String> {
         let bad = match self {
-            Self::Flow(g) | Self::Sequence(g)
-                if g.nodes.iter().any(|n| n.name.trim().is_empty()) =>
-            {
-                Some(tr(
-                    "Give each step or participant a name.",
-                    "Gi hvert trinn eller hver deltaker et navn.",
-                ))
-            }
-            Self::Flow(g)
-                if g.nodes
-                    .iter()
-                    .any(|n| n.name.contains(';') || n.name.contains(closing(&n.shape)))
-                    || g.links.iter().any(|l| l.label.contains([';', '|'])) =>
-            {
-                Some(tr(
-                    "Remove the closing bracket or separator in the label.",
-                    "Fjern sluttparentesen eller skilletegnet i teksten.",
-                ))
-            }
-            Self::Pie(p)
-                if p.slices.iter().any(|(n, v)| {
-                    n.trim().is_empty() || n.contains('"') || Pie::value(v).is_none()
-                }) =>
-            {
-                Some(tr(
-                    "Use a category without double quotes and a value above zero.",
-                    "Bruk et kategorinavn uten doble anførselstegn og en verdi over null.",
-                ))
-            }
-            Self::Gantt(g)
-                if g.tasks
-                    .iter()
-                    .any(|t| t.section.as_ref().is_some_and(|s| s.trim().is_empty())) =>
-            {
-                Some(tr(
-                    "Name the section or remove its heading.",
-                    "Gi seksjonen et navn eller fjern overskriften.",
-                ))
-            }
-            Self::Gantt(g)
-                if g.tasks.iter().enumerate().any(|(i, t)| {
-                    t.after
+            Self::Flow(g) => g
+                .nodes
+                .iter()
+                .find_map(|n| Field::Step(&n.shape).warning(&n.name))
+                .or_else(|| {
+                    g.links
                         .iter()
-                        .any(|id| !g.tasks[..i].iter().any(|p| &p.id == id))
-                }) =>
-            {
-                Some(tr(
-                    "Move each task below the tasks it depends on.",
-                    "Flytt hver oppgave under oppgavene den avhenger av.",
-                ))
-            }
-            Self::Gantt(g)
-                if g.tasks.iter().any(|t| {
-                    t.name.contains(':')
-                        || t.name.trim().is_empty()
-                        || t.date.contains(',')
-                        || t.duration.contains(',')
-                }) =>
-            {
-                Some(tr(
-                    "Check task names, start dates and durations. Avoid colons in task names.",
-                    "Sjekk oppgavenavn, startdatoer og varighet. Unngå kolon i oppgavenavn.",
-                ))
-            }
-            _ => None,
+                        .find_map(|l| Field::Connection.warning(&l.label))
+                }),
+            Self::Sequence(g) => g
+                .nodes
+                .iter()
+                .find_map(|n| Field::Participant.warning(&n.name)),
+            Self::Pie(p) => p.slices.iter().find_map(|(name, value)| {
+                Field::Category
+                    .warning(name)
+                    .or_else(|| Field::Value.warning(value))
+            }),
+            Self::Gantt(g) => g.tasks.iter().enumerate().find_map(|(i, t)| {
+                if t.after
+                    .iter()
+                    .any(|id| !g.tasks[..i].iter().any(|p| &p.id == id))
+                {
+                    return Some(tr(
+                        "Move each task below the tasks it depends on.",
+                        "Flytt hver oppgave under oppgavene den avhenger av.",
+                    ));
+                }
+                let date = Field::Date(date_pattern(&g.dates));
+                t.section
+                    .as_deref()
+                    .and_then(|s| Field::Section.warning(s))
+                    .or_else(|| Field::Task.warning(&t.name))
+                    .or_else(|| {
+                        if t.after.is_empty() {
+                            date.warning(&t.date)
+                        } else {
+                            None
+                        }
+                    })
+                    .or_else(|| {
+                        if t.unit.is_empty() {
+                            date.warning(&t.duration)
+                        } else {
+                            Field::Duration.warning(&t.duration)
+                        }
+                    })
+            }),
         };
         if let Some(s) = bad {
             return Some(s.into());

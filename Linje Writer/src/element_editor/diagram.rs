@@ -14,6 +14,7 @@ struct Sheet {
     history: History<Option<Model>>,
     forms: forms::Forms,
     error: Option<String>,
+    last_valid: Option<egui::TextureHandle>,
 }
 
 impl Sheet {
@@ -25,15 +26,24 @@ impl Sheet {
             model,
             forms: Default::default(),
             error: None,
+            last_valid: None,
         }
     }
 
-    fn validate(&mut self, draft: &Draft) {
+    fn validate(&mut self, draft: &mut Draft) {
         self.error = self
             .model
             .as_ref()
             .filter(|m| m.write() == draft.body)
             .and_then(|m| m.error(&draft.body));
+        // Retain the existing texture only while the visual draft is invalid.
+        let previous = draft.preview.take();
+        if self.error.is_none() {
+            self.last_valid = None;
+        } else if let Some(Ok(texture)) = previous {
+            self.last_valid = Some(texture);
+        }
+        draft.preview = self.error.clone().map(Err);
     }
 
     fn input(&mut self, ctx: &egui::Context, draft: &mut Draft) {
@@ -41,11 +51,16 @@ impl Sheet {
             .memory(|m| m.focused())
             .unwrap_or(Id::unique("diagram-source"));
         if let Some(snapshot) = self.history.input(ctx, id, &mut draft.body) {
+            if self.model.as_ref().map(std::mem::discriminant)
+                != snapshot.as_ref().map(std::mem::discriminant)
+            {
+                draft.preview = None;
+                self.last_valid = None;
+            }
             self.model = snapshot;
             self.visual &= self.model.is_some();
             self.forms = Default::default();
             self.validate(draft);
-            draft.preview = None;
         }
     }
 
@@ -90,11 +105,13 @@ impl Sheet {
                 self.forms = Default::default();
                 self.model = Model::read(&draft.body);
                 self.error = None;
+                // A source edit can replace the entire diagram, even its type.
+                self.last_valid = None;
+                draft.preview = None;
             }
         }
         let changed = body != draft.body || old != self.model;
         if changed {
-            draft.preview = None;
             self.history
                 .source_with_format(ui.ctx(), &draft.body, self.model.clone());
             ui.ctx().request_repaint();
@@ -105,10 +122,17 @@ impl Sheet {
     }
 
     fn preview(&self, ui: &mut Ui, draft: &mut Draft, h: f32, settings: &Settings) {
-        if let Some(error) = &self.error {
-            draft.preview = Some(Err(error.clone()));
-        }
-        draft.show_preview(ui, h, settings, ui.visuals().dark_mode);
+        let fallback = self.last_valid.as_ref().filter(|_| self.visual);
+        let caption = if fallback.is_some() {
+            tr(
+                "Preview · last valid version",
+                "Forhåndsvisning · siste gyldige versjon",
+            )
+        } else {
+            tr("Preview", "Forhåndsvisning")
+        };
+        ui.label(RichText::new(caption).weak().size(12.));
+        draft.show_preview(ui, h, settings, fallback);
     }
 }
 
@@ -153,7 +177,7 @@ impl Tools {
         ));
         self.index = next;
         draft.initial = None;
-        draft.preview = None;
+        draft.preview = self.sheet.error.clone().map(Err);
     }
 
     pub fn show(
@@ -219,21 +243,16 @@ impl Tools {
             // controls leave too little room for a side-by-side editor.
             let flow = self.sheet.visual && matches!(self.sheet.model, Some(Model::Flow(_)));
             let wide = ui.available_width() >= 795. && (!flow || height >= 170.);
-            let preview = tr("Preview", "Forhåndsvisning");
             let edit = if self.sheet.visual {
                 tr("Details", "Detaljer")
             } else {
                 tr("Source", "Kilde")
             };
-            let caption = |ui: &mut Ui, s| {
-                ui.label(RichText::new(s).weak().size(12.));
-            };
             ui.push_id(("diagram-body", self.index), |ui| {
                 if wide {
                     ui.columns(2, |cols| {
-                        caption(&mut cols[0], edit);
+                        cols[0].label(RichText::new(edit).weak().size(12.));
                         self.sheet.fields(&mut cols[0], draft, height - 23.);
-                        caption(&mut cols[1], preview);
                         self.sheet
                             .preview(&mut cols[1], draft, height - 23., settings);
                     });
@@ -244,7 +263,6 @@ impl Tools {
                         .show(ui, |ui| {
                             let h = (height - 27.).max(270.);
                             self.sheet.fields(ui, draft, h * 0.59);
-                            caption(ui, preview);
                             self.sheet.preview(ui, draft, h * 0.41, settings);
                         });
                 }
@@ -260,6 +278,8 @@ impl Tools {
                     "Writer adds the code fences.",
                     "Writer legger til kodegjerdet.",
                 )
+            } else if let Some(error) = &self.sheet.error {
+                error
             } else if matches!(self.sheet.model, Some(Model::Flow(_))) {
                 tr(
                     "Select a step or connection to insert after it.",

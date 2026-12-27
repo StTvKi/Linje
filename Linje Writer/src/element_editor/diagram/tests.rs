@@ -427,3 +427,123 @@ fn routing_does_not_consume_user_comments_or_unknown_settings() {
     }
     assert!(Model::read("sequenceDiagram\n%% linje:routing curved\nA->>B: Hi").is_none());
 }
+
+fn clear_field(w: &mut Window, label: &str) {
+    w.click(label);
+    w.key(Key::A, Modifiers::COMMAND);
+    w.key(Key::Backspace, Modifiers::NONE);
+}
+
+fn preview_id(w: &Window) -> egui::TextureId {
+    w.draft.preview.as_ref().unwrap().as_ref().unwrap().id()
+}
+
+fn check_frozen_preview(w: &mut Window, expected: egui::TextureId) {
+    let frame = w.frame(vec![]).0;
+    assert!(matches!(w.draft.preview, Some(Err(_))));
+    assert!(
+        frame
+            .shapes
+            .iter()
+            .any(|s| s.shape.texture_id() == expected)
+    );
+    assert!(frame.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Text(t) if t.galley.text() == "Preview · last valid version")));
+}
+
+#[test]
+fn incomplete_visual_fields_keep_the_last_render_and_block_insertion() {
+    for (index, label, replacement) in [
+        (0, "Start", "Begin"),
+        (1, "Customer", "Åse"),
+        (2, "One", "Design"),
+        (2, "3", "2,5"),
+        (3, "First task", "Research"),
+        (3, "3", "4"),
+    ] {
+        let mut w = window(index, index % 2 == 1, 1160., 860.);
+        let original = preview_id(&w);
+        clear_field(&mut w, label);
+        check_frozen_preview(&mut w, original);
+        w.type_in(replacement);
+        assert_ne!(preview_id(&w), original);
+        let updated = preview_id(&w);
+        w.key(Key::A, Modifiers::COMMAND);
+        w.key(Key::Backspace, Modifiers::NONE);
+        check_frozen_preview(&mut w, updated);
+        assert_eq!(w.click("Insert Diagram"), None);
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+    }
+}
+
+#[test]
+fn gantt_section_can_be_renamed_or_removed_without_changing_tasks() {
+    let mut w = window(3, false, 1180., 860.);
+    let raw = "~~~mermaid\ngantt\nsection Plan\nDraft :a, 2026-01-01, 3d\nsection Delivery\nSend :b, after a, 1d\n~~~";
+    w.draft = Draft::new(Element::Diagram, raw, Some(0..raw.len()), None).unwrap();
+    w.frame(vec![]);
+    let initial = preview_id(&w);
+    clear_field(&mut w, "Plan");
+    w.type_in("  ");
+    check_frozen_preview(&mut w, initial);
+    assert_eq!(w.click("Update Diagram"), None);
+    w.click("Source");
+    let source = w.frame(vec![]).0;
+    assert!(
+        !source
+            .shapes
+            .iter()
+            .any(|s| s.shape.texture_id() == initial)
+    );
+    assert_eq!(w.click("Update Diagram"), None);
+    w.click("Visual");
+    check_frozen_preview(&mut w, initial);
+    w.click_n("×", 0);
+    assert_eq!(w.draft.markdown(), raw.replace("section Plan\n", ""));
+    assert_eq!(w.click("Update Diagram"), Some(true));
+    w.click("+ Section");
+    w.frame(vec![]);
+    w.type_in("Planning");
+    assert_eq!(
+        w.draft.markdown(),
+        raw.replace("section Plan", "section Planning")
+    );
+    assert_eq!(w.click("Update Diagram"), Some(true));
+}
+
+#[test]
+fn pending_visual_edits_stay_with_their_own_diagram() {
+    let mut w = window(2, true, 640., 530.);
+    let pie = preview_id(&w);
+    clear_field(&mut w, "One");
+    check_frozen_preview(&mut w, pie);
+    w.click("Gantt chart");
+    assert_ne!(preview_id(&w), pie);
+    w.click("Pie chart");
+    check_frozen_preview(&mut w, pie);
+    assert_eq!(w.click("Insert Diagram"), None);
+    assert_eq!(w.click("Cancel"), Some(false));
+}
+
+#[test]
+fn optional_text_stays_optional_and_gantt_dates_use_the_document_pattern() {
+    for (index, label) in [(1, "Hello"), (2, "Resources")] {
+        let mut w = window(index, false, 1100., 800.);
+        clear_field(&mut w, label);
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+    }
+    let mut w = window(3, true, 1100., 800.);
+    let raw = "~~~mermaid\ngantt\ndateFormat DD.MM.YYYY\nTest :a, 01.02.2026, 20.02.2026\n~~~";
+    w.draft = Draft::new(Element::Diagram, raw, Some(0..raw.len()), None).unwrap();
+    w.frame(vec![]);
+    for (label, valid) in [("01.02.2026", "02.02.2026"), ("20.02.2026", "28.02.2026")] {
+        let previous = preview_id(&w);
+        clear_field(&mut w, label);
+        w.type_in("31.02.2026");
+        check_frozen_preview(&mut w, previous);
+        w.key(Key::A, Modifiers::COMMAND);
+        w.type_in(valid);
+        assert_eq!(w.click("Update Diagram"), Some(true));
+    }
+}

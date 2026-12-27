@@ -799,6 +799,13 @@ enum DateFormat {
     Dotted,
 }
 
+/// Validate a visual Gantt field with the same calendar rules as the parser.
+pub fn valid_gantt_date(pattern: &str, text: &str) -> bool {
+    DateFormat::named(pattern)
+        .and_then(|format| format.parse(text))
+        .is_some()
+}
+
 impl DateFormat {
     fn named(format: &str) -> Option<Self> {
         match format {

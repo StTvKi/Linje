@@ -393,7 +393,7 @@ impl Tools {
                             crate::secondary_ink(ui),
                         );
                     } else {
-                        draft.show_preview(ui, ph, settings, ui.visuals().dark_mode);
+                        draft.show_preview(ui, ph, settings, None);
                     }
                 });
             ui.add_space(5.);

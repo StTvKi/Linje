@@ -185,7 +185,9 @@ Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappen
   - Klikk i en kobling og velg **+ Kobling** for å legge til en rad under den. Velg endepunkter og linjetype. Hvis du starter fra et trinn, går den nye koblingen fra dette trinnet.
 - **Sekvensdiagram**. Skriv inn et navn og velg **Aktør** for en strekmann med navnet under eller **Deltaker** for en boks med navnet inni. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
 - **Sektordiagram**. Bytt ut kategoriene og verdiene i eksempelet. Legg til en kategori med **+ Sektor**. Skriv positive tall. Writer regner ut prosentandelene. Velg **Vis verdier** for å vise tallene i tegnforklaringen.
-- **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Legg til seksjonsoverskrifter, velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av.
+- **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av. Velg **+ Seksjon** på den første oppgaven i hver seksjon og skriv inn et navn. Bruk **×** ved seksjonsnavnet for å fjerne bare overskriften.
+
+Når du tømmer et obligatorisk felt i **Visuell**, blir den siste gyldige versjonen av diagrammet stående. Hold pekeren over det markerte feltet eller les meldingen ved knappene. Rett feltet før du setter inn eller oppdaterer diagrammet.
 
 Bruk pilene for å flytte rader. Fjern koblinger eller endre avhengigheter før du sletter et trinn, en deltaker eller en oppgave som er i bruk. Kontroller forhåndsvisningen ved siden av feltene eller under dem i smale vinduer.
 

@@ -373,7 +373,14 @@ impl Draft {
                 });
         });
     }
-    fn show_preview(&mut self, ui: &mut Ui, h: f32, settings: &Settings, dark: bool) {
+    fn show_preview(
+        &mut self,
+        ui: &mut Ui,
+        h: f32,
+        settings: &Settings,
+        fallback: Option<&egui::TextureHandle>,
+    ) {
+        let dark = ui.visuals().dark_mode;
         if self.preview.is_none() {
             self.preview = Some(self.render(settings, dark).map(|image| {
                 ui.ctx()
@@ -390,7 +397,9 @@ impl Draft {
             egui::StrokeKind::Inside,
         );
         let inner = rect.shrink(12.);
-        match self.preview.as_ref().unwrap() {
+        // A fallback is only for painting. Actions always check the current draft.
+        let current = self.preview.as_ref().unwrap().as_ref();
+        match current.or_else(|message| fallback.ok_or(message)) {
             Ok(texture) => {
                 let original = texture.resolution_vec2();
                 let scale = (inner.width() / original.x)

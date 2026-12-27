@@ -252,7 +252,9 @@ Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons
   - Click in a connection and choose **+ Connection** to add a row below it. Choose the endpoints and line style. If you start from a step, the new connection starts there.
 - **Sequence diagram**. Enter a name and choose **Actor** for a stick figure with the name below it or **Participant** for a box with the name inside. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
 - **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
-- **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Add section headings, set status and mark critical tasks or milestones. Keep each task below those it depends on.
+- **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Set status and mark critical tasks or milestones. Keep each task below those it depends on. To start a section, choose **+ Section** on its first task and enter a name. Repeat for each section. Use **×** beside a section name to remove just the heading.
+
+In **Visual**, clearing a required field keeps the last valid diagram visible. Hover over the highlighted field or read the hint beside the buttons. Correct the field before inserting or updating the diagram.
 
 Use the arrows to reorder rows. Remove a connection or change a dependency before deleting a step, participant or task that is still referenced. Check the preview before inserting.
 

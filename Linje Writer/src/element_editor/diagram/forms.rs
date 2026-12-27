@@ -2,12 +2,32 @@ use super::{model::*, tr, tr_format};
 use crate::mermaid::Routing;
 use eframe::egui::{self, TextEdit, Ui, vec2};
 
-fn field(ui: &mut Ui, value: &mut String, name: &str, width: f32, select: bool) -> bool {
+fn field(
+    ui: &mut Ui,
+    value: &mut String,
+    rule: Field<'_>,
+    name: &str,
+    width: f32,
+    select: bool,
+) -> bool {
     let mut input = TextEdit::singleline(value)
         .hint_text(name)
         .desired_width(width.max(32.))
         .show(ui);
-    input.response.response.clone().on_hover_text(name);
+    let warning = rule.warning(value);
+    if warning.is_some() {
+        ui.painter().rect_stroke(
+            input.response.rect,
+            4,
+            egui::Stroke::new(1.5, ui.visuals().error_fg_color),
+            egui::StrokeKind::Inside,
+        );
+    }
+    input
+        .response
+        .response
+        .clone()
+        .on_hover_text(warning.unwrap_or(name));
     if select && !ui.is_sizing_pass() {
         input.response.request_focus();
         input.response.scroll_to_me(None);
@@ -398,6 +418,11 @@ impl Forms {
                         used |= field(
                             ui,
                             &mut n.name,
+                            if flow {
+                                Field::Step(&n.shape)
+                            } else {
+                                Field::Participant
+                            },
                             tr("Name", "Navn"),
                             ui.available_width() - 91. - type_width,
                             self.select(ui, "node", i),
@@ -502,6 +527,11 @@ impl Forms {
                         ui,
                         &mut l.label,
                         if flow {
+                            Field::Connection
+                        } else {
+                            Field::Optional
+                        },
+                        if flow {
                             tr("Label (optional)", "Tekst (valgfri)")
                         } else {
                             msg
@@ -546,6 +576,7 @@ impl Forms {
             field(
                 ui,
                 &mut p.title,
+                Field::Optional,
                 tr("Optional", "Valgfritt"),
                 ui.available_width(),
                 false,
@@ -585,8 +616,15 @@ impl Forms {
         let total: Option<f64> = p.slices.iter().map(|(_, v)| Pie::value(v)).sum();
         rows(ui, &mut p.slices, |ui, i, (name, v), len| {
             ui.horizontal(|ui| {
-                field(ui, name, category, name_w, self.select(ui, "slice", i));
-                field(ui, v, value, 72., false);
+                field(
+                    ui,
+                    name,
+                    Field::Category,
+                    category,
+                    name_w,
+                    self.select(ui, "slice", i),
+                );
+                field(ui, v, Field::Value, value, 72., false);
                 let share = total.zip(Pie::value(v)).map_or_else(
                     || "–".to_owned(),
                     |(sum, n)| format!("{:.1}%", n / sum * 100.),
@@ -603,16 +641,13 @@ impl Forms {
 
     fn gantt(&mut self, ui: &mut Ui, plan: &mut Plan) {
         let title = tr("Title", "Tittel");
-        let pattern = if plan.dates.is_empty() {
-            "YYYY-MM-DD"
-        } else {
-            &plan.dates
-        };
+        let pattern = date_pattern(&plan.dates);
         ui.horizontal(|ui| {
             ui.label(title);
             field(
                 ui,
                 &mut plan.title,
+                Field::Optional,
                 tr("Optional", "Valgfritt"),
                 ui.available_width(),
                 false,
@@ -660,7 +695,8 @@ impl Forms {
                         field(
                             ui,
                             heading,
-                            section,
+                            Field::Section,
+                            tr("Section name", "Seksjonsnavn"),
                             ui.available_width() - 36.,
                             self.select(ui, "section", i),
                         );
@@ -678,6 +714,7 @@ impl Forms {
                     field(
                         ui,
                         &mut t.name,
+                        Field::Task,
                         task,
                         ui.available_width() - 87.,
                         self.select(ui, "task", i),
@@ -731,7 +768,14 @@ impl Forms {
                         }
                     });
                 if t.after.is_empty() {
-                    field(ui, &mut t.date, pattern, ui.available_width(), false);
+                    field(
+                        ui,
+                        &mut t.date,
+                        Field::Date(pattern),
+                        pattern,
+                        ui.available_width(),
+                        false,
+                    );
                 }
             });
             ui.horizontal(|ui| {
@@ -740,6 +784,11 @@ impl Forms {
                     field(
                         ui,
                         &mut t.duration,
+                        if t.unit.is_empty() {
+                            Field::Date(pattern)
+                        } else {
+                            Field::Duration
+                        },
                         if t.unit.is_empty() {
                             pattern
                         } else {
