@@ -35,8 +35,8 @@ fn field_suggestions(doc: &Document) -> Vec<Value> {
 const EDITOR: mcp::Editor = mcp::Editor {
     extensions: native::MARKDOWN_EXTENSIONS,
     guide: include_str!("../help/user-guide.md"),
-    source_description: "Complete Markdown you write for Linje Writer. Use a leading linje:document JSON comment for layout. Place <!-- linje:contents --> or <!-- linje:title 1 --> on separate lines. Use title_pages keyed by positive number for all markers. Place the first title on a line too. A list can specify scope, depth and title, e.g. <!-- linje:contents local 3 | Overview -->. End a heading with {-toc} to omit it from contents lists, {-} to skip it in numbering, or both in either order. Children still count under the nearest numbered ancestor. Reuse a number to repeat a page. See guide for local contents. Set pdf_metadata once and reference it in headers and footers, e.g. {pdf.author}. See guide for example_source.",
-    inspect_description: "Inspect one Linje Writer draft or saved document. Check headings, words, settings and optional details.field_suggestions for literal header or footer text that could use metadata.",
+    source_description: "Complete Markdown you write for Linje Writer. Plain Markdown defaults to Contemporary and two contents levels. Use a leading linje:document JSON comment for layout overrides. Place <!-- linje:contents --> or <!-- linje:title 1 --> on separate lines. Use title_pages keyed by positive number for all markers. Place the first title on a line too. Omit the automatic contents and title_page switches. A list can specify scope, depth and title, e.g. <!-- linje:contents local 3 | Overview -->. End a heading with {-toc} to omit it from contents lists, {-} to skip it in numbering, or both in either order. Children still count under the nearest numbered ancestor. Reuse a number to repeat a page. See guide for local contents. Set pdf_metadata once and reference it in headers and footers, e.g. {pdf.author}. See guide for example_source.",
+    inspect_description: "Inspect one Linje Writer draft or saved document. Check details.structure for rendered title and contents pages, plus headings, words, settings and optional details.field_suggestions for literal header or footer text that could use metadata.",
     example_source: r#"<!-- linje:document
 {"document_style":"contemporary","numbered_headings":true,"pdf_metadata":{"title":"Field notes","author":"Example author"},"header":{"left":"{pdf.title}","right":"{pdf.author}"},"footer":{"right":"Page {page} of {pages}"}}
 -->
@@ -60,11 +60,13 @@ The tide covered the lower steps by noon.
             .iter()
             .map(|h| json!({"title": h.title, "level": h.level}))
             .collect();
+        let structure = paper.inspect_structure();
         Ok(mcp::Output {
             paper,
             issues: issues.into_iter().collect(),
             details: json!({
-                "settings":doc.settings, "words":content.word_count, "headings":headings,
+                "settings":doc.settings.markdown_settings()?, "structure":structure,
+                "words":content.word_count, "headings":headings,
                 "field_suggestions":field_suggestions(&doc),
             }),
         })
@@ -108,6 +110,36 @@ Test"#,
         );
         assert_eq!(doc.settings.pdf_metadata.author, "Local");
         assert!(!doc.dirty());
+    }
+
+    #[test]
+    fn inspection_distinguishes_rendered_pages_from_settings() {
+        let inspect = |source| {
+            (EDITOR.compose)(source, std::path::Path::new("Example.md"))
+                .unwrap()
+                .details
+        };
+        let empty = inspect("<!-- linje:contents -->\n\n### Too deep");
+        assert_eq!(empty["settings"]["contents_depth"], 2);
+        assert_eq!(empty["settings"]["document_style"], "contemporary");
+        assert_eq!(
+            empty["structure"],
+            json!({"title_pages":[], "contents_pages":[]})
+        );
+        let repeated = inspect(
+            "<!-- linje:title 1 -->\n\n<!-- linje:contents 3 -->\n\n### Detail\n\n<!-- linje:title 1 -->",
+        );
+        assert_eq!(repeated["structure"]["contents_pages"], json!([2]));
+        assert_eq!(
+            repeated["structure"]["title_pages"],
+            json!([
+                {"number":1,"first_page":1,"last_page":1},
+                {"number":1,"first_page":3,"last_page":3}
+            ])
+        );
+        for key in ["title_page", "contents", "contents_own_page"] {
+            assert!(repeated["settings"].get(key).is_none());
+        }
     }
 
     #[test]

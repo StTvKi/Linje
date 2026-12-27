@@ -188,7 +188,7 @@ impl<'a> Composer<'a> {
         } else {
             heading_height + metrics.after
         };
-        let keep = if level <= 2 && !self.style.legacy {
+        let keep = if level <= 2 {
             self.closing_section(&blocks[index + 1..], space)
                 .map_or(keep, |section| {
                     keep.max(heading_height + metrics.after + section)
@@ -196,7 +196,7 @@ impl<'a> Composer<'a> {
         } else {
             keep
         };
-        let keep = if preceding == 0.0 && !self.style.legacy {
+        let keep = if preceding == 0.0 {
             let space = self.group_space(0.0, before);
             self.final_sections(&blocks[index..], space, heading_height + metrics.after)
                 .map_or(keep, |tail| keep.max(tail))
@@ -215,9 +215,7 @@ impl<'a> Composer<'a> {
         }
         if let Some(mut label) = label {
             label.tag = crate::pdf::TextTag::new(level, false);
-            if !self.style.legacy
-                && let Some(first) = lines.first()
-            {
+            if let Some(first) = lines.first() {
                 let baseline = self.y
                     + (line_height(metrics.line, first) + first.ascent - first.descent) / 2.0;
                 self.mark(Mark::Text {
@@ -306,7 +304,7 @@ impl<'a> Composer<'a> {
         let mut first_indent =
             paragraph_indent(self.style, self.body_size, &blocks[..index], block);
         if let Some(alert) = block.alert {
-            if !self.style.legacy && !block.spans.iter().any(|span| span.image.is_some()) {
+            if !block.spans.iter().any(|span| span.image.is_some()) {
                 let group_end = index + alert_len(&blocks[index..]);
                 let before =
                     (self.style.blocks.alert - self.preceding_gap(&blocks[..index])).max(0.0);
@@ -316,16 +314,8 @@ impl<'a> Composer<'a> {
             self.room(self.body_line * 3.0);
             let accent = self.heading_face.with_emphasis(true, false);
             let alert = super::alert_title(self.alert_language, alert);
-            let label = if self.style.legacy {
-                format!("◆  {alert}")
-            } else {
-                alert.to_owned()
-            };
-            let label_size = if self.style.legacy {
-                10.5
-            } else {
-                self.style.table.size
-            };
+            let label = alert.to_owned();
+            let label_size = self.style.table.size;
             let label_gap = 3.0;
             self.text_block(
                 &[plain(label)],

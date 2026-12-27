@@ -69,7 +69,6 @@ impl Template {
             }
             Self::ProjectReport => {
                 *settings.title_mut(1) = TitlePage {
-                    enabled: true,
                     title: "Project Name".into(),
                     subtitle: "Progress and decisions".into(),
                     details: "[Team or owner]\n[Reporting period]".into(),
@@ -250,9 +249,13 @@ mod tests {
             let path = directory.join(format!("{}.md", template.name()));
             document.save_checked(path.clone(), None).unwrap();
             let saved = fs::read_to_string(&path).unwrap();
-            let (metadata, markdown) = saved.split_once("\n-->\n\n").unwrap();
-            assert!(metadata.starts_with("<!-- linje:document\n"));
-            assert_eq!(markdown, original_text);
+            if document.settings == Settings::default() {
+                assert_eq!(saved, original_text);
+            } else {
+                let (metadata, markdown) = saved.split_once("\n-->\n\n").unwrap();
+                assert!(metadata.starts_with("<!-- linje:document\n"));
+                assert_eq!(markdown, original_text);
+            }
             let restored = Document::load(path).unwrap();
             assert_eq!(restored.text, original_text);
             assert_eq!(restored.settings.style_id(), style);

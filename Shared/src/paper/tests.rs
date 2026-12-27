@@ -4,12 +4,12 @@ use FieldPosition::{Center, Left, Right};
 
 const WIDTH: f64 = 595.276;
 const HEIGHT: f64 = 841.89;
-const LEFT: f64 = 83.0;
+const LEFT: f64 = 77.0;
 const CONTENT: f64 = WIDTH - LEFT * 2.0;
 
 const DATE: &str = "6. des. 2026";
-const HEADER: f64 = 44.0;
-const FOOTER: f64 = HEIGHT - 36.0;
+const HEADER: f64 = 42.0;
+const FOOTER: f64 = HEIGHT - 37.0;
 
 #[test]
 fn local_image_snapshot_ends_with_the_composition() {
@@ -583,7 +583,7 @@ fn callout_titles_use_saved_language_before_preferences_and_preserve_markdown() 
     let blocks = crate::markdown::parse(text, None);
     let english = ["Note", "Tip", "Important", "Warning", "Caution"];
     let norwegian = ["Merknad", "Tips", "Viktig", "Advarsel", "Forsiktig"];
-    for style in [DocumentStyle::Contemporary, DocumentStyle::Classic] {
+    for style in [DocumentStyle::Contemporary, DocumentStyle::Signature] {
         for (saved, default, titles) in [
             (Some(Norwegian), Some("en"), norwegian),
             (Some(English), Some("nb"), english),
@@ -2224,7 +2224,7 @@ fn title_page_centers_its_own_fields_and_suppresses_margin_text() {
             left: "Topp".into(),
             ..MarginFields::default()
         },
-        document_style: Some(DocumentStyle::Classic),
+        document_style: Some(DocumentStyle::Signature),
         ..Settings::default()
     };
     let paper = compose("# Vanlig overskrift", settings.clone());
@@ -2932,7 +2932,7 @@ fn placed_pages_keep_real_numbers_and_independent_margins() {
     settings.footer.show_on_contents = true;
     settings.footer.show_on_title_page = false;
     let source = "Foreword\n\n<!-- linje:title 1 -->\n\n<!-- linje:pagebreak -->\n\n<!-- linje:contents -->\n\n<!-- linje:pagebreak -->\n\n# One\n\n<!-- linje:contents local -->\n\n## Child\n\n<!-- linje:title 2 -->\n\n# Two\n\n<!-- linje:contents -->";
-    for style in [DocumentStyle::Classic, DocumentStyle::Editorial] {
+    for style in [DocumentStyle::Signature, DocumentStyle::Editorial] {
         settings.document_style = Some(style);
         let p = compose(source, settings.clone());
         assert_eq!(p.page_count(), 6);
@@ -3113,7 +3113,7 @@ fn placed_contents_handle_empty_lists_literal_examples_and_continuations() {
 #[test]
 fn margin_visibility_is_independent_and_preserves_page_numbers() {
     let mut settings = Settings {
-        document_style: Some(DocumentStyle::Classic),
+        document_style: Some(DocumentStyle::Signature),
         ..Settings::default()
     };
     settings.title_page.enabled = true;
@@ -3210,7 +3210,7 @@ fn h1_uses_the_same_layout_on_and_off_the_title_page() {
 #[test]
 fn margin_fields_use_available_width_and_report_each_collision() {
     let mut settings = Settings {
-        document_style: None,
+        document_style: Some(DocumentStyle::Signature),
         ..Settings::default()
     };
     settings.header.left = "W".repeat(27);
@@ -3302,7 +3302,7 @@ fn margin_warnings_include_pages_with_wider_page_numbers() {
             right: "Side {page}".into(),
             ..MarginFields::default()
         },
-        document_style: Some(DocumentStyle::Classic),
+        document_style: Some(DocumentStyle::Signature),
         ..Settings::default()
     };
     let paper = compose(&"Et avsnitt med tekst.\n\n".repeat(310), settings);
@@ -3509,27 +3509,26 @@ Term
 #[test]
 fn profiles_repaginate_body_text_and_recheck_margin_collisions() {
     let mut typesetter = Typesetter::default();
-    let mut width = |text: &str, family: Family| {
-        typesetter
-            .unwrapped(text, family.regular(), 9.0)
-            .unwrap()
-            .horizontal_ink()
-            .1
+    let mut overflows = |text: &str, id| {
+        let style = Style::for_document(Some(id));
+        let face = style.metadata.unwrap_or(style.secondary).regular();
+        let line = typesetter.unwrapped(text, face, style.margin_size).unwrap();
+        line.horizontal_ink().1 > WIDTH - 2. * style.measures.sides
     };
-    let (margin, sans_overflows) = (40..65)
+    let (margin, sans_overflows) = (40..80)
         .map(|count| "W".repeat(count))
         .find_map(|text| {
-            let serif_overflows = width(&text, Family::Baskerville) > CONTENT;
-            let sans_overflows = width(&text, Family::Helvetica) > CONTENT;
-            (serif_overflows != sans_overflows).then_some((text, sans_overflows))
+            let serif = overflows(&text, DocumentStyle::Signature);
+            let sans = overflows(&text, DocumentStyle::Technical);
+            (serif != sans).then_some((text, sans))
         })
-        .expect("A header that fits in just one family");
+        .expect("A header that fits in just one style");
     #[cfg(target_os = "macos")]
     let text = "Bærekraftig typografi gir ordene rom. ÆØÅ og café. ".repeat(300);
     #[cfg(windows)]
     let text = {
         // Make a paragraph that actually crosses a line boundary with the local fonts.
-        let size = Style::for_document(Some(DocumentStyle::Classic))
+        let size = Style::for_document(Some(DocumentStyle::Signature))
             .measures
             .size;
         let probe = (10..100)
@@ -3547,13 +3546,7 @@ fn profiles_repaginate_body_text_and_recheck_margin_collisions() {
         format!("{probe}\n\n").repeat(80)
     };
 
-    let pages = [
-        DocumentStyle::Classic,
-        DocumentStyle::LegacyEditorial,
-        DocumentStyle::Modern,
-        DocumentStyle::Hybrid,
-    ]
-    .map(|style| {
+    let pages = [DocumentStyle::Signature, DocumentStyle::Technical].map(|style| {
         let settings = Settings {
             document_style: Some(style),
             header: MarginFields {
@@ -3563,7 +3556,7 @@ fn profiles_repaginate_body_text_and_recheck_margin_collisions() {
             ..Settings::default()
         };
         let paper = compose(&text, settings);
-        let sans_body = matches!(style, DocumentStyle::Modern | DocumentStyle::Hybrid);
+        let sans_body = style == DocumentStyle::Technical;
         let expected = [MarginWarning {
             issue: MarginIssue::OutsideMargins(Left),
             page: 1,
@@ -3578,10 +3571,7 @@ fn profiles_repaginate_body_text_and_recheck_margin_collisions() {
         );
         paper.page_count()
     });
-    let [classic, editorial, modern, hybrid] = pages;
-    assert_eq!(classic, editorial);
-    assert_eq!(modern, hybrid);
-    assert_ne!(classic, modern);
+    assert_ne!(pages[0], pages[1]);
 }
 
 #[test]

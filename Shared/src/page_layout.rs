@@ -10,7 +10,7 @@ use crate::{
         AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, MarginFields, PaperSize,
         Settings,
     },
-    paper::{Ink, MarginIssue, MarginWarning, MarginWarnings, preview_color},
+    paper::{MarginIssue, MarginWarning, MarginWarnings},
 };
 
 pub fn title() -> &'static str {
@@ -268,7 +268,7 @@ fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) -> egu
                 .into_iter()
                 .map(|(x, y)| center + egui::vec2(x, y))
                 .collect(),
-            egui::Stroke::new(1.2_f32, preview_color(visuals.dark_mode, Ink::Muted)),
+            egui::Stroke::new(1.2_f32, chrome::color("muted", visuals.dark_mode)),
         ));
     }
     row
@@ -284,7 +284,7 @@ pub fn help(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)
             .size(12.)
-            .color(preview_color(ui.visuals().dark_mode, Ink::Muted)),
+            .color(chrome::color("muted", ui.visuals().dark_mode)),
     );
 }
 
@@ -529,7 +529,7 @@ fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
             ui.set_width(rect.width() - frame.total_margin().sum().x);
             ui.spacing_mut().button_padding = egui::vec2(7., 6.);
             ui.spacing_mut().item_spacing.y = 3.;
-            let muted = preview_color(ui.visuals().dark_mode, Ink::Muted);
+            let muted = chrome::color("muted", ui.visuals().dark_mode);
             let mut choice = None;
             for (group, title, detail, action) in [
                 (None, "PDF", "", Action::Export),
@@ -763,11 +763,7 @@ fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> 
     changed |= setting_row(ui, style_label, |ui| {
         let mut changed = false;
         let combo = egui::ComboBox::from_id_salt("document-style")
-            .selected_text(if DocumentStyle::ALL.contains(&current) {
-                current.label().into()
-            } else {
-                tr_format!("{} (Legacy)", "{} (eldre stil)", current.label())
-            })
+            .selected_text(current.label())
             .width(SELECT_WIDTH)
             .show_ui(ui, |ui| {
                 for style in DocumentStyle::ALL {

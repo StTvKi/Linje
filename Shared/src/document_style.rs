@@ -4,28 +4,20 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum DocumentStyle {
     #[default]
-    #[serde(rename = "contemporary")]
+    #[serde(rename = "contemporary", alias = "editorial")]
     Contemporary,
-    #[serde(rename = "signature")]
+    #[serde(rename = "signature", alias = "classic")]
     Signature,
-    #[serde(rename = "corporate")]
+    #[serde(rename = "corporate", alias = "hybrid")]
     Corporate,
     #[serde(rename = "editorial_v2")]
     Editorial,
     #[serde(rename = "literary")]
     Literary,
-    #[serde(rename = "technical")]
+    #[serde(rename = "technical", alias = "modern")]
     Technical,
     #[serde(rename = "journal")]
     Journal,
-    #[serde(rename = "classic")]
-    Classic,
-    #[serde(rename = "modern")]
-    Modern,
-    #[serde(rename = "editorial")]
-    LegacyEditorial,
-    #[serde(rename = "hybrid")]
-    Hybrid,
 }
 
 impl DocumentStyle {
@@ -83,13 +75,10 @@ impl DocumentStyle {
             Self::Contemporary => "Contemporary",
             Self::Signature => "Signature",
             Self::Corporate => "Corporate",
-            Self::Editorial | Self::LegacyEditorial => "Editorial",
+            Self::Editorial => "Editorial",
             Self::Literary => "Literary",
             Self::Technical => "Technical",
             Self::Journal => "Journal",
-            Self::Classic => "Classic",
-            Self::Modern => "Modern",
-            Self::Hybrid => "Hybrid",
         }
     }
 
@@ -138,10 +127,6 @@ impl DocumentStyle {
             Self::Journal => tr(
                 "Scholarly, composed and authoritative. Designed for research, academic writing, formal analyses and professional papers.",
                 "Formell stil for forskning, akademiske tekster, analyser og fagartikler.",
-            ),
-            _ => tr(
-                "Legacy style. Choose a new style to update this document’s typography.",
-                "Eldre stil. Velg en ny stil for å oppdatere typografien.",
             ),
         }
     }
@@ -416,7 +401,6 @@ pub struct Style {
     pub quote: Quote,
     pub graphics: Graphics,
     pub colors: Colors,
-    pub legacy: bool,
 }
 
 use Family::{Baskerville as B, Georgia as G, Helvetica as H, Palatino as P, Times as T};
@@ -538,7 +522,6 @@ const SIGNATURE: Style = Style {
         accent: [96, 73, 53],
         code: [246, 244, 241],
     },
-    legacy: false,
 };
 
 const CONTEMPORARY: Style = Style {
@@ -1224,149 +1207,17 @@ const JOURNAL: Style = Style {
     ..SIGNATURE
 };
 
-const fn legacy(
-    body: Family,
-    heading_family: Family,
-    secondary: Family,
-    scale: f64,
-    gap: f64,
-    bold: bool,
-) -> Style {
-    let mut headings = [
-        heading(heading_family, 30.0, 36.0, 23.0, 6.0, bold, false),
-        heading(heading_family, 24.0, 29.0, 18.0, 6.0, bold, false),
-        heading(heading_family, 18.0, 23.0, 14.0, 6.0, false, true),
-        heading(heading_family, 15.0, 20.0, 12.0, 6.0, true, false),
-        heading(heading_family, 13.5, 18.0, 10.0, 6.0, true, false),
-        heading(heading_family, 12.0, 17.0, 8.0, 6.0, true, true),
-    ];
-    let mut index = 0;
-    while index < headings.len() {
-        headings[index].size *= scale;
-        headings[index].line *= scale;
-        headings[index].before *= gap;
-        index += 1;
-    }
-    Style {
-        body,
-        secondary,
-        headings,
-        legacy: true,
-        // Old files with no saved measurements always used Classic's page geometry.
-        measures: Measures {
-            top: 79.0,
-            bottom: 75.0,
-            sides: 83.0,
-            size: 13.0,
-            leading: 150.0,
-            gap: 11.0,
-            prose_width: f64::INFINITY,
-            first_indent: 0.0,
-        },
-        list_indent: 17.0,
-        list_gap: 3.0,
-        rule_width: 36.0,
-        rule_space: 30.0,
-        rule_weight: 0.55,
-        table: Table {
-            size: 10.2,
-            leading: 1.33,
-            x_pad: 6.0,
-            y_pad: 4.0,
-            top_rule: 0.65,
-            row_rule: 0.45,
-            head_rule: 0.45,
-            shading: TableShading::None,
-            numeric: false,
-        },
-        code: Code {
-            size: 9.75,
-            line: 15.0,
-            x_pad: 9.0,
-            y_pad: 6.0,
-            rail: 0.6,
-            inline_scale: 0.91,
-            color_strength: 1.0,
-        },
-        notes: Notes {
-            size: 9.0,
-            line: 12.0,
-            gap: 15.0,
-            spacing: 3.0,
-            rule_width: 95.0,
-            hang: false,
-        },
-        cover: Cover {
-            title: 40.0,
-            subtitle: 22.0,
-            details: 12.0,
-            subtitle_gap: 14.0,
-            details_gap: 29.0,
-            centered: true,
-            height_fraction: 1.0 / 3.0,
-        },
-        contents: Contents {
-            label_size: 9.5,
-            tracking: 1.25,
-            size: 12.5,
-            line: 18.0,
-            indent: 15.0,
-            gap: 2.0,
-        },
-        quote: Quote {
-            indent: 18.0,
-            gap: 3.0,
-            rail: 0.7,
-            italic: true,
-            scale: 1.0,
-            alert_tint: false,
-            alert_radius: 0.0,
-            alert_padding: 0.0,
-            alert_strength: 0.0,
-        },
-        graphics: Graphics {
-            caption_size: 9.5,
-            caption_line: 13.0,
-            caption_italic: false,
-            diagram_size: 11.5,
-            diagram_rule: 0.8,
-            diagram_height: 0.78,
-            flow_scale: 1.0,
-            formula_scale: 1.18,
-        },
-        colors: Colors {
-            body: [35, 32, 29],
-            muted: [101, 94, 87],
-            rule: [205, 198, 188],
-            accent: [126, 102, 76],
-            code: [246, 244, 240],
-        },
-        ..SIGNATURE
-    }
-}
-
-const CLASSIC: Style = legacy(B, B, B, 1.0, 1.0, false);
-const OLD_EDITORIAL: Style = legacy(B, H, B, 1.04, 1.10, true);
-const MODERN: Style = legacy(H, H, H, 0.92, 0.83, true);
-const HYBRID: Style = legacy(H, B, H, 0.98, 0.98, false);
-const UNSTYLED: Style = legacy(B, B, H, 1.0, 1.0, false);
-
 impl Style {
     pub fn for_document(id: Option<DocumentStyle>) -> &'static Self {
         use DocumentStyle::*;
-        match id {
-            Some(Contemporary) => &CONTEMPORARY,
-            Some(Signature) => &SIGNATURE,
-            Some(Corporate) => &CORPORATE,
-            Some(Editorial) => &EDITORIAL,
-            Some(Literary) => &LITERARY,
-            Some(Technical) => &TECHNICAL,
-            Some(Journal) => &JOURNAL,
-            Some(Classic) => &CLASSIC,
-            Some(LegacyEditorial) => &OLD_EDITORIAL,
-            Some(Modern) => &MODERN,
-            Some(Hybrid) => &HYBRID,
-            None => &UNSTYLED,
+        match id.unwrap_or_default() {
+            Contemporary => &CONTEMPORARY,
+            Signature => &SIGNATURE,
+            Corporate => &CORPORATE,
+            Editorial => &EDITORIAL,
+            Literary => &LITERARY,
+            Technical => &TECHNICAL,
+            Journal => &JOURNAL,
         }
     }
 }

@@ -275,11 +275,7 @@ impl Paper {
                         let width = decoration.right - decoration.left;
                         if decoration.strike {
                             palette.set(canvas, *ink);
-                            let weight = if self.style.legacy {
-                                0.6
-                            } else {
-                                self.style.rule_weight
-                            };
+                            let weight = self.style.rule_weight;
                             canvas.fill_rect(self.geometry.rect(
                                 x + decoration.left,
                                 baseline - line.ascent * 0.34,

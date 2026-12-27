@@ -291,7 +291,7 @@ pub struct Settings {
     pub numbered_headings: bool,
     #[serde(skip_serializing_if = "NoteSettings::is_default")]
     pub notes: NoteSettings,
-    // Missing in older documents. Preserve their original appearance until a style is selected.
+    // Recovery drafts and notebook settings can predate the style field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_style: Option<DocumentStyle>,
     #[serde(skip_serializing_if = "PageLayout::is_default")]
@@ -299,6 +299,26 @@ pub struct Settings {
 }
 
 impl Settings {
+    // A depth of six is omitted from shared Settings for historical
+    // fingerprints. Markdown must record this explicit choice.
+    fn markdown_fields(&self) -> io::Result<Map<String, Value>> {
+        let Value::Object(mut fields) = serde_json::to_value(self)? else {
+            unreachable!("Settings serialize as an object")
+        };
+        fields.insert(
+            "contents_depth".into(),
+            serde_json::to_value(self.contents_depth)?,
+        );
+        Ok(fields)
+    }
+
+    /// Settings for Writer inspection, separate from the rendered placements.
+    pub fn markdown_settings(&self) -> io::Result<Map<String, Value>> {
+        let mut fields = self.markdown_fields()?;
+        compact_structure(&mut fields);
+        Ok(fields)
+    }
+
     pub fn title(&self, number: u32) -> &TitlePage {
         static EMPTY: std::sync::LazyLock<TitlePage> = std::sync::LazyLock::new(TitlePage::default);
         if number == TitlePage::FRONT {
@@ -345,7 +365,7 @@ impl Settings {
     }
 
     pub fn style_id(&self) -> DocumentStyle {
-        self.document_style.unwrap_or(DocumentStyle::Classic)
+        self.document_style.unwrap_or_default()
     }
 
     pub fn default_measures(&self) -> [f64; 7] {
@@ -544,7 +564,8 @@ impl Document {
             let n = (1..)
                 .find(|n| !used.contains(n) && !self.settings.title_pages.contains_key(n))
                 .unwrap();
-            let page = std::mem::take(&mut self.settings.title_page);
+            let mut page = std::mem::take(&mut self.settings.title_page);
+            page.enabled = page.pdf.is_some();
             self.settings.title_pages.insert(n, page);
             prefix.push_str(&format!("<!-- linje:title {n} -->\n\n"));
         }
@@ -565,6 +586,8 @@ impl Document {
             } else {
                 prefix.push_str(&list);
             }
+            // The separate page is now represented by an explicit break.
+            self.settings.contents_own_page = true;
         }
         self.text.insert_str(0, &prefix);
         if clean && let Ok(metadata) = self.updated_metadata(&self.settings) {
@@ -649,7 +672,8 @@ impl Document {
         let (text, metadata) = read_metadata(file).unwrap_or((file, None));
         let settings = metadata
             .as_ref()
-            .map_or_else(legacy_settings, settings_from_metadata);
+            .map(settings_from_metadata)
+            .unwrap_or_default();
         let proofing_language = metadata
             .as_ref()
             .and_then(|values| values.get("proofing_language"))
@@ -863,9 +887,9 @@ impl Document {
     pub fn with_metadata_field(original: &str, key: &str, value: Value) -> io::Result<String> {
         Self::settings_update(original, |_| {})?;
         let mut doc = Self::from_markdown(original);
-        doc.metadata
-            .get_or_insert_with(Map::new)
-            .insert(key.into(), value);
+        let metadata = doc.metadata.get_or_insert_with(Map::new);
+        metadata.insert(key.into(), value);
+        record_depth(metadata, doc.settings.contents_depth)?;
         let output = doc.encode(doc.metadata.as_ref())?;
         let check = Self::from_markdown(&output);
         if check.text != doc.text
@@ -887,14 +911,12 @@ impl Document {
     }
 
     fn updated_metadata(&self, settings: &Settings) -> io::Result<Option<Map<String, Value>>> {
-        if self.metadata.is_none()
-            && *settings == legacy_settings()
-            && self.proofing_language.is_none()
-        {
+        let plain = self.metadata.is_none() && *settings == Settings::default();
+        if plain && self.proofing_language.is_none() {
             return Ok(None);
         }
         let editable_values = |settings: &Settings| -> io::Result<Map<String, Value>> {
-            let mut values = serde_json::to_value(settings)?.as_object().unwrap().clone();
+            let mut values = settings.markdown_fields()?;
             values.insert("notes".into(), serde_json::to_value(&settings.notes)?);
             values.insert("layout".into(), serde_json::to_value(&settings.layout)?);
             Ok(values)
@@ -906,11 +928,19 @@ impl Document {
                 &editable_values(settings)?,
             );
             metadata
-        } else if *settings == legacy_settings() {
+        } else if plain {
             Map::new()
         } else {
-            serde_json::to_value(settings)?.as_object().unwrap().clone()
+            settings.markdown_fields()?
         };
+        // Update recognized style aliases only. Future style IDs survive a text edit.
+        if let Some(value) = metadata.get_mut("document_style")
+            && let Ok(style) = serde_json::from_value::<DocumentStyle>(value.clone())
+        {
+            *value = serde_json::to_value(style)?;
+        }
+        compact_structure(&mut metadata);
+        record_depth(&mut metadata, settings.contents_depth)?;
         if self.proofing_language != self.saved_proofing_language {
             if let Some(language) = self.proofing_language {
                 metadata.insert("proofing_language".into(), serde_json::to_value(language)?);
@@ -926,10 +956,6 @@ impl Document {
         }
         Ok(Some(metadata))
     }
-}
-
-fn legacy_settings() -> Settings {
-    Settings::from(StoredSettings::default())
 }
 
 fn read_metadata(file: &str) -> Option<(&str, Option<Map<String, Value>>)> {
@@ -955,6 +981,27 @@ fn read_metadata(file: &str) -> Option<(&str, Option<Map<String, Value>>)> {
     None
 }
 
+// Earlier Writer settings and Binder chapters omitted a six-level depth.
+// Keep their lists and approval inputs stable. A bare marker in ordinary
+// Markdown uses the same two levels as a new document.
+fn implicit_depth(metadata: &Map<String, Value>) -> ContentsDepth {
+    if metadata.contains_key("studio")
+        || metadata.get("contents") == Some(&Value::Bool(true))
+        || (metadata.contains_key("contents_own_page") && metadata.contains_key("title_page"))
+    {
+        ContentsDepth::default()
+    } else {
+        ContentsDepth::ALL[1]
+    }
+}
+
+fn record_depth(metadata: &mut Map<String, Value>, depth: ContentsDepth) -> io::Result<()> {
+    if !metadata.contains_key("contents_depth") && depth != implicit_depth(metadata) {
+        metadata.insert("contents_depth".into(), serde_json::to_value(depth)?);
+    }
+    Ok(())
+}
+
 fn settings_from_metadata(metadata: &Map<String, Value>) -> Settings {
     let mut valid = Map::new();
     for (key, value) in metadata {
@@ -975,7 +1022,47 @@ fn settings_from_metadata(metadata: &Map<String, Value>) -> Settings {
             valid.insert(key.clone(), Value::Object(accepted));
         }
     }
-    serde_json::from_value(Value::Object(valid)).unwrap_or_else(|_| legacy_settings())
+    // Markdown has the same defaults as a new Writer document. Keep the
+    // shared serde representation for notebook layouts and approval records.
+    let mut settings: Settings = serde_json::from_value(Value::Object(valid)).unwrap_or_default();
+    settings.document_style.get_or_insert_default();
+    if !metadata.contains_key("contents_depth") {
+        settings.contents_depth = implicit_depth(metadata);
+    }
+    settings
+}
+
+// Compact only the Markdown representation, after merging edits. Never
+// discard a dormant title, PDF link, or fields owned by a future version.
+fn compact_structure(fields: &mut Map<String, Value>) {
+    if fields.get("contents") == Some(&Value::Bool(false)) {
+        fields.remove("contents");
+    }
+    if fields.get("contents_own_page") == Some(&Value::Bool(true)) {
+        fields.remove("contents_own_page");
+    }
+    if fields.get("title_own_page").is_some_and(Value::is_boolean)
+        && (fields.get("title_page").is_some_and(Value::is_object)
+            || fields["title_own_page"] == false)
+    {
+        fields.remove("title_own_page");
+    }
+    if let Some(page) = fields.get("title_page").and_then(Value::as_object)
+        && page.iter().all(|(key, value)| match key.as_str() {
+            "enabled" => value == false,
+            "title" | "subtitle" | "details" => value == "",
+            _ => false,
+        })
+    {
+        fields.remove("title_page");
+    }
+    if let Some(pages) = fields.get_mut("title_pages").and_then(Value::as_object_mut) {
+        for page in pages.values_mut().filter_map(Value::as_object_mut) {
+            if page.get("enabled") == Some(&Value::Bool(false)) && !page.contains_key("pdf") {
+                page.remove("enabled");
+            }
+        }
+    }
 }
 
 fn merge_metadata(

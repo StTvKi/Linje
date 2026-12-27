@@ -227,7 +227,7 @@ pub fn cover_arguments(
     owner: Option<&std::path::Path>,
     style: crate::document::DocumentStyle,
 ) -> [std::ffi::OsString; 5] {
-    use crate::document::{DocumentStyle as Style, PaperSize};
+    use crate::document::PaperSize;
     let paper = match layout.paper {
         PaperSize::A4 => "A4",
         PaperSize::A5 => "A5",
@@ -238,14 +238,6 @@ pub fn cover_arguments(
     } else {
         "portrait"
     };
-    // Legacy documents retain their own typography. Only the example in
-    // Linje Layout uses the closest current heading family.
-    let template = match style {
-        Style::Classic | Style::Hybrid => Style::Signature,
-        Style::Modern => Style::Corporate,
-        Style::LegacyEditorial => Style::Editorial,
-        current => current,
-    };
     [
         product.name().into(),
         paper.into(),
@@ -254,7 +246,7 @@ pub fn cover_arguments(
             .and_then(std::path::Path::parent)
             .map(Into::into)
             .unwrap_or_default(),
-        template.label().into(),
+        style.label().into(),
     ]
 }
 

@@ -184,13 +184,8 @@ impl Diagram {
                 fill_color(self.kind, color, border, palette).map(|v| f64::from(v) / 255.);
             canvas.set_rgb_fill_color(r, g, b, 1.0);
         };
-        if palette.style.legacy {
-            let color = if palette.dark() { 0.70 } else { 0.34 };
-            canvas.set_rgb_stroke_color(color, color * 0.95, color * 0.86, 1.0);
-        } else {
-            let [r, g, b] = palette.rgb(Ink::Muted).map(|v| f64::from(v) / 255.0);
-            canvas.set_rgb_stroke_color(r, g, b, 1.0);
-        }
+        let [r, g, b] = palette.rgb(Ink::Muted).map(|v| f64::from(v) / 255.0);
+        canvas.set_rgb_stroke_color(r, g, b, 1.0);
         let mut labels = self.labels.iter();
         for shape in &self.scene.shapes {
             if matches!(shape, Shape::Text { .. }) {

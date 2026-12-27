@@ -1,5 +1,6 @@
 // Shape each run once. Preview, print and PDF consume identical glyph IDs and advances.
 use super::*;
+use crate::syntax::Token;
 use krilla::text::Font;
 use skrifa::{
     FontRef, GlyphId, MetadataProvider,

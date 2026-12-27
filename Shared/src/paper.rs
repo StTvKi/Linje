@@ -81,7 +81,6 @@ use crate::{
     document::{Document, FieldPosition, MarginFields, Settings},
     document_style::{Family, Style},
     markdown::{Block, BlockKind, ImageSource, Span},
-    syntax::Token,
 };
 #[cfg(windows)]
 use drawing::Canvas;
@@ -112,11 +111,7 @@ impl Geometry {
             std::mem::swap(&mut width, &mut height);
         }
         let margin = |value: Option<f64>, default: f64, dimension: f64, reference: f64| {
-            let adaptive = if settings.style().legacy {
-                default
-            } else {
-                default * (dimension / reference).clamp(0.77, 1.0)
-            };
+            let adaptive = default * (dimension / reference).clamp(0.77, 1.0);
             value.unwrap_or(adaptive).clamp(24.0, dimension * 0.32)
         };
         Self {
@@ -299,17 +294,6 @@ impl Palette {
             });
         }
         if self.dark() {
-            if self.style.legacy {
-                return match ink {
-                    Ink::Body => [236, 228, 220],
-                    Ink::Muted => [177, 166, 157],
-                    Ink::Rule => [91, 77, 70],
-                    Ink::Accent => [194, 172, 147],
-                    Ink::Paper => [44, 38, 36],
-                    Ink::Code => [51, 45, 42],
-                    _ => unreachable!(),
-                };
-            }
             let colors = self.style.colors;
             let tint = |rgb: [u8; 3], light: f64, strength: f64| {
                 let mean = rgb.iter().map(|channel| f64::from(*channel)).sum::<f64>() / 3.0;
@@ -331,9 +315,6 @@ impl Palette {
             Ink::Muted => colors.muted,
             Ink::Rule => colors.rule,
             Ink::Accent => colors.accent,
-            Ink::Paper if self.style.legacy && self.appearance == Appearance::Preview => {
-                [255, 253, 249]
-            }
             Ink::Paper => [255; 3],
             Ink::Code => colors.code,
             _ => unreachable!(),
@@ -394,10 +375,6 @@ pub fn paragraph_indent(style: &Style, body_size: f64, preceding: &[Block], bloc
     } else {
         0.0
     }
-}
-
-pub(crate) fn preview_color(dark: bool, ink: Ink) -> Color32 {
-    style_color(Style::for_document(None), dark, ink)
 }
 
 pub fn paper_color(settings: &Settings, dark: bool) -> Color32 {
@@ -1596,9 +1573,7 @@ impl<'a> Composer<'a> {
         };
         let mut typesetter = Typesetter::for_language(language);
         typesetter.style = style;
-        if !style.legacy {
-            typesetter.digits = Digits::Proportional;
-        }
+        typesetter.digits = Digits::Proportional;
         typesetter.formula_height = Some((geometry.bottom - geometry.top) * 0.70);
         Self {
             geometry,
@@ -2051,17 +2026,9 @@ impl<'a> Composer<'a> {
         width.min(self.style.measures.prose_width)
     }
 
-    fn label_face(&self) -> Face {
-        if self.settings.document_style.is_none() {
-            self.secondary_body_face
-        } else {
-            self.heading_face
-        }
-    }
-
     fn prose_metrics(&self, block: &Block) -> (Face, f64, f64, f64) {
         let quote = self.style.quote;
-        let quoted = block.quote_depth > 0 && (self.style.legacy || block.alert.is_none());
+        let quoted = block.quote_depth > 0 && block.alert.is_none();
         let scale = if quoted { quote.scale } else { 1.0 };
         (
             self.body_face.with_emphasis(false, quoted && quote.italic),
@@ -2076,11 +2043,7 @@ impl<'a> Composer<'a> {
     }
 
     fn alert_line(&self) -> f64 {
-        if self.style.legacy {
-            15.0
-        } else {
-            self.body_line.max(12.0)
-        }
+        self.body_line.max(12.0)
     }
 
     fn alert_lines<'b>(
@@ -2279,9 +2242,7 @@ impl<'a> Composer<'a> {
     fn block_gap(&self, block: &Block) -> f64 {
         let spacing = self.style.blocks;
         match block.kind {
-            BlockKind::TableRow { .. } if self.style.legacy => self.paragraph_gap * 0.65,
-            BlockKind::Code | BlockKind::Math if self.style.legacy => self.paragraph_gap,
-            BlockKind::Text if block.alert.is_some() && !self.style.legacy => spacing.alert,
+            BlockKind::Text if block.alert.is_some() => spacing.alert,
             BlockKind::TableRow { .. } => spacing.table,
             BlockKind::Code if block.diagram().is_some() => spacing.diagram,
             BlockKind::Code => spacing.code,
@@ -2872,33 +2833,29 @@ impl<'a> Composer<'a> {
         if block.spans.len() > 1 && Block::has_figure_text(block, None) {
             return Some(self.prose_opening(&blocks[..index], block).0);
         }
-        if !self.style.legacy {
-            if let Some(next) = blocks.get(index + 1)
-                && Block::image_caption(block, next)
-                && let Some(image) = self.image(&block.spans[0])
-            {
-                let width = self.flow_width() - self.inset(block);
-                let explicit = Block::has_figure_text(block, Some(next));
-                let (_, _, lines, height) =
-                    self.image_layout(&block.spans[0], &image, width, explicit);
-                let (caption, count) = self.prose_opening(&blocks[..=index], next);
-                let combined = height + if explicit { 0.0 } else { 6.0 } + caption;
-                if lines.len() <= 3 && (explicit || count <= 2) && combined <= space.capacity {
-                    return Some(combined);
-                }
-            }
-            if index > 0
-                && Block::image_caption(&blocks[index - 1], block)
-                && (Block::has_figure_text(&blocks[index - 1], Some(block))
-                    || self.prose_opening(&blocks[..index], block).1 <= 2)
-            {
-                return None;
+        if let Some(next) = blocks.get(index + 1)
+            && Block::image_caption(block, next)
+            && let Some(image) = self.image(&block.spans[0])
+        {
+            let width = self.flow_width() - self.inset(block);
+            let explicit = Block::has_figure_text(block, Some(next));
+            let (_, _, lines, height) = self.image_layout(&block.spans[0], &image, width, explicit);
+            let (caption, count) = self.prose_opening(&blocks[..=index], next);
+            let combined = height + if explicit { 0.0 } else { 6.0 } + caption;
+            if lines.len() <= 3 && (explicit || count <= 2) && combined <= space.capacity {
+                return Some(combined);
             }
         }
-        if !self.style.legacy
-            && let Some(keep) = self
-                .compact_text_group(blocks, index)
-                .or_else(|| self.ending_height(blocks, index, space))
+        if index > 0
+            && Block::image_caption(&blocks[index - 1], block)
+            && (Block::has_figure_text(&blocks[index - 1], Some(block))
+                || self.prose_opening(&blocks[..index], block).1 <= 2)
+        {
+            return None;
+        }
+        if let Some(keep) = self
+            .compact_text_group(blocks, index)
+            .or_else(|| self.ending_height(blocks, index, space))
         {
             return Some(keep);
         }
@@ -2998,8 +2955,7 @@ impl<'a> Composer<'a> {
                     continue;
                 }
                 BlockKind::Text
-                    if !self.style.legacy
-                        && block.alert.is_some()
+                    if block.alert.is_some()
                         && !block.spans.iter().any(|span| span.image.is_some()) =>
                 {
                     let next = &blocks[index..index + alert_len(&blocks[index..])];
@@ -3115,7 +3071,7 @@ impl<'a> Composer<'a> {
 
     fn title_page(&mut self, cover: &crate::document::TitlePage) {
         let design = self.style.cover;
-        let bold = !self.style.legacy && self.style.headings[0].bold;
+        let bold = self.style.headings[0].bold;
         let mut rows: Vec<(Option<Line>, f64, Ink)> = Vec::new();
         for (level, text, face, size, height, gap, ink) in [
             (
@@ -3666,9 +3622,9 @@ impl<'a> Composer<'a> {
     fn code_opening(&self, lines: &[Line], label: bool) -> f64 {
         let code = self.style.code;
         let padding = 2.0 * code.y_pad + if label { code.line } else { 0.0 };
-        if lines.len() <= if self.style.legacy { 10 } else { 12 } {
+        if lines.len() <= 12 {
             let whole = padding + self.text_opening(lines, code.line, lines.len());
-            let threshold = if self.style.legacy { 0.32 } else { 0.36 };
+            let threshold = 0.36;
             if whole <= (self.geometry.bottom - self.geometry.top) * threshold {
                 return whole;
             }
@@ -3817,16 +3773,11 @@ impl<'a> Composer<'a> {
         let digits = self.typesetter.digits;
         // In the text column the number is part of the heading. Margin
         // styles use a quieter label, including in narrow editorial columns.
-        let (face, size) = if self.style.legacy {
-            (self.label_face(), self.style.number_size)
+        self.typesetter.digits = Digits::Tabular;
+        let size = if self.style.heading_numbers_in_margin {
+            (size * 0.75).max(self.style.number_size)
         } else {
-            self.typesetter.digits = Digits::Tabular;
-            let size = if self.style.heading_numbers_in_margin {
-                (size * 0.75).max(self.style.number_size)
-            } else {
-                size
-            };
-            (face, size)
+            size
         };
         let number_line = self.typesetter.unwrapped(number, face, size);
         self.typesetter.digits = digits;
@@ -3838,12 +3789,10 @@ impl<'a> Composer<'a> {
             let offset = -label.width - 12.0;
             return Some((label, offset, 0.0));
         }
-        if !self.style.legacy {
-            let gutter = (label.width + 9.0).max(self.style.list_indent * 2.0);
-            if gutter <= width * 0.35 {
-                let offset = gutter - 9.0 - label.width;
-                return Some((label, offset, gutter));
-            }
+        let gutter = (label.width + 9.0).max(self.style.list_indent * 2.0);
+        if gutter <= width * 0.35 {
+            let offset = gutter - 9.0 - label.width;
+            return Some((label, offset, gutter));
         }
 
         None
@@ -3865,7 +3814,7 @@ impl<'a> Composer<'a> {
             return 0..0;
         };
         let contents = self.style.contents;
-        let face = self.label_face();
+        let face = self.heading_face;
         let mut title = self.typesetter.layout_lines(
             &[plain(label)],
             face,

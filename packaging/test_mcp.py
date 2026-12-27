@@ -403,6 +403,16 @@ Foreword
 $$ x = 12 $$"""
             info = call("save_document", path=placed, source=source)
             document = dict(path=placed, revision=info["revision"])
+            details = call("inspect_document", **document)["details"]
+            assert details["structure"] == {
+                "title_pages": [{"number": 1, "first_page": 2, "last_page": 2},
+                                {"number": 2, "first_page": 5, "last_page": 5}],
+                "contents_pages": [3, 4],
+            }, details
+            assert details["settings"]["document_style"] == "contemporary"
+            assert details["settings"]["contents_depth"] == 2
+            assert not {"title_page", "contents", "contents_own_page"} & details["settings"].keys()
+            assert call("read_document", path=placed)["source"] == source
             def lines(page):
                 layout = call("inspect_layout", **document, page=page)["layout"]
                 return [e.get("text") for e in layout["elements"] if e.get("kind") == "text"]

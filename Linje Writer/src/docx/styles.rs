@@ -291,7 +291,7 @@ fn front_matter(out: &mut String, style: &'static Style, width: u32) {
             heading.family,
             cover.title,
             0.,
-            !style.legacy && heading.bold,
+            heading.bold,
             heading_ink,
         ),
         (

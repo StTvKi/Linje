@@ -81,9 +81,11 @@ Start med ⇧⌘K. Gå til forrige og neste treff med ⌘↑ og ⌘↓. Velg et 
 
 ## Stil og sideoppsett
 
-Åpne **Oppsett og eksport** (⇧⌘,). **Contemporary** er standard for nye dokumenter. Blekkblå kapitteloverskrifter og salviegrønt på annenhver tabellrad gjør det lettere å følge lengre rapporter. A4-sider har omtrent 25 mm marger og god luft rundt sitater og informasjonsfelt. Sitater har en terrakottafarget strek. I flytdiagrammer vises trinn med svakt avrundede hjørner og beslutninger som okergule romber.
+Åpne **Oppsett og eksport** (⇧⌘,). **Contemporary** er standard for nye dokumenter og Markdown-filer uten lagret stil. Blekkblå kapitteloverskrifter og salviegrønt på annenhver tabellrad gjør det lettere å følge lengre rapporter. A4-sider har omtrent 25 mm marger og god luft rundt sitater og informasjonsfelt. Sitater har en terrakottafarget strek. I flytdiagrammer vises trinn med svakt avrundede hjørner og beslutninger som okergule romber.
 
 Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter og markerte tabellhoder. Literary passer til lengre fortellinger, Technical til håndbøker og Journal til fagartikler. Velg papirstørrelse og retning rett under stilen.
+
+Hvis du bare redigerer teksten i en vanlig Markdown-fil, legger Writer ikke til dokumentinnstillinger. Eldre filer åpnes med en av dagens stiler. Classic blir Signature, Modern blir Technical, Hybrid blir Corporate og den opprinnelige Editorial med én spalte blir Contemporary. Sjekk sideskiftene før ny publisering. Filen forblir urørt når du åpner den. Neste gang du lagrer, erstatter det nye stilnavnet det gamle.
 
 I **Editorial** kan du starte hovedteksten med en overskrift på nivå 1 (`#`) som går over begge spaltene. Du kan ha en tittelside, innholdsfortegnelse eller et sideskift foran overskriften. Teksten fortsetter i venstre spalte og deretter i høyre.
 
@@ -114,7 +116,7 @@ Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll
 
 ### Plasser tittelsider og innhold i teksten
 
-Sett markøren der listen skal stå. Velg **Innhold** til venstre. Velg tittel, omfang og **Overskriftsnivå** og trykk **Sett inn**. Nivået bestemmer hvor mange nivåer som vises i denne listen. Nye dokumenter bruker **Overskrift 2**, som tar med `#` og `##`. Velg **Overskrift 6** for alle nivåer.
+Sett markøren der listen skal stå. Velg **Innhold** til venstre. Velg tittel, omfang og **Overskriftsnivå** og trykk **Sett inn**. Nivået bestemmer hvor mange nivåer som vises i denne listen. Nye dokumenter og vanlige Markdown-filer bruker **Overskrift 2**, som tar med `#` og `##`. Velg **Overskrift 6** for alle nivåer.
 
 Bruk **Sideskift** før og etter listen for å gi den en egen side.
 
@@ -125,6 +127,8 @@ Bruk **Sideskift** før og etter listen for å gi den en egen side.
 
 <!-- linje:pagebreak -->
 ```
+
+Writer viser automatiske tittelsider og innholdsfortegnelser fra eldre dokumenter eller Binder som redigerbare linjer. Når du lagrer, blir linjene og eventuelle sideskift etter listen med i filen. Eldre lister kan beholde seks nivåer. Bruk **Overskriftsnivå** for å endre én liste.
 
 Velg **Hele dokumentet** eller **Denne delen** for hver liste. En lokal liste viser underoverskriftene til forrige overskrift frem til neste overskrift på samme eller høyere nivå. Før første overskrift gjelder listen hele filen. `<!-- linje:contents local 3 | Oversikt -->` viser overskrifter til og med nivå tre. Tomme lister utelates.
 
@@ -328,6 +332,8 @@ Sjekk sidene, margene, fotnotene og eventuelle varsler. Velg **Eksporter PDF** n
 Du kan starte i en tom arbeidsmappe. Be for eksempel om «Bruk Linje Writer via MCP til å skrive en kort rapport. Velg oppsett og lever Markdown og PDF.» Codex skriver teksten. Linje Writer setter opp sidene, lagrer Markdown-filen og eksporterer PDF-en.
 
 Oppgi forfatteren én gang i PDF-metadata og bruk `{pdf.author}` i topptekst eller bunntekst når navnet skal følge metadataene. Linje Writer kan foreslå slike felt gjennom MCP. Teksten du har skrevet blir stående til du velger å endre den. Du kan for eksempel bruke en kortere tittel i toppteksten.
+
+Plasser tittelsider og innholdsfortegnelser på egne linjer. Lagre tittelfeltene under riktig nummer i `title_pages`. Utelat de automatiske valgene `contents` og `title_page`. I `inspect_document` viser `details.structure.title_pages` første og siste side for hver tittelside som vises. `details.structure.contents_pages` viser sidene med innholdsfortegnelser. Sidenumrene starter på 1.
 
 Be Codex kontrollere oppsettet i forhåndsvisningen og den lagrede PDF-en. Ved redigering av en eksisterende fil skal Codex lese filen først og bevare kommentaren med dokumentinnstillingene.
 

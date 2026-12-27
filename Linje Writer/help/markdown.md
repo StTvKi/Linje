@@ -152,7 +152,7 @@ A([Start]) --> B([Finish])
 
 ## Title pages and contents
 
-Give each title or list its own line. Click the line, then the pencil on **Title page** or **Contents**. Use page breaks around a list to give it its own page. Repeat a title number to reuse a page.
+Give each title or list its own line. Click the line, then the pencil on **Title page** or **Contents**. Use page breaks around a list to give it its own page. Repeat a title number to reuse a page. Plain Markdown includes two heading levels by default. Use `<!-- linje:contents 6 -->` for all six.
 
 ```text
 <!-- linje:title 1 -->

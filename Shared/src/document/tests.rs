@@ -87,19 +87,19 @@ fn switching_styles_preserves_paper_and_explicit_measurements_at_the_old_default
 }
 
 #[test]
-fn the_old_editorial_id_keeps_its_original_values_and_new_editorial_has_its_own_id() {
+fn old_editorial_keeps_one_column_and_explicit_measurements() {
     let old = r#"{"document_style":"editorial","layout":{"left":77,"right":77,"body_size":13,"leading_percent":150,"paragraph_gap":12}}"#;
     let mut settings: Settings = serde_json::from_str(old).unwrap();
-    assert_eq!(settings.style_id(), DocumentStyle::LegacyEditorial);
+    assert_eq!(settings.style_id(), DocumentStyle::Contemporary);
     assert_eq!(settings.layout.body_size, Some(13.0));
-    assert!(settings.style().legacy);
+    assert!(!settings.style().two_columns);
     settings.document_style = Some(DocumentStyle::Editorial);
     assert_eq!(
         serde_json::to_value(&settings).unwrap()["document_style"],
         "editorial_v2"
     );
     assert_eq!(settings.layout.left, Some(77.0));
-    assert!(!settings.style().legacy);
+    assert!(settings.style().two_columns);
 }
 
 #[test]
@@ -379,8 +379,8 @@ fn automatic_values_mix_with_text_and_expand_once() {
 }
 
 #[test]
-fn contents_depth_round_trips_without_changing_legacy_settings() {
-    let original = "<!-- linje:document\n{\"contents\":true,\"future\":42}\n-->\n\n# Title";
+fn markdown_depth_round_trips_with_the_shared_six_level_default() {
+    let original = "<!-- linje:document\n{\"contents\":true,\"contents_depth\":6,\"future\":42}\n-->\n\n# Title";
     let settings = Document::from_markdown(original).settings;
     assert!(settings.contents_depth.includes(6));
     assert!(
@@ -425,7 +425,7 @@ fn legacy_settings_preserve_text_and_page_number_preference() {
     assert!(legacy.title_page.enabled);
     assert!(legacy.title_page.title.is_empty());
     assert_eq!(legacy.document_style, None);
-    assert_eq!(legacy.style_id(), DocumentStyle::Classic);
+    assert_eq!(legacy.style_id(), DocumentStyle::Contemporary);
     let stored_fields = serde_json::from_str::<Settings>(
         r#"{"header":{"left":"Report"},"footer":{"right":"{page}"}}"#,
     )
@@ -500,7 +500,7 @@ fn settings_survive_save_and_reopen_without_changing_markdown() {
             contents_title: "Innholdsfortegnelse – vår".into(),
             contents_own_page: true,
             numbered_headings: true,
-            document_style: Some(DocumentStyle::Classic),
+            document_style: Some(DocumentStyle::Contemporary),
             ..Settings::default()
         },
         ..Document::default()
@@ -535,7 +535,7 @@ fn settings_survive_save_and_reopen_without_changing_markdown() {
 }
 
 #[test]
-fn document_spelling_language_round_trips_without_changing_legacy_layout() {
+fn document_spelling_language_round_trips_without_changing_plain_markdown() {
     use crate::preferences::ProofingLanguage;
 
     let path =
@@ -543,7 +543,7 @@ fn document_spelling_language_round_trips_without_changing_legacy_layout() {
     let markdown = "# Original\r\n\r\nDette er teksten.\r\n";
     std::fs::write(&path, markdown).unwrap();
     let mut document = Document::load(path.clone()).unwrap();
-    let legacy = document.settings.clone();
+    let original_settings = document.settings.clone();
     assert_eq!(document.proofing_language, None);
 
     for language in [
@@ -557,7 +557,7 @@ fn document_spelling_language_round_trips_without_changing_legacy_layout() {
         assert!(!document.dirty());
         document = Document::load(path.clone()).unwrap();
         assert_eq!(document.proofing_language, language);
-        assert_eq!(document.settings, legacy);
+        assert_eq!(document.settings, original_settings);
     }
     assert_eq!(std::fs::read_to_string(&path).unwrap(), markdown);
     std::fs::remove_file(path).unwrap();
@@ -588,4 +588,113 @@ fn note_settings_convert_without_rewriting_markdown_or_unknown_fields() {
         assert_eq!(doc.metadata_field("notes").unwrap()["future"], true);
         assert_eq!(doc.metadata_field("other").unwrap(), 1);
     }
+}
+
+#[test]
+fn plain_markdown_uses_writer_defaults_without_adding_metadata() {
+    for source in ["# Title\n\nBody\n", "\u{feff}# Øy\r\n\r\nBody\r\n"] {
+        let mut doc = Document::from_markdown(source);
+        assert_eq!(doc.settings, Settings::default());
+        assert!(!doc.dirty());
+        doc.text = doc.text.replace("Body", "Tekst");
+        assert_eq!(
+            doc.current_source().unwrap(),
+            source.replace("Body", "Tekst")
+        );
+        doc.settings.numbered_headings = true;
+        let saved = doc.current_source().unwrap();
+        let reopened = Document::from_markdown(&saved);
+        assert_eq!(doc.settings, reopened.settings);
+        assert_eq!(doc.text, reopened.text);
+        for key in ["title_page", "contents", "contents_own_page"] {
+            assert!(reopened.metadata_field(key).is_none());
+        }
+    }
+    let minimal = Document::from_markdown("<!-- linje:document\n{\"other\":1}\n-->\n\n# Title");
+    assert_eq!(minimal.settings, Settings::default());
+}
+
+#[test]
+fn former_style_names_upgrade_on_save_without_replacing_layout_or_unknown_values() {
+    for (old, new) in [
+        ("classic", "signature"),
+        ("hybrid", "corporate"),
+        ("modern", "technical"),
+        ("editorial", "contemporary"),
+        ("editorial_v2", "editorial_v2"),
+    ] {
+        let fields = serde_json::json!({"document_style": old, "layout": {"left":83, "other":42}});
+        let original = format!("<!-- linje:document\n{fields}\n-->\n\n# Title");
+        let doc = Document::from_markdown(&original);
+        assert!(!doc.dirty());
+        assert_eq!(doc.metadata_field("document_style").unwrap(), old);
+        let reopened = Document::from_markdown(&doc.current_source().unwrap());
+        assert_eq!(reopened.metadata_field("document_style").unwrap(), new);
+        assert_eq!(
+            reopened.metadata_field("layout").unwrap(),
+            &fields["layout"]
+        );
+        assert_eq!(doc.settings, reopened.settings);
+    }
+}
+
+#[test]
+fn generated_front_converts_once_and_keeps_six_levels_and_linked_covers() {
+    for data in [
+        serde_json::json!({"title_own_page":true, "contents":true}),
+        serde_json::json!({"title_page":{"enabled":true,"title":"Cover"},"contents":true}),
+        serde_json::json!({"title_page":{"enabled":true,"pdf":{"path":"Cover.pdf","sha256":"stored"}},"contents":true}),
+    ] {
+        let source = format!("<!-- linje:document\n{data}\n-->\n\n# Title\n\n###### Last");
+        let doc = Document::from_markdown(&source).with_structure_lines();
+        assert!(!doc.dirty());
+        assert_eq!(doc.text.matches("<!-- linje:title 1 -->").count(), 1);
+        assert_eq!(doc.text.matches("<!-- linje:contents -->").count(), 1);
+        assert!(doc.text.contains("<!-- linje:pagebreak -->"));
+        let saved = doc.current_source().unwrap();
+        let reopened = Document::from_markdown(&saved).with_structure_lines();
+        for key in [
+            "title_page",
+            "title_own_page",
+            "contents",
+            "contents_own_page",
+        ] {
+            assert!(reopened.metadata_field(key).is_none(), "{saved}");
+        }
+        assert_eq!(reopened.settings.contents_depth.level(), 6);
+        assert_eq!(
+            reopened.settings.title(1).imported().is_some(),
+            data["title_page"]["pdf"].is_object()
+        );
+        assert_eq!(reopened.settings, doc.settings);
+        assert_eq!(reopened.current_source().unwrap(), saved);
+    }
+}
+
+#[test]
+fn compacting_marker_settings_preserves_inactive_fields_and_future_keys() {
+    let source = r#"<!-- linje:document
+{"contents":false,"contents_own_page":true,"title_page":{"enabled":false,"title":"Keep","future":true},"title_pages":{"1":{"enabled":false,"title":"Part","extra":42}}}
+-->
+
+<!-- linje:title 1 -->
+
+<!-- linje:contents -->
+
+# Main"#;
+    let doc = Document::from_markdown(source).with_structure_lines();
+    let saved = doc.current_source().unwrap();
+    let reopened = Document::from_markdown(&saved);
+    assert_eq!(reopened.text, doc.text);
+    assert_eq!(reopened.settings, doc.settings);
+    assert_eq!(reopened.settings.title_page.title, "Keep");
+    assert_eq!(
+        reopened.metadata_field("title_page").unwrap()["future"],
+        true
+    );
+    let numbered = &reopened.metadata_field("title_pages").unwrap()["1"];
+    assert!(numbered.get("enabled").is_none());
+    assert_eq!(numbered["extra"], 42);
+    assert!(reopened.metadata_field("contents").is_none());
+    assert!(reopened.metadata_field("contents_own_page").is_none());
 }

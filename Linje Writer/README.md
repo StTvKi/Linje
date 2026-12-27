@@ -45,6 +45,8 @@ Save a new or recovered file manually first. Auto Save updates an eligible file 
 
 ## Document structure
 
+In the development version, plain Markdown opens in Contemporary and contents lists default to two levels. Text-only edits keep plain files free of settings comments. Writer maps older styles to current ones on open. Check page breaks before publishing an older document. The original file changes only when saved.
+
 In the development version, choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. Check the preview and choose **Insert Formula**. The [visual math editor](help/user-guide.md#insert-a-formula) keeps formulas in the existing Markdown notation.
 
 Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.

@@ -478,7 +478,7 @@ impl<'a> Composer<'a> {
     }
 
     fn minimum_padding(&self) -> f64 {
-        if self.style.legacy { 2.5 } else { 3.5 }
+        3.5
     }
 
     fn measure_table(&self, rows: &[Block], width: f64, demands: Demands) -> TableMeasure {

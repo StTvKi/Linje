@@ -125,7 +125,7 @@ Linje Writer støtter også pie og gantt. Velg **Diagrammer → Sektordiagram** 
 
 ## Tittelsider og innhold
 
-Gi hver tittelside og liste en egen linje. Klikk på linjen og deretter på blyanten på **Tittelside** eller **Innhold**. Bruk sideskift rundt listen for å gi den egen side. Gjenta samme tittelnummer for å bruke siden flere steder.
+Gi hver tittelside og liste en egen linje. Klikk på linjen og deretter på blyanten på **Tittelside** eller **Innhold**. Bruk sideskift rundt listen for å gi den egen side. Gjenta samme tittelnummer for å bruke siden flere steder. Vanlig Markdown tar med to overskriftsnivåer som standard. Bruk `<!-- linje:contents 6 -->` for alle seks.
 
 ```text
 <!-- linje:title 1 -->

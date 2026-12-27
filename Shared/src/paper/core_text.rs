@@ -225,16 +225,7 @@ impl Typesetter {
                         location: start + location as isize,
                         length: length as isize,
                     };
-                    if self.style.legacy {
-                        let rgb = match token {
-                            Token::Keyword => [0.43, 0.35, 0.56],
-                            Token::String => [0.29, 0.42, 0.29],
-                            Token::Comment => [0.43, 0.41, 0.39],
-                            Token::Number => [0.51, 0.37, 0.25],
-                            Token::Plain => continue,
-                        };
-                        set_text_color(&mut string, range, rgb);
-                    } else if let Some(rgb) = self.style.code.token_color(*token, false) {
+                    if let Some(rgb) = self.style.code.token_color(*token, false) {
                         set_text_color(&mut string, range, rgb.map(|v| f64::from(v) / 255.0));
                         token_ranges.push((range, *token));
                     }

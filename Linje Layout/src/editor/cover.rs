@@ -74,7 +74,7 @@ impl Design {
             Literary => include_str!("../../templates/covers/Literary.layout"),
             Technical => include_str!("../../templates/covers/Technical.layout"),
             Journal => include_str!("../../templates/covers/Journal.layout"),
-            Signature | Classic | Modern | Hybrid | LegacyEditorial => {
+            Signature => {
                 include_str!("../../templates/covers/Signature.layout")
             }
         };
@@ -259,7 +259,6 @@ fn cover_templates_fit_all_requested_sheets() {
                     DocumentStyle::Literary => ("Palatino", 34., true),
                     DocumentStyle::Technical => ("Helvetica Neue", 31., false),
                     DocumentStyle::Journal => ("Times New Roman", 33., true),
-                    _ => unreachable!(),
                 };
                 assert_eq!(title.body.name, family);
                 assert_eq!(title.sizes.headings[0].unwrap_or(title.sizes.body), points);
@@ -278,12 +277,13 @@ fn cover_templates_fit_all_requested_sheets() {
 fn cover_requests_keep_untitled_and_older_documents_usable() {
     use ark_desktop::{document::DocumentStyle::*, native::Product};
     for (style, template) in [
-        (Classic, Signature),
-        (Modern, Corporate),
-        (LegacyEditorial, Editorial),
-        (Hybrid, Signature),
-        (Journal, Journal),
+        ("classic", Signature),
+        ("modern", Technical),
+        ("editorial", Contemporary),
+        ("hybrid", Corporate),
+        ("journal", Journal),
     ] {
+        let style = serde_json::from_value(serde_json::json!(style)).unwrap();
         let args = companion::cover_arguments(Product::Studio, &Default::default(), None, style);
         let design = Design::parse(args.into_iter()).unwrap();
         assert_eq!(design.style, template);

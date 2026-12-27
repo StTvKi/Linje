@@ -1189,12 +1189,7 @@ let endring = antall - tidligere;
 
 [^felt]: Feltarbeidet ble utført i juni.
 "#;
-    for style in DocumentStyle::ALL.into_iter().chain([
-        DocumentStyle::Classic,
-        DocumentStyle::Modern,
-        DocumentStyle::LegacyEditorial,
-        DocumentStyle::Hybrid,
-    ]) {
+    for style in DocumentStyle::ALL {
         let mut doc = Document::from_markdown(source);
         doc.settings.document_style = Some(style);
         doc.settings.header.right = "Feltarbeid".into();
@@ -1244,9 +1239,7 @@ let endring = antall - tidligere;
         assert!(xml_part(&bytes, "word/footnotes.xml").contains("FootnoteText"));
         assert!(xml_part(&bytes, "word/header.xml").contains("LinjeMargin"));
         assert_eq!(doc.text, source);
-        if DocumentStyle::ALL.contains(&style) {
-            save_sample(&format!("Style {style:?}.docx"), &bytes);
-        }
+        save_sample(&format!("Style {style:?}.docx"), &bytes);
     }
 }
 

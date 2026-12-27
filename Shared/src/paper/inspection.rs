@@ -3,6 +3,31 @@ use super::*;
 use serde_json::{Value, json};
 
 impl Paper {
+    /// One-based physical pages after pagination. Count repeated titles and
+    /// exclude unused definitions, empty lists and markers in code samples.
+    pub fn inspect_structure(&self) -> Value {
+        let generated = &self.generated_pages;
+        let mut titles = Vec::new();
+        if generated.cover_count > 0 {
+            titles.push(json!({
+                "number": generated.cover_number, "first_page": 1,
+                "last_page": generated.cover_count,
+            }));
+        }
+        for (pages, number) in &generated.titles {
+            titles.push(json!({
+                "number": number, "first_page": pages.start + 1, "last_page": pages.end,
+            }));
+        }
+        let contents: std::collections::BTreeSet<_> = generated
+            .contents
+            .clone()
+            .chain(generated.placed_contents.keys().copied())
+            .map(|page| page + 1)
+            .collect();
+        json!({"title_pages": titles, "contents_pages": contents})
+    }
+
     pub fn inspect_layout(&self, number: usize) -> std::io::Result<Value> {
         let index = number
             .checked_sub(1)

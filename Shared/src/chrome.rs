@@ -1,7 +1,5 @@
 use eframe::egui::{self, Color32, FontId, Stroke, TextStyle, vec2};
 
-use crate::paper::{Ink, preview_color};
-
 /// Palette shared by all applications. Loaded once from the bundled data.
 pub fn color(name: &str, dark: bool) -> Color32 {
     use std::{collections::HashMap, sync::OnceLock};
@@ -37,17 +35,17 @@ pub fn install(ctx: &egui::Context, dark: bool) {
         egui::Visuals::light()
     };
     let ink = |name| color(name, dark);
-    let body = preview_color(dark, Ink::Body);
+    let body = ink("text");
     let border = Stroke::new(1.0_f32, ink("line"));
     visuals.panel_fill = ink("panel");
     visuals.window_fill = ink("dialog");
     visuals.window_stroke = border;
     visuals.window_corner_radius = 9.into();
     visuals.menu_corner_radius = 5.into();
-    visuals.extreme_bg_color = preview_color(dark, Ink::Paper);
-    visuals.faint_bg_color = preview_color(dark, Ink::Code);
+    visuals.extreme_bg_color = ink("paper");
+    visuals.faint_bg_color = ink("code");
     visuals.code.bg_color = visuals.faint_bg_color;
-    visuals.hyperlink_color = preview_color(dark, Ink::Accent);
+    visuals.hyperlink_color = ink("accent");
     visuals.selection.bg_fill = ink("selected");
     visuals.selection.stroke = Stroke::new(1.0_f32, ink("focus"));
     visuals.widgets.noninteractive.bg_fill = ink("panel");
@@ -66,7 +64,7 @@ pub fn install(ctx: &egui::Context, dark: bool) {
         widget.expansion = 0.0;
         widget.corner_radius = 4.into();
     }
-    visuals.widgets.active.bg_stroke.color = preview_color(dark, Ink::Accent);
+    visuals.widgets.active.bg_stroke.color = ink("accent");
     visuals.collapsing_header_frame = false;
     visuals.indent_has_left_vline = false;
     visuals.resize_corner_size = 13.0;

@@ -4,17 +4,17 @@ use eframe::egui::{
 };
 
 use crate::{
+    chrome::color,
     document_style::Family,
     fonts::writing_font,
     markdown::{Block, BlockKind, Span},
-    paper::{Ink, preview_color},
 };
 
 pub fn document(ui: &mut egui::Ui, blocks: &[Block]) {
     let dark = ui.visuals().dark_mode;
     let inset = (ui.available_width() * 0.075).clamp(18.0, 48.0) as i8;
     egui::Frame::new()
-        .fill(preview_color(dark, Ink::Paper))
+        .fill(color("paper", dark))
         .inner_margin(egui::Margin::symmetric(inset, 24))
         .show(ui, |ui| {
             ui.set_min_size(ui.available_size());
@@ -70,7 +70,7 @@ fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, dark: bo
                     writing_font(family, size, span.bold, span.italic)
                 },
                 line_height: Some(line_height),
-                color: preview_color(dark, Ink::Body),
+                color: color("text", dark),
                 ..Default::default()
             },
         );
@@ -81,7 +81,7 @@ fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, dark: bo
 fn code(ui: &mut egui::Ui, spans: &[Span], dark: bool) {
     let text: String = spans.iter().map(|span| span.text.as_str()).collect();
     egui::Frame::new()
-        .fill(preview_color(dark, Ink::Code))
+        .fill(color("code", dark))
         .inner_margin(egui::Margin::symmetric(12, 9))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -89,7 +89,7 @@ fn code(ui: &mut egui::Ui, spans: &[Span], dark: bool) {
                 egui::Label::new(
                     RichText::new(text.trim_end_matches('\n'))
                         .font(FontId::monospace(13.0))
-                        .color(preview_color(dark, Ink::Body)),
+                        .color(color("text", dark)),
                 )
                 .wrap()
                 .selectable(true),

@@ -108,13 +108,15 @@ The language menu in the review bar changes the same **Document language** as **
 
 Open **View → Layout & Export** (⇧⌘,) or use the toolbar. Expand **Document Style** to choose a style, paper size and orientation. A short description appears below the selected style. Page size, contents and other explicit layout choices belong to the document.
 
-- **Contemporary** is the default for new documents. Ink-blue chapter headings and alternating sage-green table rows help readers follow longer reports. A4 pages have 25 mm margins and room around quotes and callouts. Quotes have a terracotta rule. Flowcharts use softly rounded boxes for steps and ochre diamonds for decisions.
+- **Contemporary** is the default for new documents and Markdown files without a saved style. Ink-blue chapter headings and alternating sage-green table rows help readers follow longer reports. A4 pages have 25 mm margins and room around quotes and callouts. Quotes have a terracotta rule. Flowcharts use softly rounded boxes for steps and ochre diamonds for decisions.
 - **Signature** uses balanced serif typography for letters, articles and general reports.
 - **Corporate** pairs navy sans-serif headings with fine rules and shaded table headers for policies, procedures and business reports.
 - **Editorial** uses a wide opening headline and flowing two-column body text for magazine features and essays.
 - **Literary** uses a narrower measure and paragraph indents for sustained reading, stories and manuscripts.
 - **Technical** uses a wider text area, tighter spacing and compact tables for manuals, specifications and documents with code, formulas or diagrams.
 - **Journal** uses a formal serif style for research papers and analyses.
+
+Editing only the text of a plain file keeps it free of Linje settings. Older files open with a current style. Classic becomes Signature, Modern becomes Technical, Hybrid becomes Corporate and the original single-column Editorial becomes Contemporary. Check page breaks before republishing. Opening a file leaves it untouched. The next save records the current style in place of the old name.
 
 In **Editorial**, start the body with a level 1 heading (`#`) to span both columns. A title page, table of contents or page break can come before it. Text then flows down the left column, then down the right and on to the next page. Wide tables, detailed diagrams, display equations and code with long lines can use both columns. Linje Writer tries to balance the columns before full-width blocks and on the final page. **Literary** gives wide tables and diagrams extra room within its default margins and keeps a narrower measure for prose. Title pages, tables of contents and page headers and footers use the full width. If your page is too narrow for readable columns, Linje Writer uses one. Preview, PDF and print use the same layout. The Markdown stays in reading order, with the style saved in Linje Writer’s usual metadata comment.
 
@@ -147,7 +149,7 @@ Here **Test plan** is 1, **Introduction** has no number, **Purpose** is 1.1 and 
 
 ### Place title pages and contents in the text
 
-Place the cursor where the list belongs. Choose **Contents** on the left. Set the title, scope and **Heading depth**, then choose **Insert**. The depth sets the deepest level included in this list. New documents default to **Heading 2**, which includes `#` and `##`. Choose **Heading 6** for all levels.
+Place the cursor where the list belongs. Choose **Contents** on the left. Set the title, scope and **Heading depth**, then choose **Insert**. The depth sets the deepest level included in this list. New documents and plain Markdown default to **Heading 2**, which includes `#` and `##`. Choose **Heading 6** for all levels.
 
 Use **Page break** before and after a list to give it a separate page.
 
@@ -158,6 +160,8 @@ Use **Page break** before and after a list to give it a separate page.
 
 <!-- linje:pagebreak -->
 ```
+
+Writer shows automatic title pages and contents from older documents or Binder as editable lines. Saving keeps these lines, including any page break after the list. Older lists can retain a depth of six levels. Check **Heading depth** to change an individual list.
 
 Choose **Entire document** or **This section** for each list. A local list includes the descendants of the preceding heading up to the next heading of equal or higher rank. Before the first heading it covers the file. For example, `<!-- linje:contents local 3 | Overview -->` lists headings down to level three. An empty list is omitted.
 
@@ -424,9 +428,9 @@ Click **File changed on disk…** and page through the differences between the o
 
 You can start with an empty working folder. For example, ask “Use Linje Writer via MCP to write a short report. Choose the layout and deliver Markdown and PDF.” Codex drafts the prose and passes the complete Markdown to Linje Writer. Linje Writer handles formatting, saving and PDF export.
 
-Use the example_source from guide to see the opening linje:document comment. Replace the example text and metadata. Omit unknown author details. Choose a style, use Markdown headings and enable automatic numbering or contents when appropriate. Set the author once in pdf_metadata and use `{pdf.author}` wherever the same author should appear in a header or footer. For a short running title, keep the shorter wording.
+Use the example_source from guide to see the opening linje:document comment. Replace the example text and metadata. Omit unknown author details. Use Markdown headings and place title pages and contents lists on their own lines. Store title fields in `title_pages` under the matching number. Omit the automatic switches `contents` and `title_page`. Set the author once in pdf_metadata and use `{pdf.author}` wherever the same author should appear in a header or footer. For a short running title, keep the shorter wording.
 
-Use inspect_document and validate on the draft. Review details.field_suggestions for optional metadata references. Linje Writer leaves literal text intact. Preview the pages, then use save_document for a new .md file. Use its path and revision with export_pdf and check the saved PDF. For edits, read the current file first and preserve the settings comment.
+Use inspect_document and validate on the draft. In `details.structure`, `title_pages` lists each rendered title with its first and last page. `contents_pages` lists the pages with visible contents, starting at page 1. Review details.field_suggestions for optional metadata references. Linje Writer leaves literal text intact. Preview the pages, then use save_document for a new .md file. Use its path and revision with export_pdf and check the saved PDF. For edits, read the current file first and preserve the settings comment.
 
 ## Review an edit in the open window
 
