@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from contextlib import ExitStack
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -194,11 +195,22 @@ def verify_archive(file):
         assert result is not None and result.get("isCompliant") == "true", report[:3000]
 
 
-def server(app, folder):
+def stop_server(process):
+    # Release the working directory before TemporaryDirectory removes it.
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+    process.stdin.close()
+    process.stdout.close()
+
+
+def server(servers, app, folder):
     package = app.lower().replace(" ", "-")
     process = subprocess.Popen([executable(app), "--mcp"], cwd=folder, env=environment,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                text=True, encoding="utf-8")
+
+    servers.callback(stop_server, process)
 
     def request(method, **params):
         process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)) + "\n")
@@ -208,8 +220,6 @@ def server(app, folder):
     def call(tool, fail=False, **args):
         result = request("tools/call", name=tool, arguments=args)
         if bool(result.get("isError")) != fail:
-            process.kill()
-            process.wait()
             raise AssertionError((app, tool, result))
         if tool in ("preview", "preview_pdf") and not fail:
             assert result["content"][1]["mimeType"] == "image/png"
@@ -306,10 +316,10 @@ def preview_shutdown(app, folder, widths):
 
 
 def check_shutdown():
-    with tempfile.TemporaryDirectory(prefix="Linje PDF ø ") as tmp:
+    with tempfile.TemporaryDirectory(prefix="Linje PDF ø ") as tmp, ExitStack() as servers:
         folder = Path(tmp).resolve()
         (folder / "Source.solve").write_text("Total = 12 + 3", encoding="utf-8")
-        process, call = server("Linje Solve", folder)
+        process, call = server(servers, "Linje Solve", folder)
         call("export_pdf", path="Source.solve", pdf_path="Åpen prøve.pdf")
         assert call("inspect_pdf", path=str(folder / "Åpen prøve.pdf"))["pages"] == 1
         outside = home.resolve() / "Outside.pdf"
@@ -336,8 +346,8 @@ def check_linje_authoring():
 
 På gulvet ligger et blått teppe.
 """
-    with tempfile.TemporaryDirectory(prefix="Linje skriveprøve ø ") as tmp:
-        process, call = server("Linje Writer", Path(tmp))
+    with tempfile.TemporaryDirectory(prefix="Linje skriveprøve ø ") as tmp, ExitStack() as servers:
+        process, call = server(servers, "Linje Writer", Path(tmp))
         try:
             draft = call("inspect_document", source=source)
             assert draft["valid"] and draft["details"]["field_suggestions"] == [
@@ -411,11 +421,11 @@ $$ x = 12 $$"""
 
 
 def check_studio_membership():
-    with tempfile.TemporaryDirectory(prefix="Linje chapters ø ") as tmp:
+    with tempfile.TemporaryDirectory(prefix="Linje chapters ø ") as tmp, ExitStack() as servers:
         base = Path(tmp)
         folder = "Håndbok"
-        studio, call = server("Linje Binder", base)
-        linje, write = server("Linje Writer", base)
+        studio, call = server(servers, "Linje Binder", base)
+        linje, write = server(servers, "Linje Writer", base)
 
         def apply(tool, **args):
             plan = call(tool, folder=folder, **args)
@@ -484,7 +494,7 @@ check_linje_authoring()
 for failure in failures:
     print(failure, file=sys.stderr)
 
-with tempfile.TemporaryDirectory(prefix="ark columns ø ") as tmp:
+with tempfile.TemporaryDirectory(prefix="ark columns ø ") as tmp, ExitStack() as servers:
     folder = Path(tmp)
     titles = '// @document-columns ["Item","Basis","Total"]\n'
     wide = "W" * 48
@@ -492,7 +502,7 @@ with tempfile.TemporaryDirectory(prefix="ark columns ø ") as tmp:
     first = "A = 2\n\nAnnual costs = A * 3\n\n" + special + "2 + 2\n" * 90
     last = "Administration = 12 + 3"
     (folder / "All.solve").write_text(titles + first + "\n" + last)
-    process, call = server("Linje Solve", folder)
+    process, call = server(servers, "Linje Solve", folder)
     x, pages = check_calculation_grid(call, path="All.solve")
     call("export_pdf", path="All.solve", pdf_path="Linje Solve.pdf")
     assert call("inspect_pdf", path="Linje Solve.pdf")["pages"] == pages
@@ -505,7 +515,7 @@ with tempfile.TemporaryDirectory(prefix="ark columns ø ") as tmp:
     (folder / "Body.md").write_text("# Report\n\n| Other | Notes | Value |\n| --- | --- | --- |\n| Independent | Prose | 1 |")
     (folder / "One.solve").write_text(titles + first)
     (folder / "Two.solve").write_text(titles + last)
-    process, call = server("Linje Binder", folder)
+    process, call = server(servers, "Linje Binder", folder)
     for tool, args in [
         ("create_project", dict(name="Report", style="Technical")),
         ("set_inserts", dict(items=[dict(path="One.solve"), dict(path="Two.solve")])),
@@ -518,7 +528,7 @@ with tempfile.TemporaryDirectory(prefix="ark columns ø ") as tmp:
     (folder / "Extra.md").write_text("# Outside the fixed list")
     assert [item["path"] for item in call("inspect_project")["documents"]] == ["Body.md"]
     if sys.platform == "win32":
-        history = home / "Linje/Linje Binder/History"
+        history = home / "Ark/Linje Studio/History"
         assert list(history.glob("job-*/closed")), "No private history for set_inserts"
         print("Binder set_inserts and private history OK", flush=True)
     book_x, pages = check_calculation_grid(call)
@@ -545,14 +555,14 @@ if smoke:
     sys.exit(0)
 
 
-with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
+with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as servers:
     folder = Path(tmp)
     for app, path, source in [
         ("Linje Writer", "Blå plan.md", "# Første\n\nOne line. ÆØÅ æøå – fin flyt.\n\n$$ x = 12 $$\n\n#### A\n\n#### B"),
         ("Linje Layout", "Blå forside.layout", "## Første\n\n- Første punkt\n- Andre punkt\n\n##### A\n\n##### B"),
         ("Linje Solve", "Blå tall.solve", "Summa = 2 + 3\n\n## Første\n## Andre\n# Tittel\n## Del"),
     ]:
-        process, call = server(app, folder)
+        process, call = server(servers, app, folder)
         if app == "Linje Writer":
             (folder / "Logo.png").write_bytes((root / "Shared/assets/Writer.png").read_bytes())
             assert call("validate", path=path, source="![Logo](Logo.png)")["valid"]
@@ -598,7 +608,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
         process.stdin.close()
         assert process.wait(timeout=10) == 0
         print(app, "OK")
-    process, call = server("Linje Binder", folder)
+    process, call = server(servers, "Linje Binder", folder)
     assert call("create_folder",folder="Empty ø")["created"]
     for bad in ("Empty ø", ".hidden", "../outside"):
         call("create_folder",folder=bad,fail=True)
@@ -629,7 +639,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     work = folder / "Fields ø"
     work.mkdir()
     (work / "Chapter.md").write_text("# Chapter")
-    process, call = server("Linje Binder", work)
+    process, call = server(servers, "Linje Binder", work)
     proposal = dict(name="Nord", variables={"revision": "2.1"}, order=["Chapter.md"])
     review = call("create_project", **proposal)
     assert not (work / ".linje-binder.md").exists()
@@ -657,7 +667,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     process.stdin.close()
     assert process.wait(timeout=10) == 0
     for app, suffix in [("Linje Writer","md"),("Linje Layout","layout"),("Linje Solve","solve")]:
-        process, call = server(app, work)
+        process, call = server(servers, app, work)
         (work / "Draft.txt").write_text("# {{project.title}} · {{project.revision}}")
         if suffix in ("solve", "layout"):
             legacy = "Old file ø." + {"solve": "tall", "layout": "folio"}[suffix]
@@ -670,7 +680,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
         call("fill_template", fail=True, apply=True, review=plan["review"], **request)
         process.stdin.close()
         assert process.wait(timeout=10) == 0
-    process, call = server("Linje Solve", work)
+    process, call = server(servers, "Linje Solve", work)
     book = work / "År.solve"
     book.write_text("Øst = 120 kr\nVest = -35 kr\nNetto = Øst + Vest\n// @chart Øst, Vest, Netto")
     args = dict(path=book.name, labels=["Øst","Vest","Netto"])
@@ -700,7 +710,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     assert "85" in result["fields"]["tall.Netto"]
     process.stdin.close()
     assert process.wait(timeout=10) == 0
-    process, call = server("Linje Writer", work)
+    process, call = server(servers, "Linje Writer", work)
     assert call("validate", source="![Bars](Bars.png)", path="Inline.md")["valid"]
     (work / "Report.txt").write_text("# {{project.title}} · {{tall.Netto}}")
     req = dict(path="Report.txt", sources=["Values.json","Numbers.json"], output_path="Result.md")
@@ -711,7 +721,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     assert not (work / "Result.md").exists()
     process.stdin.close()
     assert process.wait(timeout=10) == 0
-    process, call = server("Linje Layout", work)
+    process, call = server(servers, "Linje Layout", work)
     assert call("validate", source="Box\n  fill: #146A72\n  size: 100, 24")["valid"]
     component = ("Style Peak\n  gradient: navy teal\n  path: mint M 0 90 L 45 15 L 100 90 Z; gold M 0 90 C 30 80 60 20 100 90 L 100 100 L 0 100 Z"
                  "\n\nBox Peak\n  repeat: 3, 1\n  size: 150, 40\n\nBox\n  image: Bars.png\n  image alt: Årlig utvikling")
@@ -723,7 +733,7 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     process.stdin.close()
     assert process.wait(timeout=10) == 0
     from zipfile import ZipFile
-    process, call = server("Linje Binder", work)
+    process, call = server(servers, "Linje Binder", work)
     # Only a stale dependency used in this book should hold publication.
     chapter = work / "Chapter.md"
     prior = chapter.read_bytes()
@@ -748,18 +758,18 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     call("archive_project", **options, **approval, fail=True)
     process.stdin.close()
     assert process.wait(timeout=10)==0
-    with tempfile.TemporaryDirectory(prefix="Restored ø ") as restored:
+    with tempfile.TemporaryDirectory(prefix="Restored ø ") as restored, ExitStack() as restored_servers:
         with ZipFile(work/"Editable.zip") as package:
             assert package.testzip() is None
             package.extractall(restored)
             for name, digest in review["files"].items():
                 assert hashlib.sha256((Path(restored)/name).read_bytes()).hexdigest() == digest
-        process, call = server("Linje Binder", Path(restored))
+        process, call = server(restored_servers, "Linje Binder", Path(restored))
         assert call("validate_project")["valid"]
         call("export_pdf",pdf_path="Restored.pdf")
         process.stdin.close()
         assert process.wait(timeout=10)==0
-        process, call = server("Linje Layout", Path(restored))
+        process, call = server(restored_servers, "Linje Layout", Path(restored))
         assert call("validate",path="Chart.layout")["valid"]
         photo = call("inspect_document",path="Chart.layout")["elements"][-1]
         assert photo["image_alt"] == "Årlig utvikling" and not photo["image_decorative"]
@@ -768,12 +778,12 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
     if len(sys.argv) == 1:
         # Exercise the installed companion and the PDF worker. Use a disposable
         # project fixture to avoid writing to Binder's application history.
-        with tempfile.TemporaryDirectory(prefix="Mixed ø ") as mixed:
+        with tempfile.TemporaryDirectory(prefix="Mixed ø ") as mixed, ExitStack() as mixed_servers:
             src = Path(mixed)
             (src/"Body.md").write_text("# Body\n\n### Detail")
             (src/"Insert.layout").write_text("# Divider")
             (src/"Rates.solve").write_text("Annual = 10 kWp × 950 kWh/kWp")
-            process, call = server("Linje Binder",src)
+            process, call = server(mixed_servers, "Linje Binder",src)
             # This book picks up More.md after the first export.
             opts=dict(name="Portfolio",style="Corporate",contents=True,follow_folder=True)
             plan=call("create_project",**opts)
@@ -835,13 +845,13 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp:
         "path": cover.name, "sha256": hashlib.sha256(cover.read_bytes()).hexdigest()
     }}}
     source = "<!-- linje:document\n" + json.dumps(settings) + "\n-->\n\n# Body"
-    process, call = server("Linje Writer", folder)
+    process, call = server(servers, "Linje Writer", folder)
     document = "Bok med forside.md"
     call("save_document", path=document, source=source)
     assert call("preview", path=document)["pages"] == 2
     call("export_pdf", path=document, pdf_path="Bok.pdf")
     assert (folder / "Bok.pdf").read_bytes().startswith(b"%PDF-")
-    studio, publish = server("Linje Binder", folder)
+    studio, publish = server(servers, "Linje Binder", folder)
     assert publish("preview")["pages"] == 2  # a chapter cover stays with its chapter
     project = """# Linje Binder project
 

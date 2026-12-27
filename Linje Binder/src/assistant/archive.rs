@@ -129,7 +129,18 @@ pub(super) fn affected(
         if local(folder, &file).is_ok() {
             let _ = assets(&file, &mut inputs);
         }
-        if stale.contains(&file) || inputs.iter().any(|p| stale.contains(p)) {
+        let uses_stale = |path: &Path| {
+            // Windows file URLs lose the verbatim prefix of the MCP root.
+            // Resolve through the workspace checks before comparing paths.
+            #[cfg(windows)]
+            if !path.starts_with(folder)
+                && let Ok(resolved) = mcp::resolve(folder, &path.to_string_lossy(), TYPES)
+            {
+                return stale.contains(&resolved);
+            }
+            stale.contains(path)
+        };
+        if uses_stale(&file) || inputs.iter().any(|p| uses_stale(p)) {
             affected.push(
                 file.strip_prefix(folder)
                     .unwrap_or(&file)
