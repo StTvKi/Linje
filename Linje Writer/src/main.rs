@@ -6,6 +6,7 @@ mod docx;
 mod editor;
 mod element_editor;
 mod guide;
+mod portable;
 mod preferences;
 mod spelling;
 mod table_editor;

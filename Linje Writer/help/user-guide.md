@@ -313,6 +313,14 @@ Before updating a file, Linje Writer saves a copy such as Report.md.bak beside i
 
 Click the first warning in the status bar to go to the affected text or page settings. Click the warning count or press ⌘4 to open **Document Warnings** at the bottom of the window. Select a warning to review it. The list stays open as you make corrections. Use **Copy** for one warning, **Copy All** for the list or **Save Report…** for a separate text file.
 
+## Share a Markdown copy
+
+Choose **File → Export Markdown…** to save a separate `.md` file or **Edit → Copy as Markdown** to copy the whole document to the clipboard. Both actions are also available from the arrow beside **Export PDF** in **Layout & Export**. They include unsaved edits and leave the original open. Save the original as usual to keep the editable formulas and page settings.
+
+For example, if B1 contains 5 and C1 contains 10, the copy shows `50` in place of `=B1*C1`. Check any warnings before continuing. Failed calculations appear as error codes. Mathematical expressions keep their LaTeX source and diagrams keep their Mermaid source. The reader's software controls how they appear.
+
+Text title pages become headings and paragraphs. Writer removes its settings, page breaks, heading markers, image widths and flowchart routing comments. Generated contents, automatic heading numbers, headers, footers and linked PDF covers are omitted. Local images remain links. Keep their folder with the copy. Review authored comments and links before sharing.
+
 ## Export a Word document
 
 In **Layout & Export**, open the arrow beside **Export PDF** and choose **Word Document**. You can also use **File → Export Word Document…** to save a separate `.docx`. Unsaved edits are included. Save your Markdown file as usual to keep working in Linje Writer. The Word file is an independent copy.

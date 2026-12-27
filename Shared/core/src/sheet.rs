@@ -54,22 +54,38 @@ impl Change {
 }
 
 pub fn fields(line: &str) -> Vec<String> {
-    let line = line.trim();
-    let line = line.strip_prefix('|').unwrap_or(line);
-    let mut start = 0;
     let mut result = Vec::new();
+    visit_fields(line, |range| result.push(line[range].to_owned()));
+    result
+}
+
+/// Byte ranges of the trimmed cells, so a caller can replace a value
+/// without rewriting whitespace, escaped pipes or neighbouring Markdown.
+pub fn visit_fields(line: &str, mut visit: impl FnMut(std::ops::Range<usize>)) {
+    let end = line.trim_end().len();
+    let line = &line[..end];
+    let mut start = line.len() - line.trim_start().len();
+    if line[start..].starts_with('|') {
+        start += 1;
+    }
+    let first = start;
+    let mut emit = |start, end| {
+        let field: &str = &line[start..end];
+        let offset = end - field.trim_start().len();
+        visit(offset..offset + field.trim().len());
+    };
     let mut escaped = false;
-    for (i, ch) in line.char_indices() {
+    for (index, ch) in line[first..].char_indices() {
         if ch == '|' && !escaped {
-            result.push(line[start..i].trim().to_owned());
+            let i = first + index;
+            emit(start, i);
             start = i + 1;
         }
         escaped = ch == '\\' && !escaped;
     }
-    if start < line.len() || result.is_empty() {
-        result.push(line[start..].trim().to_owned())
+    if start < end || start == first {
+        emit(start, end);
     }
-    result
 }
 fn escape(value: &str) -> String {
     let mut result = String::new();

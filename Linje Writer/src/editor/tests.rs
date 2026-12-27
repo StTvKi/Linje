@@ -1964,3 +1964,67 @@ fn diagram_button_keeps_cancel_and_both_document_undo_boundaries() {
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert_eq!(editor.tab.document.text, inserted);
 }
+
+#[test]
+fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("Linje Markdown ø {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = root.join("Original.md");
+    let alias = root.join("Alias.md");
+    let image = root.join("Photo.png");
+    let image_alias = root.join("Image.md");
+    let file = root.join("Utkast å.md");
+    fs::write(&source, "Saved").unwrap();
+    fs::hard_link(&source, &alias).unwrap();
+    fs::write(&image, APP_ICON).unwrap();
+    fs::hard_link(&image, &image_alias).unwrap();
+    app.tab.document = Document::load(source.clone()).unwrap();
+    app.tab.document.text = "# Ændring {-}\n\n| A | B |\n| --- | --- |\n| 5 | =A1*2 |".into();
+    app.perform(&ctx, Action::CopyMarkdown).unwrap();
+    let Some(egui::OutputCommand::CopyText(text)) = ctx.output_mut(|o| o.commands.pop()) else {
+        panic!()
+    };
+    assert_eq!(text, "# Ændring\n\n| A | B |\n| --- | --- |\n| 5 | 10 |");
+    app.tab.document.text.push_str("\n\n![Image](Photo.png)");
+    for action in [Action::CopyMarkdown, Action::ExportMarkdown] {
+        app.share_markdown(&ctx, action, |_, message| {
+            assert!(!message.is_empty());
+            false
+        })
+        .unwrap();
+        assert!(app.pending.is_none());
+        assert!(ctx.output(|o| {
+            !o.commands
+                .iter()
+                .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(_)))
+        }));
+    }
+    app.share_markdown(&ctx, Action::CopyMarkdown, |_, _| true)
+        .unwrap();
+    let Some(egui::OutputCommand::CopyText(text)) = ctx.output_mut(|o| o.commands.pop()) else {
+        panic!()
+    };
+    let mut finish = |target| {
+        let copy = portable::export(&app.tab.document).unwrap();
+        app.finish_dialog(&ctx, Reply::Markdown(Ok(target), copy), None)
+    };
+    finish(None).unwrap();
+    assert!(!file.exists());
+    for path in [source.clone(), alias, image_alias, root.join("Wrong.pdf")] {
+        assert!(finish(Some(SaveTarget::inspect(path).unwrap())).is_err());
+    }
+    let target = SaveTarget::inspect(file.clone()).unwrap();
+    fs::write(&file, "External change").unwrap();
+    assert!(finish(Some(target)).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "External change");
+    finish(Some(SaveTarget::inspect(file.clone()).unwrap())).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), text);
+    assert_eq!(fs::read_to_string(&source).unwrap(), "Saved");
+    assert_eq!(fs::read(&image).unwrap(), APP_ICON);
+    assert!(app.tab.document.dirty() && app.tab.document.is_original(&source));
+    assert!(app.tab.document.text.contains("=A1*2"));
+    fs::remove_dir_all(root).unwrap();
+}

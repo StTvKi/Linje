@@ -49,6 +49,7 @@ enum Reply {
     ),
     Reviewed(SaveTarget, Vec<u8>),
     Word(std::io::Result<Option<SaveTarget>>, docx::Package),
+    Markdown(std::io::Result<Option<SaveTarget>>, portable::Export),
     DialogFailed,
     Message,
 }
@@ -487,6 +488,23 @@ impl Editor {
                 }
                 return Ok(());
             }
+            Reply::Markdown(result, copy) => {
+                if let Some(target) = result.map_err(|e| e.to_string())? {
+                    let tabs = self
+                        .tabs
+                        .others
+                        .iter()
+                        .filter_map(|tab| tab.document.path.as_deref());
+                    native::export_to(
+                        target,
+                        "md",
+                        copy.sources.iter().map(|p| p.as_path()).chain(tabs),
+                        || Ok(copy.text.into_bytes()),
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                return Ok(());
+            }
             Reply::Reviewed(target, bytes) => return self.export_to(target, bytes),
             Reply::Save(result) => {
                 result
@@ -832,6 +850,37 @@ impl Editor {
         }
     }
 
+    fn share_markdown(
+        &mut self,
+        ctx: &egui::Context,
+        action: Action,
+        confirm: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<(), String> {
+        let doc = &self.tab.document;
+        let copy = portable::export(doc)?;
+        if let Some(message) = copy.warning()
+            && !confirm(
+                tr("Check the Markdown copy", "Kontroller Markdown-kopien"),
+                &message,
+            )
+        {
+            return Ok(());
+        }
+        if action == Action::CopyMarkdown {
+            ctx.copy_text(copy.text);
+            return Ok(());
+        }
+        let (name, directory) = self.save_suggestion();
+        let name = PathBuf::from(name);
+        let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+        let title = tr_format!("{stem} - copy.md", "{stem} - kopi.md");
+        self.ask(ctx, move || {
+            let path = native::markdown_panel(&title, directory.as_deref());
+            Reply::Markdown(path.map(SaveTarget::inspect).transpose(), copy)
+        });
+        Ok(())
+    }
+
     fn perform(&mut self, ctx: &egui::Context, action: Action) -> Result<(), String> {
         if matches!(
             action,
@@ -840,6 +889,7 @@ impl Editor {
                 | Action::ExportPress
                 | Action::ExportDocx
                 | Action::ExportMarkdown
+                | Action::CopyMarkdown
                 | Action::Print
                 | Action::Save
                 | Action::SaveAs
@@ -848,11 +898,10 @@ impl Editor {
             ctx.stop_dragging();
         }
         match action {
-            Action::Suggestions
-            | Action::CopyMarkdown
-            | Action::ExportMarkdown
-            | Action::CopyResult
-            | Action::Example => {}
+            Action::Suggestions | Action::CopyResult | Action::Example => {}
+            Action::CopyMarkdown | Action::ExportMarkdown => {
+                self.share_markdown(ctx, action, native::confirm_output)?;
+            }
             Action::NewTemplate => {
                 self.templates_open = Some(
                     templates::custom(&PRODUCT.directory()).map_err(|error| error.to_string())?,

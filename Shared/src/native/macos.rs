@@ -642,6 +642,14 @@ impl Menu {
                     "",
                     command,
                 );
+                item(
+                    &file,
+                    &handler,
+                    tr("Export Markdown…", "Eksporter Markdown…"),
+                    Action::ExportMarkdown,
+                    "",
+                    command,
+                );
             }
             item(
                 &file,
@@ -735,6 +743,16 @@ impl Menu {
             "c",
             command,
         );
+        if !studio && !tall {
+            item(
+                &edit,
+                &handler,
+                tr("Copy as Markdown", "Kopier som Markdown"),
+                Action::CopyMarkdown,
+                "",
+                command,
+            );
+        }
         item(
             &edit,
             &handler,
@@ -1520,6 +1538,10 @@ pub(crate) fn report_panel(title: &str, directory: Option<&std::path::Path>) -> 
 
 pub fn docx_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
     save_typed_file(title, Some(tr("Export", "Eksporter")), directory, &["docx"])
+}
+
+pub fn markdown_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
+    save_typed_file(title, Some(tr("Export", "Eksporter")), directory, &["md"])
 }
 
 pub fn save_typed_file(

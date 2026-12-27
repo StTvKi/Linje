@@ -551,6 +551,18 @@ fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
                     tr("Editable DOCX file", "Redigerbar DOCX-fil"),
                     Action::ExportDocx,
                 ),
+                (
+                    None,
+                    "Markdown",
+                    tr("MD file with fixed values", "MD-fil med faste verdier"),
+                    Action::ExportMarkdown,
+                ),
+                (
+                    None,
+                    tr("Copy as Markdown", "Kopier som Markdown"),
+                    "",
+                    Action::CopyMarkdown,
+                ),
             ] {
                 if let Some(group) = group {
                     ui.separator();
@@ -1653,6 +1665,11 @@ mod tests {
                 ("PDF/A-2b\nLong-term archiving", Action::ExportArchive),
                 ("PDF/X-4\nProfessional printing", Action::ExportPress),
                 ("Word Document\nEditable DOCX file", Action::ExportDocx),
+                (
+                    "Markdown\nMD file with fixed values",
+                    Action::ExportMarkdown,
+                ),
+                ("Copy as Markdown", Action::CopyMarkdown),
             ] {
                 assert_eq!(test.click(arrow).2, None);
                 let menu = test.render(vec![]).0;

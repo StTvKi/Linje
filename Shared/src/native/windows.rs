@@ -102,7 +102,7 @@ pub fn actions(
     use Action::*;
     let [spelling, previous, next] = spelling_state;
     let available = |a| match a {
-        CopyResult | CopyMarkdown | ExportMarkdown | Example | Suggestions => tall,
+        CopyResult | Example | Suggestions => tall,
         TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall,
         NewTemplate | BatchExport | BatchUpdate | ExportDocx | Spelling | SpellingPrevious
         | SpellingNext | Replace | MarkdownGuide => !tall,
@@ -206,13 +206,13 @@ pub fn actions(
                             tr("Export Word Document…", "Eksporter Word-dokument…"),
                             "",
                         ),
-                        (BatchExport, tr("Batch Export…", "Eksporter flere…"), ""),
-                        (BatchUpdate, tr("Batch Update…", "Oppdater flere…"), ""),
                         (
                             ExportMarkdown,
                             tr("Export Markdown…", "Eksporter Markdown…"),
                             "",
                         ),
+                        (BatchExport, tr("Batch Export…", "Eksporter flere…"), ""),
+                        (BatchUpdate, tr("Batch Update…", "Oppdater flere…"), ""),
                         (Print, tr("Print…", "Skriv ut…"), "Ctrl+P"),
                         (CloseTab, tr("Close Tab", "Lukk fane"), "Ctrl+W"),
                         (
@@ -395,6 +395,12 @@ pub(crate) fn report_panel(title: &str, directory: Option<&std::path::Path>) -> 
 pub fn docx_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
     in_directory(rfd::FileDialog::new().set_file_name(title), directory)
         .add_filter(tr("Word document", "Word-dokument"), &["docx"])
+        .save_file()
+}
+
+pub fn markdown_panel(title: &str, directory: Option<&std::path::Path>) -> Option<PathBuf> {
+    in_directory(rfd::FileDialog::new().set_file_name(title), directory)
+        .add_filter("Markdown", &["md"])
         .save_file()
 }
 

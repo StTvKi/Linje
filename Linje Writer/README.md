@@ -53,6 +53,10 @@ Turn on **Number headings** under **Layout & Export → Document Style**. End a 
 
 Choose **Diagrams → Pie chart** in the development version and enter category names and values. The [diagram editor](help/user-guide.md#insert-a-diagram) also offers visual fields for flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
 
+## Share a Markdown copy
+
+In the development version, choose **File → Export Markdown…** or **Edit → Copy as Markdown** to share the whole current document with fixed table results. The copy keeps LaTeX, Mermaid and image links. Move local images with it. Keep the original for formulas, page settings and Binder metadata. See [Share a Markdown copy](help/user-guide.md#share-a-markdown-copy).
+
 ## Word export
 
 Choose **File → Export Word Document…** or **Word Document** from the arrow beside **Export PDF** in **Layout & Export**. Export a separate `.docx` from the current text and keep the Markdown source. Word lays out the pages again. Check heading styles, page breaks, tables, links, running fields and footnotes before sharing.

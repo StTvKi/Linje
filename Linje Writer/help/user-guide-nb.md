@@ -228,6 +228,14 @@ Velg **Oppdater flere…** for å endre lagrede innstillinger. Lagre og lukk dok
 
 Klikk på den første advarselen i statuslinjen for å gå til teksten eller sideoppsettet. Klikk på antall advarsler eller trykk ⌘4 for å åpne **Dokumentadvarsler** nederst i vinduet. Velg en advarsel for å undersøke den. Listen blir stående mens du retter feil. Bruk **Kopier** for én advarsel, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
 
+## Del en Markdown-kopi
+
+Velg **Fil → Eksporter Markdown…** for å lagre en egen `.md`-fil eller **Rediger → Kopier som Markdown** for å kopiere hele dokumentet til utklippstavlen. Begge valgene finnes også under pilen ved **Eksporter PDF** i **Oppsett og eksport**. Ulagrede endringer blir med, og originalen forblir åpen. Lagre originalen som vanlig for å beholde redigerbare formler og sideoppsett.
+
+Hvis B1 inneholder 5 og C1 inneholder 10, viser kopien `50` i stedet for `=B1*C1`. Les eventuelle varsler før du fortsetter. Beregninger med feil vises som feilkoder. Matematiske uttrykk beholder LaTeX-koden og diagrammer beholder Mermaid-koden. Mottakerens program avgjør hvordan de vises.
+
+Tittelsider med tekst blir til overskrifter og avsnitt. Writer fjerner egne innstillinger, sideskift, overskriftsmarkører, bildebredder og kommentarer om linjeføring i flytskjemaer. Genererte innholdsfortegnelser, automatisk nummerering av overskrifter, topptekst, bunntekst og tilkoblede PDF-forsider utelates. Lokale bilder beholdes som lenker. Ta med bildemappen sammen med kopien. Se gjennom egne kommentarer og lenker før deling.
+
 ## Eksporter et Word-dokument
 
 Åpne **Oppsett og eksport**, klikk på pilen ved **Eksporter PDF** og velg **Word-dokument**. Du kan også velge **Fil → Eksporter Word-dokument…** for å lagre en egen `.docx`-fil. Ulagrede endringer blir med. Lagre Markdown-filen som vanlig for å beholde arbeidet i Linje Writer. Word-filen er en selvstendig kopi.

@@ -505,7 +505,7 @@ fn count_words(text: &str) -> usize {
 // Growing a multi-megabyte index incrementally can leave a large memory
 // footprint after each parse on macOS. Reserve once, including the end offset
 // used when restoring formulas.
-pub(crate) fn character_offsets(text: &str) -> Vec<usize> {
+pub fn character_offsets(text: &str) -> Vec<usize> {
     let mut offsets = Vec::with_capacity(text.chars().count() + 1);
     offsets.extend(text.char_indices().map(|(byte, _)| byte));
     offsets
