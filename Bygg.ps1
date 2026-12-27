@@ -24,6 +24,33 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Program stoppet med feilkode $LASTEXITCODE." }
 }
 
+function Get-RustLicenseFiles {
+    param([string]$CopyrightFile, [string]$LicenseDirectory)
+    # Read the same files that will be packaged. Test-Path alone cannot
+    # distinguish a missing file from an inaccessible one.
+    $path = $LicenseDirectory
+    try {
+        $files = [IO.Directory]::GetFiles($path, '*', [IO.SearchOption]::AllDirectories)
+        foreach ($path in (@($CopyrightFile) + $files)) {
+            $handle = [IO.File]::OpenRead($path)
+            try {
+                if ($handle.ReadByte() -eq -1) { throw "Tom lisensfil: $path" }
+            } finally {
+                $handle.Dispose()
+            }
+        }
+    } catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
+        throw "Tilgang nektet til $path. Kontroller lesetilgang med samme brukerkonto i et vanlig PowerShell-vindu. Se BUILD.md. $($_.Exception.Message)"
+    } catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+        if ($path -eq $CopyrightFile) {
+            throw "Rust-dokumentasjon mangler: $path. Kontroller Rust-installasjonen og rustc."
+        }
+        throw "Rust-lisens mangler: $path. Kontroller rustc og reparer Rust-installasjonen."
+    }
+    if (!$files.Length) { throw "Tom lisensmappe: $LicenseDirectory. Kontroller Rust-installasjonen." }
+    return $files
+}
+
 $noticeTool = $null
 $releaseTool = $null
 Push-Location -LiteralPath $PSScriptRoot
@@ -47,22 +74,9 @@ try {
     $sysroot = & rustc.exe --print sysroot
     if ($LASTEXITCODE -ne 0) { throw 'Kunne ikke finne Rust-installasjonen.' }
     $docs = Join-Path $sysroot 'share\doc\rust'
-    if (-not (Test-Path -LiteralPath (Join-Path $docs 'COPYRIGHT-library.html'))) {
-        throw 'Rust-dokumentasjon mangler. Installer rust-docs og kontroller lisensfilene.'
-    }
-    # Read each license as a file. Copy-Item -Recurse can require additional
-    # access to the source directory on restricted Windows installations.
+    $copyright = Join-Path $docs 'COPYRIGHT-library.html'
     $licenses = Join-Path $docs 'licenses'
-    try {
-        $files = [IO.Directory]::GetFiles($licenses, '*', [IO.SearchOption]::AllDirectories)
-        if (!$files.Length) { throw 'Tom lisensmappe.' }
-        foreach ($source in $files) {
-            $handle = [IO.File]::OpenRead($source)
-            $handle.Dispose()
-        }
-    } catch {
-        throw "Kan ikke lese Rust-lisensene i $licenses. Kontroller lesetilgang og rust-docs i et vanlig terminalvindu. $($_.Exception.Message)"
-    }
+    $files = @(Get-RustLicenseFiles $copyright $licenses)
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (Test-Path -LiteralPath $vswhere) {
         $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -130,7 +144,7 @@ try {
     Copy-Item -LiteralPath $exe -Destination $binary
     Copy-Item -LiteralPath 'LICENSE' -Destination $app
     Invoke-Checked $noticeTool @($Product,$target,(Join-Path $app 'THIRD-PARTY.txt'))
-    Copy-Item -LiteralPath (Join-Path $docs 'COPYRIGHT-library.html') -Destination (Join-Path $app 'Rust-Copyright.html')
+    Copy-Item -LiteralPath $copyright -Destination (Join-Path $app 'Rust-Copyright.html')
     $licenseDest = Join-Path $app 'Rust-Licenses'
     foreach ($source in $files) {
         $copy = Join-Path $licenseDest $source.Substring($licenses.Length + 1)

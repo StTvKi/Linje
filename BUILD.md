@@ -241,11 +241,28 @@ Windows executables are unsigned. The scripts install missing Rust components, c
 
 When launched from PowerShell 7, `BYGG.cmd` clears the inherited `PSModulePath` inside `setlocal` so Windows PowerShell can locate its own modules for both the download check and the build. The parent shell keeps its settings. Both invocations use `RemoteSigned`.
 
-The shared test executable needs its own Common Controls v6 manifest. Keep `Shared/build.rs` in Git and in the source transfer. Before compilation, the script checks read access to the Rust toolchain's license files. It copies and verifies each file and checks the extracted package against the staging directory. If access fails, run the build from a normal PowerShell session with read access to the installed Rust documentation. Keep incomplete test builds out of distribution.
+The shared test executable needs its own Common Controls v6 manifest. Keep `Shared/build.rs` in Git and in the source transfer. Before compilation, the script checks that it can read the Rust copyright notice and the license files. It copies and verifies the licenses and checks the extracted package against the staging directory.
+
+### Rust license checks on Windows
+
+If the script reports **Tilgang nektet**, repeat the read check in a regular PowerShell window under the same account. Use the stable x64 toolchain selected by the build script.
+
+```powershell
+$root = rustc +stable-x86_64-pc-windows-msvc --print sysroot
+if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the Rust toolchain' }
+$docs = Join-Path $root 'share\doc\rust'
+Get-FileHash -LiteralPath (Join-Path $docs 'COPYRIGHT-library.html') -ErrorAction Stop
+Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -ErrorAction Stop |
+    Get-FileHash -ErrorAction Stop
+```
+
+If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
 
 The Windows target is checked with `cargo check` and Clippy from macOS. Earlier builds passed focused preview and process shutdown checks on Windows 11 x64. Run the following checks on Windows before distributing a build. Record the revision, whether the binaries came from a build or an extracted ZIP, and which desktop checks are still pending.
+
+On 27 December 2026, the Windows x64 build report for `develop` (identified by the tester as `dc876cb`) recorded successful startup screenshots and normal exits for all four direct Cargo builds. The packaging run stopped at a denied read of the Rust license directory. A separate test run failed when Writer renamed an escaped note. Repeat the tests and verify the ZIPs, MCP shutdown and desktop interaction on Windows after the fixes.
 
 To test a pushed branch from a Mac with GitHub CLI, run the following in the repository. This uses a GitHub-hosted Windows runner and requires no sign-in on a second computer.
 
