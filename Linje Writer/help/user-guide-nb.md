@@ -158,7 +158,18 @@ Merk tekst på én linje og velg **Lenke** under **Bilder**. Skriv eller lim inn
 
 Velg PNG, JPEG eller WebP. **Kopier til images/ og sett inn…** legger en kopi i mappen images ved det lagrede dokumentet. Angre fjerner lenken og beholder filen. Behold lokale bilder sammen med dokumentet. Last bare eksterne bilder fra adresser du stoler på. Kontroller at bildene er med i forhåndsvisningen før eksport.
 
-Plasser markøren i et element for å åpne det med samme verktøy. Formler bruker dollartegn og diagrammer bruker Mermaid. Rediger koden, kontroller forhåndsvisningen og velg **Oppdater**. Avbryt for å beholde originalen.
+Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det. For diagrammer redigerer du Mermaid-koden og kontrollerer forhåndsvisningen før du velger **Oppdater diagram**.
+
+### Sett inn en formel
+
+1. Velg **Matematikk** til venstre. Velg **I tekst** for å ha formelen i en setning eller **Egen linje** for å vise den separat.
+2. Velg **Brøk** under **Visuell**. Skriv `x+2` i telleren, trykk Tab og skriv `3` i nevneren. Shift+Tab tar deg tilbake.
+3. Hvis du vil ha kvadratroten av telleren, merker du `x+2` og klikker på **Rot**. Du kan også klikke i et tomt felt og velge en mal der.
+4. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. **Oppdater formel** beholder plasseringen.
+
+Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
+
+**Kilde** viser formelen uten dollartegnene rundt. Writer åpner denne visningen når en formel ikke kan vises som redigerbare felt. **Avbryt** lar dokumentet stå uendret. Du kan angre hele innsettingen eller oppdateringen i ett steg.
 
 ## Fotnoter og sluttnoter
 

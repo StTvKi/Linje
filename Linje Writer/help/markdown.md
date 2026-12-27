@@ -129,7 +129,9 @@ With continuous numbering and page-bottom footnotes as the default, the example 
 
 ## Formulas and diagrams
 
-Use the mathematics or diagram menu to start with a live preview. Put the caret in an existing formula or Mermaid block and click the icon with the pencil to reopen it. In these windows, enter only the content inside the dollar signs or code fences.
+Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Check the preview and choose **Insert Formula**. Writer adds the dollar signs. Use **Source** to edit the expression directly.
+
+Choose **Diagrams** to preview Mermaid text without the code fences. To reopen a formula or diagram, place the caret inside it and click the tool with the pencil.
 
 ```text
 $x^2$

@@ -45,6 +45,8 @@ Save a new or recovered file manually first. Auto Save updates an eligible file 
 
 ## Document structure
 
+In the development version, choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. Check the preview and choose **Insert Formula**. The [visual math editor](help/user-guide.md#insert-a-formula) keeps formulas in the existing Markdown notation.
+
 Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.
 
 Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering or `{-toc}` to omit that heading from all contents lists. Use both in either order, as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).

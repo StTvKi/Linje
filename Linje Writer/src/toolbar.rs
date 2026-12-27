@@ -19,39 +19,6 @@ pub enum InsertAction {
 }
 
 const PAGE_BREAK: Insertion = Block("<!-- linje:pagebreak -->\n\n", "", "");
-fn math() -> [(&'static str, Insertion); 9] {
-    [
-        (
-            tr("Inline mathematics", "Formel i tekst"),
-            Inline("$", "x", "$"),
-        ),
-        (
-            tr("Display equation", "Frittstående formel"),
-            Block("$$\n", "x", "\n$$"),
-        ),
-        (tr("Fraction", "Brøk"), Inline(r"$\frac{", "a", "}{b}$")),
-        (
-            tr("Square root", "Kvadratrot"),
-            Inline(r"$\sqrt{", "x", "}$"),
-        ),
-        (tr("Superscript", "Hevet skrift"), Inline("$", "x", "^{2}$")),
-        (tr("Subscript", "Senket skrift"), Inline("$", "x", "_{1}$")),
-        (
-            tr("Summation", "Summering"),
-            Inline(r"$\sum_{i=1}^{n} ", "x_i", "$"),
-        ),
-        ("Integral", Inline(r"$\int_{a}^{b} ", "f(x)", r"\,dx$")),
-        (
-            tr("Matrix", "Matrise"),
-            Block(
-                "$$\n\\begin{pmatrix}",
-                "a",
-                " & b \\\\ c & d\\end{pmatrix}\n$$",
-            ),
-        ),
-    ]
-}
-
 fn diagrams() -> [(&'static str, Insertion); 4] {
     [
         (
@@ -179,13 +146,13 @@ pub fn insert_panel(
                 ),
                 (
                     Icon::Math,
-                    tr("Equations", "Formler"),
+                    tr("Math", "Matematikk"),
                     tr(
-                        "Choose a template and insert an equation",
-                        "Velg en mal og sett inn en formel",
+                        "Insert a formula",
+                        "Sett inn en formel",
                     ),
                     None,
-                    &math()[..],
+                    &[][..],
                 ),
                 (
                     Icon::Diagram,
@@ -250,7 +217,7 @@ pub fn insert_panel(
                     (Icon::Contents, Some(Element::Contents)) => Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse")),
                     (Icon::Table, Some(Element::Table)) => Some(tr("Edit Table", "Rediger tabell")),
                     (Icon::Math, Some(Element::InlineMath | Element::DisplayMath)) => {
-                        Some(tr("Edit Equation", "Rediger formel"))
+                        Some(tr("Edit Formula", "Rediger formel"))
                     }
                     (Icon::Diagram, Some(Element::Diagram)) => {
                         Some(tr("Edit Diagram", "Rediger diagram"))
@@ -266,6 +233,7 @@ pub fn insert_panel(
                     Icon::Contents => Some(InsertAction::Editor(Element::Contents,None)),
                     Icon::Table => Some(InsertAction::Editor(Element::Table, None)),
                     _ if edit.is_some() => active.map(|kind| InsertAction::Editor(kind, None)),
+                    Icon::Math => Some(InsertAction::Editor(Element::InlineMath, None)),
                     _ => insertion.map(InsertAction::Markdown),
                 };
                 let response = if let Some(action) = direct {
@@ -344,14 +312,6 @@ pub fn insert_panel(
                                         Icon::Diagram => {
                                             InsertAction::Editor(Element::Diagram, Some(insertion))
                                         }
-                                        Icon::Math => InsertAction::Editor(
-                                            if matches!(insertion, Block(..)) {
-                                                Element::DisplayMath
-                                            } else {
-                                                Element::InlineMath
-                                            },
-                                            Some(insertion),
-                                        ),
                                         _ => InsertAction::Markdown(insertion),
                                     });
                                     ui.close();
@@ -369,6 +329,7 @@ pub fn insert_panel(
                 } else if matches!(
                     tool,
                     Icon::Table
+                        | Icon::Math
                         | Icon::TitlePage
                         | Icon::Contents
                         | Icon::Image
@@ -414,15 +375,6 @@ mod tests {
         assert!(table[1..].iter().all(|row| matches!(&row.kind,
             markdown::BlockKind::TableRow { header: false, cells, .. } if cells.len() == 2
         )));
-        for &(name, insertion) in &math()[..] {
-            assert!(
-                parse(insertion)
-                    .iter()
-                    .flat_map(|block| &block.spans)
-                    .any(|span| span.math.is_some()),
-                "{name}"
-            );
-        }
         for &(name, insertion) in &diagrams()[..] {
             assert!(parse(insertion)[0].diagram().is_some(), "{name}");
         }
@@ -433,16 +385,10 @@ mod tests {
 
     #[test]
     fn editor_templates_round_trip_as_editable_elements() {
-        for &(name, template) in math().iter().chain(&diagrams()[..]) {
+        for &(name, template) in &diagrams()[..] {
             let mut expected = String::new();
             template.apply(&mut expected, cursors(0..0));
-            let kind = if expected.starts_with("```") {
-                Element::Diagram
-            } else if expected.starts_with("$$") {
-                Element::DisplayMath
-            } else {
-                Element::InlineMath
-            };
+            let kind = Element::Diagram;
             let mut editor = crate::element_editor::Editor::open(
                 kind,
                 Some(template),

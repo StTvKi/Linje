@@ -87,6 +87,8 @@ Kolon til venstre, høyre eller på begge sider av bindestrekene styrer justerin
 
 ## Formler og diagrammer
 
+Velg **Matematikk → Brøk**, skriv `x+2`, trykk Tab og skriv `3`. Kontroller forhåndsvisningen og velg **Sett inn formel**. Writer legger til dollartegnene. Velg **Kilde** for å redigere uttrykket direkte. Sett markøren i en formel eller et diagram og klikk på verktøyet med blyanten for å åpne det igjen.
+
 ```text
 Hastigheten er $v = s/t$.
 

@@ -219,13 +219,24 @@ When moving a reference within a document, cut and paste the marker alone. When 
 
 ## Edit a table, equation or diagram
 
-Place the caret inside a table, a supported equation or a Mermaid block. The matching icon on the left gains a pencil and a highlight. Hover for **Edit Table**, **Edit Equation** or **Edit Diagram**, then click to reopen the element. Move the caret outside the element to insert a new one.
+Place the caret inside a table, a supported equation or a Mermaid block. The matching icon on the left gains a pencil and a highlight. Hover for **Edit Table**, **Edit Formula** or **Edit Diagram**, then click to reopen the element. Move the caret outside the element to insert a new one.
 
 Drag the title or the dotted grip to move an editor within Linje Writer. Drag an edge or corner to resize it. The window remembers its position and size during the session. **Cancel** or Esc leaves the Markdown untouched.
 
-- **Equation Editor** opens from **Equations**. Choose a starting expression and type over the selected example. Select part of the expression and click **Fraction** or **Root** to wrap it. The preview updates as you type. Linje Writer supplies the dollar signs.
+- **Math** opens the **Math Editor**. Choose a template or type an expression and check the live preview.
 - **Diagram Editor** opens from **Diagrams**. Choose a starter, then edit the Mermaid text beside the live preview. Add a step, message, slice or task with the button above the source. Linje Writer supplies the code fences.
 - If the preview reports an error, correct the source before choosing **Insert** or **Update**. Each confirmed change is one document undo step. You can always edit the Markdown directly.
+
+### Insert a formula
+
+1. Choose **Math** on the left. Select **Inline** to keep the formula in a sentence or **Own line** to display it separately.
+2. In **Visual**, choose **Fraction**. Type `x+2` in the numerator, press Tab and type `3` in the denominator. Shift+Tab takes you back.
+3. To put the numerator under a square root, select `x+2` and click **Root**. You can also click an empty field and choose a template there.
+4. Check the preview and choose **Insert Formula**. To edit it later, place the caret inside the formula and click the pencil on **Math**. **Update Formula** keeps its placement.
+
+Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** offers one to four rows and columns. Tab moves across each row. To remove a structure, click in one of its fields and choose **Remove** followed by its name.
+
+**Source** shows the formula without the surrounding dollar signs. Writer opens this view when a formula cannot be shown as editable fields. **Cancel** leaves the document unchanged.
 
 ## Table Editor
 

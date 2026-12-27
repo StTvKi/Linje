@@ -1873,3 +1873,46 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     assert_eq!(editor.tab.document.text, expected);
     assert_eq!(editor.tab.document.settings.notes, saved.settings.notes);
 }
+
+#[test]
+fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Året er ";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    let at = source.chars().count();
+    editor.select_in_document(&ctx, at..at, true);
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
+    click(&mut editor, "Insert a formula");
+    click(&mut editor, "Root");
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("25".into())]);
+    assert_eq!(editor.tab.document.text, source);
+    click(&mut editor, "Insert Formula");
+    let inserted = r"Året er $\sqrt{25}$";
+    assert_eq!(editor.tab.document.text, inserted);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, inserted);
+    editor.layout_document();
+    for apply in [false, true] {
+        editor.select_in_document(&ctx, at + 3..at + 3, true);
+        click(&mut editor, "Edit Formula");
+        accessible_frame(&mut editor, &ctx, vec![]);
+        accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("1".into())]);
+        click(&mut editor, if apply { "Update Formula" } else { "Cancel" });
+        assert_eq!(
+            editor.tab.document.text,
+            if apply {
+                r"Året er $\sqrt{125}$"
+            } else {
+                inserted
+            }
+        );
+    }
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, inserted);
+}

@@ -16,6 +16,7 @@ use eframe::egui::{
 };
 use std::ops::Range;
 
+mod formula;
 pub mod note;
 mod structure;
 
@@ -81,6 +82,14 @@ impl Editor {
                 Some(range),
                 None,
             )?));
+        }
+        if equation && template.is_none() {
+            let raw = if kind == Element::InlineMath {
+                "$$"
+            } else {
+                "$$$$"
+            };
+            return Ok(Self::Graphic(Draft::new(kind, raw, None, None)?));
         }
         let (before, example, after) = match template {
             Some(Insertion::Inline(a, b, c) | Insertion::Block(a, b, c)) => (a, b, c),
@@ -148,6 +157,7 @@ pub struct Draft {
     body: String,
     suffix: String,
     initial: Option<Range<usize>>,
+    formula: Option<Box<formula::Tools>>,
     preview: Option<Result<egui::TextureHandle, String>>,
 }
 
@@ -217,7 +227,7 @@ impl Draft {
         };
         let inner = raw.get(start..end).ok_or(invalid)?;
         let body = inner.trim();
-        if body.is_empty() {
+        if body.is_empty() && (range.is_some() || kind == Element::Diagram) {
             return Err(invalid);
         }
         let start = start + inner.len() - inner.trim_start().len();
@@ -234,6 +244,8 @@ impl Draft {
             prefix: raw[..start].into(),
             suffix: raw[end..].into(),
             body: body.into(),
+            formula: (kind != Element::Diagram)
+                .then(|| Box::new(formula::Tools::new(body, initial.clone()))),
             initial: Some(initial),
             preview: None,
         })
@@ -262,172 +274,94 @@ impl Draft {
         };
         paper::editor_preview(settings, dark, self.kind, &source)
     }
-    fn insert_part(&mut self, ctx: &egui::Context, id: Id, part: &str, placeholder: &str) {
-        let diagram = self.kind == Element::Diagram;
-        writing::edit_with_undo(ctx, id, &mut self.body, |body, before| {
-            let [a, b] = before.sorted_cursors();
-            let byte = |i| body.char_indices().nth(i).map_or(body.len(), |(at, _)| at);
-            let (range, offset) = if diagram {
-                (body.len()..body.len(), body.chars().count())
-            } else {
-                (byte(a.index.0)..byte(b.index.0), a.index.0)
-            };
-            let i = part.rfind(placeholder).unwrap();
-            let at = offset + part[..i].chars().count();
-            let selected = if range.is_empty() {
-                placeholder
-            } else {
-                &body[range.clone()]
-            };
-            let end = at + selected.chars().count();
-            let addition = format!(
-                "{}{}{}",
-                &part[..i],
-                selected,
-                &part[i + placeholder.len()..]
-            );
-            body.replace_range(range, &addition);
-            writing::cursors(at..end)
-        });
-        self.preview = None;
-        ctx.memory_mut(|m| m.request_focus(id));
-    }
-    fn tools(&mut self, ui: &mut Ui, id: Id) {
-        if self.kind != Element::Diagram {
-            for (name, sample, placeholder) in [
-                (tr("Fraction", "Brøk"), r"\frac{a}{b}", "a"),
-                (tr("Root", "Rot"), r"\sqrt{x}", "x"),
-                (tr("Power", "Potens"), "x^{2}", "x"),
-                (tr("Index", "Indeks"), "x_{1}", "x"),
-                ("Sum", r"\sum_{i=1}^{n} x_i", "x_i"),
-                ("Integral", r"\int_{a}^{b} f(x)\,dx", "f(x)"),
-            ] {
-                if ui
-                    .button(name)
-                    .on_hover_text(tr_format!("Insert {sample}", "Sett inn {sample}"))
-                    .clicked()
-                {
-                    self.insert_part(ui.ctx(), id, sample, placeholder);
-                }
-            }
-            return;
-        }
+    fn diagram_tools(&mut self, ui: &mut Ui, id: Id) {
         let Ok(scene) = crate::mermaid::cached(&self.body) else {
             return;
         };
         let (name, sample, placeholder) = continuation(&scene);
         if ui.button(name).on_hover_text(sample.trim()).clicked() {
-            self.insert_part(ui.ctx(), id, &sample, placeholder)
+            writing::edit_with_undo(ui.ctx(), id, &mut self.body, |body, _| {
+                let i = sample.rfind(placeholder).unwrap();
+                let at = body.chars().count() + sample[..i].chars().count();
+                body.push_str(&sample);
+                writing::cursors(at..at + placeholder.chars().count())
+            });
+            self.preview = None;
+            ui.memory_mut(|m| m.request_focus(id));
         }
     }
     fn show(&mut self, ctx: &egui::Context, settings: &Settings) -> Option<bool> {
+        if let Some(mut tools) = self.formula.take() {
+            let done = tools.show(ctx, self, settings);
+            self.formula = Some(tools);
+            return done;
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
             return Some(false);
         }
-        let diagram = self.kind == Element::Diagram;
-        let (title, detail) = match self.kind {
-            Element::Diagram => (tr("Diagram Editor", "Diagramredigering"), "Mermaid"),
-            Element::DisplayMath => (
-                tr("Equation Editor", "Formelredigering"),
-                tr("Display equation", "Frittstående formel"),
-            ),
-            _ => (
-                tr("Equation Editor", "Formelredigering"),
-                tr("Inline mathematics", "Formel i tekst"),
-            ),
-        };
+        let title = tr("Diagram Editor", "Diagramredigering");
         let id = Id::unique(title).with("source");
         let mut done = None;
-        dialog::editor(
-            ctx,
-            title,
-            if diagram {
-                vec2(850., 446.)
-            } else {
-                vec2(660., 336.)
-            },
-            |ui| {
-                dialog::editor_title(ui, title, detail);
-                let dark = ui.visuals().dark_mode;
-                ui.horizontal(|ui| {
-                    ui.set_min_height(ui.spacing().interact_size.y);
-                    self.tools(ui, id);
-                    if diagram {
-                        ui.label(
-                            RichText::new(tr(
-                                "Edit the Mermaid source to update the preview.",
-                                "Rediger Mermaid-koden for å oppdatere forhåndsvisningen.",
-                            ))
-                            .color(crate::secondary_ink(ui))
-                            .size(12.),
-                        );
-                    }
-                });
-                ui.add_space(4.);
-                let height = (ui.available_height() - ui.spacing().interact_size.y - 26.).max(112.);
-                if diagram {
-                    ui.columns(2, |columns| {
-                        self.source(&mut columns[0], height, id);
-                        self.show_preview(&mut columns[1], height, settings, dark);
-                    });
-                } else {
-                    let input_height = (height * 0.36).max(62.);
-                    self.source(ui, input_height, id);
-                    self.show_preview(
-                        ui,
-                        height - input_height - ui.spacing().item_spacing.y,
-                        settings,
-                        dark,
-                    );
-                }
-                ui.add_space(6.);
-                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                    let action = if self.range.is_some() {
-                        tr("Update", "Oppdater")
-                    } else {
-                        tr("Insert", "Sett inn")
-                    };
-                    let noun = if diagram {
-                        "Diagram"
-                    } else {
-                        tr("Equation", "Formel")
-                    };
-                    let valid = matches!(self.preview, Some(Ok(_)));
-                    if ui
-                        .add_enabled(valid, chrome::primary(&format!("{action} {noun}")))
-                        .clicked()
-                    {
-                        done = Some(true)
-                    }
-                    if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                        done = Some(false)
-                    }
-                    let hint = if diagram {
-                        tr(
-                            "Linje Writer adds the Mermaid code fences.",
-                            "Linje Writer legger til kodegjerdet rundt Mermaid-koden.",
-                        )
-                    } else {
-                        tr(
-                            "Select text to wrap it. Linje Writer adds the dollar signs.",
-                            "Merk tekst for å omslutte den. Linje Writer legger til dollartegnene.",
-                        )
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(hint)
-                                .size(12.)
-                                .color(crate::secondary_ink(ui)),
-                        )
-                        .truncate(),
-                    )
-                    .on_hover_text(hint);
-                });
-            },
-        );
+        dialog::editor(ctx, title, vec2(850., 446.), |ui| {
+            dialog::editor_title(ui, title, "Mermaid");
+            let dark = ui.visuals().dark_mode;
+            ui.horizontal(|ui| {
+                ui.set_min_height(ui.spacing().interact_size.y);
+                self.diagram_tools(ui, id);
+                ui.label(
+                    RichText::new(tr(
+                        "Edit the Mermaid source to update the preview.",
+                        "Rediger Mermaid-koden for å oppdatere forhåndsvisningen.",
+                    ))
+                    .color(crate::secondary_ink(ui))
+                    .size(12.),
+                );
+            });
+            ui.add_space(4.);
+            let height = (ui.available_height() - ui.spacing().interact_size.y - 26.).max(112.);
+            ui.columns(2, |columns| {
+                self.source(&mut columns[0], height, id);
+                self.show_preview(&mut columns[1], height, settings, dark);
+            });
+            ui.add_space(6.);
+            done = self.actions(
+                ui,
+                tr(
+                    "Linje Writer adds the Mermaid code fences.",
+                    "Linje Writer legger til kodegjerdet rundt Mermaid-koden.",
+                ),
+            );
+        });
         done
     }
-
+    fn actions(&self, ui: &mut Ui, hint: &str) -> Option<bool> {
+        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = match (self.kind == Element::Diagram, self.range.is_some()) {
+                (true, true) => tr("Update Diagram", "Oppdater diagram"),
+                (true, false) => tr("Insert Diagram", "Sett inn diagram"),
+                (false, true) => tr("Update Formula", "Oppdater formel"),
+                (false, false) => tr("Insert Formula", "Sett inn formel"),
+            };
+            let valid = matches!(self.preview, Some(Ok(_)));
+            if ui.add_enabled(valid, chrome::primary(label)).clicked() {
+                return Some(true);
+            }
+            if ui.button(tr("Cancel", "Avbryt")).clicked() {
+                return Some(false);
+            }
+            ui.add(
+                egui::Label::new(
+                    RichText::new(hint)
+                        .size(12.)
+                        .color(crate::secondary_ink(ui)),
+                )
+                .truncate(),
+            )
+            .on_hover_text(hint);
+            None
+        })
+        .inner
+    }
     fn source(&mut self, ui: &mut Ui, h: f32, id: Id) {
         let ctx = ui.ctx().clone();
         let frame = egui::Frame::new()
