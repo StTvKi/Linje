@@ -124,8 +124,9 @@ impl Tab {
     }
 }
 
+#[derive(Default)]
 pub(super) struct Tabs {
-    pub(super) visible: bool,
+    pub(super) hidden: bool,
     pub(super) others: Vec<Tab>,
     active: usize,
     serial: u64,
@@ -134,7 +135,7 @@ pub(super) struct Tabs {
 
 impl Tabs {
     pub(super) fn toggle(&mut self) {
-        self.visible = !self.visible;
+        self.hidden = !self.hidden;
         self.reveal = true;
     }
 
@@ -153,44 +154,65 @@ impl Tabs {
             self.others.push(tab);
         }
     }
-
-    pub(super) fn new(prefs: &Preferences) -> Self {
-        Self {
-            visible: prefs.open_in_tabs,
-            others: vec![],
-            active: 0,
-            serial: 0,
-            reveal: false,
-        }
-    }
 }
 
 impl Editor {
-    pub(super) fn blank_tab(&self) -> bool {
+    pub(super) fn tab_menu(&self) -> native::TabMenu {
+        let enabled = self.preferences.open_in_tabs;
+        let multiple = !self.tabs.others.is_empty();
+        // Keep existing and recovered documents reachable until the last sibling closes.
+        native::TabMenu {
+            enabled,
+            multiple,
+            visible: if enabled { !self.tabs.hidden } else { multiple },
+        }
+    }
+
+    // A different Writer window can change the preference while this one
+    // is inactive. Refresh on focus and file opens, without polling the disk.
+    pub(super) fn refresh_tab_mode(&mut self) {
+        if self.preferences_error.is_none()
+            && let Some(base) = self
+                .preferences_path
+                .as_deref()
+                .and_then(std::path::Path::parent)
+            && let Ok(saved) = preferences::load::<Preferences>(base)
+            && saved.open_in_tabs != self.preferences.open_in_tabs
+        {
+            self.preferences.open_in_tabs = saved.open_in_tabs;
+            self.tabs.hidden = false;
+            self.saved_preferences = preferences::Snapshot::new(&self.preferences);
+        }
+    }
+
+    pub(super) fn can_reuse_blank(&self) -> bool {
         let doc = &self.tab.document;
-        doc.path.is_none() && doc.text.is_empty() && !doc.dirty()
+        (self.preferences.open_in_tabs || self.tabs.others.is_empty())
+            && doc.path.is_none()
+            && doc.text.is_empty()
+            && !doc.dirty()
+    }
+
+    pub(super) fn load_document(request: WriterWindow) -> Result<Document, String> {
+        match request {
+            WriterWindow::File(path) => Document::load(path).map_err(|e| e.to_string()),
+            WriterWindow::New => Ok(Document::default()),
+            WriterWindow::Template(key) => templates::load(&key),
+        }
     }
 
     pub(super) fn open_document(
         &mut self,
         ctx: &egui::Context,
-        next: Replacement,
+        request: WriterWindow,
     ) -> Result<(), String> {
-        if !self.tabs.visible || (self.blank_tab() && !matches!(next, Replacement::New)) {
-            return self.request_replacement(ctx, next);
+        if self.can_reuse_blank() && !matches!(request, WriterWindow::New) {
+            return self.request_replacement(ctx, Replacement::Open(request));
         }
-        let document = match next {
-            Replacement::Open(path) => Document::load(path).map_err(|e| e.to_string())?,
-            Replacement::New => Document::default(),
-            Replacement::Template(document) => *document,
-            Replacement::Close | Replacement::CloseTab => unreachable!(),
-        };
-        self.add_tab(ctx, document);
-        Ok(())
-    }
-
-    pub(super) fn add_tab(&mut self, ctx: &egui::Context, document: Document) {
-        self.tabs.visible = true;
+        if !self.preferences.open_in_tabs {
+            return (self.open_window)(request).map_err(|e| e.to_string());
+        }
+        let document = Self::load_document(request)?;
         let autosave = self
             .preferences_path
             .as_deref()
@@ -202,6 +224,7 @@ impl Editor {
         let next = Tab::new(document, autosave, &self.preferences, self.tabs.serial);
         self.tabs.others.push(next);
         self.select_tab(ctx, self.tabs.others.len());
+        Ok(())
     }
 
     // Inactive tabs stay in display order, with a gap at the active index.
@@ -359,7 +382,7 @@ impl Editor {
     }
 
     pub(super) fn tab_bar(&mut self, root: &mut egui::Ui) {
-        if !self.tabs.visible {
+        if !self.tab_menu().visible {
             return;
         }
         let ctx = root.ctx().clone();
@@ -371,11 +394,13 @@ impl Editor {
             .show(root, |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.horizontal(|ui| {
-                        new = ui
-                            .button("+")
-                            .on_hover_text(tr("New tab", "Ny fane"))
-                            .clicked();
-                        ui.separator();
+                        if self.preferences.open_in_tabs {
+                            new = ui
+                                .button("+")
+                                .on_hover_text(tr("New tab", "Ny fane"))
+                                .clicked();
+                            ui.separator();
+                        }
                         egui::ScrollArea::horizontal()
                             .id_salt("tab-list")
                             .auto_shrink([false, true])

@@ -41,9 +41,11 @@ Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til sys
 
 ## Dokumentfaner
 
-Slå på **Innstillinger → Filer og faner → Åpne dokumenter i faner** for å vise fanelinjen og beholde dokumentene åpne når du oppretter eller åpner et nytt. Innstillingen er av som standard. En fil fra Finder eller Filutforsker kan åpnes i et urørt, tomt vindu. Er vinduet i bruk og faner slått av, åpnes filen i et nytt vindu.
+Velg **Innstillinger → Filer og faner → Åpne dokumenter i faner** for å åpne nye dokumenter, maler og filer i faner. Når valget er av (standard), får hvert dokument sitt eget vindu. Det gjelder også filer fra Finder eller Filutforsker. Writer kan bruke et urørt, tomt vindu til en fil eller mal.
 
-Velg **Vis → Fanelinje** (⇧⌘T) for å overstyre innstillingen i dette vinduet. Velg **Arkiv → Ny fane** (⌘T) eller **+** for en tom fane. Bytt med Ctrl+Tab og Ctrl+Shift+Tab, også når fanelinjen er skjult. Alle dokumentene forblir åpne når du skjuler fanelinjen. En prikk viser ulagrede endringer.
+Når faner er på, velger du **Arkiv → Ny fane** (⌘T) eller **+** for en tom fane. **Vis → Fanelinje** (⇧⌘T) viser eller skjuler fanelinjen uten å endre hvor dokumenter åpnes. Bytt med Ctrl+Tab og Ctrl+Shift+Tab også når fanelinjen er skjult. En prikk viser ulagrede endringer.
+
+Slår du av faner, har du fortsatt tilgang til de gamle fanene til du lukker dem. Nye dokumenter åpnes i egne vinduer. Når det bare er ett dokument igjen, forsvinner fanelinjen og ⌘W lukker dokumentet.
 
 Velg **Arkiv → Lukk fane** (⌘W) eller klikk på × i fanen. Den siste fanen lukker vinduet. **Arkiv → Lukk vindu** (⇧⌘W) lukker alle faner i vinduet. Hvert dokument har egen autolagring og gjenoppretting. Deling via MCP stopper når du bytter fane.
 

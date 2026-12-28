@@ -355,6 +355,8 @@ const ACTIONS: &[Action] = &[
 
 pub struct Menu {
     _handler: Retained<MenuHandler>,
+    file: Retained<NSMenu>,
+    tabs: std::cell::Cell<Option<super::TabMenu>>,
     view: Retained<NSMenu>,
     spelling: Option<Retained<NSMenu>>,
 }
@@ -1028,6 +1030,8 @@ impl Menu {
 
         let menu = Self {
             _handler: handler,
+            file,
+            tabs: Default::default(),
             view,
             spelling,
         };
@@ -1049,6 +1053,26 @@ impl Menu {
         if let Some(item) = self.view.itemWithTag(action as isize) {
             item.setState(isize::from(selected));
         }
+    }
+
+    pub fn sync_tabs(&self, tabs: super::TabMenu) {
+        if self.tabs.replace(Some(tabs)) == Some(tabs) {
+            return;
+        }
+        for (menu, action) in [
+            (&self.file, Action::NewTab),
+            (&self.view, Action::TabBar),
+            (&self.view, Action::PreviousTab),
+            (&self.view, Action::NextTab),
+        ] {
+            if let Some(item) = menu.itemWithTag(action as isize) {
+                item.setHidden(!tabs.allows(action));
+            }
+        }
+        if let Some(item) = self.file.itemWithTag(Action::CloseTab as isize) {
+            item.setTitle(&NSString::from_str(tabs.close_label()));
+        }
+        self.check_view(Action::TabBar, tabs.visible);
     }
 
     pub fn sync_spelling(&self, active: bool, previous: bool, next: bool) {

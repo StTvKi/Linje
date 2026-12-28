@@ -25,13 +25,13 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 ## Set up a writing session
 
-Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. With tabs off, opening a file from the system reuses an untouched blank window or opens another window. Hiding the tab bar leaves its documents open.
+Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. The status bar always shows the word count.
 
 For English menus and Norwegian spelling and callout titles, keep the display language in English and choose **Norsk bokmål** under **Layout & Export → Advanced Settings → Document language**. In the source, keep tags such as `[!TIP]` in English. Use **Tools** and **Outline** independently. **Fit** follows the window, while a percentage stays fixed.
 
 ## Working with files
 
-Enable **Open documents in tabs** in Settings or use **View → Tab Bar** for the current window. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
+Enable **Open documents in tabs** in Settings to use tabs. **View → Tab Bar** controls visibility while tabs are enabled. With tabs off, each new document gets a separate window. A file or template can reuse an untouched blank window. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
 
 Choose **Notes** to insert a note. Place the caret in a note or reference and click the pencil on **Notes** to rename or move it. In **Notes → Note Settings…**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
 

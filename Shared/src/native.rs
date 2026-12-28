@@ -70,6 +70,31 @@ pub enum Action {
     Diagnostics,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct TabMenu {
+    pub enabled: bool,
+    pub visible: bool,
+    pub multiple: bool,
+}
+
+impl TabMenu {
+    pub fn allows(self, action: Action) -> bool {
+        match action {
+            Action::NewTab | Action::TabBar => self.enabled,
+            Action::NextTab | Action::PreviousTab => self.multiple,
+            _ => true,
+        }
+    }
+
+    fn close_label(self) -> &'static str {
+        if self.enabled || self.multiple {
+            tr("Close Tab", "Lukk fane")
+        } else {
+            tr("Close Document", "Lukk dokument")
+        }
+    }
+}
+
 // Binder reuses native commands for editor actions it does not offer.
 pub const STUDIO_PROJECT_FROM_FOLDER: Action = Action::CopyMarkdown;
 pub const STUDIO_LIBRARY: Action = Action::CopyResult;

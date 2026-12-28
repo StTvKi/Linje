@@ -15,6 +15,7 @@ use tabs::{Tab, Tabs};
 
 use crate::autosave::Autosave;
 use crate::preview::{PageView, PreviewMovement, ScrollSync};
+use companion::WriterWindow;
 use desktop::may_replace;
 use document::Document;
 use eframe::egui::{
@@ -28,12 +29,9 @@ use paper::Paper;
 use preferences::Preferences;
 const DATE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const LAYOUT_DELAY: Duration = Duration::from_millis(180);
-type OpenWindow = fn(&std::path::Path) -> std::io::Result<()>;
 
 enum Replacement {
-    New,
-    Open(PathBuf),
-    Template(Box<Document>),
+    Open(WriterWindow),
     CloseTab,
     Close,
 }
@@ -67,6 +65,7 @@ struct PendingDialog {
 pub(crate) struct Editor {
     tab: Tab,
     tabs: Tabs,
+    open_window: fn(WriterWindow) -> std::io::Result<()>,
     live: ark_desktop::mcp::live::Live,
     pending: Option<PendingDialog>,
     window: window::Window<Replacement>,
@@ -156,7 +155,7 @@ impl Editor {
         let preferences_path = app_support
             .as_ref()
             .map(|directory| directory.join("Settings.json"));
-        let (preferences, preferences_error) =
+        let (mut preferences, preferences_error) =
             match app_support.as_deref().map(preferences::load::<Preferences>) {
                 Some(Ok(preferences)) => (preferences, None),
                 Some(Err(error)) => (
@@ -169,7 +168,8 @@ impl Editor {
                 None => (Preferences::default(), None),
             };
         preferences.locale.install();
-        let (autosave, restored) = if std::env::var_os("LINJE_SEPARATE_WINDOW").is_some() {
+        let separate = std::env::var_os("LINJE_SEPARATE_WINDOW").is_some();
+        let (autosave, restored) = if separate {
             (
                 app_support
                     .as_ref()
@@ -193,7 +193,7 @@ impl Editor {
             Ok(None) => (None, None),
             Err(error) => (None, Some(tr_format!("Could not start recovery. {error}", "Kunne ikke starte gjenoppretting. {error}"))),
         };
-        let message = match migration {
+        let mut message = match migration {
             Some(error) => Some(tr_format!(
                 "{} Could not import all previous settings or templates. {error}",
                 "{} Kunne ikke importere alle tidligere innstillinger eller maler. {error}",
@@ -201,24 +201,32 @@ impl Editor {
             )),
             None => message,
         };
-        let document = restored_document.unwrap_or_default();
+        let mut document = restored_document.unwrap_or_default();
+        if screenshot.is_none()
+            && separate
+            && let Some(key) = std::env::var_os("LINJE_TEMPLATE")
+        {
+            match templates::load(&key) {
+                Ok(template) => document = template,
+                Err(error) => message = Some(error),
+            }
+        }
         chrome::apply_appearance(ctx, preferences.dark, preferences.system_theme);
         fonts::install_fonts(ctx);
         let tab = Tab::new(document, autosave, &preferences, 0);
-        let mut tabs = Tabs::new(&preferences);
+        let mut tabs = Tabs::default();
         // A multi-file capture must stay in its isolated window.
         if screenshot.is_some() && files.len() > 1 {
-            tabs.visible = true;
+            preferences.open_in_tabs = true;
         }
-        let mut message = message;
         if message.is_some() && tab.document.dirty() {
             tabs.restore_remaining(app_support.as_deref(), &preferences);
             if !tabs.others.is_empty()
                 && let Some(message) = &mut message
             {
                 message.push_str(&tr_format!(
-                    " Recovered {} documents. Choose View → Tab Bar to see them.",
-                    " Gjenopprettet {} dokumenter. Velg Vis → Fanelinje for å se dem.",
+                    " Recovered {} documents. You can review them in the tab bar.",
+                    " Gjenopprettet {} dokumenter. Du finner dem på fanelinjen.",
                     tabs.others.len() + 1
                 ));
             }
@@ -226,6 +234,7 @@ impl Editor {
         Self {
             tab,
             tabs,
+            open_window: companion::linje_window,
             live: Default::default(),
             pending: None,
             window: window::Window::new(ctx, PRODUCT, screenshot, files),
@@ -887,6 +896,9 @@ impl Editor {
     }
 
     fn perform(&mut self, ctx: &egui::Context, action: Action) -> Result<(), String> {
+        if !self.tab_menu().allows(action) {
+            return Ok(());
+        }
         if matches!(
             action,
             Action::Export
@@ -913,8 +925,7 @@ impl Editor {
                 );
                 ctx.memory_mut(|memory| memory.stop_text_input());
             }
-            Action::New => self.open_document(ctx, Replacement::New)?,
-            Action::NewTab => self.add_tab(ctx, Document::default()),
+            Action::New | Action::NewTab => self.open_document(ctx, WriterWindow::New)?,
             Action::TabBar => self.tabs.toggle(),
             Action::CloseTab => self.request_replacement(ctx, Replacement::CloseTab)?,
             Action::NextTab | Action::PreviousTab => {
@@ -1037,15 +1048,7 @@ impl Editor {
     }
 
     fn open(&mut self, ctx: &egui::Context, path: PathBuf) -> Result<(), String> {
-        self.open_path(ctx, path, None)
-    }
-
-    fn open_path(
-        &mut self,
-        ctx: &egui::Context,
-        path: PathBuf,
-        new_window: Option<OpenWindow>,
-    ) -> Result<(), String> {
+        self.refresh_tab_mode();
         let resolved = path.canonicalize().map_err(|e| e.to_string())?;
 
         if is_tall(&resolved) {
@@ -1061,13 +1064,7 @@ impl Editor {
             }
             return Ok(());
         }
-        if !self.tabs.visible
-            && !self.blank_tab()
-            && let Some(open) = new_window
-        {
-            return open(&resolved).map_err(|e| e.to_string());
-        }
-        self.open_document(ctx, Replacement::Open(resolved))
+        self.open_document(ctx, WriterWindow::File(resolved))
     }
     fn request_replacement(
         &mut self,
@@ -1119,14 +1116,12 @@ impl Editor {
         match next {
             Replacement::CloseTab => return self.close_current(ctx),
             Replacement::Close => return self.close_window(ctx),
-            Replacement::New => self.replace_document(ctx, Document::default())?,
-            Replacement::Template(document) => {
-                self.replace_document(ctx, *document)?;
-                self.tab.split = true;
-            }
-            Replacement::Open(path) => {
-                let replacement = Document::load(path).map_err(|error| error.to_string())?;
-                self.replace_document(ctx, replacement)?;
+            Replacement::Open(request) => {
+                let template = matches!(request, WriterWindow::Template(_));
+                self.replace_document(ctx, Self::load_document(request)?)?;
+                if template {
+                    self.tab.split = true;
+                }
             }
         }
         self.window.focus_editor = true;
@@ -1792,7 +1787,7 @@ impl Editor {
 
     fn apply_preferences(&mut self, ctx: &egui::Context, previous: Preferences) {
         if self.preferences.open_in_tabs != previous.open_in_tabs {
-            self.tabs.visible = self.preferences.open_in_tabs;
+            self.tabs.hidden = false;
         }
         for tab in &mut self.tabs.others {
             if self.preferences.auto_save != previous.auto_save {
@@ -1891,6 +1886,9 @@ impl eframe::App for Editor {
             return;
         }
 
+        if ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))) {
+            self.refresh_tab_mode();
+        }
         if self.pending.is_none()
             && !self.window.pending()
             && !self.preferences_open
@@ -1942,7 +1940,7 @@ impl eframe::App for Editor {
             .filter(|review| review.ready(self.tab.source_revision));
         #[cfg(windows)]
         {
-            self.window.checked_view_item = self.tabs.visible.then_some(Action::TabBar);
+            self.window.tab_menu = self.tab_menu();
         }
         let (actions, close_requested) = self.window.actions(
             root,
@@ -2052,7 +2050,7 @@ impl eframe::App for Editor {
         #[cfg(target_os = "macos")]
         if let Some(menu) = &self.window.menu {
             menu.sync(self.tab.split, self.page_layout_open);
-            menu.check_view(Action::TabBar, self.tabs.visible);
+            menu.sync_tabs(self.tab_menu());
             let ready = self
                 .tab
                 .spelling
@@ -2085,9 +2083,9 @@ impl eframe::App for Editor {
         self.show_message(ctx);
         #[cfg(windows)]
         self.window
-            .accept_external_files(ctx, self.tabs.visible || self.blank_tab());
+            .accept_external_files(ctx, self.preferences.open_in_tabs || self.can_reuse_blank());
         if let Some(path) = self.window.next_file(ctx, self.modal())
-            && let Err(error) = self.open_path(ctx, path, Some(companion::linje_window))
+            && let Err(error) = self.open(ctx, path)
         {
             self.error = Some(error);
         }

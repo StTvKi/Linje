@@ -39,9 +39,11 @@ Choose a **Default folder** or use **Reset** to return to the system default. Yo
 
 ## Document tabs
 
-Turn on **Settings → Files and tabs → Open documents in tabs** to show the tab bar and keep each document open when creating or opening another. The setting is off by default. A file opened from Finder or File Explorer can use an untouched blank window. If the current document is in use and tabs are off, the file opens in another window.
+Choose **Settings → Files and tabs → Open documents in tabs** to open new documents, templates and files in tabs. With this setting off (the default), each document opens in its own window. This also applies to files opened from Finder or File Explorer. Writer can reuse an untouched blank window for a file or template.
 
-Choose **View → Tab Bar** (⇧⌘T) to override the setting for this window. **File → New Tab** (⌘T) or **+** opens a blank tab. Switch with Ctrl+Tab and Ctrl+Shift+Tab, even when the bar is hidden. Hiding the bar keeps all documents open. The dot marks unsaved changes.
+With tabs on, choose **File → New Tab** (⌘T) or **+** for a blank tab. **View → Tab Bar** (⇧⌘T) shows or hides the bar without changing where documents open. Switch with Ctrl+Tab and Ctrl+Shift+Tab even when the bar is hidden. A dot marks unsaved changes.
+
+If you turn tabs off, existing tabs stay accessible until you close them. New documents open in separate windows. When only one document remains, the tab bar disappears and ⌘W closes the document.
 
 Choose **File → Close Tab** (⌘W) or click the × on the tab. Closing the last tab closes the window. Auto Save and recovery work separately for each document. Sharing via MCP stops when you switch tabs.
 

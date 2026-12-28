@@ -51,14 +51,28 @@ pub fn open_writer(app: &Path, file: &Path) -> bool {
     }
 }
 
-/// A Finder open event may arrive in an occupied single-document window.
-pub fn linje_window(path: &std::path::Path) -> io::Result<()> {
-    let executable = std::env::current_exe()?;
-    let path = path.canonicalize()?;
-    let mut child = std::process::Command::new(executable)
+pub enum WriterWindow {
+    New,
+    File(PathBuf),
+    Template(std::ffi::OsString),
+}
+
+/// Start another Writer process without forwarding back to the active window.
+pub fn linje_window(request: WriterWindow) -> io::Result<()> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command
         .env("LINJE_SEPARATE_WINDOW", "1")
-        .arg(path)
-        .spawn()?;
+        .env_remove("LINJE_TEMPLATE");
+    match request {
+        WriterWindow::New => {}
+        WriterWindow::File(path) => {
+            command.arg(path.canonicalize()?);
+        }
+        WriterWindow::Template(key) => {
+            command.env("LINJE_TEMPLATE", key);
+        }
+    }
+    let mut child = command.spawn()?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });

@@ -13,11 +13,13 @@ impl Editor {
                     dialog::body_frame()
                         .show(ui, |ui| {
                             chrome::section(ui, tr("Built-in Templates", "Innebygde maler"));
-                            for template in templates::Template::ALL {
+                            for (index, template) in
+                                templates::Template::ALL.into_iter().enumerate()
+                            {
                                 let label =
                                     format!("{}  ·  {}", template.name(), template.style().label());
                                 if chrome::menu_row(ui, &label).clicked() {
-                                    return Some(Ok(template.document()));
+                                    return Some(index.to_string().into());
                                 }
                             }
                             if !list.is_empty() {
@@ -27,12 +29,7 @@ impl Editor {
                                     let title =
                                         path.file_stem().unwrap_or_default().to_string_lossy();
                                     if chrome::menu_row(ui, &title).clicked() {
-                                        return Some(Document::load(path.clone()).map(|doc| {
-                                            Document::from_template(
-                                                doc.settings_with_absolute_cover(),
-                                                doc.text,
-                                            )
-                                        }));
+                                        return Some(path.as_os_str().to_owned());
                                     }
                                 }
                             }
@@ -45,19 +42,9 @@ impl Editor {
             if modal.inner.0 || modal.should_close() {
                 self.templates_open = None;
             }
-            if let Some(result) = modal.inner.1 {
+            if let Some(key) = modal.inner.1 {
                 self.templates_open = None;
-                let result = result
-                    .map_err(|error| {
-                        tr_format!(
-                            "Could not open the template. {error}",
-                            "Kunne ikke åpne malen. {error}"
-                        )
-                    })
-                    .and_then(|document| {
-                        self.open_document(ctx, Replacement::Template(Box::new(document)))
-                    });
-                if let Err(error) = result {
+                if let Err(error) = self.open_document(ctx, WriterWindow::Template(key)) {
                     self.error = Some(error);
                 }
             }

@@ -47,6 +47,8 @@ pub struct Window<R> {
     #[cfg(windows)]
     pub checked_view_item: Option<Action>,
     #[cfg(windows)]
+    pub tab_menu: native::TabMenu,
+    #[cfg(windows)]
     receiver: Option<native::OpenFiles>,
     #[cfg(target_os = "macos")]
     pub menu: Option<native::Menu>,
@@ -75,6 +77,8 @@ impl<R> Window<R> {
             focus_editor: true,
             #[cfg(windows)]
             checked_view_item: None,
+            #[cfg(windows)]
+            tab_menu: Default::default(),
             #[cfg(windows)]
             receiver: None,
             #[cfg(target_os = "macos")]
@@ -144,7 +148,7 @@ impl<R> Window<R> {
                 _layout,
                 self.product == Product::Tall,
                 _spelling,
-                self.checked_view_item,
+                (self.checked_view_item, self.tab_menu),
             )
         };
         let mut close = ctx.input(|i| i.viewport().close_requested());

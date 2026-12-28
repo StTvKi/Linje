@@ -96,14 +96,14 @@ pub fn actions(
     layout: bool,
     tall: bool,
     spelling_state: [bool; 3],
-    checked_view_item: Option<Action>,
+    (checked_view_item, tabs): (Option<Action>, super::TabMenu),
 ) -> Vec<Action> {
     let ctx = &root.ctx().clone();
     use Action::*;
     let [spelling, previous, next] = spelling_state;
     let available = |a| match a {
         CopyResult | Example | Suggestions => tall,
-        TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall,
+        TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall && tabs.allows(a),
         NewTemplate | BatchExport | BatchUpdate | ExportDocx | Spelling | SpellingPrevious
         | SpellingNext | Replace | MarkdownGuide => !tall,
         _ => true,
@@ -152,7 +152,8 @@ pub fn actions(
                                 Split => split,
                                 PageLayout => layout,
                                 Spelling => spelling,
-                                Suggestions | TabBar => checked_view_item == Some(action),
+                                Suggestions => checked_view_item == Some(action),
+                                TabBar => tabs.visible,
                                 _ => false,
                             };
                             let available = match action {
@@ -214,7 +215,7 @@ pub fn actions(
                         (BatchExport, tr("Batch Export…", "Eksporter flere…"), ""),
                         (BatchUpdate, tr("Batch Update…", "Oppdater flere…"), ""),
                         (Print, tr("Print…", "Skriv ut…"), "Ctrl+P"),
-                        (CloseTab, tr("Close Tab", "Lukk fane"), "Ctrl+W"),
+                        (CloseTab, tabs.close_label(), "Ctrl+W"),
                         (
                             Close,
                             tr("Close Window", "Lukk vindu"),
@@ -922,10 +923,21 @@ mod tests {
             };
             let mut result = vec![];
             let _ = crate::desktop::test_frame(&ctx, raw, |root| {
-                result = actions(root, enabled, true, false, false, [false; 3], None);
+                result = actions(
+                    root,
+                    enabled,
+                    true,
+                    false,
+                    false,
+                    [false; 3],
+                    Default::default(),
+                );
             });
             result
         };
+        assert!(dispatch(Key::T, ctrl, true).is_empty());
+        assert!(dispatch(Key::T, ctrl | Modifiers::SHIFT, true).is_empty());
+        assert_eq!(dispatch(Key::W, ctrl, true), [Action::CloseTab]);
         assert_eq!(dispatch(Key::S, ctrl, true), [Action::Save]);
         assert_eq!(
             dispatch(Key::S, ctrl | Modifiers::SHIFT, true),

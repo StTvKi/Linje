@@ -195,6 +195,30 @@ The pilot group waited three minutes less at the median. Record any changes in s
 [^sample]: Replace these example values with your data and cite the collection period and inclusion criteria here.
 "#;
 
+/// A built-in index or an absolute custom path can be passed to a new window
+/// without copying the template contents into the process environment.
+pub fn load(key: &std::ffi::OsStr) -> Result<Document, String> {
+    if let Some(template) = key
+        .to_str()
+        .and_then(|s| s.parse::<usize>().ok())
+        .and_then(|i| Template::ALL.get(i))
+    {
+        return Ok(template.document());
+    }
+    let path = PathBuf::from(key);
+    if !path.is_absolute() {
+        return Err(tr("Unknown template.", "Ukjent mal.").into());
+    }
+    Document::load(path)
+        .map(|doc| Document::from_template(doc.settings_with_absolute_cover(), doc.text))
+        .map_err(|error| {
+            crate::locale::tr_format!(
+                "Could not open the template. {error}",
+                "Kunne ikke åpne malen. {error}"
+            )
+        })
+}
+
 pub fn custom(support: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(support.join("Templates")) {
         Ok(entries) => entries,

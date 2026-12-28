@@ -132,11 +132,14 @@ pub struct SettingsAction {
 impl Preferences {
     fn editor(&mut self, ui: &mut egui::Ui) {
         section(ui, tr("Editor", "Redigering"));
-        editor_text_size(ui, &mut self.editor_size);
-        ui.checkbox(
-            &mut self.line_numbers,
-            tr("Show line numbers", "Vis linjenumre"),
-        );
+        ui.horizontal_wrapped(|ui| {
+            editor_text_size(ui, &mut self.editor_size);
+            ui.add_space(12.);
+            ui.checkbox(
+                &mut self.line_numbers,
+                tr("Show line numbers", "Vis linjenumre"),
+            );
+        });
     }
 
     fn files(&mut self, ui: &mut egui::Ui) -> bool {
@@ -148,8 +151,8 @@ impl Preferences {
                 tr("Open documents in tabs", "Åpne dokumenter i faner"),
             )
             .on_hover_text(tr(
-                "You can also toggle the tab bar in View.",
-                "Du kan også slå fanelinjen av og på i Vis-menyen.",
+                "When off, new documents open in separate windows. Existing tabs stay open.",
+                "Når valget er av, åpnes nye dokumenter i egne vinduer. Åpne faner beholdes.",
             ));
             ui.checkbox(&mut self.auto_save, tr("Auto Save", "Autolagring"))
                 .on_hover_text(auto_save_hint());

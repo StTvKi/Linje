@@ -907,15 +907,20 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
     frame(&mut app, vec![paste("!"), undo(true)]);
     frame(&mut app, vec![]);
     assert_eq!(app.tab.document.text, "# Ø!");
-    app.request_replacement(&ctx, Replacement::New).unwrap();
+    app.request_replacement(&ctx, Replacement::Open(WriterWindow::New))
+        .unwrap();
     assert!(!draft.exists() && app.tab.document.text.is_empty());
     assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø!");
     app.open(&ctx, file.clone()).unwrap();
     app.preferences.auto_save = false;
     frame(&mut app, vec![paste("edit")]);
     assert!(draft.exists());
-    app.apply_choice(&ctx, Replacement::New, UnsavedChoice::Discard)
-        .unwrap();
+    app.apply_choice(
+        &ctx,
+        Replacement::Open(WriterWindow::New),
+        UnsavedChoice::Discard,
+    )
+    .unwrap();
     assert!(!draft.exists() && !app.tab.document.dirty());
     assert_eq!(Document::load(file).unwrap().text, "# Ø!");
     drop(app);
@@ -1346,8 +1351,13 @@ fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
     fs::write(&original, "another edit").unwrap();
     let stale = file_io::revision(&original).unwrap();
     fs::write(&original, "latest").unwrap();
-    let mut answer =
-        |choice| app.finish_dialog(&ctx, Reply::Conflict(Ok(choice)), Some(Replacement::New));
+    let mut answer = |choice| {
+        app.finish_dialog(
+            &ctx,
+            Reply::Conflict(Ok(choice)),
+            Some(Replacement::Open(WriterWindow::New)),
+        )
+    };
     answer(ExternalChoice::Cancel).unwrap();
     let error = answer(ExternalChoice::Overwrite(stale)).unwrap_err();
     assert!(!error.contains("local recovery draft"));
@@ -1357,7 +1367,7 @@ fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
     app.finish_dialog(
         &ctx,
         Reply::Conflict(Ok(ExternalChoice::Overwrite(current))),
-        Some(Replacement::New),
+        Some(Replacement::Open(WriterWindow::New)),
     )
     .unwrap();
     assert_eq!(fs::read_to_string(&original).unwrap(), "local");
@@ -1612,11 +1622,12 @@ fn tabs_restore_each_documents_cursor_history_and_zoom() {
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     let frame = |app: &mut Editor, events| accessible_frame(app, &ctx, events);
     frame(&mut app, vec![]);
-    assert!(!app.tabs.visible);
+    assert!(!app.tab_menu().visible);
+    app.preferences.open_in_tabs = true;
     frame(&mut app, vec![egui::Event::Paste("A ø".into())]);
     app.tab.view.zoom = toolbar::Zoom::Fixed(1.25);
     app.perform(&ctx, Action::NewTab).unwrap();
-    assert!(app.tabs.visible && !app.preferences.open_in_tabs);
+    assert!(app.tab_menu().visible && app.preferences.open_in_tabs);
     frame(&mut app, vec![]);
     frame(&mut app, vec![egui::Event::Paste("B".into())]);
     app.perform(&ctx, Action::PreviousTab).unwrap();
@@ -1626,7 +1637,7 @@ fn tabs_restore_each_documents_cursor_history_and_zoom() {
     frame(&mut app, vec![history_shortcut(false)]);
     assert_eq!(app.tab.document.text, "");
     app.perform(&ctx, Action::TabBar).unwrap();
-    assert!(!app.tabs.visible);
+    assert!(!app.tab_menu().visible);
     app.perform(&ctx, Action::NextTab).unwrap();
     assert_eq!(app.tab.document.text, "B");
     app.apply_choice(&ctx, Replacement::CloseTab, UnsavedChoice::Cancel)
@@ -1656,27 +1667,28 @@ fn tabs_open_external_documents_once_and_protect_background_edits() {
     app.preferences.auto_save = false;
     app.preferences.open_in_tabs = true;
     app.apply_preferences(&ctx, old);
-    assert!(app.tabs.visible);
+    assert!(app.tab_menu().visible);
     assert!(
         preferences::load::<Preferences>(&root)
             .unwrap()
             .open_in_tabs
     );
-    app.open_path(&ctx, a.clone(), Some(|_| panic!("Unexpected window")))
-        .unwrap();
+    app.open_window = |_| panic!("Unexpected window");
+    app.open(&ctx, a.clone()).unwrap();
     assert!(app.tabs.others.is_empty());
     app.tab.document.text.push('1');
     app.document_changed(true);
-    app.open_path(&ctx, b.clone(), Some(|_| panic!("Unexpected window")))
-        .unwrap();
+    app.perform(&ctx, Action::TabBar).unwrap();
+    assert!(!app.tab_menu().visible);
+    app.open(&ctx, b.clone()).unwrap();
+    assert!(!app.tab_menu().visible);
     app.tab.document.text.push('2');
     app.document_changed(true);
     assert!(
         app.save_to(a.clone(), file_io::destination(&a).unwrap())
             .is_err()
     );
-    app.open_path(&ctx, a.clone(), Some(|_| panic!("Unexpected window")))
-        .unwrap();
+    app.open(&ctx, a.clone()).unwrap();
     assert_eq!(app.tab.document.text, "A1");
     assert_eq!(app.tabs.others.len(), 1);
     assert!(app.open(&ctx, root.join("Missing.md")).is_err());
@@ -1685,7 +1697,7 @@ fn tabs_open_external_documents_once_and_protect_background_edits() {
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "B");
     drop(app);
     let (first, doc) = Autosave::open(Some(&root), Recovery::restore);
-    let mut tabs = Tabs::new(&Preferences::default());
+    let mut tabs = Tabs::default();
     tabs.restore_remaining(Some(&root), &Preferences::default());
     let mut drafts = vec![doc.unwrap().unwrap().text];
     drafts.extend(tabs.others.iter().map(|t| t.document.text.clone()));
@@ -1706,25 +1718,31 @@ fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
     std::fs::write(&a, "Først").unwrap();
     std::fs::write(&b, "Andre").unwrap();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.open_path(&ctx, a.clone(), Some(|_| panic!("Reuse blank")))
-        .unwrap();
+    app.open_window = |_| panic!("Unexpected window");
+    app.open(&ctx, a.clone()).unwrap();
     app.tab.document.text.push('!');
     app.document_changed(true);
-    app.open_path(&ctx, a.clone(), Some(|_| panic!("Already open")))
-        .unwrap();
-    let err = app
-        .open_path(
-            &ctx,
-            b,
-            Some(|p| {
-                assert_eq!(p.file_name().unwrap(), "Andre.md");
-                Err(std::io::Error::other("Launch failed"))
-            }),
-        )
-        .unwrap_err();
+    app.open(&ctx, a.clone()).unwrap();
+    app.open_window = |request| {
+        let WriterWindow::File(p) = request else {
+            panic!()
+        };
+        assert_eq!(p.file_name().unwrap(), "Andre.md");
+        Err(std::io::Error::other("Launch failed"))
+    };
+    app.perform(&ctx, Action::TabBar).unwrap();
+    app.perform(&ctx, Action::NewTab).unwrap();
+    assert!(!app.tab_menu().visible && app.tabs.others.is_empty());
+    let err = app.open(&ctx, b.clone()).unwrap_err();
     assert_eq!(err, "Launch failed");
+    assert_eq!(
+        app.finish_dialog(&ctx, Reply::Open(Some(b)), None)
+            .unwrap_err(),
+        err
+    );
     assert!(app.tabs.others.is_empty() && !app.window.pending());
     assert_eq!(app.tab.document.text, "Først!");
+    app.preferences.open_in_tabs = true;
     app.perform(&ctx, Action::NewTab).unwrap();
     app.tab.document.text = "Hold meg åpen".into();
     app.document_changed(true);
@@ -1755,6 +1773,7 @@ fn tabs_keep_display_order_when_switching_across_multiple_documents() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.preferences.open_in_tabs = true;
     for _ in 0..5 {
         app.perform(&ctx, Action::NewTab).unwrap();
     }
@@ -2186,4 +2205,76 @@ fn settings_explain_sharing_and_keep_word_count_in_the_status_bar() {
         assert_eq!(has_text("Save first."), !saved);
         assert!(has_text("ask your MCP client"));
     }
+}
+
+#[test]
+fn tabs_off_preserves_existing_documents_and_routes_new_work_to_windows() {
+    let ctx = egui::Context::default();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.preferences.open_in_tabs = true;
+    app.tab.document.text = "Ulagret".into();
+    app.perform(&ctx, Action::New).unwrap();
+    app.perform(&ctx, Action::TabBar).unwrap();
+    let old = app.preferences.clone();
+    app.preferences.open_in_tabs = false;
+    app.apply_preferences(&ctx, old);
+    assert!(app.tab_menu().visible && !app.can_reuse_blank());
+    app.open_window = |request| match request {
+        WriterWindow::New => Err(std::io::Error::other("new window")),
+        WriterWindow::Template(_) => Err(std::io::Error::other("template window")),
+        WriterWindow::File(_) => panic!(),
+    };
+    for action in [Action::TabBar, Action::NewTab] {
+        app.perform(&ctx, action).unwrap();
+        assert!(app.tab_menu().visible && !app.tab_menu().allows(action));
+    }
+    assert_eq!(app.perform(&ctx, Action::New).unwrap_err(), "new window");
+    assert_eq!(
+        app.open_document(&ctx, WriterWindow::Template("0".into()))
+            .unwrap_err(),
+        "template window"
+    );
+    assert_eq!(app.tabs.others.len(), 1);
+    app.perform(&ctx, Action::CloseTab).unwrap();
+    assert!(!app.tab_menu().visible && app.tabs.others.is_empty());
+    assert_eq!(app.tab.document.text, "Ulagret");
+    assert!(app.tab.document.dirty());
+}
+
+#[test]
+fn tabs_sync_across_windows_and_open_templates_as_untitled_copies() {
+    let ctx = egui::Context::default();
+    let root = std::env::temp_dir().join(format!("Writer mal ø {}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let path = root.join("Årsplan 1.md");
+    std::fs::write(&path, "Min mal").unwrap();
+    let mut first = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let mut second = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    for editor in [&mut first, &mut second] {
+        editor.open_window = |_| panic!("Unexpected window");
+        editor.preferences_path = Some(root.join("Settings.json"));
+    }
+    second
+        .open_document(&ctx, WriterWindow::Template(path.clone().into_os_string()))
+        .unwrap();
+    assert!(second.tab.document.path.is_none());
+    assert_eq!(second.tab.document.text, "Min mal");
+    first.preferences.open_in_tabs = true;
+    first.save_preferences();
+    second.open(&ctx, path).unwrap();
+    assert!(second.tab_menu().visible && second.tab_menu().multiple);
+    second
+        .open_document(&ctx, WriterWindow::Template("0".into()))
+        .unwrap();
+    assert!(second.tab.document.path.is_none());
+    assert_eq!(
+        second.tab.document.text,
+        templates::Template::Brief.document().text
+    );
+    second.preferences.open_in_tabs = false;
+    second.save_preferences();
+    assert!(second.preferences_error.is_none());
+    first.refresh_tab_mode();
+    assert!(!first.tab_menu().enabled);
+    std::fs::remove_dir_all(root).unwrap();
 }
