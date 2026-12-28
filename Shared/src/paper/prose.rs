@@ -61,6 +61,7 @@ struct Paragraph {
     size: u64,
     width: u64,
     indent: u64,
+    tracking: i16,
     runs: Vec<RunKey>,
 }
 
@@ -85,6 +86,7 @@ impl Paragraph {
         size: f64,
         width: f64,
         indent: f64,
+        tracking: i16,
     ) -> Option<(Self, usize)> {
         if spans.len() > 16 || spans.iter().map(|s| s.text.len()).sum::<usize>() > 8192 {
             return None;
@@ -134,6 +136,7 @@ impl Paragraph {
                 size: size.to_bits(),
                 width: width.to_bits(),
                 indent: indent.to_bits(),
+                tracking,
                 runs,
             },
             origin,
@@ -205,16 +208,24 @@ impl Typesetter {
         size: f64,
         width: f64,
         first_indent: f64,
+        tracking: i16,
     ) -> Vec<Line> {
         if let Some(cache) = self.paragraphs.clone()
-            && let Some((key, origin)) =
-                Paragraph::new(spans, face, self.digits, size, width, first_indent)
+            && let Some((key, origin)) = Paragraph::new(
+                spans,
+                face,
+                self.digits,
+                size,
+                width,
+                first_indent,
+                tracking,
+            )
         {
             return cache.borrow_mut().lines(key, origin, || {
-                self.shape_prose(spans, face, size, width, first_indent)
+                self.shape_prose(spans, face, size, width, first_indent, tracking)
             });
         }
-        self.shape_prose(spans, face, size, width, first_indent)
+        self.shape_prose(spans, face, size, width, first_indent, tracking)
     }
 }
 
@@ -230,14 +241,20 @@ mod tests {
         let mut document = Document::from_markdown(&format!(
             "# Tittel\n\n{paragraph}\n\n<!-- linje:pagebreak -->\n\n{paragraph}\n\nEn [lenke](https://example.org) og en note[^1].\n\n[^1]: Fotnote"
         ));
-        for step in 0..8 {
+        for step in 0..10 {
             match step {
                 1 => document.text.insert_str(0, "Nytt 🍎 avsnitt.\n\n"),
                 2 => document.text = document.text.replacen("**epler**", "*epler*", 1),
                 3 => document.settings.layout.left = Some(125.),
                 4 => document.settings.layout.body_size = Some(14.),
                 5 => document.settings.document_style = Some(DocumentStyle::Editorial),
-                7 => document.text.clear(),
+                7 => {
+                    document.settings.layout.body_tracking = 20;
+                    document.settings.layout.heading_tracking = 100;
+                    document.settings.layout.pagination_balance = -2;
+                }
+                8 => document.settings.layout.body_tracking = -10,
+                9 => document.text.clear(),
                 _ => {}
             }
             let language = if step < 6 { Some("nb") } else { Some("en") };
@@ -269,7 +286,7 @@ mod tests {
             if step == 0 {
                 assert!(cache.hits > 0);
             }
-            if step == 7 {
+            if step == 9 {
                 assert!(cache.entries.is_empty());
                 assert_eq!((cache.bytes, cache.line_count), (0, 0));
             }

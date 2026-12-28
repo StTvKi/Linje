@@ -175,12 +175,25 @@ impl Typesetter {
             .glyph_infos()
             .iter()
             .zip(shaped.glyph_positions())
-            .map(|(g, p)| {
+            .enumerate()
+            .map(|(index, (g, p))| {
+                // Offset only the trailing edge of a shaped cluster. Do not
+                // separate combining marks or interrupt joining RTL scripts.
+                let spacing = if level.is_rtl()
+                    || shaped
+                        .glyph_infos()
+                        .get(index + 1)
+                        .is_some_and(|next| next.cluster == g.cluster)
+                {
+                    0.
+                } else {
+                    tracking
+                };
                 let start = g.cluster as usize;
                 let end = bounds[bounds.partition_point(|v| *v <= start)];
                 Glyph {
                     id: g.glyph_id,
-                    advance: p.x_advance as f64 * k + tracking,
+                    advance: p.x_advance as f64 * k + spacing,
                     dx: p.x_offset as f64 * k,
                     dy: p.y_offset as f64 * k,
                     bytes: start..end,
@@ -217,8 +230,12 @@ impl Typesetter {
     ) -> Vec<Line> {
         let mut pieces = Vec::new();
         let limit = options.wrap_width.unwrap_or(f64::INFINITY);
-        let tracking = options.tracking.unwrap_or_default();
         for (index, span) in spans.iter().enumerate() {
+            let tracking = if span.code || span.footnote.is_some() {
+                0.
+            } else {
+                options.tracking.unwrap_or_default()
+            };
             let requested = styles.get(index).map(|s| s.0);
             let size = styles.get(index).map_or(size, |s| s.1);
             let face = if span.code {

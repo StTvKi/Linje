@@ -73,9 +73,9 @@ impl<'a> Composer<'a> {
             return;
         }
         if let Some((zero, end)) = block.bar {
-            let lines = self
-                .typesetter
-                .prose_lines(&block.spans, self.body_face, 10., width, 0.);
+            let lines =
+                self.typesetter
+                    .prose_lines(&block.spans, self.body_face, 10., width, 0., 0);
             let height = self.measured_opening(&lines, 14., lines.len());
             self.room(height + 20.);
             self.text_lines(lines, 14., x, Ink::Body, None);
@@ -272,7 +272,8 @@ impl<'a> Composer<'a> {
             preceding,
         } = position;
         let block = &blocks[index];
-        let keep = self.text_group_height(blocks, index, self.group_space(preceding, 0.0));
+        let space = self.group_space(preceding, 0.0);
+        let keep = self.text_group_height(blocks, index, space);
         if let Some(height) = keep
             && self.room(height)
             && Self::list_item(block)
@@ -280,6 +281,23 @@ impl<'a> Composer<'a> {
             let opening = self.list_opening(&blocks[index..], self.group_space(0.0, 0.0));
             self.room(opening);
         }
+        // A lead-in may already have reserved just the opening lines.
+        let prose = Prose {
+            tracking: self.tracking(&blocks[..index], block),
+            keep_short: self.settings.layout.balance() < 0
+                && preceding == 0.
+                && keep.is_none()
+                && !block.item
+                && block.quote_depth == 0
+                && block.alert.is_none()
+                && !block.definition
+                && !block.definition_term
+                && block
+                    .spans
+                    .iter()
+                    .all(|s| s.image.is_none() && s.footnote.is_none() && s.math.is_none())
+                && !(index > 0 && Block::has_figure_text(&blocks[index - 1], Some(block))),
+        };
         let start = self.y;
         let notes_before = self.note_height;
         let mut segment = Vec::new();
@@ -329,6 +347,7 @@ impl<'a> Composer<'a> {
                 Ink::Accent,
                 marker.take(),
                 0.0,
+                Prose::default(),
             );
         }
         for span in &block.spans {
@@ -346,6 +365,7 @@ impl<'a> Composer<'a> {
                         ink,
                         marker.take(),
                         first_indent,
+                        prose,
                     );
                     segment.clear();
                     first_indent = 0.0;
@@ -392,6 +412,7 @@ impl<'a> Composer<'a> {
             ink,
             marker,
             first_indent,
+            prose,
         );
 
         let lead = if keep.is_some() && !block.item {

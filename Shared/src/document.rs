@@ -206,9 +206,39 @@ pub struct PageLayout {
     pub leading_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paragraph_gap: Option<f64>,
+    /// Zero follows the selected style. Tracking is in thousandths of an em.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub pagination_balance: i16,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub body_tracking: i16,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub heading_tracking: i16,
+}
+
+fn is_zero(value: &i16) -> bool {
+    *value == 0
 }
 
 impl PageLayout {
+    pub const BODY_TRACKING: std::ops::RangeInclusive<i16> = -10..=20;
+    pub const HEADING_TRACKING: std::ops::RangeInclusive<i16> = -30..=100;
+
+    pub fn body_spacing(&self) -> i16 {
+        self.body_tracking
+            .clamp(*Self::BODY_TRACKING.start(), *Self::BODY_TRACKING.end())
+    }
+
+    pub fn heading_spacing(&self) -> i16 {
+        self.heading_tracking.clamp(
+            *Self::HEADING_TRACKING.start(),
+            *Self::HEADING_TRACKING.end(),
+        )
+    }
+
+    pub(crate) fn balance(&self) -> i16 {
+        self.pagination_balance.clamp(-2, 2)
+    }
+
     fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -769,7 +799,9 @@ impl Document {
             file.push('\u{feff}');
         }
         if let Some(metadata) = metadata {
-            let settings = serde_json::to_string(metadata)?.replace('-', "\\u002d");
+            // Double hyphens can end an HTML comment. A lone minus is also
+            // part of a JSON number and must stay literal outside strings.
+            let settings = serde_json::to_string(metadata)?.replace("--", "\\u002d\\u002d");
             let (start, end) = if self.crlf || self.text.contains("\r\n") {
                 ("<!-- linje:document\r\n", "\r\n-->\r\n\r\n")
             } else {

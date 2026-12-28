@@ -31,11 +31,11 @@ impl DocumentStyle {
         Self::Journal,
     ];
 
-    pub(crate) fn pagination(self) -> ark_core::pagination::Weights {
+    pub(crate) fn pagination(self, balance: i16) -> ark_core::pagination::Weights {
         use ark_core::pagination::Weights;
         // Only negotiate soft breaks. Every style observes the same minimum
         // opening, caption, note and explicit page break constraints.
-        match self {
+        let mut weights = match self {
             Self::Contemporary => Weights {
                 gap: 1.05,
                 continuation: 1.10,
@@ -66,8 +66,17 @@ impl DocumentStyle {
                 continuation: 1.08,
                 ending: 1.05,
             },
-            _ => Weights::default(),
-        }
+            Self::Signature => Weights::default(),
+        };
+        // Reciprocal steps keep every style's original trade-off at the centre.
+        weights.gap *= match balance {
+            -2 => 0.5,
+            -1 => std::f64::consts::FRAC_1_SQRT_2,
+            1 => std::f64::consts::SQRT_2,
+            2 => 2.0,
+            _ => 1.0,
+        };
+        weights
     }
 
     pub fn label(self) -> &'static str {

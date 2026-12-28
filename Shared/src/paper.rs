@@ -523,6 +523,16 @@ impl Default for Typesetter {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Prose {
+    tracking: i16,
+    keep_short: bool,
+}
+
+fn letter_spacing(tracking: i16, size: f64) -> Option<f64> {
+    (tracking != 0).then_some(f64::from(tracking) * size / 1000.)
+}
+
 #[derive(Default)]
 struct LineLayout {
     wrap_width: Option<f64>,
@@ -608,6 +618,7 @@ impl Typesetter {
         size: f64,
         width: f64,
         first_indent: f64,
+        tracking: i16,
     ) -> Vec<Line> {
         self.layout(
             spans,
@@ -618,6 +629,7 @@ impl Typesetter {
                 #[cfg(target_os = "macos")]
                 hyphenate: true,
                 first_indent,
+                tracking: letter_spacing(tracking, size),
                 ..Default::default()
             },
         )
@@ -1713,7 +1725,14 @@ impl<'a> Composer<'a> {
             && caption.is_none_or(|b| {
                 let width = self.reading_width(self.geometry.content());
                 self.typesetter
-                    .prose_lines(&b.spans, self.body_face, self.body_size, width, 0.0)
+                    .prose_lines(
+                        &b.spans,
+                        self.body_face,
+                        self.body_size,
+                        width,
+                        0.0,
+                        self.tracking(&blocks[..wide - 1], b),
+                    )
                     .len()
                     <= 3
             })
@@ -2078,6 +2097,7 @@ impl<'a> Composer<'a> {
                 self.body_size,
                 (width - indent).max(1.0),
                 0.0,
+                0,
             );
             if let Some(row) = rows.last_mut()
                 && block.alert.is_none()
@@ -2421,6 +2441,15 @@ impl<'a> Composer<'a> {
         }
     }
 
+    fn tracking(&self, previous: &[Block], block: &Block) -> i16 {
+        let spacing = self.settings.layout.body_spacing();
+        if spacing != 0 && block.is_body_text(previous) {
+            spacing
+        } else {
+            0
+        }
+    }
+
     fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {
         let width = self.flow_width() - self.inset(block);
         if let Some((span, image)) = block
@@ -2438,6 +2467,7 @@ impl<'a> Composer<'a> {
                     size,
                     self.reading_width(width),
                     0.0,
+                    0,
                 );
                 height +=
                     gap + self.measured_opening(&lines, line, if lines.len() <= 3 { 3 } else { 2 });
@@ -2448,9 +2478,14 @@ impl<'a> Composer<'a> {
         let width = self.reading_width(width);
         let indent =
             paragraph_indent(self.style, self.body_size, preceding, block).min(width * 0.15);
-        let lines = self
-            .typesetter
-            .prose_lines(&block.spans, face, size, width, indent);
+        let lines = self.typesetter.prose_lines(
+            &block.spans,
+            face,
+            size,
+            width,
+            indent,
+            self.tracking(preceding, block),
+        );
         let before = quote_gap;
         let alert = if block.alert.is_some() {
             self.alert_line() + 3.0
@@ -2542,7 +2577,10 @@ impl<'a> Composer<'a> {
         {
             height += self.style.rule_space;
         }
-        (height <= (self.geometry.bottom - self.geometry.top) * 0.32).then_some(height)
+        // Keep short checklists and quotes intact. Larger groups can flow
+        // earlier when filling the page is more important.
+        let limit = 0.32 - 0.06 * f64::from(self.settings.layout.balance());
+        (height <= (self.geometry.bottom - self.geometry.top) * limit).then_some(height)
     }
 
     fn closing_section(&mut self, blocks: &'a [Block], space: Space) -> Option<f64> {
@@ -2612,7 +2650,10 @@ impl<'a> Composer<'a> {
     fn group_space(&self, preceding: f64, before: f64) -> Space {
         let page = self.geometry.bottom - self.geometry.top;
         Space {
-            weights: self.settings.style_id().pagination(),
+            weights: self
+                .settings
+                .style_id()
+                .pagination(self.settings.layout.balance()),
             page,
             capacity: page - preceding - if preceding > 0.0 { before } else { 0.0 },
             available: self.body_bottom()
@@ -2645,9 +2686,14 @@ impl<'a> Composer<'a> {
             for item in items {
                 let (face, size, line, before) = self.prose_metrics(item);
                 let measure = self.reading_width(width - self.inset(item));
-                let lines = self
-                    .typesetter
-                    .prose_lines(&item.spans, face, size, measure, 0.0);
+                let lines = self.typesetter.prose_lines(
+                    &item.spans,
+                    face,
+                    size,
+                    measure,
+                    0.0,
+                    self.tracking(&[], item),
+                );
                 let notes: Vec<_> = item
                     .spans
                     .iter()
@@ -3514,15 +3560,34 @@ impl<'a> Composer<'a> {
         ink: Ink,
         marker: Option<&str>,
         first_indent: f64,
+        prose: Prose,
     ) {
-        let lines =
-            self.typesetter
-                .prose_lines(spans, face, size, width, first_indent.min(width * 0.15));
+        let lines = self.typesetter.prose_lines(
+            spans,
+            face,
+            size,
+            width,
+            first_indent.min(width * 0.15),
+            prose.tracking,
+        );
         if lines.is_empty() {
             return;
         }
-        let opening_height =
+        let mut opening_height =
             self.measured_opening(&lines, height, if lines.len() <= 3 { 3 } else { 2 });
+        if prose.keep_short {
+            let limit = if self.settings.layout.balance() == -1 {
+                5
+            } else {
+                8
+            };
+            if (4..=limit).contains(&lines.len()) {
+                let whole = self.measured_opening(&lines, height, lines.len());
+                if whole <= (self.geometry.bottom - self.geometry.top) * 0.32 {
+                    opening_height = whole;
+                }
+            }
+        }
         if !self.room(before + opening_height) {
             self.y += before;
         }
@@ -3752,9 +3817,13 @@ impl<'a> Composer<'a> {
                 spans.to_mut().insert(0, plain(format!("{number}  ")));
             }
         }
-        let lines = self
-            .typesetter
-            .lines(&spans, face, metrics.size, width - gutter);
+        let lines = self.typesetter.layout_lines(
+            &spans,
+            face,
+            metrics.size,
+            Some(width - gutter),
+            letter_spacing(self.settings.layout.heading_spacing(), metrics.size),
+        );
         HeadingLines {
             lines,
             label,

@@ -997,3 +997,30 @@ fn temporary_properties_keep_mixed_values_and_confirm_before_changing_files() {
     assert_eq!(app.batch.as_ref().unwrap().entries.len(), 2);
     assert_eq!(original, [a, b].map(|p| fs::read(p).unwrap()));
 }
+
+#[test]
+fn matching_measurements_preserves_writer_adjustments() {
+    let root = Folder::new("Sidefylling");
+    root.put("Åpen.md", "<!-- linje:document\n{\"layout\":{\"pagination_balance\":1,\"body_tracking\":-8,\"heading_tracking\":50}}\n-->\n\n# Hei");
+    let changes = Changes {
+        measures: Some(ark_desktop::document::PageLayout {
+            body_size: Some(16.),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let proposal = changes
+        .propose(&root.scan().entries[0].source)
+        .unwrap()
+        .unwrap();
+    let layout = Document::from_markdown(&proposal.text).settings.layout;
+    assert_eq!(layout.body_size, Some(16.));
+    assert_eq!(
+        (
+            layout.pagination_balance,
+            layout.body_tracking,
+            layout.heading_tracking
+        ),
+        (1, -8, 50)
+    );
+}

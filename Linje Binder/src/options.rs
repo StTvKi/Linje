@@ -686,7 +686,7 @@ pub fn match_layout(ui: &mut Ui, entries: &[&Entry], c: &mut Changes, combined: 
                         .clicked()
                     {
                         c.style = Some(e.style);
-                        c.measures = Some(e.layout.clone());
+                        c.measures = Some(dimensions(&e.layout));
                         c.paper = Some(e.size);
                         c.landscape = Some(e.layout.landscape);
                         c.numbered = Some(e.numbered);
@@ -1021,6 +1021,9 @@ fn dimensions(layout: &PageLayout) -> PageLayout {
     PageLayout {
         paper: Default::default(),
         landscape: false,
+        pagination_balance: 0,
+        body_tracking: 0,
+        heading_tracking: 0,
         ..layout.clone()
     }
 }

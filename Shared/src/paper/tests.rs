@@ -521,6 +521,7 @@ fn an_additional_note_near_the_bottom_moves_with_its_reference() {
             Ink::Body,
             None,
             0.,
+            Prose::default(),
         );
         assert_eq!(c.pages.len(), 2, "{style:?}");
         assert!(c.note_pending.is_empty());
@@ -566,6 +567,7 @@ fn wrapped_note_cannot_displace_the_second_line_of_a_paragraph() {
             Ink::Body,
             None,
             0.0,
+            Prose::default(),
         );
         let first = c.pages[0]
             .0
@@ -1003,7 +1005,7 @@ fn very_long_words_keep_every_character_and_respect_the_real_line_width() {
     };
     let face = Family::Baskerville.regular();
     for width in [310.0, 1_000_000.0] {
-        let lines = typesetter.prose_lines(std::slice::from_ref(&span), face, 11.0, width, 0.0);
+        let lines = typesetter.prose_lines(std::slice::from_ref(&span), face, 11.0, width, 0.0, 0);
         assert_eq!(lines.len() == 1, width > 310.0);
         let mut offset = 0;
         for line in &lines {
@@ -4048,4 +4050,93 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
             "row {i}"
         );
     }
+}
+
+#[test]
+fn writer_adjustments_modify_only_requested_text_and_keep_style_weights() {
+    for style in DocumentStyle::ALL {
+        let mut settings = Settings {
+            document_style: Some(style),
+            ..Default::default()
+        };
+        let base = style.pagination(0);
+        for step in -2..=2 {
+            settings.layout.pagination_balance = step;
+            let c = Composer::new(&settings, None, None);
+            let space = c.group_space(0., 0.);
+            assert!((space.weights.gap / base.gap - 2f64.powf(f64::from(step) / 2.)).abs() < 1e-10);
+            assert_eq!(space.weights.continuation, base.continuation);
+            assert_eq!(space.weights.ending, base.ending);
+        }
+        let widths = |s| {
+            let p = compose("# Plan\n\nSample text\n\n`fixed`\n\n> Quote", s);
+            p.pages[0]
+                .0
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Text { line, .. } => Some(line.width),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let normal = widths(settings.clone());
+        settings.layout.body_tracking = -10;
+        settings.layout.heading_tracking = 100;
+        let tracked = widths(settings);
+        assert!(
+            tracked[0] > normal[0] && tracked[1] < normal[1],
+            "{style:?}: {tracked:?} {normal:?}"
+        );
+        assert_eq!(tracked[2..], normal[2..]);
+    }
+}
+
+#[test]
+fn writer_adjustments_move_short_prose_but_leave_lead_ins_attached() {
+    let mut blocks = crate::markdown::parse("Short paragraph", None);
+    blocks[0].spans[0].text = "one\ntwo\nthree\nfour\nfive".into();
+    for (balance, lead, expected) in [(-1, 0., 0), (0, 0., 2), (-2, 20., 2), (2, 0., 2)] {
+        let mut s = Settings::default();
+        s.layout.pagination_balance = balance;
+        let mut c = Composer::new(&s, None, None);
+        c.y = c.geometry.bottom - c.body_line * 2.5;
+        let mut flow = blocks::BlockFlow::default();
+        flow.lead = lead;
+        c.layout_block(&blocks, 0, &mut [], &mut flow);
+        let first = c.pages[0]
+            .0
+            .iter()
+            .filter(|m| matches!(m, Mark::Text { .. }))
+            .count();
+        assert_eq!(first, expected, "balance {balance}, lead {lead}");
+        assert_eq!(c.pages.len(), 2);
+    }
+}
+
+#[test]
+fn writer_adjustments_change_soft_breaks_without_moving_forced_breaks() {
+    let source = format!(
+        "{}{}\n<!-- linje:pagebreak -->\n\n# Last",
+        "Filler.\n\n".repeat(17),
+        "- Material\n".repeat(24)
+    );
+    let on_first_page = |level| {
+        let mut settings = Settings::default();
+        settings.layout.pagination_balance = level;
+        let paper = compose(&source, settings);
+        assert_eq!(paper.page_count(), 3);
+        let pdf = paper.pdf().unwrap();
+        assert!(crate::native::pdf_page_text(&pdf, 2).contains("Last"));
+        assert!(
+            crate::native::pdf_page_text(&pdf, 1)
+                .matches("Material")
+                .count()
+                >= 3
+        );
+        crate::native::pdf_page_text(&pdf, 0)
+            .matches("Material")
+            .count()
+    };
+    assert_eq!(on_first_page(-2), 0);
+    assert!(on_first_page(2) >= 3);
 }

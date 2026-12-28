@@ -225,6 +225,8 @@ impl<'a> Writer<'a> {
             out.push_str(r#"<w:pStyle w:val="Caption"/>"#);
         } else if block.quote_depth > 0 && matches!(block.kind, BlockKind::Text) {
             out.push_str(r#"<w:pStyle w:val="Quote"/>"#);
+        } else if settings.layout.body_spacing() != 0 && block.is_body_text(&blocks[..index]) {
+            out.push_str(r#"<w:pStyle w:val="LinjeBody"/>"#);
         }
         let heading = self.heading;
         let figure = matches!(block.kind, BlockKind::Text)

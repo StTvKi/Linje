@@ -310,6 +310,10 @@ impl Changes {
             let layout = PageLayout {
                 paper: settings.layout.paper,
                 landscape: settings.layout.landscape,
+                // These Writer choices are not part of Binder's measurement controls.
+                pagination_balance: settings.layout.pagination_balance,
+                body_tracking: settings.layout.body_tracking,
+                heading_tracking: settings.layout.heading_tracking,
                 ..measures.clone()
             };
             if settings.layout != layout {

@@ -49,13 +49,34 @@ pub(super) fn color(style: &'static Style, ink: Ink) -> String {
 }
 
 fn font(family: Family, size: f64, bold: bool, italic: bool, color: &str) -> String {
+    spaced_font(family, size, bold, italic, color, None)
+}
+
+fn spaced_font(
+    family: Family,
+    size: f64,
+    bold: bool,
+    italic: bool,
+    color: &str,
+    tracking: Option<i16>,
+) -> String {
+    let spacing = tracking
+        .map(|value| letter_spacing(value, size))
+        .unwrap_or_default();
     let name = family_name(family);
     let half_points = (size * 2.).round();
     let b = if bold { "<w:b/>" } else { "" };
     let i = if italic { "<w:i/>" } else { "" };
     format!(
-        r#"<w:rFonts w:ascii="{name}" w:hAnsi="{name}"/>{b}{i}<w:color w:val="{color}"/><w:sz w:val="{half_points}"/>"#
+        r#"<w:rFonts w:ascii="{name}" w:hAnsi="{name}"/>{b}{i}<w:color w:val="{color}"/>{spacing}<w:sz w:val="{half_points}"/>"#
     )
+}
+
+// Run spacing is signed twentieths of a point in Word. Keep it out of
+// Normal so captions, code, tables and notes cannot inherit body tracking.
+fn letter_spacing(tracking: i16, size: f64) -> String {
+    let twips = (f64::from(tracking) * size / 50.).round() as i32;
+    format!(r#"<w:spacing w:val="{twips}"/>"#)
 }
 
 fn spacing(before: f64, after: f64, height: f64) -> String {
@@ -124,6 +145,17 @@ pub(super) fn xml(
         spacing(0., gap, line),
         font(style.body, size, false, false, &body)
     );
+    let body_spacing = settings.layout.body_spacing();
+    let heading_spacing = settings.layout.heading_spacing();
+    if body_spacing != 0 {
+        paragraph(
+            &mut out,
+            "LinjeBody",
+            "Linje Writer Body",
+            "",
+            &letter_spacing(body_spacing, size),
+        );
+    }
     for (i, h) in style.headings.iter().enumerate() {
         let level = i + 1;
         let ink = if level <= style.accent_levels {
@@ -131,6 +163,14 @@ pub(super) fn xml(
         } else {
             &body
         };
+        let heading_font = spaced_font(
+            h.family,
+            h.size,
+            h.bold,
+            h.italic,
+            ink,
+            (heading_spacing != 0).then_some(heading_spacing),
+        );
         let mut props = String::from("<w:keepNext/><w:keepLines/>");
         if level == 2 && style.section_rule > 0. {
             let rule = border("bottom", style.section_rule, 2, &color(style, Ink::Rule));
@@ -147,7 +187,7 @@ pub(super) fn xml(
                 &format!("LinjeNoToc{level}"),
                 &format!("Linje Writer {level} (no TOC)"),
                 &props,
-                &font(h.family, h.size, h.bold, h.italic, ink),
+                &heading_font,
             );
         }
         props.push_str(&format!(r#"<w:outlineLvl w:val="{i}"/>"#));
@@ -156,7 +196,7 @@ pub(super) fn xml(
             &format!("Heading{level}"),
             &format!("Heading {level}"),
             &props,
-            &font(h.family, h.size, h.bold, h.italic, ink),
+            &heading_font,
         );
     }
     front_matter(&mut out, style, width);
@@ -266,7 +306,14 @@ pub(super) fn xml(
         &props,
         &font(Family::Menlo, code.size, false, false, &body),
     );
-    let mono = font(Family::Menlo, size * code.inline_scale, false, false, &body);
+    let mono = spaced_font(
+        Family::Menlo,
+        size * code.inline_scale,
+        false,
+        false,
+        &body,
+        (heading_spacing != 0 || body_spacing != 0).then_some(0),
+    );
     out.push_str(&format!(r#"<w:style w:type="character" w:styleId="LinjeInlineCode"><w:name w:val="Linje Writer Inline Code"/><w:rPr>{mono}</w:rPr></w:style></w:styles>"#));
     out
 }

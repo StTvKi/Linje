@@ -1419,3 +1419,25 @@ fn docx_final_table_ends_in_an_editable_paragraph_even_with_trailing_notes() {
     assert!(body.contains("<w:footnoteReference"));
     assert!(xml_part(&bytes, "word/footnotes.xml").contains("Kilde."));
 }
+
+#[test]
+fn writer_adjustments_in_word_use_signed_run_spacing_without_global_inheritance() {
+    let mut doc = Document::from_markdown("# Plan\n\nA short paragraph with `code`.\n\n> Quote\n");
+    doc.settings.layout.body_size = Some(10.);
+    doc.settings.layout.body_tracking = -10;
+    doc.settings.layout.heading_tracking = 100;
+    let bytes = export(&doc, None).unwrap();
+    let styles = xml_part(&bytes, "word/styles.xml");
+    let text = xml_part(&bytes, "word/document.xml");
+    assert!(styles.contains(r#"<w:spacing w:val="-2"/>"#));
+    assert!(styles.contains(r#"<w:spacing w:val="38"/>"#));
+    assert!(
+        !styles
+            .split("</w:style>")
+            .next()
+            .unwrap()
+            .contains("<w:spacing w:val=")
+    );
+    assert_eq!(text.matches(r#"<w:pStyle w:val="LinjeBody"/>"#).count(), 1);
+    assert!(text.contains(r#"<w:pStyle w:val="Quote"/>"#));
+}

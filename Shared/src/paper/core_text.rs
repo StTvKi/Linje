@@ -230,7 +230,11 @@ impl Typesetter {
                         token_ranges.push((range, *token));
                     }
                 }
-                if let Some(tracking) = tracking {
+                if let Some(tracking) = tracking
+                    && !span.code
+                    && span.math.is_none()
+                    && span.footnote.is_none()
+                {
                     string.set_attribute(range, kCTKernAttributeName, &CFNumber::from(tracking));
                 }
                 if span.script != 0 {

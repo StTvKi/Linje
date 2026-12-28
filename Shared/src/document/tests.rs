@@ -698,3 +698,31 @@ fn compacting_marker_settings_preserves_inactive_fields_and_future_keys() {
     assert!(reopened.metadata_field("contents").is_none());
     assert!(reopened.metadata_field("contents_own_page").is_none());
 }
+
+#[test]
+fn writer_adjustments_round_trip_negative_values_and_reset_independently() {
+    let source = "<!-- linje:document\n{\"layout\":{\"top\":50,\"future\":-5},\"custom\":\"a--b\"}\n-->\n\n# Blåbær";
+    let mut doc = Document::from_markdown(source);
+    doc.settings.layout.pagination_balance = -2;
+    doc.settings.layout.body_tracking = -10;
+    doc.settings.layout.heading_tracking = 45;
+    let encoded = doc.current_source().unwrap();
+    assert!(!encoded.lines().nth(1).unwrap().contains("--"));
+    let mut reopened = Document::from_markdown(&encoded);
+    assert_eq!(reopened.settings, doc.settings);
+    assert_eq!(reopened.text, "# Blåbær");
+    assert_eq!(reopened.metadata_field("custom").unwrap(), "a--b");
+    reopened.settings.layout.body_tracking = 0;
+    reopened.settings.layout.heading_tracking = 0;
+    reopened.settings.layout.pagination_balance = 0;
+    let reset = reopened.current_source().unwrap();
+    assert!(!reset.contains("tracking") && !reset.contains("pagination_balance"));
+    assert_eq!(
+        Document::from_markdown(&reset)
+            .metadata_field("layout")
+            .unwrap()["future"],
+        -5
+    );
+    let plain = Document::from_markdown("## A");
+    assert_eq!(plain.current_source().unwrap(), "## A");
+}

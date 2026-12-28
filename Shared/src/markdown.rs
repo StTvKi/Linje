@@ -270,6 +270,18 @@ pub fn contents_scope(
 }
 
 impl Block {
+    /// Prose and lists share Writer's body tracking. Captions, quotations
+    /// and callouts have their own typography.
+    pub fn is_body_text(&self, previous: &[Block]) -> bool {
+        matches!(self.kind, BlockKind::Text)
+            && self.quote_depth == 0
+            && self.alert.is_none()
+            && self.spans.iter().all(|span| span.image.is_none())
+            && !previous.last().is_some_and(|image| {
+                Self::image_caption(image, self) && Self::has_figure_text(image, Some(self))
+            })
+    }
+
     // Merely being short and near an image is enough for keeping text
     // together, but not for hiding an existing caption.
     pub fn has_figure_text(block: &Block, next: Option<&Block>) -> bool {
