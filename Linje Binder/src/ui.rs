@@ -327,80 +327,84 @@ impl Studio {
             || tr("Select a document", "Velg et dokument").to_owned(),
             |e| format!("{edit_label} · {}", e.source.relative.display()),
         );
-        ui.horizontal(|ui| {
-            let compact = can_create && ui.available_width() < 407.;
-            let width = (ui.available_width()
-                - if compact {
-                    138.
-                } else if can_create {
-                    293.
-                } else {
-                    168.
-                })
-            .max(54.);
-            ui.allocate_ui_with_layout(
-                vec2(width, 28.),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    let title = self
-                        .selected()
-                        .map_or(tr("No document selected", "Ingen dokumenter valgt"), |e| {
-                            e.title.as_str()
-                        });
-                    let details = self.selected().map_or_else(
-                        || title.to_owned(),
-                        |entry| format!("{title}\n{}", entry.source.path.display()),
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), 28.),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                const TITLE_GAP: f32 = 12.;
+                const MIN_TITLE: f32 = 144.;
+                ui.add_enabled_ui(!self.busy(), |ui| {
+                    ui.add_enabled_ui(active, |ui| {
+                        let label = reveal_label();
+                        if utility(ui, Icon::Folder, label).clicked()
+                            && let Some(e) = self.selected()
+                        {
+                            show_file(&e.source.path);
+                        }
+                    });
+                    let new_hint = tr(
+                        "Create a Markdown file and open it in Linje Writer",
+                        "Opprett en Markdown-fil og åpne den i Linje Writer",
                     );
-                    line(ui, RichText::new(title).heading().size(17.)).on_hover_text(details);
-                },
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.busy() {
-                    ui.disable();
-                }
-                ui.add_enabled_ui(active, |ui| {
-                    let label = reveal_label();
-                    if utility(ui, Icon::Folder, label).clicked()
-                        && let Some(e) = self.selected()
-                    {
-                        show_file(&e.source.path);
+                    // Measure the actual localized buttons, including arrows and padding.
+                    // Reserve the same title space regardless of which file is selected.
+                    let compact = can_create && {
+                        let mut measure =
+                            ui.new_child(egui::UiBuilder::new().sizing_pass().invisible());
+                        measure.add(controls::external(edit_label));
+                        measure.add(controls::external(new_label));
+                        ui.available_width() < measure.min_size().x + TITLE_GAP + MIN_TITLE
+                    };
+                    if compact {
+                        let response = ark_desktop::toolbar::menu_button(
+                            ui,
+                            Button::new("Linje Writer ↗     ").min_size(vec2(83., 27.)),
+                            |ui| {
+                                controls::menu_style(ui, 188.);
+                                create = controls::menu_item(ui, new_label, true, new_hint);
+                                edit = controls::menu_item(ui, edit_label, active, &hint);
+                            },
+                        )
+                        .response;
+                        Icon::Down.draw(
+                            ui,
+                            response.rect.right_center() - vec2(12., 0.),
+                            ui.style().interact(&response).text_color(),
+                        );
+                    } else {
+                        edit = ui
+                            .add_enabled(active, controls::external(edit_label))
+                            .on_hover_text(&hint)
+                            .on_disabled_hover_text(&hint)
+                            .clicked();
+                        if can_create {
+                            create = ui
+                                .add(controls::external(new_label))
+                                .on_hover_text(new_hint)
+                                .clicked();
+                        }
                     }
                 });
-                let new_hint = tr(
-                    "Create a Markdown file and open it in Linje Writer",
-                    "Opprett en Markdown-fil og åpne den i Linje Writer",
+                // Lay out actions first so a long title cannot push them off the bar.
+                ui.add_space((TITLE_GAP - ui.spacing().item_spacing.x).max(0.));
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), 28.),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        let title = self
+                            .selected()
+                            .map_or(tr("No document selected", "Ingen dokumenter valgt"), |e| {
+                                e.title.as_str()
+                            });
+                        let details = self.selected().map_or_else(
+                            || title.to_owned(),
+                            |entry| format!("{title}\n{}", entry.source.path.display()),
+                        );
+                        line(ui, RichText::new(title).heading().size(17.)).on_hover_text(details);
+                    },
                 );
-                if compact {
-                    let response = ark_desktop::toolbar::menu_button(
-                        ui,
-                        Button::new("Linje Writer ↗     ").min_size(vec2(83., 27.)),
-                        |ui| {
-                            controls::menu_style(ui, 188.);
-                            create = controls::menu_item(ui, new_label, true, new_hint);
-                            edit = controls::menu_item(ui, edit_label, active, &hint);
-                        },
-                    )
-                    .response;
-                    Icon::Down.draw(
-                        ui,
-                        response.rect.right_center() - vec2(12., 0.),
-                        ui.style().interact(&response).text_color(),
-                    );
-                } else {
-                    edit = ui
-                        .add_enabled(active, controls::external(edit_label))
-                        .on_hover_text(&hint)
-                        .on_disabled_hover_text(&hint)
-                        .clicked();
-                    if can_create {
-                        create = ui
-                            .add(controls::external(new_label))
-                            .on_hover_text(new_hint)
-                            .clicked();
-                    }
-                }
-            });
-        });
+            },
+        );
         if create {
             self.new_markdown(ui.ctx());
         }
@@ -1759,6 +1763,70 @@ pub fn show_file(path: &Path) {
 mod project_tests {
     use super::*;
     use crate::tests::Folder;
+
+    #[test]
+    fn document_bar_leaves_space_between_titles_and_actions() {
+        let folder = Folder::new("Document bar");
+        folder.put("01.md", "# Document control");
+        let ctx = Context::default();
+        let mut app = Studio::new(&ctx, Some("unused.png".into()), Default::default());
+        app.root = Some(folder.0.clone());
+        app.library = folder.scan();
+        app.filter();
+        for (scale, dark) in [(1., false), (1.25, true), (1.5, false), (2., true)] {
+            chrome::install(&ctx, dark);
+            for title in [
+                "Document control",
+                "A very long document title with more words than fit in this toolbar",
+            ] {
+                app.library.entries[0].title = title.into();
+                for width in [280., 407., 440., 490., 760.] {
+                    let mut input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(width, 140.),
+                        )),
+                        ..Default::default()
+                    };
+                    input
+                        .viewports
+                        .entry(egui::ViewportId::ROOT)
+                        .or_default()
+                        .native_pixels_per_point = Some(scale);
+                    let output =
+                        ark_desktop::desktop::test_frame(&ctx, input, |ui| app.document_bar(ui));
+                    assert_eq!(output.pixels_per_point, scale);
+                    let find = |label: &str| {
+                        output.shapes.iter().find_map(|s| {
+                            let egui::Shape::Text(t) = &s.shape else {
+                                return None;
+                            };
+                            t.galley
+                                .text()
+                                .starts_with(label)
+                                .then(|| egui::Rect::from_min_size(t.pos, t.galley.size()))
+                        })
+                    };
+                    let heading = find(title).expect("title");
+                    let full = find("New document");
+                    if width == 280. {
+                        assert!(full.is_none(), "{scale} {width} {full:?}");
+                    }
+                    if width == 760. {
+                        assert!(full.is_some());
+                    }
+                    let action = full
+                        .or_else(|| find("Linje Writer"))
+                        .expect("Writer actions");
+                    assert!(
+                        action.left() - heading.right() >= 14.,
+                        "width {width}, scale {scale}, title {heading:?}, action {action:?}"
+                    );
+                    assert!(action.right() <= width);
+                }
+            }
+        }
+    }
 
     #[test]
     fn one_chapter_can_be_combined_with_inserted_pages() {

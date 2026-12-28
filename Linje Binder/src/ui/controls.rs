@@ -99,9 +99,7 @@ pub(super) fn icon_menu(ui: &mut Ui, icon: Icon, label: &str, menu: impl FnOnce(
 }
 
 pub(super) fn external(label: &str) -> Button<'_> {
-    Button::new(label)
-        .shortcut_text("↗")
-        .min_size(vec2(0., 27.))
+    Button::new((label, egui::RichText::new("↗").weak())).min_size(vec2(0., 27.))
 }
 
 pub(super) fn menu_style(ui: &mut Ui, width: f32) {
