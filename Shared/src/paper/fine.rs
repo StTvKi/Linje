@@ -4,6 +4,66 @@
 use super::*;
 use crate::document::DocumentStyle;
 
+// Compare finished documents, including generated pages, column balancing
+// and the final numbering of notes. A stronger preference for filling pages
+// can keep any weaker result. The default and Keep together take one pass.
+pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Paper) -> Paper {
+    let target = settings.layout.balance();
+    if target <= 0 {
+        return render(settings);
+    }
+    let mut trial = settings.clone();
+    trial.layout.pagination_balance = 0;
+    let mut best = render(&trial);
+    for step in 1..=target {
+        if best.page_count() <= 1 {
+            break;
+        }
+        trial.layout.pagination_balance = step;
+        let candidate = render(&trial);
+        if candidate.page_count() < best.page_count()
+            || (candidate.page_count() == best.page_count()
+                && fill_cost(&candidate) + 0.01 < fill_cost(&best))
+        {
+            best = candidate;
+        }
+    }
+    best
+}
+
+// Measure visible content, excluding running headers and footers. Penalize
+// large holes more than small ones. A section can end naturally with a
+// partial page. Penalize a very short tail, but allow short lists to split.
+fn fill_cost(paper: &Paper) -> f64 {
+    let g = &paper.geometry;
+    let mut cost = 0.;
+    for (index, page) in paper.pages.iter().enumerate() {
+        let mut bottom = g.top;
+        for mark in &page.0 {
+            let (top, end) = match mark {
+                Mark::Text { baseline, line, .. } => {
+                    (baseline - line.ascent, baseline + line.descent)
+                }
+                Mark::Rect { y, h, .. } | Mark::Image { y, h, .. } => (*y, y + h),
+                Mark::Diagram {
+                    y, scale, diagram, ..
+                } => (*y, y + scale * diagram.height),
+                _ => continue,
+            };
+            if top < g.bottom && end > g.top {
+                bottom = bottom.max(end);
+            }
+        }
+        let target = if page.2 || index + 1 == paper.page_count() {
+            g.top + (g.bottom - g.top) / 6.
+        } else {
+            g.bottom
+        };
+        cost += (target - bottom).max(0.).powi(2);
+    }
+    cost
+}
+
 /// Both layouts use the same note plan, image snapshot and column balancing.
 /// Never reuse a decision when the text or its surroundings change.
 pub(super) fn compose<'a>(
@@ -217,13 +277,14 @@ impl Trace {
     fn propose(&self, c: &mut Composer<'_>, blocks: &[Block]) -> Plan {
         let mut plan = Plan::default();
         let layout = &c.settings.layout;
-        let balance = layout.balance();
-        let limit = match c.settings.style_id() {
-            DocumentStyle::Literary => 2,
-            DocumentStyle::Technical | DocumentStyle::Corporate => 4,
-            _ => 3,
+        // Style limits are independent of the slider. Reserve the extra
+        // tenth of a percent for fitting a heading with its opening.
+        let (limit, heading_limit) = match c.settings.style_id() {
+            DocumentStyle::Literary => (2, 2),
+            DocumentStyle::Technical | DocumentStyle::Corporate => (4, 4),
+            _ => (3, 4),
         };
-        let limit = (limit + balance).clamp(1, 4);
+
         let mut page = 0;
         let mut tried = 0;
         let mut chosen = false;
@@ -270,7 +331,13 @@ impl Trace {
             let mut wider = None;
             // Compare actual wrapping. A tiny change can move a whole word,
             // and different fonts do not respond monotonically to tracking.
-            for amount in 1..=limit {
+            let joint = self.heading_after(i, c, blocks);
+            let max = if joint.is_some() {
+                heading_limit
+            } else {
+                limit
+            };
+            for amount in 1..=max {
                 for delta in [-amount, amount] {
                     if delta > 0 && (amount > 2 || !row.short_end()) {
                         continue;
@@ -292,11 +359,20 @@ impl Trace {
                         continue;
                     }
                     if result.count + 1 == row.lines && result.last >= 0.35 * row.width {
+                        if let Some((heading, missing)) = joint
+                            && missing > 0.
+                            && (layout.balance() <= 0
+                                || !self.fit_heading(heading, c, blocks, missing, &mut plan))
+                            && amount > limit
+                        {
+                            continue;
+                        }
                         plan.tracking.insert(b, value);
                         chosen = true;
                         break;
                     }
-                    if result.count == row.lines
+                    if amount <= limit
+                        && result.count == row.lines
                         && row.short_end()
                         && result.last >= 0.25 * row.width
                         && result.even
@@ -316,6 +392,93 @@ impl Trace {
         plan
     }
 
+    // If removing one line almost makes room for a heading and its
+    // opening, use the residual shortfall, not the full line, for spacing.
+    fn heading_after(&self, i: usize, c: &Composer<'_>, blocks: &[Block]) -> Option<(usize, f64)> {
+        if c.columns.width.is_some() || self.0[i].split {
+            return None;
+        }
+        for (offset, next) in self.0[i + 1..].iter().take(3).enumerate() {
+            let block = &blocks[next.index];
+            if next.index != self.0[i].index + 1 + offset || next.split {
+                break;
+            }
+            if next.gap.is_some() {
+                let missing = next.shortfall? - c.body_line;
+                return (matches!(block.kind, BlockKind::Heading(_))
+                    && !c.forced_chapter(block)
+                    && block.tracking.is_some_and(|t| t.value.is_none())
+                    && missing <= 2.)
+                    .then_some((i + 1 + offset, missing));
+            }
+            if !adjustable(block) {
+                break;
+            }
+        }
+        None
+    }
+
+    fn fit_heading(
+        &self,
+        i: usize,
+        c: &Composer<'_>,
+        blocks: &[Block],
+        missing: f64,
+        plan: &mut Plan,
+    ) -> bool {
+        let row = &self.0[i];
+        let block = &blocks[row.index];
+        let BlockKind::Heading(level) = block.kind else {
+            return false;
+        };
+        if row.split || missing > 2. || block.tracking.is_none_or(|t| t.value.is_some()) {
+            return false;
+        }
+        let metrics = c.style.headings[level - 1];
+        let before = if c.preceding_gap(&blocks[..row.index]) < 0.96 * metrics.before {
+            metrics.before
+        } else {
+            0.
+        };
+        // The final paragraph gap overlaps the heading's own space before it.
+        // Only gaps between consecutive ordinary paragraphs can be borrowed.
+        let last = i.saturating_sub(1);
+        let mut first = last;
+        if c.settings.layout.balance() > 0
+            && c.settings.layout.paragraph_gap.is_none()
+            && c.columns.width.is_none()
+        {
+            while first > 0 {
+                let here = &self.0[first];
+                let prev = &self.0[first - 1];
+                if here.gap.is_some()
+                    || here.split
+                    || prev.index + 1 != here.index
+                    || !adjustable(&blocks[prev.index])
+                    || !adjustable(&blocks[here.index])
+                    || plan
+                        .gaps
+                        .contains_key(&std::ptr::from_ref(&blocks[prev.index]))
+                {
+                    break;
+                }
+                first -= 1;
+            }
+        }
+        let budget =
+            0.04 * (before + metrics.after) + 0.03 * c.paragraph_gap * (last - first) as f64;
+        if missing + 0.001 > budget {
+            return false;
+        }
+        let fraction = (missing + 0.001) / budget;
+        plan.gaps.insert(block, 1. - 0.04 * fraction);
+        for previous in &self.0[first..last] {
+            plan.gaps
+                .insert(&blocks[previous.index], 1. - 0.03 * fraction);
+        }
+        true
+    }
+
     // Share a small shortfall evenly across adjacent default paragraph gaps
     // in this flow. Never change a user-set measurement or line height.
     fn tighten_gap(
@@ -329,23 +492,8 @@ impl Trace {
         let row = &self.0[i];
         let block = &blocks[row.index];
         let needed = missing + 0.001;
-        if let BlockKind::Heading(level) = block.kind {
-            if row.split || missing > 2. || block.tracking.is_none_or(|t| t.value.is_some()) {
-                return false;
-            }
-            let metrics = c.style.headings[level - 1];
-            let gap = c.preceding_gap(&blocks[..row.index]);
-            let before = if gap < 0.96 * metrics.before {
-                metrics.before
-            } else {
-                0.
-            };
-            let available = before + metrics.after;
-            if needed > 0.04 * available {
-                return false;
-            }
-            plan.gaps.insert(block, 1. - needed / available);
-            return true;
+        if matches!(block.kind, BlockKind::Heading(_)) {
+            return self.fit_heading(i, c, blocks, missing, plan);
         }
         if c.settings.layout.paragraph_gap.is_some() || !adjustable(block) {
             return false;

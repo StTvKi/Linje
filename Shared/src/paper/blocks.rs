@@ -135,7 +135,7 @@ impl<'a> Composer<'a> {
                         !matches!(block.kind, BlockKind::Footnote(_) | BlockKind::PageBreak)
                     })
                 {
-                    self.start_page();
+                    self.start_section();
                 }
             }
 

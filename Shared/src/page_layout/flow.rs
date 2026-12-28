@@ -137,8 +137,8 @@ impl Controls {
                     "Hold flere linjer i avsnitt, lister og tabeller samlet.",
                 ),
                 1 | 2 => tr(
-                    "Allow more lists and tables to split. Manual breaks stay in place.",
-                    "Tillat deling av flere lister og tabeller. Manuelle sideskift beholdes.",
+                    "Use more of each page when possible. Lists and tables may split. Manual breaks stay in place.",
+                    "Utnytt mer av siden når det er plass. Lister og tabeller kan deles. Manuelle sideskift beholdes.",
                 ),
                 _ => tr(
                     "Try one step to the right if there’s too much space at the bottom of pages.",

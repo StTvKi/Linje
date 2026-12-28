@@ -4415,6 +4415,112 @@ fn writer_adjustments_move_short_prose_but_leave_lead_ins_attached() {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn page_fill_combines_tracking_and_local_spacing_to_fit_a_heading() {
+    // This paragraph loses its third line at -0.2%. Another 1.1 points
+    // are needed to fit the heading and its introduction, more than the
+    // 4% heading allowance alone. Only three adjacent gaps can contribute.
+    let paragraph = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let text = format!(
+        "{}<!-- linje:tracking 0% -->\n\nFixed.\n\n{}{paragraph}\n\n### Next\n\nOpening.\n\n{}",
+        "Earlier.\n\n".repeat(16),
+        "Short.\n\n".repeat(3),
+        "Later.\n\n".repeat(12)
+    );
+    let mut doc = Document::from_markdown(&text);
+    let layout = |d: &Document| {
+        let blocks = crate::markdown::parse(&d.text, None);
+        Paper::compose(d, &blocks, DATE, None, Some("nb"))
+    };
+    let g = Geometry::new(&doc.settings);
+    let (_, line, gap) = doc.settings.body_metrics();
+    let h = doc.settings.style().headings[2];
+    let height = 20. * (line + gap) + 2. * line + h.before + h.line + h.after + line;
+    doc.settings.layout.bottom = Some(g.height - g.top - height + 1.1);
+    let original = layout(&doc);
+    assert_eq!(original.outline[0].page, 1);
+    doc.settings.layout.pagination_balance = 2;
+    let source = doc.current_source().unwrap();
+    let filled = layout(&doc);
+    assert_eq!(filled.page_count(), original.page_count());
+    assert_eq!(filled.outline[0].page, 0);
+    assert_eq!(source_flow(&filled, text.find("Opening.").unwrap()).0, 0);
+    assert_eq!(doc.current_source().unwrap(), source);
+    let baselines = |p: &Paper| {
+        p.pages[0]
+            .0
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Text {
+                    ink: Ink::Body,
+                    baseline,
+                    ..
+                } => Some(*baseline),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let adjusted = baselines(&filled);
+    assert_eq!(adjusted[..18], baselines(&original)[..18]);
+    for pair in adjusted[17..21].windows(2) {
+        let actual = pair[1] - pair[0] - line;
+        assert!((gap * 0.97..gap).contains(&actual));
+    }
+    doc.settings.layout.disable_fine_tuning = true;
+    assert_eq!(layout(&doc).outline[0].page, 1);
+    doc.settings.layout.disable_fine_tuning = false;
+    doc.settings.layout.paragraph_gap = Some(gap);
+    assert_eq!(layout(&doc).outline[0].page, 1);
+    doc.settings.layout.paragraph_gap = None;
+    doc.text = text.replace(
+        paragraph,
+        &format!("<!-- linje:tracking 0% -->\n\n{paragraph}"),
+    );
+    assert_eq!(layout(&doc).outline[0].page, 1);
+}
+
+#[test]
+fn page_fill_compares_complete_layouts_and_retains_a_better_intermediate_step() {
+    // Isolate the selection rule from platform-dependent line wrapping.
+    let render = |lines| {
+        let source = format!("{}{}", "Text.\n\n".repeat(lines), "- Item\n".repeat(10));
+        compose(&source, Settings::default())
+    };
+    let mut settings = Settings::default();
+    settings.layout.pagination_balance = 2;
+    for extra_page in [false, true] {
+        let result = fine::select_fill(&settings, |s| match s.layout.balance() {
+            0 => render(24),
+            1 => render(25),
+            _ if extra_page => render(70),
+            _ => render(23),
+        });
+        assert_eq!(result.page_count(), 2);
+        assert_eq!(
+            result.inspect_layout(1).unwrap()["space_to_bottom"],
+            render(25).inspect_layout(1).unwrap()["space_to_bottom"]
+        );
+    }
+}
+
+#[test]
+fn page_fill_keeps_a_short_ending_when_only_the_trailing_gap_overflows() {
+    let mut settings = Settings::default();
+    settings.layout.pagination_balance = 2;
+    settings.layout.disable_fine_tuning = true;
+    let (_, line, gap) = settings.body_metrics();
+    let g = Geometry::new(&settings);
+    let height = 26. * (line + gap) - gap / 2.;
+    settings.layout.bottom = Some(g.height - g.top - height);
+    let blocks = crate::markdown::parse(&"One line.\n\n".repeat(30), None);
+    let mut c = Composer::new(&settings, None, None);
+    c.y = c.geometry.top + 25. * (line + gap);
+    let space = c.group_space(0., 0.);
+    assert!(space.available > line && space.available < line + gap);
+    assert!(c.ending_height(&blocks, 25, space).is_some());
+}
+
 #[test]
 fn page_fill_respects_lead_ins_and_both_edges_of_small_groups() {
     for table in [false, true] {

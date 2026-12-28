@@ -814,7 +814,8 @@ fn alert_outline(
 }
 
 #[derive(Default)]
-struct Page(Vec<Mark>, Option<(usize, bool)>);
+// Marks, optional imported sheet, and whether an explicit boundary ends the page.
+struct Page(Vec<Mark>, Option<(usize, bool)>, bool);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MarginIssue {
@@ -1044,19 +1045,22 @@ impl Paper {
             // Publishing has no preview cache. Reuse the same bounded line
             // cache for any trial and discard it when this composition ends.
             let transient = Rc::default();
-            let paragraphs =
-                paragraphs.or((!settings.layout.disable_fine_tuning).then_some(&transient));
-            notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
-                let composer = || {
-                    let mut composer = Composer::new(settings, remote_images, language);
-                    composer.alert_language = document.callout_language(language);
-                    composer.chapters = chapters;
-                    composer.typesetter.paragraphs = paragraphs.cloned();
-                    composer.notes = Rc::clone(&notes);
-                    composer.local_images = Rc::clone(&local_images);
-                    composer
-                };
-                fine::compose(composer, blocks, &title, date)
+            let paragraphs = paragraphs.or((!settings.layout.disable_fine_tuning
+                || settings.layout.balance() > 0)
+                .then_some(&transient));
+            fine::select_fill(settings, |settings| {
+                notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
+                    let composer = || {
+                        let mut composer = Composer::new(settings, remote_images, language);
+                        composer.alert_language = document.callout_language(language);
+                        composer.chapters = chapters;
+                        composer.typesetter.paragraphs = paragraphs.cloned();
+                        composer.notes = Rc::clone(&notes);
+                        composer.local_images = Rc::clone(&local_images);
+                        composer
+                    };
+                    fine::compose(composer, blocks, &title, date)
+                })
             })
         });
         let mut paper = paper;
@@ -1906,7 +1910,7 @@ impl<'a> Composer<'a> {
             // Apply the boundary after the preceding chapter's notes and before
             // capturing chapter links, margins or automatic spacing proposals.
             if self.break_before_heading(block) {
-                self.start_page();
+                self.start_section();
                 flow.lead = 0.;
             }
             // Resolve chapter boundaries again on every balancing pass. Leading
@@ -2925,7 +2929,16 @@ impl<'a> Composer<'a> {
             }
         }
         let total = total - gap;
-        (has_body && space.move_ending(first?, total, true)).then_some(total)
+        (has_body && self.ending_space(space).move_ending(first?, total, true)).then_some(total)
+    }
+
+    // When a final page is unavoidable, keep the style's own balance between
+    // the last two pages. Filling earlier pages should not starve the ending.
+    fn ending_space(&self, mut space: Space) -> Space {
+        if self.settings.layout.balance() > 0 {
+            space.weights = self.settings.style_id().pagination(0);
+        }
+        space
     }
 
     // Only inspect a bounded suffix of ordinary, short paragraphs. Avoid
@@ -2980,9 +2993,16 @@ impl<'a> Composer<'a> {
             }
             total += height;
         }
-        space
-            .move_ending(first, total, index + end == blocks.len())
-            .then_some(total)
+        let last = index + end == blocks.len();
+        let space = if last && self.settings.layout.balance() > 0 {
+            // A trailing gap need not fit below the last line on a page.
+            // Count only the portion of it that fits when scoring this break.
+            first = first.min(space.available.max(first - self.prose_gap(&tail[0])));
+            self.ending_space(space)
+        } else {
+            space
+        };
+        space.move_ending(first, total, last).then_some(total)
     }
 
     fn text_group_height(
@@ -3385,6 +3405,11 @@ impl<'a> Composer<'a> {
         } else {
             self.start_page_for(opening);
         }
+    }
+
+    fn start_section(&mut self) {
+        self.pages.last_mut().unwrap().2 = true;
+        self.start_page();
     }
 
     fn start_page(&mut self) {
