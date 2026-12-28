@@ -225,8 +225,10 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
     assert_eq!(editor.tab.document.current_source().unwrap(), source);
-    editor.tab.next_layout = Some(Instant::now());
-    accessible_frame(&mut editor, &ctx, vec![]);
+    // Undo can schedule an asynchronous reparse. Finish that layout before
+    // testing the next comparison against the restored preview.
+    editor.layout_document();
+    assert!(editor.tab.next_layout.is_none());
     accessible_frame(&mut editor, &ctx, vec![slide(2.)]);
     assert_eq!(editor.tab.document.settings.layout.fine_tuning_step(), 2);
     assert_eq!(
