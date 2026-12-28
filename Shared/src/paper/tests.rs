@@ -4200,6 +4200,69 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn fine_tuning_keeps_previous_fixes_when_another_paragraph_becomes_eligible() {
+    let first = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let second = first
+        .replace("sjøen", "vannet")
+        .replace("soloppgang", "vårjevndøgn");
+    let ending = first.replace("før soloppgang", "i god tid før soloppgangen");
+    let mut cache = PreviewLayout::default();
+    let mut render = |text: &str, step: i16| {
+        let mut doc = Document::from_markdown(text);
+        doc.settings.layout.disable_fine_tuning = step == -2;
+        doc.settings.layout.fine_tuning_strength = step.max(-1);
+        let blocks = crate::markdown::parse_shared(&doc.text, None);
+        let fresh = Paper::compose(&doc, &blocks, DATE, None, Some("nb"));
+        let warm = cache.compose(&doc, &blocks, DATE, None, Some("nb"));
+        assert_eq!(fresh.page_count(), warm.page_count());
+        for page in 1..=fresh.page_count() {
+            assert_eq!(
+                fresh.inspect_layout(page).unwrap(),
+                warm.inspect_layout(page).unwrap()
+            );
+        }
+        warm
+    };
+    let pair = format!("{first}\n\n{second}");
+    // The last paragraph used to take the only available adjustment on Strong.
+    for (step, expected) in [
+        (-2, [3, 3]),
+        (0, [2, 3]),
+        (2, [2, 2]),
+        (0, [2, 3]),
+        (-2, [3, 3]),
+    ] {
+        let paper = render(&pair, step);
+        let at = paper
+            .source_positions
+            .partition_point(|a| a.offset < first.chars().count());
+        assert_eq!([at, paper.source_positions.len() - at], expected);
+    }
+    let text = format!("Opening.\n\n<!-- linje:pagebreak -->\n\n{ending}");
+    let original = render(&text, 0);
+    let strong = render(&text, 2);
+    assert_eq!(strong.changed_page_breaks(&original), 0);
+    assert_eq!(strong.first_rewrapped_page(&original), Some(2));
+    assert_eq!(
+        original.source_positions.len(),
+        strong.source_positions.len()
+    );
+    let tail = |paper: &Paper| {
+        text.chars()
+            .skip(paper.source_positions.last().unwrap().offset)
+            .collect::<String>()
+    };
+    assert_eq!(tail(&original), "soloppgangen.");
+    assert_eq!(tail(&strong), "god tid før soloppgangen.");
+    let fixed = format!("<!-- linje:tracking 0% -->\n\n{ending}");
+    assert_eq!(
+        render(&fixed, 2).first_rewrapped_page(&render(&fixed, -2)),
+        None
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices() {
     let sentence = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land.";
     let prefix = format!(

@@ -1195,6 +1195,21 @@ impl Paper {
         moved.max(self.page_count().abs_diff(previous.page_count()))
     }
 
+    /// The first different line start in two previews of the same source.
+    /// Source positions are ordered and exclude running headers and footers.
+    pub fn first_rewrapped_page(&self, previous: &Self) -> Option<usize> {
+        let mut old = previous.source_positions.iter();
+        let mut new = self.source_positions.iter();
+        loop {
+            match (old.next(), new.next()) {
+                (Some(a), Some(b)) if a.offset == b.offset => continue,
+                (Some(a), Some(b)) => return Some(a.position.page.min(b.position.page) + 1),
+                (Some(a), None) | (None, Some(a)) => return Some(a.position.page + 1),
+                (None, None) => return None,
+            }
+        }
+    }
+
     pub(crate) fn contents_page(&self) -> Option<usize> {
         self.generated_pages
             .contents
@@ -2724,7 +2739,7 @@ impl<'a> Composer<'a> {
             return (height, 1);
         }
         let (face, size, line, quote_gap) = self.prose_metrics(block);
-        let width = self.reading_width(width);
+        let width = self.tuning.wrap_width(block, self.reading_width(width));
         let indent =
             paragraph_indent(self.style, self.body_size, preceding, block).min(width * 0.15);
         let lines = self.typesetter.prose_lines(

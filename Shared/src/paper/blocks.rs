@@ -417,7 +417,7 @@ impl<'a> Composer<'a> {
             before,
             after,
             x,
-            self.reading_width(width),
+            self.tuning.wrap_width(block, self.reading_width(width)),
             ink,
             marker,
             first_indent,

@@ -222,9 +222,17 @@ impl Controls {
             match feedback {
                 PageFillFeedback::Idle => {}
                 PageFillFeedback::Pending => help(ui, tr("Updating pages…", "Oppdaterer sider…")),
-                PageFillFeedback::Changed(0) => {
-                    help(ui, tr("No page breaks changed.", "Ingen sideskift endret."))
-                }
+                PageFillFeedback::Rewrapped(page) => help(
+                    ui,
+                    &tr_format!(
+                        "First line break change on page {page}. Same page breaks.",
+                        "Første endrede linjeskift på side {page}. Samme sideskift."
+                    ),
+                ),
+                PageFillFeedback::Changed(0) => help(
+                    ui,
+                    tr("Same line and page breaks.", "Samme linje- og sideskift."),
+                ),
                 PageFillFeedback::Changed(1) => {
                     help(ui, tr("1 page break changed.", "1 sideskift endret."))
                 }

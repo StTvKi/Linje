@@ -335,8 +335,14 @@ impl Editor {
         use page_layout::PageFillFeedback;
         // Compare the two actual previews, without composing a second copy.
         if self.tab.layout_panel.page_fill == PageFillFeedback::Pending {
-            self.tab.layout_panel.page_fill =
-                PageFillFeedback::Changed(paper.changed_page_breaks(&self.tab.paper));
+            let moved = paper.changed_page_breaks(&self.tab.paper);
+            self.tab.layout_panel.page_fill = if moved == 0
+                && let Some(page) = paper.first_rewrapped_page(&self.tab.paper)
+            {
+                PageFillFeedback::Rewrapped(page)
+            } else {
+                PageFillFeedback::Changed(moved)
+            };
         }
         self.tab.paper = paper;
         self.tab.issues = Self::collect_issues(

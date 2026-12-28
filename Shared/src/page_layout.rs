@@ -118,6 +118,7 @@ pub enum PageFillFeedback {
     #[default]
     Idle,
     Pending,
+    Rewrapped(usize),
     Changed(usize),
 }
 

@@ -196,6 +196,9 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    #[cfg(target_os = "macos")]
+    let source = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    #[cfg(not(target_os = "macos"))]
     let source = "Et avsnitt.";
     editor
         .replace_document(&ctx, Document::from_markdown(source))
@@ -222,6 +225,14 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
         editor.tab.layout_panel.page_fill,
         page_layout::PageFillFeedback::Pending
     );
+    #[cfg(target_os = "macos")]
+    {
+        editor.layout_document();
+        assert_eq!(
+            editor.tab.layout_panel.page_fill,
+            page_layout::PageFillFeedback::Rewrapped(1)
+        );
+    }
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
     assert_eq!(editor.tab.document.current_source().unwrap(), source);
