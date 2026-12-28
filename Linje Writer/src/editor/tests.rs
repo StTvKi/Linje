@@ -91,6 +91,80 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
 }
 
 #[test]
+fn local_tracking_from_the_context_menu_edits_the_selection_in_one_undo_step() {
+    use egui::accesskit::Role;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Et avsnitt.\n\nEnda et avsnitt.\n\nSiste.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 0..source.find("Siste").unwrap(), true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    let bounds = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::MultilineTextInput)
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap();
+    let pos = egui::pos2(bounds.x0 as f32 + 58., bounds.y0 as f32 + 16.);
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::PointerMoved(pos), button(true)],
+    );
+    accessible_frame(&mut editor, &ctx, vec![button(false)]);
+    click_tool(&mut editor, &ctx, "Letter spacing…");
+    assert!(editor.page_layout_open && editor.tab.layout_panel.typography_visible());
+    assert_eq!(editor.local_spacing(&ctx).unwrap().count, 2);
+    click_tool(&mut editor, &ctx, "Custom letter spacing");
+    assert_eq!(
+        editor
+            .tab
+            .document
+            .text
+            .matches("<!-- linje:tracking 0.0% -->")
+            .count(),
+        2
+    );
+    editor.apply_spacing(&ctx, page_layout::SpacingEdit::Override(-5));
+    assert_eq!(
+        editor
+            .tab
+            .document
+            .text
+            .matches("<!-- linje:tracking -0.5% -->")
+            .count(),
+        2
+    );
+    click_tool(&mut editor, &ctx, "Custom letter spacing");
+    assert_eq!(editor.tab.document.text, source);
+    ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(
+        editor
+            .tab
+            .document
+            .text
+            .matches("<!-- linje:tracking -0.5% -->")
+            .count(),
+        2
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, source);
+}
+
+#[test]
 fn page_fill_reports_real_break_changes_in_split_and_source_view() {
     use egui::accesskit::{Action, ActionData, ActionRequest, Role, TreeId};
     use page_layout::PageFillFeedback::{Changed, Idle, Pending};

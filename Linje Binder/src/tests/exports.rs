@@ -269,6 +269,41 @@ fn unmanaged_book_checks_its_local_image_before_export() {
 }
 
 #[test]
+fn local_tracking_survives_individual_and_combined_layout() {
+    let root = Folder::new("Chapter spacing");
+    root.put("A.md", "# Introduction");
+    root.put(
+        "B.md",
+        "Sample text\n\n<!-- linje:tracking -1% -->\n\nSample text",
+    );
+    let sources = root
+        .scan()
+        .entries
+        .into_iter()
+        .map(|e| e.source)
+        .collect::<Vec<_>>();
+    let single = Preview::load(&sources[1], "Today").unwrap();
+    let combined = publish::Export::default()
+        .book(&sources, "Today", |_| true)
+        .unwrap();
+    for preview in [single, combined] {
+        let layout = preview
+            .paper
+            .inspect_layout(preview.paper.page_count())
+            .unwrap();
+        let widths = layout["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "text" && item["source_offset"].is_number())
+            .map(|item| item["bounds"]["width"].as_f64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(widths.len(), 2);
+        assert!(widths[1] < widths[0]);
+    }
+}
+
+#[test]
 fn linje_pdf_fields_follow_each_chapter_and_live_control_without_changing_files() {
     let root = Folder::new("Linje Writer metadata ø");
     let first = r#"<!-- linje:document

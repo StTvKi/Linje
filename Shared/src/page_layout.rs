@@ -1,4 +1,5 @@
 mod flow;
+pub use flow::{LocalSpacing, SpacingEdit};
 
 use crate::locale::{pick as tr, tr_format};
 use eframe::egui::{
@@ -123,6 +124,9 @@ pub struct PanelState {
     reveal_header_footer: bool,
     pub saved_control: crate::pdf::Metadata,
     flow: flow::Controls,
+    pub local_spacing: Option<LocalSpacing>,
+    pub spacing_edit: Option<SpacingEdit>,
+    reveal_spacing: bool,
     advanced_open: bool,
     advanced: DisclosureGroup<AdvancedSection>,
     reveal_advanced: bool,
@@ -137,6 +141,16 @@ enum AdvancedSection {
 }
 
 impl PanelState {
+    pub fn open_local_spacing(&mut self) {
+        self.advanced_open = true;
+        self.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+        self.reveal_spacing = true;
+    }
+
+    pub fn typography_visible(&self) -> bool {
+        self.advanced_open && self.advanced.open == Some(AdvancedSection::Typography)
+    }
+
     pub fn pagination_visible(&self) -> bool {
         self.advanced_open && self.advanced.open == Some(AdvancedSection::Pagination)
     }
@@ -712,6 +726,10 @@ fn settings(
                     changed |= typography_settings(ui, options);
                     if !notebook {
                         changed |= panel.flow.tracking(ui, &mut options.layout);
+                        if std::mem::take(&mut panel.reveal_spacing) {
+                            ui.scroll_to_cursor(Some(egui::Align::Min));
+                        }
+                        panel.spacing_edit = panel.flow.local(ui, panel.local_spacing);
                     }
                 },
             );
@@ -2059,6 +2077,44 @@ mod tests {
         assert_eq!(test.render(vec![enter]).1, Some(Change::Layout));
         assert_eq!(test.options.layout.heading_tracking, -5);
         assert_eq!(test.options.layout.body_tracking, 0);
+    }
+
+    #[test]
+    fn local_tracking_is_revealed_in_compact_windows_and_accepts_mixed_edits() {
+        for (input, value) in [("-0,5", -5), ("0", 0)] {
+            let mut test = TestPanel::new(false, 690., 510.);
+            test.panel.local_spacing = Some(LocalSpacing {
+                first: 0,
+                count: 2,
+                headings: 1,
+                overrides: 2,
+                value: None,
+            });
+            test.render(vec![]);
+            test.panel.open_local_spacing();
+            for _ in 0..30 {
+                test.render(vec![]);
+                assert_eq!(test.panel.spacing_edit, None);
+            }
+            let output = test.render(vec![]).0;
+            let row = label(&output, "Spacing").unwrap();
+            assert!(row.bottom() < label(&output, "Export PDF").unwrap().top());
+            let column = label(&output, "—").unwrap();
+            test.click(egui::pos2(column.center().x, row.center().y));
+            test.render(vec![egui::Event::Text(input.into())]);
+            assert_eq!(test.panel.spacing_edit, None);
+            let enter = egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            test.render(vec![enter]);
+            assert_eq!(test.panel.spacing_edit, Some(SpacingEdit::Override(value)));
+            assert_eq!(test.options.layout.heading_tracking, 0);
+            assert_eq!(test.options.layout.body_tracking, 0);
+        }
     }
 
     #[test]

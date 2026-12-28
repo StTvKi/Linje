@@ -1,4 +1,4 @@
-//! Document-wide adjustments in Writer's advanced layout panel.
+//! Document and paragraph adjustments in Writer's advanced layout panel.
 use super::*;
 use crate::document::PageLayout;
 
@@ -22,8 +22,25 @@ impl Adjustment {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LocalSpacing {
+    pub first: usize,
+    pub count: usize,
+    pub headings: usize,
+    pub overrides: usize,
+    pub value: Option<i16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacingEdit {
+    Enable,
+    Inherit,
+    Override(i16),
+}
+
 #[derive(Default)]
 pub(super) struct Controls {
+    local: Adjustment,
     balance: Adjustment,
     body: Adjustment,
     headings: Adjustment,
@@ -156,36 +173,7 @@ impl Controls {
                 PageLayout::HEADING_TRACKING,
             ),
         ] {
-            changed |= setting_row(ui, label, |ui| {
-                let percent = |v: i16| f64::from(v) / 10.;
-                let mut shown = percent(
-                    draft
-                        .0
-                        .unwrap_or(*field)
-                        .clamp(*range.start(), *range.end()),
-                );
-                ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
-                let response = ui.add(
-                    egui::DragValue::new(&mut shown)
-                        .range(percent(*range.start())..=percent(*range.end()))
-                        .speed(0.1)
-                        .fixed_decimals(1)
-                        .update_while_editing(false)
-                        .custom_parser(|text| {
-                            text.trim()
-                                .trim_end_matches('%')
-                                .trim()
-                                .replace(',', ".")
-                                .replace('−', "-")
-                                .parse::<f64>()
-                                .ok()
-                                .filter(|v| v.is_finite())
-                        })
-                        .suffix(" %"),
-                );
-                let changed = draft.commit(&response, (shown * 10.).round() as i16, field);
-                (response, changed)
-            });
+            changed |= percent_field(ui, label, field, draft, range, false);
         }
         help(
             ui,
@@ -196,4 +184,140 @@ impl Controls {
         );
         changed
     }
+
+    pub(super) fn local(
+        &mut self,
+        ui: &mut egui::Ui,
+        local: Option<LocalSpacing>,
+    ) -> Option<SpacingEdit> {
+        ui.separator();
+        let Some(local) = local else {
+            self.local.0 = None;
+            help(
+                ui,
+                tr(
+                    "Place the cursor in a paragraph or heading to adjust its letter spacing.",
+                    "Sett markøren i et avsnitt eller en overskrift for å endre bokstavavstanden der.",
+                ),
+            );
+            return None;
+        };
+        let count = local.count;
+        let title = match (count, local.headings) {
+            (1, 0) => tr("Current paragraph", "Gjeldende avsnitt").to_string(),
+            (1, _) => tr("Current heading", "Gjeldende overskrift").to_string(),
+            (_, 0) => tr_format!("{count} paragraphs", "{count} avsnitt"),
+            (_, n) if n == count => tr_format!("{count} headings", "{count} overskrifter"),
+            _ => tr_format!("{count} selected blocks", "{count} markerte tekstdeler"),
+        };
+        ui.label(RichText::new(title).font(setting_heading_font(ui)));
+        let range = if local.headings == count {
+            PageLayout::HEADING_TRACKING
+        } else {
+            PageLayout::BODY_TRACKING
+        };
+        let mut value = local.value.unwrap_or(0);
+        let mut enabled = local.overrides > 0;
+        let mixed = local.value.is_none() || enabled && local.overrides < count;
+        let partial = enabled && local.overrides < count;
+        let mut edit = None;
+        ui.push_id(("local-spacing", local.first, count), |ui| {
+            if ui
+                .add(
+                    egui::Checkbox::new(
+                        &mut enabled,
+                        tr("Custom letter spacing", "Egen bokstavavstand"),
+                    )
+                    .indeterminate(partial),
+                )
+                .changed()
+            {
+                edit = Some(if enabled {
+                    SpacingEdit::Enable
+                } else {
+                    SpacingEdit::Inherit
+                });
+            }
+            if enabled {
+                if percent_field(
+                    ui,
+                    tr("Spacing", "Avstand"),
+                    &mut value,
+                    &mut self.local,
+                    range,
+                    local.value.is_none(),
+                ) {
+                    edit = Some(SpacingEdit::Override(value));
+                }
+            } else {
+                self.local.0 = None;
+            }
+            if mixed {
+                help(
+                    ui,
+                    tr(
+                        "Mixed values. A new value applies to the whole selection.",
+                        "Ulike verdier. En ny verdi gjelder hele utvalget.",
+                    ),
+                );
+            } else if !enabled {
+                help(
+                    ui,
+                    tr(
+                        "Follows the document settings.",
+                        "Følger dokumentinnstillingene.",
+                    ),
+                );
+            }
+        });
+        edit
+    }
+}
+
+fn percent_field(
+    ui: &mut egui::Ui,
+    label: &str,
+    field: &mut i16,
+    draft: &mut Adjustment,
+    range: std::ops::RangeInclusive<i16>,
+    mixed: bool,
+) -> bool {
+    setting_row(ui, label, |ui| {
+        let percent = |v: i16| f64::from(v) / 10.;
+        let mut shown = percent(
+            draft
+                .0
+                .unwrap_or(*field)
+                .clamp(*range.start(), *range.end()),
+        );
+        ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+        let typed_zero = std::cell::Cell::new(false);
+        let mut input = egui::DragValue::new(&mut shown)
+            .range(percent(*range.start())..=percent(*range.end()))
+            .speed(0.1)
+            .fixed_decimals(1)
+            .update_while_editing(false)
+            .custom_parser(|text| {
+                let parsed = text
+                    .trim()
+                    .trim_end_matches('%')
+                    .trim()
+                    .replace(',', ".")
+                    .replace('−', "-")
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite());
+                typed_zero.set(parsed == Some(0.));
+                parsed
+            });
+        if mixed && draft.0.is_none() {
+            input = input.custom_formatter(|_, _| "—".into());
+        } else {
+            input = input.suffix(" %");
+        }
+        let response = ui.add(input);
+        let changed = draft.commit(&response, (shown * 10.).round() as i16, field)
+            || mixed && typed_zero.get();
+        (response, changed)
+    })
 }

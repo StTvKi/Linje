@@ -3,6 +3,7 @@ use crate::locale::{pick as tr, tr_format};
 mod insert;
 mod search;
 mod tabs;
+mod tracking;
 use super::*;
 use std::{
     collections::VecDeque,
@@ -1357,6 +1358,11 @@ impl Editor {
             }
             state.store(ui.ctx(), id);
         }
+        // TextEdit moves the caret on any button press, including a right-click.
+        let before_menu = ui
+            .input(|i| i.pointer.secondary_pressed())
+            .then(|| TextEditState::load(ui.ctx(), id)?.cursor.char_range())
+            .flatten();
         let area = self.tab.scroll_sync.editor_area(ui, &self.tab.source_id);
         let editor_target = self.tab.scroll_sync.editor_target(ui, id);
         let scroll = area.show_viewport(ui, |ui, viewport| {
@@ -1449,6 +1455,7 @@ impl Editor {
         });
         self.tab.scroll_sync.editor_scrolled(ui, &scroll);
         let (output, _, _) = scroll.inner;
+        self.spacing_menu(ui.ctx(), &output, before_menu);
         self.tab
             .history
             .selection(ui.ctx(), id, output.response.changed());
@@ -1751,6 +1758,11 @@ impl Editor {
             .layout_panel
             .sync_markers(self.tab.parsed_revision, &self.tab.blocks);
         self.tab.layout_panel.empty_source = self.tab.document.text.trim().is_empty();
+        self.tab.layout_panel.local_spacing = if self.tab.layout_panel.typography_visible() {
+            self.local_spacing(ctx)
+        } else {
+            None
+        };
         let old_fill = self.tab.document.settings.layout.pagination_balance;
         let (change, export) = page_layout::show(
             root,
@@ -1760,6 +1772,9 @@ impl Editor {
             &mut self.tab.document.proofing_language,
             self.preferences.proofing_language,
         );
+        if let Some(edit) = self.tab.layout_panel.spacing_edit.take() {
+            self.apply_spacing(ctx, edit);
+        }
         if let Some(change) = change {
             use page_layout::PageFillFeedback;
             // Consecutive key presses can arrive before the next preview.
