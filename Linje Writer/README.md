@@ -33,7 +33,7 @@ For English menus and Norwegian spelling and callout titles, keep the display la
 
 ## Working with files
 
-Enable **Open documents in tabs** in Settings to use tabs. **View → Tab Bar** controls visibility while tabs are enabled. With tabs off, each new document gets a separate window. A file or template can reuse an untouched blank window. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
+Enable **Open documents in tabs** in Settings to use tabs. **View → Tab Bar** controls visibility while tabs are enabled. With tabs off, each new document gets a separate window. A file or template can reuse an untouched blank window. On macOS, windows share one Dock icon. Reopening a file brings its document forward, and closing the last window quits Writer. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
 
 Choose **Notes** to insert a note. Place the caret in a note or reference and click the pencil on **Notes** to rename or move it. In **Notes → Note Settings…**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
 
