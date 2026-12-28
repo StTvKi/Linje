@@ -84,9 +84,9 @@ Press **Return** once to start a new source line. In ordinary prose, Markdown us
 
 - **View → Markdown** (⌘1) shows the editable source.
 - **View → Split View** (⌘2) shows the source beside **Preview**. Scrolling the document body follows the corresponding Markdown without moving the caret or changing the selection. You can browse the generated title page and table of contents without moving the editor.
-- Click **Outline** in the toolbar to show the headings. Choose a heading to jump to it. Outline shows the same numbers as Preview when **Number headings** is on. Use **Linje Writer → Settings…** (⌘,) for **Light**, **Dark**, **Show word count** and **Show line numbers**.
+- Click **Outline** in the toolbar to show the headings. Choose a heading to jump to it. Outline shows the same numbers as Preview when **Number headings** is on. Use **Linje Writer → Settings…** (⌘,) for **Light**, **Dark** and **Show line numbers**.
 
-The status bar stays below **Outline** and **Layout & Export**. It shows the word count by default. The **−**, **+** and **Zoom to Fit** buttons stay visible and are active when **Preview** is open.
+The status bar stays below **Outline** and **Layout & Export**. It always shows the word count. The **−**, **+** and **Zoom to Fit** buttons stay visible and are active when **Preview** is open.
 
 Click **Preview sync on** or **Preview sync off** next to the word count in the status bar to toggle synchronized scrolling. With it off, scroll each pane independently. Click a line of Markdown to show it in Preview, or click printed text to place the caret in the corresponding source line. Each click makes a single jump. Links keep their usual action. Click a table of contents entry to go to its heading in both panes. Linje Writer and Linje Solve remember this setting separately.
 
@@ -446,7 +446,7 @@ Use inspect_document and validate on the draft. In `details.structure`, `title_p
 
 ## Review an edit in the open window
 
-Open a saved file in the MCP server’s working folder. In Settings, enable **Share open text and selection via MCP**, then close Settings. This shares the current editor text, including unsaved changes, with local clients that have access to the file. Ask your MCP client to read the open text and suggest one replacement. Review the original and proposed wording. Dismiss the suggestion or apply it as one undoable edit. Your usual save settings apply. If the text changes in the meantime, request a fresh suggestion. Turn off sharing or close the document to disconnect.
+Save or open a file in the MCP server’s working folder. Sharing becomes available once the document has a file path. In Settings, enable **Share open text and selection via MCP**, then close Settings. This shares the current editor text, including unsaved changes, with local clients that have access to the file. Ask your MCP client to read the open text and suggest one replacement. Review the original and proposed wording. Dismiss the suggestion or apply it as one undoable edit. Your usual save settings apply. If the text changes in the meantime, request a fresh suggestion. Turn off sharing or close the document to disconnect.
 
 Use read_open_document for the current text and selection. Use propose_open_edit with its live_revision, find and replace. Saved-file tools operate on the disk copy. Use inspect_layout for measured page positions and preview for a visual check.
 

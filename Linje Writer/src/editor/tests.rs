@@ -2149,3 +2149,41 @@ fn image_tool_opens_directly_cancels_and_restores_an_edit_with_undo() {
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert_eq!(editor.tab.document.text, source);
 }
+
+#[test]
+fn settings_explain_sharing_and_keep_word_count_in_the_status_bar() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.preferences = serde_json::from_str(r#"{"word_count":false}"#).unwrap();
+    let tree = accessible_frame(&mut app, &ctx, vec![]);
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.value() == Some("0 words"))
+    );
+    app.preferences_open = true;
+    for saved in [false, true] {
+        if saved {
+            app.tab.document.path = Some("Åpen fil.md".into());
+        }
+        accessible_frame(&mut app, &ctx, vec![]);
+        let tree = accessible_frame(&mut app, &ctx, vec![]);
+        let has_text = |text: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, n)| n.value().is_some_and(|v| v.contains(text)))
+        };
+        let checkbox = |label: &str| tree.nodes.iter().find(|(_, n)| n.label() == Some(label));
+        assert!(checkbox("Show word count").is_none());
+        assert_eq!(
+            checkbox("Share open text and selection via MCP")
+                .unwrap()
+                .1
+                .is_disabled(),
+            !saved
+        );
+        assert_eq!(has_text("Save first."), !saved);
+        assert!(has_text("ask your MCP client"));
+    }
+}

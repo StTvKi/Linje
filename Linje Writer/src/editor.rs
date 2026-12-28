@@ -1240,13 +1240,7 @@ impl Editor {
                 ),
                 current && !self.tab.issues.is_empty(),
                 |ui| {
-                    toolbar::counts(
-                        ui,
-                        self.preferences
-                            .word_count
-                            .then(|| format!("{count} {unit}")),
-                        (line + 1, column + 1),
-                    );
+                    toolbar::counts(ui, Some(format!("{count} {unit}")), (line + 1, column + 1));
                     if current && let Some(first) = self.tab.issues.first() {
                         jump = self.tab.warnings.status(
                             ui,

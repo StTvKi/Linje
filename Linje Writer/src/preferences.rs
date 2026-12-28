@@ -97,7 +97,6 @@ pub struct Preferences {
     pub open_in_tabs: bool,
     pub suggested_name: SuggestedName,
     pub default_folder: Option<PathBuf>,
-    pub word_count: bool,
     pub line_numbers: bool,
     pub scroll_sync_paused: bool,
     pub outline: bool,
@@ -115,7 +114,6 @@ impl Default for Preferences {
             open_in_tabs: false,
             suggested_name: SuggestedName::default(),
             default_folder: None,
-            word_count: true,
             line_numbers: false,
             scroll_sync_paused: false,
             outline: false,
@@ -135,17 +133,10 @@ impl Preferences {
     fn editor(&mut self, ui: &mut egui::Ui) {
         section(ui, tr("Editor", "Redigering"));
         editor_text_size(ui, &mut self.editor_size);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 18.;
-            ui.checkbox(
-                &mut self.line_numbers,
-                tr("Show line numbers", "Vis linjenumre"),
-            );
-            ui.checkbox(
-                &mut self.word_count,
-                tr("Show word count", "Vis antall ord"),
-            );
-        });
+        ui.checkbox(
+            &mut self.line_numbers,
+            tr("Show line numbers", "Vis linjenumre"),
+        );
     }
 
     fn files(&mut self, ui: &mut egui::Ui) -> bool {
@@ -250,7 +241,7 @@ impl Preferences {
                 "linje-settings",
                 tr("Linje Writer Settings", "Innstillinger for Linje Writer"),
             ),
-            SETTINGS_SIZE,
+            [SETTINGS_SIZE[0], SETTINGS_SIZE[1] + 56.],
             |_| {},
             "settings",
             |ui| {
@@ -262,6 +253,16 @@ impl Preferences {
                     self.languages(ui);
                     section(ui, tr("Sharing", "Deling"));
                     live.settings(ui, ark_desktop::native::Product::Linje, path);
+                    if path.is_none() {
+                        dialog::status(ui, tr(
+                            "Save first. MCP needs the file path to find this document.",
+                            "Lagre først. MCP trenger filstien for å finne dokumentet.",
+                        ));
+                    }
+                    dialog::status(ui, tr(
+                        "Turn on sharing, close Settings and ask your MCP client to review the text or selection. This includes unsaved edits.",
+                        "Slå på deling, lukk innstillingene og be MCP-klienten se gjennom teksten eller markeringen. Ulagrede endringer er med.",
+                    ));
                     if let Some(error) = save_error {
                         ui.colored_label(ui.visuals().error_fg_color, error);
                     }

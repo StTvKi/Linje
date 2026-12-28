@@ -59,7 +59,7 @@ Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje
 
 ## Innstillinger og språk
 
-Åpne **Innstillinger** (⌘,). Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Under Redigering kan du velge tekststørrelse og slå linjenumre og ordtelling av og på. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
+Åpne **Innstillinger** (⌘,). Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Under Redigering kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
 
 ## Skriv og naviger
 
@@ -348,7 +348,7 @@ Plasser tittelsider og innholdsfortegnelser på egne linjer. Lagre tittelfeltene
 
 Be Codex kontrollere oppsettet i forhåndsvisningen og den lagrede PDF-en. Ved redigering av en eksisterende fil skal Codex lese filen først og bevare kommentaren med dokumentinnstillingene.
 
-Vil du ha forslag mens du skriver, åpner du en lagret fil og velger **Del åpen tekst og markering via MCP** i innstillingene. Lukk innstillingene. Nå kan MCP-klienten lese teksten, også ulagrede endringer, og foreslå en endring om gangen. Du velger om du vil bruke eller avvise forslaget. Vanlig angre og automatisk lagring gjelder. Slå av deling eller lukk dokumentet for å koble fra.
+Lagre eller åpne en fil i arbeidsmappen til MCP-serveren. Deling blir tilgjengelig når dokumentet har en filsti. Velg **Del åpen tekst og markering via MCP** i innstillingene. Lukk innstillingene. Nå kan MCP-klienten lese teksten, også ulagrede endringer, og foreslå en endring om gangen. Du velger om du vil bruke eller avvise forslaget. Vanlig angre og automatisk lagring gjelder. Slå av deling eller lukk dokumentet for å koble fra.
 
 Bruk {{project.title}}, {{document.revision}} eller {{tall.Total}} i en tekstmal. Be Codex hente verdiene fra Binder eller Linje Solve og vise resultatet før det lagres som et eget dokument. Behold malen for senere oppdateringer.
 
