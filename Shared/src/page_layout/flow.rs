@@ -150,17 +150,25 @@ impl Controls {
         help(
             ui,
             match step {
-                -2 | -1 => tr(
-                    "Keep more lines of a paragraph, list or table together.",
-                    "Hold flere linjer i avsnitt, lister og tabeller samlet.",
+                -2 => tr(
+                    "Keep together. Prefer whole paragraphs even with more blank space.",
+                    "Hold samlet. Prioriter hele avsnitt selv om det gir mer tomrom.",
                 ),
-                1 | 2 => tr(
-                    "Use more of each page when possible. Lists and tables may split. Manual breaks stay in place.",
-                    "Utnytt mer av siden når det er plass. Lister og tabeller kan deles. Manuelle sideskift beholdes.",
+                -1 => tr(
+                    "Fewer splits. Keep short paragraphs, lists and tables together.",
+                    "Færre delinger. Hold korte avsnitt, lister og tabeller samlet.",
+                ),
+                0 => tr(
+                    "Standard. Balance page fill and readability for this style.",
+                    "Standard. Balanser sidefylling og lesbarhet ut fra stilen.",
+                ),
+                1 => tr(
+                    "Fuller pages. Split lists and tables to reduce blank space.",
+                    "Fyll mer. Del lister og tabeller oftere for å spare plass.",
                 ),
                 _ => tr(
-                    "Try one step to the right if there’s too much space at the bottom of pages.",
-                    "Prøv ett trinn mot høyre hvis det er for mye luft nederst på sidene.",
+                    "Fill pages. Allow as few as two items or rows on each side.",
+                    "Fyll siden. Tillat ned til to punkter eller rader på hver side.",
                 ),
             },
         );
@@ -182,26 +190,33 @@ impl Controls {
             ui,
             match level {
                 -2 => tr(
-                    "Off. Keep the original spacing.",
-                    "Av. Behold opprinnelig avstand.",
+                    "Off. Keep the original letter spacing and vertical gaps.",
+                    "Av. Behold bokstavavstanden og luften mellom avsnittene.",
                 ),
                 -1 => tr(
-                    "Subtle. Allow only the smallest spacing changes.",
-                    "Forsiktig. Tillat bare de minste endringene i avstand.",
+                    "Subtle. Make minimal changes to letter spacing and gaps.",
+                    "Forsiktig. Juster bokstavavstand og luft minimalt.",
                 ),
                 0 => tr(
-                    "Standard. Adjust letter spacing and gaps slightly for better breaks.",
-                    "Standard. Finjuster bokstavavstand og luft for bedre linje- og sideskift.",
+                    "Standard. Fine-tune spacing within the style’s usual limits.",
+                    "Standard. Finjuster avstanden innenfor stilens vanlige grenser.",
                 ),
                 1 => tr(
-                    "Enhanced. Allow a little more adjustment to avoid short lines.",
-                    "Utvidet. Tillat litt større justeringer for å unngå korte linjer.",
+                    "Enhanced. Allow larger changes to avoid short lines.",
+                    "Utvidet. Tillat større justeringer for å unngå korte linjer.",
                 ),
                 _ => tr(
-                    "Strong. Allow the largest adjustments. Manual settings take priority.",
-                    "Kraftig. Tillat de største justeringene. Manuelle valg har forrang.",
+                    "Strong. Allow visible changes for better line and page breaks.",
+                    "Kraftig. Tillat synlige justeringer for bedre linje- og sideskift.",
                 ),
             },
+        );
+        help(
+            ui,
+            tr(
+                "Manual page breaks and local adjustments always take priority.",
+                "Manuelle sideskift og lokale justeringer har alltid forrang.",
+            ),
         );
         if !changed && self.balance.0.is_none() && self.fine.0.is_none() {
             match feedback {
