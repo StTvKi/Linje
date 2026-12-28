@@ -70,10 +70,10 @@ impl DocumentStyle {
         };
         // Only explicit adjustments change the style's original trade-off.
         weights.gap *= match balance {
-            -2 => 0.125,
+            -2 => 0.0625,
             -1 => 0.5,
-            1 => 3.0,
-            2 => 8.0,
+            1 => 4.0,
+            2 => 16.0,
             _ => 1.0,
         };
         weights

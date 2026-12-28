@@ -2677,6 +2677,7 @@ impl<'a> Composer<'a> {
 
     fn column_edges(&self, block: &Block) -> bool {
         self.columns.refine
+            && self.settings.layout.balance() < 2
             && self.columns.top.is_some()
             && !block.item
             && block.quote_depth == 0
@@ -2690,6 +2691,15 @@ impl<'a> Composer<'a> {
     }
 
     fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {
+        self.measure_prose_opening(preceding, block, None)
+    }
+
+    fn measure_prose_opening(
+        &mut self,
+        preceding: &[Block],
+        block: &Block,
+        after_lead: Option<Space>,
+    ) -> (f64, usize) {
         let width = self.flow_width() - self.inset(block);
         if let Some((span, image)) = block
             .spans
@@ -2731,14 +2741,26 @@ impl<'a> Composer<'a> {
         } else {
             0.0
         };
+        // At maximum cohesion, keep a heading with its whole first
+        // paragraph when it is short enough to move as a single unit.
+        let mut count = prose_start(lines.len(), self.column_edges(block));
+        if let Some(space) = after_lead
+            && self.settings.layout.balance() == -2
+            && block.tracking.is_some()
+            && lines.len() <= 8
+            && lines.len() > count
+            && block
+                .spans
+                .iter()
+                .all(|s| s.footnote.is_none() && s.math.is_none() && s.image.is_none())
+        {
+            let whole = self.measured_opening(&lines, line, lines.len());
+            if whole <= 0.25 * space.page && whole + before + alert <= space.capacity {
+                count = lines.len();
+            }
+        }
         (
-            before
-                + alert
-                + self.measured_opening(
-                    &lines,
-                    line,
-                    prose_start(lines.len(), self.column_edges(block)),
-                ),
+            before + alert + self.measured_opening(&lines, line, count),
             lines.len(),
         )
     }
@@ -2822,7 +2844,11 @@ impl<'a> Composer<'a> {
         }
         // Keep short checklists and quotes intact. Larger groups can flow
         // earlier when filling the page is more important.
-        let limit = 0.32 - 0.06 * f64::from(self.settings.layout.balance());
+        let limit = match self.settings.layout.balance() {
+            -2 => 0.50,
+            2 => 0.12,
+            step => 0.32 - 0.06 * f64::from(step),
+        };
         (height <= (self.geometry.bottom - self.geometry.top) * limit).then_some(height)
     }
 
@@ -3059,11 +3085,12 @@ impl<'a> Composer<'a> {
         (has_body && self.ending_space(space).move_ending(first?, total, true)).then_some(total)
     }
 
-    // When a final page is unavoidable, keep the style's own balance between
-    // the last two pages. Filling earlier pages should not starve the ending.
+    // Give the last page more protection than an ordinary continuation.
+    // Keep some of the requested preference for filling the previous page.
     fn ending_space(&self, mut space: Space) -> Space {
         if self.settings.layout.balance() > 0 {
-            space.weights = self.settings.style_id().pagination(0);
+            let base = self.settings.style_id().pagination(0);
+            space.weights.gap = (base.gap * space.weights.gap).sqrt();
         }
         space
     }
@@ -3280,9 +3307,14 @@ impl<'a> Composer<'a> {
                     );
                     self.alert_opening(&rows)
                 }
-                BlockKind::Text => self
-                    .text_group_height(blocks, index, space.after(total + gap))
-                    .unwrap_or_else(|| self.prose_opening(&blocks[..index], block).0),
+                BlockKind::Text => {
+                    let remaining = space.after(total + gap);
+                    self.text_group_height(blocks, index, remaining)
+                        .unwrap_or_else(|| {
+                            self.measure_prose_opening(&blocks[..index], block, Some(remaining))
+                                .0
+                        })
+                }
                 BlockKind::Math => {
                     let (_, width) =
                         self.math_area(block, self.geometry.left + indent, width, indent);
@@ -3864,12 +3896,12 @@ impl<'a> Composer<'a> {
         if prose.keep_short && lines.len() >= 4 {
             // A stronger preference for intact paragraphs also protects more
             // lines at either end when a long paragraph has to break.
-            let (limit, preferred) = if self.settings.layout.balance() == -1 {
-                (6, 3)
+            let (limit, preferred, fraction) = if self.settings.layout.balance() == -1 {
+                (6, 3, 0.35)
             } else {
-                (12, 4)
+                (16, 4, 0.45)
             };
-            let max_keep = (self.geometry.bottom - self.geometry.top) * 0.35;
+            let max_keep = (self.geometry.bottom - self.geometry.top) * fraction;
             if lines.len() <= limit {
                 let whole = self.measured_opening(&lines, height, lines.len());
                 if whole <= max_keep {

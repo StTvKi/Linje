@@ -4271,7 +4271,13 @@ fn fine_tuning_strength_changes_the_budget_without_touching_fixed_gaps() {
     let (_, line, gap) = settings.body_metrics();
     let text = "One line.\n\n".repeat(27);
     let bottom = g.height - g.top - (27. * (line + gap) - gap);
-    for (extra, expected) in [(3., [2, 1, 1, 1]), (4.5, [2, 2, 1, 1]), (5.5, [2, 2, 2, 1])] {
+    for (extra, expected) in [
+        (3., [2, 1, 1, 1]),
+        (4.5, [2, 2, 1, 1]),
+        (7.5, [2, 2, 1, 1]),
+        (9., [2, 2, 2, 1]),
+        (15., [2, 2, 2, 2]),
+    ] {
         settings.layout.bottom = Some(bottom + extra);
         let pages = [-1, 0, 1, 2].map(|step| {
             settings.layout.fine_tuning_strength = step;
@@ -4279,6 +4285,7 @@ fn fine_tuning_strength_changes_the_budget_without_touching_fixed_gaps() {
         });
         assert_eq!(pages, expected, "overflow {extra}");
     }
+    settings.layout.bottom = Some(bottom + 9.);
     settings.layout.paragraph_gap = Some(gap);
     assert_eq!(compose(&text, settings).page_count(), 2);
 }
@@ -4441,7 +4448,7 @@ fn writer_adjustments_modify_only_requested_text_and_keep_style_weights() {
             ..Default::default()
         };
         let base = style.pagination(0);
-        for (step, factor) in [(-2, 0.125), (-1, 0.5), (0, 1.), (1, 3.), (2, 8.)] {
+        for (step, factor) in [(-2, 0.0625), (-1, 0.5), (0, 1.), (1, 4.), (2, 16.)] {
             settings.layout.pagination_balance = step;
             let c = Composer::new(&settings, None, None);
             let space = c.group_space(0., 0.);
@@ -4584,6 +4591,34 @@ fn page_fill_compares_complete_layouts_and_retains_a_better_intermediate_step() 
 }
 
 #[test]
+fn page_fill_only_tries_tighter_default_gaps_within_the_selected_budget() {
+    let source = "Paragraph.\n\n".repeat(48);
+    let mut settings = Settings::default();
+    let gap = settings.body_metrics().2;
+    for (fill, tuning, fixed, reduction) in [
+        (1, 2, false, 0.),
+        (2, -2, false, 0.),
+        (2, 2, true, 0.),
+        (2, -1, false, 0.015),
+        (2, 0, false, 0.03),
+        (2, 1, false, 0.06),
+        (2, 2, false, 0.09),
+    ] {
+        settings.layout.pagination_balance = fill;
+        settings.layout.disable_fine_tuning = tuning == -2;
+        settings.layout.fine_tuning_strength = tuning;
+        settings.layout.paragraph_gap = fixed.then_some(gap);
+        let smallest = std::cell::Cell::new(gap);
+        fine::select_fill(&settings, |trial| {
+            smallest.set(smallest.get().min(trial.body_metrics().2));
+            compose(&source, Settings::default())
+        });
+        near(smallest.get(), gap * (1. - reduction));
+        assert_eq!(settings.layout.paragraph_gap, fixed.then_some(gap));
+    }
+}
+
+#[test]
 fn page_fill_keeps_a_short_ending_when_only_the_trailing_gap_overflows() {
     let mut settings = Settings::default();
     settings.layout.pagination_balance = 2;
@@ -4648,14 +4683,58 @@ fn page_fill_respects_lead_ins_and_both_edges_of_small_groups() {
 }
 
 #[test]
-fn page_fill_protects_longer_paragraph_fragments_only_when_requested() {
-    let mut blocks = crate::markdown::parse("Paragraph", None);
-    blocks[0].spans[0].text = vec!["line"; 14].join("\n");
-    for (step, expected) in [(-2, 10), (-1, 11), (0, 12), (1, 12), (2, 12)] {
+fn page_fill_keeps_short_openings_with_their_heading_at_the_left_stop() {
+    let mut blocks = crate::markdown::parse("## Heading\n\nOpening", None);
+    blocks[1].spans[0].text = ["line"; 6].join("\n");
+    for step in -2..=2 {
         let mut settings = Settings::default();
         settings.layout.pagination_balance = step;
         let mut c = Composer::new(&settings, None, None);
-        c.y = c.geometry.bottom - c.body_line * 12.5;
+        let space = c.group_space(0., 0.);
+        let height = c.opening_height(&blocks[1..], space, 0.);
+        near(height, c.body_line * if step == -2 { 6. } else { 2. });
+        let limited = space.after(space.page - 3. * c.body_line);
+        near(
+            c.opening_height(&blocks[1..], limited, 0.),
+            2. * c.body_line,
+        );
+    }
+}
+
+#[test]
+fn page_fill_can_use_more_of_the_penultimate_page_without_a_stray_line() {
+    for step in [0, 1, 2] {
+        let mut settings = Settings::default();
+        settings.layout.pagination_balance = step;
+        let c = Composer::new(&settings, None, None);
+        let mut space = c.ending_space(c.group_space(0., 0.));
+        space.available = 0.075 * space.page;
+        // The first paragraph fits. At maximum fill the rest still has
+        // enough text for a substantial paragraph on the final page.
+        assert_eq!(
+            space.move_ending(0.05 * space.page, 0.18 * space.page, true),
+            step != 2
+        );
+        assert!(space.move_ending(0.05 * space.page, 0.08 * space.page, true));
+    }
+}
+
+#[test]
+fn page_fill_protects_longer_paragraph_fragments_only_when_requested() {
+    let mut blocks = crate::markdown::parse("Paragraph", None);
+    for (lines, step, expected) in [
+        (14, -2, 0),
+        (18, -2, 14),
+        (14, -1, 11),
+        (14, 0, 12),
+        (14, 1, 12),
+        (14, 2, 12),
+    ] {
+        blocks[0].spans[0].text = vec!["line"; lines].join("\n");
+        let mut settings = Settings::default();
+        settings.layout.pagination_balance = step;
+        let mut c = Composer::new(&settings, None, None);
+        c.y = c.geometry.bottom - c.body_line * (lines as f64 - 1.5);
         c.layout_block(&blocks, 0, &mut [], &mut blocks::BlockFlow::default());
         assert_eq!(c.pages.len(), 2);
         let lengths: Vec<_> = c
@@ -4668,7 +4747,7 @@ fn page_fill_protects_longer_paragraph_fragments_only_when_requested() {
                     .count()
             })
             .collect();
-        assert_eq!(lengths, [expected, 14 - expected], "step {step}");
+        assert_eq!(lengths, [expected, lines - expected], "step {step}");
     }
 }
 
