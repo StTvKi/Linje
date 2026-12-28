@@ -29,6 +29,8 @@ pub(super) struct Tab {
     pub(super) editor_content: markdown::EditorContent,
     pub(super) issues: Vec<Warning>,
     pub(super) warnings: diagnostics::Panel,
+    pub(super) navigator: navigator::Navigator,
+    pub(super) index: navigator::Index,
     pub(super) selected_heading: Option<usize>,
     pub(super) jump_to: Option<usize>,
     pub(super) scroll_sync: ScrollSync,
@@ -65,6 +67,7 @@ impl Tab {
         let ParsedDocument {
             blocks,
             content: editor_content,
+            index,
             wrapped_text,
             remote_urls,
         } = ParsedDocument::new(
@@ -115,6 +118,8 @@ impl Tab {
             editor_content,
             issues,
             warnings: Default::default(),
+            navigator: Default::default(),
+            index,
             selected_heading: None,
             jump_to: None,
             scroll_sync: ScrollSync::new(preferences.scroll_sync_paused),

@@ -4,7 +4,7 @@ Skriv i Markdown, velg en stil i **Oppsett og eksport** og kontroller sidene i f
 
 Bruk eksisterende Markdown-filer med innstillingene de allerede har. Åpne et kapittel fra Linje Binder med **Rediger i Linje Writer**.
 
-Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Disposisjon** ved siden av styrer overskriftslisten uavhengig av verktøyene. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
+Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Oversikt** ved siden av åpner et eget panel som hjelper deg å finne fram i dokumentet. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
 
 Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
 
@@ -14,7 +14,7 @@ Merk linjer og velg **Lister** for å lage en punktliste eller oppgaveliste. Nå
 
 ## Lag en rapport du kan flytte
 
-1. Lagre Markdown-filen i en ny mappe. Bruk én hovedoverskrift og neste nivå for delene. Kontroller rekkefølgen i **Disposisjon**.
+1. Lagre Markdown-filen i en ny mappe. Bruk én hovedoverskrift og neste nivå for delene. Kontroller rekkefølgen i **Oversikt → Overskrifter**.
 2. Sett inn et lokalt bilde og kopier det til dokumentmappen. Beskriv bildet i hakeparentesene. Legg til en egen bildetekst hvis du trenger figurnummer på siden.
 3. Velg **Delt** og kontroller tabeller, noter og sideskift. Lagre og eksporter til en egen fil. Åpne PDF-en og prøv bokmerker, lenker og søk.
 4. Flytt hele mappen med bildene og en eventuell PDF-forside. Behold kommentaren `linje:document` øverst i filen. Åpne kopien og se gjennom varslene før du deler den.
@@ -35,7 +35,7 @@ Ved lukking (⌘W) kan du lagre, forkaste endringer eller avbryte.
 
 ## Første lagring
 
-Under **Innstillinger → Filer og faner** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i disposisjonen uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
+Under **Innstillinger → Filer og faner** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i dokumentet uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
 
 Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til systemets mappevalg. Du kan endre både navn og mappe i lagringsdialogen, også når du lukker et ulagret dokument. Hvis mappen er utilgjengelig, velger systemet mappe. For en lagret fil foreslår **Lagre som…** gjeldende navn og mappe.
 
@@ -67,7 +67,14 @@ Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje
 
 Marker tekst i redigeringsfeltet, eller trykk ⌘A for å markere alt. Kopier med ⌘C eller klipp ut med ⌘X. Lim inn med ⌘V i Linje Writer eller et annet program.
 
-Bruk ⌘1 for Markdown og ⌘2 for delt visning. Klikk på en overskrift i disposisjonen for å gå til teksten. Knappen ved ordtellingen slår synkron rulling av og på. Tilpass siden til vinduet eller zoom med knappene ved forhåndsvisningen.
+Bruk ⌘1 for Markdown og ⌘2 for delt visning. Knappen ved ordtellingen slår synkron rulling av og på. Tilpass siden til vinduet eller zoom med knappene ved forhåndsvisningen.
+
+Åpne **Oversikt** og velg en liste i menyen øverst. Writer husker valget for hvert dokument så lenge det er åpent. Klikk på et treff for å gå til riktig sted i teksten.
+
+- **Overskrifter** vises først. Listen følger nivåene i dokumentet og viser samme nummerering som forhåndsvisningen når **Nummerer overskrifter** er på.
+- **Bokstavavstand** viser avsnitt og overskrifter der du har angitt en egen verdi, også 0 %. Klikk på blyanten ved valgt treff for å endre eller nullstille verdien. **Vis lokale justeringer** under **Avanserte innstillinger → Typografi** tar deg tilbake til listen. Automatiske finjusteringer holdes utenfor.
+- **Sideskift** viser manuelle sideskift med starten på innholdet som følger.
+- **Noter** viser hver note én gang, sortert etter første henvisning. Klikk på et treff for å finne henvisningen. Bruk **Gå til notetekst** og **Gå til henvisning** for å gå fram og tilbake.
 
 Bruk ⌘F for søk, ⌘G for neste treff og ⇧⌘G for forrige. Bruk ⌥⌘F for å finne og erstatte. Angre med ⌘Z og gjør om med ⇧⌘Z. Trykk Esc for å gå tilbake til teksten.
 
@@ -158,7 +165,7 @@ Velg **Tittelside** til venstre. Fyll inn tittel, undertittel og tilleggstekst, 
 
 Klikk på linjen i kildeteksten for å redigere en tittelside eller innholdsfortegnelse. Klikk på verktøyet som har fått en blyant. Velg **Oppdater** eller **Avbryt**. Linje Writer lagrer tittelfeltene i `linje:document`. Sett tilbake linjen med samme nummer for å hente tilbake en fjernet side.
 
-Avslutt en overskrift med `{-toc}` for å utelate bare den overskriften fra alle innholdsfortegnelser. Underoverskrifter, nummerering, disposisjon og PDF-bokmerker beholdes. Bruk begge i valgfri rekkefølge, som i `# Forord {-} {-toc}` eller `# Forord {-toc} {-}`.
+Avslutt en overskrift med `{-toc}` for å utelate bare den overskriften fra alle innholdsfortegnelser. Overskriften beholdes i **Oversikt** og PDF-bokmerkene. Underoverskrifter og nummerering beholdes også. Bruk begge i valgfri rekkefølge, som i `# Forord {-} {-toc}` eller `# Forord {-toc} {-}`.
 
 Alle sider telles. På sider som bare har en plassert innholdsfortegnelse, gjelder valgene for innholdsfortegnelsen under **Topptekst og bunntekst**. Sider som også har brødtekst, beholder vanlige felt. Genererte tittelsider følger egne valg. PDF-forsider har ingen slike felt.
 

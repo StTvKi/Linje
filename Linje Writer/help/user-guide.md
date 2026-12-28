@@ -4,7 +4,7 @@ Linje Writer opens a blank document. To include results from a Linje Solve noteb
 
 Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
 
-Use **Tools** at the top left to hide or show the tools. **Outline** beside it toggles the heading list independently. In PDF view, opening the tools returns you to Split.
+Use **Tools** at the top left to hide or show the tools. **Navigator** beside it opens a separate panel for finding your way around a document. In PDF view, opening the tools returns you to Split.
 
 Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** follows the window. Zooming in or out locks the displayed percentage, even when you resize the window or toggle a panel. Click the zoom label for a fixed 100% scale with one screen point per PDF point. Use the fit button to return.
 
@@ -16,7 +16,7 @@ Choose **File → New Document** (⌘N), write a heading and a paragraph, then o
 
 ## Create a report you can move
 
-1. Save the Markdown in a new folder. Give it one main heading and use the next heading level for sections. Check the order in **Outline**.
+1. Save the Markdown in a new folder. Give it one main heading and use the next heading level for sections. Check the order in **Navigator → Headings**.
 2. Insert a local image and copy it into the document folder. Describe it in the brackets. Add a separate caption if the printed page needs a figure number.
 3. Use **Split** to check tables, notes and page breaks. Save, then export to a different filename. Open the PDF and try the bookmarks, links and search.
 4. To move the report, copy the folder with its images and any linked PDF cover. Keep the opening `linje:document` comment. Reopen the copy and check the warnings before sharing.
@@ -33,7 +33,7 @@ Set **Settings → Language and dates → Document language** for documents with
 
 ## First save
 
-Under **Settings → Files and tabs**, set **Suggested filename** to **Untitled.md**, **First heading** or **Date and first heading**. Linje Writer uses the first heading in the outline, without Markdown formatting. The date follows your date format. If there is no usable heading, Linje Writer suggests **Untitled.md**.
+Under **Settings → Files and tabs**, set **Suggested filename** to **Untitled.md**, **First heading** or **Date and first heading**. Linje Writer uses the first heading in the document, without Markdown formatting. The date follows your date format. If there is no usable heading, Linje Writer suggests **Untitled.md**.
 
 Choose a **Default folder** or use **Reset** to return to the system default. You can change the name and folder in the save dialog, including when closing an unsaved document. If the folder is unavailable, Linje Writer uses the system default. For a saved file, **Save As…** starts with its current name and folder.
 
@@ -86,9 +86,16 @@ Press **Return** once to start a new source line. In ordinary prose, Markdown us
 
 - **View → Markdown** (⌘1) shows the editable source.
 - **View → Split View** (⌘2) shows the source beside **Preview**. Scrolling the document body follows the corresponding Markdown without moving the caret or changing the selection. You can browse the generated title page and table of contents without moving the editor.
-- Click **Outline** in the toolbar to show the headings. Choose a heading to jump to it. Outline shows the same numbers as Preview when **Number headings** is on. Use **Linje Writer → Settings…** (⌘,) for **Light**, **Dark** and **Show line numbers**.
+- Use **Linje Writer → Settings…** (⌘,) for **Light**, **Dark** and **Show line numbers**.
 
-The status bar stays below **Outline** and **Layout & Export**. It always shows the word count. The **−**, **+** and **Zoom to Fit** buttons stay visible and are active when **Preview** is open.
+Open **Navigator** and choose a list from the menu at the top. Each open document remembers its list until you close it. Click an entry to go to its source.
+
+- **Headings** opens by default. It follows the heading levels and shows the same numbers as Preview when **Number headings** is on.
+- **Letter spacing** lists paragraphs and headings with a local value, including an explicit 0 %. Click the pencil on the current entry to edit or reset the value. **Show local adjustments** under **Advanced Settings → Typography** takes you back to the list. Automatic fine-tuning stays out of the list.
+- **Page breaks** shows manual breaks with the start of the content that follows.
+- **Notes** lists each note once, in order of first reference. Click an entry to find that reference. Use **Go to note text** and **Go to reference** to move between the two.
+
+The status bar stays below **Navigator** and **Layout & Export**. It always shows the word count. The **−**, **+** and **Zoom to Fit** buttons stay visible and are active when **Preview** is open.
 
 Click **Preview sync on** or **Preview sync off** next to the word count in the status bar to toggle synchronized scrolling. With it off, scroll each pane independently. Click a line of Markdown to show it in Preview, or click printed text to place the caret in the corresponding source line. Each click makes a single jump. Links keep their usual action. Click a table of contents entry to go to its heading in both panes. Linje Writer and Linje Solve remember this setting separately.
 
@@ -191,7 +198,7 @@ Choose **Title page** on the left. Enter a title, subtitle and details. For a de
 
 To edit either element, click its line in **Source**. Click the tool with the pencil and choose **Update** when ready. **Cancel** discards the draft. Linje Writer stores title page fields in `linje:document`, so restoring the line with the same number restores the page.
 
-End a heading with `{-toc}` to omit just that heading from all contents lists. Its subheadings, number, Outline entry and PDF bookmark remain. Use both in either order, as in `# Preface {-} {-toc}` or `# Preface {-toc} {-}`. Link to it with `[Preface](#preface)`.
+End a heading with `{-toc}` to omit just that heading from all contents lists. Its subheadings, number, Navigator entry and PDF bookmark remain. Use both in either order, as in `# Preface {-} {-toc}` or `# Preface {-toc} {-}`. Link to it with `[Preface](#preface)`.
 
 All pages count. Pages containing only manually placed contents follow the contents switches in **Header & Footer**. Mixed pages keep the normal document fields. Generated title pages have their own switches. Linked PDF covers never receive running fields.
 

@@ -399,6 +399,24 @@ impl Icon {
     }
 }
 
+/// Standalone version of the pencil on editable sidebar tools.
+pub fn edit_mark(ui: &mut egui::Ui, hint: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(23., 25.), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), hint));
+    let style = ui.style().interact(&response);
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, 4., style.weak_bg_fill);
+    }
+    badge(
+        ui.painter(),
+        rect.center(),
+        true,
+        style.fg_stroke.color,
+        Color32::TRANSPARENT,
+    );
+    response.on_hover_text(hint)
+}
+
 fn badge(p: &egui::Painter, c: egui::Pos2, edit: bool, ink: Color32, bg: Color32) {
     p.circle_filled(c, 6., bg);
     if edit {

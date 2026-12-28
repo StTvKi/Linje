@@ -67,7 +67,7 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
             .unwrap()
     };
     let (id, tools) = button("Tools");
-    assert!(tools.bounds().unwrap().x1 < button("Outline").1.bounds().unwrap().x0);
+    assert!(tools.bounds().unwrap().x1 < button("Navigator").1.bounds().unwrap().x0);
     let click = egui::Event::AccessKitActionRequest(ActionRequest {
         action: Action::Click,
         target_node: *id,
@@ -357,6 +357,162 @@ fn click_tool(editor: &mut Editor, ctx: &egui::Context, label: &str) {
             data: None,
         })],
     );
+}
+
+#[test]
+fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let src = "# Blå øy\n\n<!-- linje:tracking -0.5% -->\n\nLange **avsnitt**.\n\n<!-- linje:tracking 0.0% -->\n\n## Neste\n\nVanlig.";
+    app.replace_document(&ctx, Document::from_markdown(src))
+        .unwrap();
+    assert_eq!(app.tab.index.spacing.len(), 2);
+    app.preferences.outline = true;
+    let click = |app: &mut Editor, label| click_tool(app, &ctx, label);
+    click(&mut app, "Show in Navigator");
+    click(&mut app, "Letter spacing (2)");
+    click(&mut app, "Neste · 0 %");
+    assert_eq!(
+        Editor::caret(&ctx),
+        src.split("## Neste").next().unwrap().chars().count()
+    );
+    click(&mut app, "Lange avsnitt. · −0.5 %");
+    let start = src.split("Lange").next().unwrap().chars().count();
+    assert_eq!(Editor::caret(&ctx), start);
+    assert_eq!(app.tab.navigator.highlight.as_ref().unwrap().start, start);
+    assert!(
+        TextEditState::load(&ctx, Editor::text_id())
+            .unwrap()
+            .cursor
+            .char_range()
+            .unwrap()
+            .is_empty()
+    );
+    click(&mut app, "Edit letter spacing");
+    assert!(app.page_layout_open && app.tab.layout_panel.typography_visible());
+    assert_eq!(app.local_spacing(&ctx).unwrap().value, Some(-5));
+    assert!(!app.tab.document.dirty());
+    click(&mut app, "Use document letter spacing");
+    assert_eq!(app.tab.index.spacing.len(), 1);
+    assert!(app.tab.navigator.highlight.is_none());
+    assert_eq!(
+        app.tab.document.text,
+        src.replace("<!-- linje:tracking -0.5% -->\n\n", "")
+    );
+    click(&mut app, "Navigator");
+    assert!(!app.preferences.outline);
+    click(&mut app, "Show local adjustments (1)");
+    assert!(app.preferences.outline);
+    assert_eq!(app.tab.navigator.mode, navigator::Mode::Spacing);
+    accessible_frame(&mut app, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(app.tab.document.text, src);
+}
+
+#[test]
+fn navigator_breaks_and_notes_use_the_first_reference_and_rendered_pages() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let src = "# Øya\n\nBlå[^b] og flere[^b].\n\n~~~\n<!-- linje:pagebreak -->\n~~~\n\n<!-- linje:pagebreak -->\n\n## Havn\n\nVed sjøen[^a].\n\n[^a]: Kartet.\n\n[^b]: Trappa.";
+    app.replace_document(&ctx, Document::from_markdown(src))
+        .unwrap();
+    app.preferences.outline = true;
+    app.tab.navigator.mode = navigator::Mode::Breaks;
+    let click = |app: &mut Editor, label| click_tool(app, &ctx, label);
+    let offset = |s| src.split_once(s).unwrap().0.chars().count();
+    click(&mut app, "Before “Havn” · Manual · p. 2");
+    assert_eq!(
+        Editor::caret(&ctx),
+        offset("<!-- linje:pagebreak -->\n\n##")
+    );
+    click(&mut app, "Show in Navigator");
+    click(&mut app, "Notes (2)");
+    click(&mut app, "Trappa. · Footnote 1 · p. 1");
+    assert_eq!(Editor::caret(&ctx), offset("[^b]"));
+    click(&mut app, "Go to note text");
+    assert_eq!(Editor::caret(&ctx), offset("[^b]:"));
+    click(&mut app, "Go to reference");
+    assert_eq!(Editor::caret(&ctx), offset("[^b]"));
+    click(&mut app, "Kartet. · Footnote 2 · p. 2");
+    assert_eq!(Editor::caret(&ctx), offset("[^a]"));
+    assert!(!app.tab.document.dirty());
+    app.tab.document.settings.notes.numbering = document::NoteNumbering::Page;
+    app.layout_document();
+    click(&mut app, "Kartet. · Footnote 1 · p. 2");
+}
+
+#[test]
+fn navigator_compact_switch_reveals_the_current_adjustment_in_a_long_list() {
+    use egui::accesskit::{Action, ActionRequest};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    chrome::install(&ctx, true);
+    let src = (1..=160)
+        .map(|i| format!("<!-- linje:tracking 0.3% -->\n\nAvsnitt {i}.\n\n"))
+        .collect::<String>();
+    app.replace_document(&ctx, Document::from_markdown(&src))
+        .unwrap();
+    let pos = src.split_once("Avsnitt 158.").unwrap().0.chars().count();
+    app.select_in_document(&ctx, pos..pos, true);
+    app.show_page_layout(&ctx, true);
+    app.tab.layout_panel.open_letter_spacing();
+    let mut time = 0.;
+    let mut run = |app: &mut Editor, events| {
+        time += 0.1;
+        ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(690., 520.),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |root| app.workspace(root, true, true),
+        )
+        .platform_output
+        .accesskit_update
+        .unwrap()
+    };
+    let mut click = |app: &mut Editor, label: &str| {
+        for _ in 0..5 {
+            run(app, vec![]);
+        }
+        let tree = run(app, vec![]);
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some(label))
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        let bounds = node.bounds().unwrap();
+        assert!(
+            bounds.y0 >= 0. && bounds.y1 <= 520. && bounds.x0 >= 0. && bounds.x1 <= 690.,
+            "{label} {bounds:?}"
+        );
+        run(
+            app,
+            vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::Click,
+                target_node: *id,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            })],
+        );
+    };
+    click(&mut app, "Show local adjustments (160)");
+    assert!(app.navigator_visible(true) && !app.page_layout_open);
+    click(&mut app, "Edit letter spacing");
+    assert!(app.page_layout_open && !app.navigator_visible(true));
+    assert_eq!(Editor::caret(&ctx), pos);
+    click(&mut app, "Layout & Export");
+    assert!(app.navigator_visible(true));
+    click(&mut app, "Edit letter spacing");
+    click(&mut app, "Use document letter spacing");
+    assert_eq!(app.tab.index.spacing.len(), 159);
 }
 
 #[test]
@@ -1790,13 +1946,16 @@ fn tabs_restore_each_documents_cursor_history_and_zoom() {
     app.preferences.open_in_tabs = true;
     frame(&mut app, vec![egui::Event::Paste("A ø".into())]);
     app.tab.view.zoom = toolbar::Zoom::Fixed(1.25);
+    app.tab.navigator.mode = navigator::Mode::Notes;
     app.perform(&ctx, Action::NewTab).unwrap();
+    assert_eq!(app.tab.navigator.mode, navigator::Mode::Headings);
     assert!(app.tab_menu().visible && app.preferences.open_in_tabs);
     frame(&mut app, vec![]);
     frame(&mut app, vec![egui::Event::Paste("B".into())]);
     app.perform(&ctx, Action::PreviousTab).unwrap();
     frame(&mut app, vec![]);
     assert_eq!(Editor::caret(&ctx), 3);
+    assert_eq!(app.tab.navigator.mode, navigator::Mode::Notes);
     assert_eq!(app.tab.view.zoom, toolbar::Zoom::Fixed(1.25));
     frame(&mut app, vec![history_shortcut(false)]);
     assert_eq!(app.tab.document.text, "");

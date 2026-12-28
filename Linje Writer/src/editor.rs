@@ -1,6 +1,7 @@
 //! Linje Writer Markdown document and editor lifecycle.
 use crate::locale::{pick as tr, tr_format};
 mod insert;
+mod navigator;
 mod search;
 mod tabs;
 mod tracking;
@@ -104,6 +105,7 @@ impl Warning {
 struct ParsedDocument {
     blocks: Arc<[markdown::Block]>,
     content: markdown::EditorContent,
+    index: navigator::Index,
     wrapped_text: writing::WrappedText,
     remote_urls: Vec<String>,
 }
@@ -112,6 +114,7 @@ impl ParsedDocument {
     fn new(blocks: Arc<[markdown::Block]>, source: &str) -> Self {
         let mut content = markdown::EditorContent::from_blocks(&blocks);
         content.targets = markdown::editor_targets(source, &blocks);
+        let index = navigator::Index::new(&blocks, &content);
         // Prepare Unicode positions and syntax spans on the parser thread.
         // The actual glyph layout still belongs to egui on the UI thread.
         let mut wrapped_text = writing::WrappedText::default();
@@ -133,6 +136,7 @@ impl ParsedDocument {
         Self {
             blocks,
             content,
+            index,
             wrapped_text,
             remote_urls,
         }
@@ -280,6 +284,7 @@ impl Editor {
         self.tab.blocks = parsed.blocks;
         self.tab.wrapped_text = parsed.wrapped_text;
         self.tab.editor_content = parsed.content;
+        self.tab.index = parsed.index;
         self.tab.remote_urls = parsed.remote_urls;
         self.tab.parsed_revision = self.tab.source_revision;
         if !self.needs_paper() {
@@ -353,7 +358,9 @@ impl Editor {
     }
 
     fn needs_paper(&self) -> bool {
-        self.tab.split || self.page_layout_open && self.tab.layout_panel.pagination_visible()
+        self.tab.split
+            || self.page_layout_open && self.tab.layout_panel.pagination_visible()
+            || self.preferences.outline && !self.tab.pdf_only && self.tab.navigator_needs_pages()
     }
 
     fn update_layout(&mut self, ctx: &egui::Context) {
@@ -431,6 +438,8 @@ impl Editor {
         );
         let now = Instant::now();
         if text_changed {
+            self.tab.navigator.highlight = None;
+            self.tab.navigator.preview = None;
             self.tab.source_revision = self.tab.source_revision.wrapping_add(1);
             if let Some(review) = &mut self.tab.spelling {
                 review.changed(now + LAYOUT_DELAY);
@@ -821,6 +830,11 @@ impl Editor {
         self.tab.remote_images = remote_images::RemoteImages::default();
         self.tab.watch.reset();
         self.tab.selected_heading = None;
+        if !reload {
+            self.tab.navigator = Default::default();
+        }
+        self.tab.navigator.highlight = None;
+        self.tab.navigator.preview = None;
         self.tab.selected_range = None;
         self.tab.jump_to = None;
         state.store(ctx, Self::text_id());
@@ -1162,14 +1176,25 @@ impl Editor {
     }
     fn workspace(&mut self, root: &mut eframe::egui::Ui, was_split: bool, escape_active: bool) {
         let ctx = &root.ctx().clone();
+        let compact = root.available_width() < navigator::COMPACT_WIDTH;
+        let nav_open = self.navigator_visible(compact);
         toolbar::top_panel(ctx, "toolbar").show(root, |ui| {
             ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
                 toolbar::tools_button(ui, &mut self.tools_open, &mut self.tab.pdf_only);
-                if toolbar::Button::Outline(self.preferences.outline && !self.tab.pdf_only)
-                    .show(ui)
-                    .clicked()
+                if toolbar::Button::side_panel(
+                    ui,
+                    tr("Navigator", "Oversikt"),
+                    false,
+                    nav_open && !self.tab.pdf_only,
+                )
+                .clicked()
                 {
-                    self.preferences.outline = self.tab.pdf_only || !self.preferences.outline;
+                    self.preferences.outline = self.tab.pdf_only || !nav_open;
+                    if !self.preferences.outline {
+                        self.tab.navigator.highlight = None;
+                    } else if compact {
+                        self.show_page_layout(ctx, false);
+                    }
                     self.tab.pdf_only = false;
                     self.save_preferences();
                 }
@@ -1289,16 +1314,12 @@ impl Editor {
         {
             self.insert_markdown(ctx, action);
         }
-        if self.preferences.outline {
-            let width = (root.available_rect_before_wrap().width() * 0.22).clamp(84.0, 193.0);
-            egui::Panel::left("heading-outline")
-                .exact_size(width)
-                .resizable(false)
-                .frame(egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(12))
-                .show(root, |ui| self.outline(ui));
+        let nav_open = self.navigator_visible(compact);
+        if nav_open {
+            self.navigator(root);
         }
         if self.tab.split {
-            crate::preview::page_panel(root, "preview", self.preferences.outline)
+            crate::preview::page_panel(root, "preview", nav_open)
                 .show(root, |ui| self.preview(ui, escape_active));
         }
         crate::preview::editor_panel(
@@ -1381,7 +1402,7 @@ impl Editor {
                 &output,
                 viewport,
                 editor_target,
-                jump.map(|c| c.index.0),
+                jump.map(|c| self.tab.navigator.preview.take().unwrap_or(c.index.0)),
             );
             if let Some(cursor) = jump {
                 let rect = output
@@ -1391,6 +1412,7 @@ impl Editor {
                 ui.scroll_to_rect(rect, Some(Align::Center));
             }
             if !changed {
+                self.tab.navigator.mark(ui, &output);
                 if let Some(pointer) = output.response.hover_pos() {
                     let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
                     if let Some((note, definition)) = self.note_at(cursor.index.0)
@@ -1465,45 +1487,6 @@ impl Editor {
             self.document_changed(true);
             ui.ctx().request_repaint();
         }
-    }
-
-    fn outline(&mut self, ui: &mut egui::Ui) {
-        chrome::section(ui, tr("Outline", "Disposisjon"));
-        ui.add_space(5.0);
-        let headings = &self.tab.editor_content.headings;
-        let Some(top_level) = headings.iter().map(|heading| heading.level).min() else {
-            ui.label(RichText::new(tr("No headings yet", "Ingen overskrifter ennå")).weak());
-            return;
-        };
-        egui::ScrollArea::vertical()
-            .id_salt("outline")
-            .show(ui, |ui| {
-                for heading in headings {
-                    ui.horizontal(|ui| {
-                        ui.add_space((heading.level - top_level) as f32 * 10.0);
-                        let label = match &heading.number {
-                            Some(number) if self.tab.document.settings.numbered_headings => {
-                                format!("{number}  {}", heading.title)
-                            }
-                            _ => heading.title.clone(),
-                        };
-                        let title = RichText::new(&label);
-                        let title = if heading.level == top_level {
-                            title.strong()
-                        } else {
-                            title
-                        };
-                        let button = egui::Button::new(title)
-                            .frame(false)
-                            .selected(self.tab.selected_heading == Some(heading.start))
-                            .truncate();
-                        if ui.add(button).on_hover_text(label).clicked() {
-                            self.tab.selected_heading = Some(heading.start);
-                            self.tab.jump_to = Some(heading.start);
-                        }
-                    });
-                }
-            });
     }
 
     fn preview(&mut self, ui: &mut egui::Ui, interactive: bool) {
@@ -1752,6 +1735,12 @@ impl Editor {
             .layout_panel
             .sync_markers(self.tab.parsed_revision, &self.tab.blocks);
         self.tab.layout_panel.empty_source = self.tab.document.text.trim().is_empty();
+        self.tab.layout_panel.local_adjustments =
+            if self.tab.parsed_revision == self.tab.source_revision {
+                self.tab.index.spacing.len()
+            } else {
+                0
+            };
         self.tab.layout_panel.local_spacing = if self.tab.layout_panel.typography_visible() {
             self.local_spacing(ctx)
         } else {
@@ -1768,6 +1757,9 @@ impl Editor {
             &mut self.tab.document.proofing_language,
             self.preferences.proofing_language,
         );
+        if std::mem::take(&mut self.tab.layout_panel.show_adjustments) {
+            self.show_adjustments(root);
+        }
         if let Some(edit) = self.tab.layout_panel.spacing_edit.take() {
             self.apply_spacing(ctx, edit);
         }

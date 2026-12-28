@@ -15,7 +15,7 @@ Bruk én til seks firkanter etterfulgt av mellomrom. Skill avsnitt med en tom li
 ~~Gjennomstreket~~
 ```
 
-Slå på **Nummerer overskrifter** under **Oppsett og eksport → Dokumentstil**. Avslutt en overskrift med `{-}` for å hoppe over den i nummereringen. Underoverskriftene telles fortsatt. Bruk `{-toc}` for å utelate én overskrift fra innholdsfortegnelsene. Du kan bruke begge i valgfri rekkefølge. Overskriften beholdes i disposisjonen og PDF-bokmerkene.
+Slå på **Nummerer overskrifter** under **Oppsett og eksport → Dokumentstil**. Avslutt en overskrift med `{-}` for å hoppe over den i nummereringen. Underoverskriftene telles fortsatt. Bruk `{-toc}` for å utelate én overskrift fra innholdsfortegnelsene. Du kan bruke begge i valgfri rekkefølge. Overskriften beholdes i **Oversikt** og PDF-bokmerkene.
 
 ```text
 # Forord {-}

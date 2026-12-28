@@ -135,6 +135,9 @@ pub struct PanelState {
     flow: flow::Controls,
     pub local_spacing: Option<LocalSpacing>,
     pub spacing_edit: Option<SpacingEdit>,
+    pub local_adjustments: usize,
+    pub show_adjustments: bool,
+    reveal_spacing: bool,
     advanced_open: bool,
     advanced: DisclosureGroup<AdvancedSection>,
     reveal_advanced: bool,
@@ -170,6 +173,12 @@ impl PanelState {
         self.placed_contents = blocks
             .iter()
             .any(|b| matches!(b.kind, BlockKind::Contents { .. }));
+    }
+
+    pub fn open_letter_spacing(&mut self) {
+        self.advanced_open = true;
+        self.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+        self.reveal_spacing = true;
     }
 
     pub fn open_header_footer(&mut self) {
@@ -728,7 +737,35 @@ fn settings(
                     changed |= typography_settings(ui, options, notebook);
                     if !notebook {
                         changed |= panel.flow.tracking(ui, &mut options.layout);
+                        let start = ui.cursor().top();
                         panel.spacing_edit = panel.flow.local(ui, panel.local_spacing);
+                        let count = panel.local_adjustments;
+                        if count > 0 {
+                            let label = tr_format!(
+                                "Show local adjustments ({count})",
+                                "Vis lokale justeringer ({count})"
+                            );
+                            if ActionIcon::Navigate
+                                .button(
+                                    ui,
+                                    &label,
+                                    tr(
+                                        "Show paragraphs and headings in Navigator",
+                                        "Vis avsnitt og overskrifter i Oversikt",
+                                    ),
+                                )
+                                .clicked()
+                            {
+                                panel.show_adjustments = true;
+                            }
+                        }
+                        if std::mem::take(&mut panel.reveal_spacing) {
+                            let rect = egui::Rect::from_min_max(
+                                egui::pos2(ui.min_rect().left(), start),
+                                ui.min_rect().right_bottom(),
+                            );
+                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                        }
                     }
                 },
             );

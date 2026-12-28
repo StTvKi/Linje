@@ -1218,6 +1218,18 @@ impl Paper {
         self.source_positions.dedup_by_key(|anchor| anchor.offset);
     }
 
+    /// Visible number and first reference page for a note in a standalone document.
+    /// Reuse the pagination pass, including chapter and page numbering restarts.
+    pub fn note_position(&self, definition: usize) -> Option<(&str, usize)> {
+        let &(_, key) = self.notes.sources.get(&definition)?;
+        let entry = self.notes.entries.get(&key)?;
+        let page = self
+            .destinations
+            .get(&format!("linje-reference-{key}"))?
+            .page;
+        Some((&entry.label, page))
+    }
+
     pub fn position_for_source(&self, cursor: usize) -> Option<PagePosition> {
         self.source_band(cursor).map(|(position, _)| position)
     }
