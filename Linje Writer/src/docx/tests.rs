@@ -1421,6 +1421,32 @@ fn docx_final_table_ends_in_an_editable_paragraph_even_with_trailing_notes() {
 }
 
 #[test]
+fn heading1_break_uses_word_paragraph_starts_and_coalesces_manual_breaks() {
+    use ark_desktop::document::Heading1Break;
+    let mut doc = Document::from_markdown(
+        "# First\n\nText.\n\n## Sub\n\n<!-- linje:pagebreak -->\n\n# Second {-toc}\n\nText.\n\n# Third",
+    );
+    for choice in [
+        Heading1Break::Automatic,
+        Heading1Break::Prefer,
+        Heading1Break::Always,
+    ] {
+        doc.settings.layout.heading1_break = choice;
+        let bytes = export(&doc, None).unwrap();
+        let body = xml_part(&bytes, "word/document.xml");
+        let forced = choice == Heading1Break::Always;
+        assert_eq!(
+            body.matches("<w:pageBreakBefore/>").count(),
+            if forced { 2 } else { 0 }
+        );
+        assert_eq!(
+            body.matches(r#"<w:br w:type="page"/>"#).count(),
+            usize::from(!forced)
+        );
+    }
+}
+
+#[test]
 fn fine_tuning_keeps_word_typography_independent() {
     let mut doc = Document::from_markdown(
         "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.",

@@ -1001,7 +1001,7 @@ fn temporary_properties_keep_mixed_values_and_confirm_before_changing_files() {
 #[test]
 fn matching_measurements_preserves_writer_adjustments() {
     let root = Folder::new("Sidefylling");
-    root.put("Åpen.md", "<!-- linje:document\n{\"layout\":{\"pagination_balance\":1,\"disable_fine_tuning\":true,\"body_tracking\":-8,\"heading_tracking\":50}}\n-->\n\n# Hei");
+    root.put("Åpen.md", "<!-- linje:document\n{\"layout\":{\"pagination_balance\":1,\"disable_fine_tuning\":true,\"heading1_break\":\"prefer\",\"body_tracking\":-8,\"heading_tracking\":50}}\n-->\n\n# Hei");
     let changes = Changes {
         measures: Some(ark_desktop::document::PageLayout {
             body_size: Some(16.),
@@ -1016,6 +1016,10 @@ fn matching_measurements_preserves_writer_adjustments() {
     let layout = Document::from_markdown(&proposal.text).settings.layout;
     assert_eq!(layout.body_size, Some(16.));
     assert!(layout.disable_fine_tuning);
+    assert_eq!(
+        layout.heading1_break,
+        ark_desktop::document::Heading1Break::Prefer
+    );
     assert_eq!(
         (
             layout.pagination_balance,

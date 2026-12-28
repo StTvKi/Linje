@@ -2091,6 +2091,92 @@ fn scrolling_over_multi_page_contents_ignores_generated_regions_on_shared_pages(
 }
 
 #[test]
+fn heading1_break_follows_chapters_without_blank_pages_or_changes_to_subheadings() {
+    use crate::document::Heading1Break;
+    let source = "# One\n\nShort.\n\n## Details\n\nText.\n\n# Two {-} {-toc}\n\nEnd.";
+    for style in DocumentStyle::ALL {
+        let mut s = Settings {
+            document_style: Some(style),
+            ..Settings::default()
+        };
+        for mode in [
+            Heading1Break::Automatic,
+            Heading1Break::Prefer,
+            Heading1Break::Always,
+        ] {
+            s.layout.heading1_break = mode;
+            let doc = compose(source, s.clone());
+            assert_eq!(
+                doc.page_count(),
+                if mode == Heading1Break::Always { 2 } else { 1 },
+                "{style:?}"
+            );
+            assert_eq!(
+                doc.position_for_source(source.find("##").unwrap())
+                    .unwrap()
+                    .page,
+                0
+            );
+            let manual = compose(
+                &source.replace(
+                    "# Two",
+                    "<!-- linje:pagebreak -->\n\n<!-- linje:pagebreak -->\n\n# Two",
+                ),
+                s.clone(),
+            );
+            assert_eq!(manual.page_count(), 2);
+            assert_eq!(manual.position_for_source(0).unwrap().page, 0);
+        }
+        let nested = compose(
+            "Intro.\n\n> # Quote\n\n- # List\n\n## Subheading",
+            s.clone(),
+        );
+        assert_eq!(nested.page_count(), 1);
+        let mut front = s.clone();
+        front.contents = true;
+        front.title_page.enabled = true;
+        for own in [false, true] {
+            front.contents_own_page = own;
+            let doc = compose(source, front.clone());
+            assert_eq!(doc.page_count(), 4);
+            assert_eq!(doc.position_for_source(0).unwrap().page, 2);
+            assert_eq!(
+                doc.position_for_source(source.find("# Two").unwrap())
+                    .unwrap()
+                    .page,
+                3
+            );
+        }
+    }
+}
+
+#[test]
+fn heading1_break_preference_tracks_edits_and_uses_both_columns() {
+    use crate::document::Heading1Break;
+    let mut s = Settings::default();
+    let g = Geometry::new(&s);
+    let (_, line, gap) = s.body_metrics();
+    let height = g.bottom - g.top;
+    let count = (0.76 * height / (line + gap)).ceil() as usize;
+    let source = format!("{}# Next\n\nBody.", "One line.\n\n".repeat(count));
+    assert_eq!(compose(&source, s.clone()).page_count(), 1);
+    s.layout.heading1_break = Heading1Break::Prefer;
+    assert_eq!(compose(&source, s.clone()).page_count(), 2);
+    assert_eq!(
+        compose(&source.replacen("One line.\n\n", "", 3), s.clone()).page_count(),
+        1
+    );
+    s.document_style = Some(DocumentStyle::Editorial);
+    let g = Geometry::new(&s);
+    let (_, line, gap) = s.body_metrics();
+    let n = ((g.bottom - g.top) / (line + gap)) as usize;
+    for (count, expected) in [(n, 1), (n * 8 / 5, 2)] {
+        let text = format!("{}# Next\n\nBody.", "One line.\n\n".repeat(count));
+        assert_eq!(compose(&text, s.clone()).page_count(), expected);
+    }
+}
+
+#[test]
 fn title_and_contents_have_independent_page_breaks() {
     for (cover, contents_own_page, contents_page, body_page) in [
         (false, false, 1, 1),

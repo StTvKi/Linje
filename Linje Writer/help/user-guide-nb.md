@@ -93,6 +93,14 @@ I **Editorial** kan du starte hovedteksten med en overskrift på nivå 1 (`#`) s
 
 Du kan ha **Dokumentstil**, **Topptekst og bunntekst** og **Avanserte innstillinger** åpne samtidig.
 
+Bruk **Oppsett og eksport → Dokumentstil → Sideskift før overskrift 1** når du skriver kapitler. Skriv hver kapitteltittel som en overskrift på nivå 1 (`#`).
+
+- **Automatisk** er standard. Writer holder overskriften sammen med starten på teksten og velger sideskiftet.
+- **Foretrekk ny side** starter på ny side når minst tre firedeler av siden er fylt. Ellers bruker Writer vanlig paginering.
+- **Alltid ny side** starter hvert kapittel på ny side. Du får ingen ekstra blank side hvis du allerede har et sideskift eller står øverst på siden.
+
+Valget gjelder hele dokumentet, også unummererte kapitler. Underoverskrifter, sitater og listepunkter følger vanlig tekstflyt. Ved Word-eksport følger **Alltid ny side** med som en avsnittsinnstilling. Word beregner de øvrige sideskiftene selv.
+
 Velg **Oppsett og eksport → Dokumentstil → Nummerer overskrifter**. Avslutt en overskrift med `{-}` for å hoppe over den i nummereringen. Underoverskriftene får neste ledige nummer under nærmeste nummererte overskrift på høyere nivå. Finnes det ingen slik overskrift, får de nummer på øverste nivå. Overskriften står fortsatt i innholdsfortegnelsen.
 
 ```text

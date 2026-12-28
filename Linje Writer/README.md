@@ -53,6 +53,8 @@ In the development version, choose **Math → Fraction**, type `x+2`, press Tab 
 
 Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.
 
+In the development version, open **Layout & Export → Document Style → Page break before Heading 1**. Leave **Automatic** selected for normal flow. Choose **Prefer new page** for nearly full pages or **Always new page** for chapters. Moving a heading moves the rule with it. Only the document preference is saved.
+
 Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering or `{-toc}` to omit that heading from all contents lists. Use both in either order, as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
 
 In the development version, open **Images** to preview a local PNG, JPEG or WebP file, write a caption and alternative text, and set the width and position. Click the pencil on **Images** to edit an inserted picture. See [Insert an image](help/user-guide.md#insert-an-image) for size limits, copies and web images.

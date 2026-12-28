@@ -268,6 +268,32 @@ fn unmanaged_book_checks_its_local_image_before_export() {
     );
 }
 
+#[test]
+fn heading1_break_uses_book_preference_without_duplicating_file_breaks() {
+    let root = Folder::new("Heading 1");
+    root.put(
+        "A.md",
+        r#"<!-- linje:document
+{"layout":{"heading1_break":"always"}}
+-->
+
+# Introduction"#,
+    );
+    root.put("B.md", "# Second\n\nText.\n\n# Third\n\nMore.");
+    let sources: Vec<_> = root.scan().entries.into_iter().map(|e| e.source).collect();
+    assert_eq!(
+        Preview::load(&sources[1], "Today")
+            .unwrap()
+            .paper
+            .page_count(),
+        1
+    );
+    let book = publish::Export::default()
+        .book(&sources, "Today", |_| true)
+        .unwrap();
+    assert_eq!(book.paper.page_count(), 3);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn fine_tuning_recalculates_chapters_with_the_book_setting() {

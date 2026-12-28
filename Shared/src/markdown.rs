@@ -274,6 +274,10 @@ pub fn contents_scope(
 }
 
 impl Block {
+    pub fn is_chapter_heading(&self) -> bool {
+        matches!(self.kind, BlockKind::Heading(1)) && self.quote_depth == 0 && !self.item
+    }
+
     /// Prose and lists share Writer's body tracking. Captions, quotations
     /// and callouts have their own typography.
     pub fn is_body_text(&self, previous: &[Block]) -> bool {

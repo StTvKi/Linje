@@ -1750,11 +1750,49 @@ impl<'a> Composer<'a> {
         (title, headings, generated_pages)
     }
 
+    fn forced_chapter(&self, block: &Block) -> bool {
+        !self.notebook
+            && self.settings.layout.heading1_break == crate::document::Heading1Break::Always
+            && block.is_chapter_heading()
+    }
+
+    fn break_before_heading(&self, block: &Block) -> bool {
+        use crate::document::Heading1Break;
+        let mode = self.settings.layout.heading1_break;
+        if self.notebook
+            || mode == Heading1Break::Automatic
+            || !block.is_chapter_heading()
+            || self.pages.last().is_none_or(|page| page.0.is_empty())
+        {
+            return false;
+        }
+        if mode == Heading1Break::Always {
+            return true;
+        }
+        // Measure the physical page, not the current column or its temporary
+        // balancing limit. A full-width band above both columns counts once.
+        let top = self.geometry.top;
+        let bottom = self.geometry.bottom;
+        let used = if let Some(start) = self.columns.top {
+            let (left, right) = match self.columns.left_end {
+                Some(end) => (end, self.y),
+                None => (self.y, start),
+            };
+            (left.min(bottom) + right.min(bottom)) * 0.5 - top
+        } else {
+            self.y - top
+        };
+        used >= 0.75 * (bottom - top)
+    }
+
     // Start a full-width band before its heading chain and caption.
     fn wide_band_end(&mut self, blocks: &'a [Block], index: usize) -> Option<usize> {
         let mut wide = index;
         while blocks.get(wide).is_some_and(|b| {
-            matches!(b.kind, BlockKind::Heading(_)) && b.indent == 0 && b.quote_depth == 0
+            matches!(b.kind, BlockKind::Heading(_))
+                && b.indent == 0
+                && b.quote_depth == 0
+                && (wide == index || !self.forced_chapter(b))
         }) {
             wide += 1;
         }
@@ -1865,6 +1903,12 @@ impl<'a> Composer<'a> {
                 self.start_page();
             }
             self.endnotes(blocks, index);
+            // Apply the boundary after the preceding chapter's notes and before
+            // capturing chapter links, margins or automatic spacing proposals.
+            if self.break_before_heading(block) {
+                self.start_page();
+                flow.lead = 0.;
+            }
             // Resolve chapter boundaries again on every balancing pass. Leading
             // breaks and note definitions do not own a page.
             if !matches!(block.kind, BlockKind::PageBreak | BlockKind::Footnote(_)) {
@@ -2652,10 +2696,9 @@ impl<'a> Composer<'a> {
     }
 
     fn closing_section(&mut self, blocks: &'a [Block], space: Space) -> Option<f64> {
-        let end = blocks
-            .iter()
-            .take(17)
-            .position(|block| matches!(block.kind, BlockKind::PageBreak))?;
+        let end = blocks.iter().take(17).position(|block| {
+            matches!(block.kind, BlockKind::PageBreak) || self.forced_chapter(block)
+        })?;
         let body = &blocks[..end];
         if !body.iter().any(|block| block.task.is_some()) {
             return None;
@@ -2852,6 +2895,7 @@ impl<'a> Composer<'a> {
                 return None;
             }
             match block.kind {
+                BlockKind::Heading(_) if self.forced_chapter(block) => return None,
                 BlockKind::Heading(_) if has_body => {
                     first.get_or_insert(total - gap);
                     total += self.opening_height(&blocks[i..=i], space, gap);
@@ -3059,6 +3103,7 @@ impl<'a> Composer<'a> {
             let opening = match block.kind {
                 BlockKind::Footnote(_) => continue,
                 BlockKind::PageBreak | BlockKind::Contents { .. } | BlockKind::Title(_) => break,
+                BlockKind::Heading(_) if self.forced_chapter(block) => break,
                 BlockKind::Heading(level) => {
                     let metrics = self.heading_metrics(block, level);
                     let lines = self.heading_lines(block, metrics, width).lines;

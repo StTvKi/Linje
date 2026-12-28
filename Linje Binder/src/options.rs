@@ -1021,6 +1021,7 @@ fn dimensions(layout: &PageLayout) -> PageLayout {
     PageLayout {
         paper: Default::default(),
         landscape: false,
+        heading1_break: Default::default(),
         pagination_balance: 0,
         disable_fine_tuning: false,
         body_tracking: 0,

@@ -113,9 +113,7 @@ impl Notes {
                             | BlockKind::Contents { .. }
                     )
                 })
-                .is_some_and(|b| {
-                    !matches!(b.kind, BlockKind::Heading(1)) || b.item || b.quote_depth > 0
-                })
+                .is_some_and(|b| !b.is_chapter_heading())
         {
             return Err(Error::other(tr(
                 "A separate title or contents page would split a chapter with chapter notes in Word. Move the page before the next level-one heading or export PDF.",
@@ -127,7 +125,7 @@ impl Notes {
 
     // Avoid introducing sections for documents without chapter-dependent notes.
     pub fn split_before(&mut self, block: &Block) -> bool {
-        if !matches!(block.kind, BlockKind::Heading(1)) || block.item || block.quote_depth != 0 {
+        if !block.is_chapter_heading() {
             return false;
         }
         if self.numbering == NoteNumbering::Chapter {

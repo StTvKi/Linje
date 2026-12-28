@@ -205,12 +205,14 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paragraph(
         &mut self,
         out: &mut String,
         blocks: &[Block],
         index: usize,
         alert: Option<&'static str>,
+        page_break: bool,
         language: Language,
         width: u32,
     ) -> io::Result<()> {
@@ -253,6 +255,9 @@ impl<'a> Writer<'a> {
         };
         if explicit || !caption.is_empty() {
             out.push_str("<w:keepNext/>");
+        }
+        if page_break {
+            out.push_str("<w:pageBreakBefore/>");
         }
         let instance = self.numbering.item(block);
         let indent = numbering::properties(out, block, instance);
@@ -444,9 +449,17 @@ impl<'a> Writer<'a> {
                 pending_break = false;
                 continue;
             }
+            // Make a required start travel with the editable heading in Word.
+            // A chapter section already starts a page. Word paginates soft preferences.
+            let mut page_break = false;
             if !matches!(block.kind, BlockKind::Footnote(_)) {
                 if self.notes.split_before(block) && !out.is_empty() {
                     sections.push(Section::Body(std::mem::take(&mut out)));
+                } else if block.is_chapter_heading()
+                    && self.settings.layout.heading1_break
+                        == ark_desktop::document::Heading1Break::Always
+                {
+                    page_break = !out.is_empty() || (shared_contents && sections.is_empty());
                 } else if pending_break {
                     out.push_str(&structure::separator(
                         20,
@@ -520,7 +533,7 @@ impl<'a> Writer<'a> {
                     if let Some((start, _)) = bookmarks.get(&index) {
                         out.push_str(start);
                     }
-                    self.paragraph(&mut out, blocks, index, alert, language, width)?;
+                    self.paragraph(&mut out, blocks, index, alert, page_break, language, width)?;
                     if let Some((_, end)) = bookmarks.get(&index) {
                         out.push_str(end);
                     }

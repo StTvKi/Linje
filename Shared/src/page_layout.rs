@@ -10,8 +10,8 @@ use eframe::egui::{
 use crate::{
     Action, chrome,
     document::{
-        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, MarginFields, PaperSize,
-        Settings,
+        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, Heading1Break, MarginFields,
+        PaperSize, Settings,
     },
     paper::{MarginIssue, MarginWarning, MarginWarnings},
 };
@@ -890,6 +890,43 @@ fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> 
                 "End a heading with {-} to skip its number only.",
                 "Bruk {-} til slutt for å hoppe over bare denne overskriften i nummereringen.",
             ),
+        );
+        ui.add_space(4.);
+        let label = ui.label(tr(
+            "Page break before Heading 1",
+            "Sideskift før overskrift 1",
+        ));
+        let mode = &mut options.layout.heading1_break;
+        egui::ComboBox::from_id_salt("heading1-break")
+            .selected_text(mode.label())
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                for value in [
+                    Heading1Break::Automatic,
+                    Heading1Break::Prefer,
+                    Heading1Break::Always,
+                ] {
+                    changed |= ui.selectable_value(mode, value, value.label()).changed();
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        help(
+            ui,
+            match mode {
+                Heading1Break::Automatic => tr(
+                    "Writer chooses where to break the page.",
+                    "Writer velger hvor siden skal brytes.",
+                ),
+                Heading1Break::Prefer => tr(
+                    "Start a new page when the current page is at least three-quarters full.",
+                    "Start på ny side når minst tre firedeler av siden er fylt.",
+                ),
+                Heading1Break::Always => tr(
+                    "Start each level 1 heading on a new page.",
+                    "Start hver overskrift på nivå 1 på ny side.",
+                ),
+            },
         );
     }
 
@@ -1836,6 +1873,34 @@ mod tests {
                 "Contents title",
             ] {
                 assert!(label(&output, name).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn heading1_break_picker_works_in_compact_and_wide_panels() {
+        for (dark, width) in [(true, 640.), (false, 1200.)] {
+            let mut panel = TestPanel::new(dark, width, 640.);
+            panel.panel.style_open = true;
+            for mode in [
+                Heading1Break::Prefer,
+                Heading1Break::Always,
+                Heading1Break::Automatic,
+            ] {
+                panel.render(vec![]);
+                let out = panel.render(vec![]).0;
+                let caption = label(&out, "Page break before Heading 1").unwrap();
+                let field = label(&out, panel.options.layout.heading1_break.label()).unwrap();
+                assert!(caption.top() > label(&out, "Number headings").unwrap().bottom());
+                assert!(field.top() > caption.bottom());
+                assert!(field.bottom() < label(&out, "Header & Footer").unwrap().top());
+                panel.click(field.center());
+                let popup = panel.render(vec![]).0;
+                assert_eq!(
+                    panel.click(label(&popup, mode.label()).unwrap().center()).1,
+                    Some(Change::Layout)
+                );
+                assert_eq!(panel.options.layout.heading1_break, mode);
             }
         }
     }

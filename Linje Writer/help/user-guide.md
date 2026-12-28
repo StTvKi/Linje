@@ -128,6 +128,14 @@ Choose **A4**, **US Letter** or **A5** under **Paper size**. Use **Landscape** f
 
 Expand **Document Style**, **Header & Footer** and **Advanced Settings** independently. You can leave several sections open. **Export PDF** stays at the bottom. The main button always exports a standard PDF. Open the arrow beside it to choose **PDF**, **PDF/A-2b** for archiving, **PDF/X-4** for printing or **Word Document**. Each choice applies to one export.
 
+For chapters, use **Layout & Export → Document Style → Page break before Heading 1**. Write each chapter title as a level 1 heading (`#`).
+
+- **Automatic** is the default. Writer keeps the heading with its opening text and chooses the break.
+- **Prefer new page** starts a new page when the current page is at least three-quarters full. Otherwise Writer uses normal pagination.
+- **Always new page** starts each chapter on a new page. A manual break or an existing page start adds no extra blank page.
+
+The choice applies to the whole document, including unnumbered chapters. Subheadings, quotes and list items keep their normal flow. Word export keeps **Always new page** as a paragraph property. Word decides soft breaks itself.
+
 Open **Header & Footer** and type in any left, center or right field. Click **+** beside a field to insert **Current Date**, **Page Number**, **Total Pages** or **Filename** at the cursor. For example, `Page {page} of {pages}` counts all pages, including the cover and contents. When you enable a generated title page or table of contents, choose whether the header and footer appear there.
 
 To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. For example, `Rev. {pdf.revision} · {page}/{pages}` combines typed text, the current revision and page numbers. Choose **Edit PDF metadata** to go directly to the fields under **Advanced Settings**. You can also type the fields directly.

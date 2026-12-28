@@ -186,12 +186,39 @@ impl PaperSize {
     }
 }
 
+/// Page starts for top-level chapter headings. Omit the default so plain
+/// Markdown and existing approval fingerprints stay unchanged.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Heading1Break {
+    #[default]
+    Automatic,
+    Prefer,
+    Always,
+}
+
+impl Heading1Break {
+    fn is_automatic(&self) -> bool {
+        *self == Self::Automatic
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Automatic => tr("Automatic", "Automatisk"),
+            Self::Prefer => tr("Prefer new page", "Foretrekk ny side"),
+            Self::Always => tr("Always new page", "Alltid ny side"),
+        }
+    }
+}
+
 /// Absent measurements follow the current style. Stored measurements are explicit.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PageLayout {
     pub paper: PaperSize,
     pub landscape: bool,
+    #[serde(skip_serializing_if = "Heading1Break::is_automatic")]
+    pub heading1_break: Heading1Break,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

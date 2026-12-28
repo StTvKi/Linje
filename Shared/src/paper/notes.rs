@@ -104,7 +104,7 @@ impl Plan {
         for (i, block) in blocks.iter().enumerate() {
             // Book files are already chapters, even without a heading.
             let start = if chapters.is_empty() {
-                matches!(block.kind, BlockKind::Heading(1)) && block.quote_depth == 0 && !block.item
+                block.is_chapter_heading()
             } else {
                 chapters.binary_search_by_key(&i, |c| c.start_block).is_ok()
             };

@@ -700,6 +700,23 @@ fn compacting_marker_settings_preserves_inactive_fields_and_future_keys() {
 }
 
 #[test]
+fn heading1_break_round_trips_without_adding_breaks_to_markdown() {
+    for choice in [Heading1Break::Prefer, Heading1Break::Always] {
+        let text = "# Blåbær\n\n# Tyttebær";
+        let mut doc = Document::from_markdown(text);
+        assert_eq!(doc.current_source().unwrap(), text);
+        doc.settings.layout.heading1_break = choice;
+        let saved = doc.current_source().unwrap();
+        assert!(!saved.contains("linje:pagebreak"));
+        let mut loaded = Document::from_markdown(&saved);
+        assert_eq!(loaded.settings.layout.heading1_break, choice);
+        assert_eq!(loaded.text, text);
+        loaded.settings.layout.heading1_break = Heading1Break::Automatic;
+        assert!(!loaded.current_source().unwrap().contains("heading1_break"));
+    }
+}
+
+#[test]
 fn writer_adjustments_round_trip_negative_values_and_reset_independently() {
     let source = "<!-- linje:document\n{\"layout\":{\"top\":50,\"future\":-5},\"custom\":\"a--b\"}\n-->\n\n# Blåbær";
     let mut doc = Document::from_markdown(source);
