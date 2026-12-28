@@ -29,7 +29,7 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
     }
 
     use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
-    let positions = SourcePositions::new(source);
+    let mut positions = SourcePositions::new(source);
     let options =
         Options::ENABLE_FOOTNOTES | Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     let protected: Vec<_> = if source.contains('$') {
@@ -170,12 +170,23 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
             Event::Start(Tag::HtmlBlock) => {
                 finish(&mut current, &mut blocks);
                 skip_html = true;
+                if details
+                    && !in_note
+                    && quotes.is_empty()
+                    && lists.is_empty()
+                    && raw.trim().starts_with("<!-- linje:tracking ")
+                {
+                    positions.tracking.push(line);
+                }
                 if let Some(kind) = page_marker(raw)
                     && (matches!(kind, BlockKind::PageBreak)
                         || (details && !in_note && quotes.is_empty() && lists.is_empty()))
                 {
                     blocks.push(Block { kind, ..base });
                 } else if details && details_markup(raw) {
+                    positions
+                        .details
+                        .push(start..positions.character(range.end));
                     blocks.extend(expand_details(raw, path, start));
                 } else if !raw.trim().starts_with("<!--") {
                     span.text = raw.trim_end().into();

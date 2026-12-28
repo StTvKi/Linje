@@ -1,8 +1,10 @@
 use crate::locale::{pick as tr, tr_format};
 #[cfg(target_os = "macos")]
 mod macos;
+mod tracking;
 #[cfg(target_os = "macos")]
 use macos::parse_inner;
+pub use tracking::Tracking;
 #[cfg(windows)]
 mod windows;
 use std::ops::Range;
@@ -102,6 +104,7 @@ pub struct Block {
     pub calculation_error: Option<String>,
     pub spans: Vec<Span>,
     pub source_start: Option<usize>,
+    pub tracking: Option<Tracking>,
     pub indent: usize,
     pub quote_depth: usize,
     pub(crate) quote_id: Option<isize>,
@@ -134,6 +137,7 @@ impl Default for Block {
             calculation_error: None,
             spans: Vec::new(),
             source_start: None,
+            tracking: None,
             indent: 0,
             quote_depth: 0,
             quote_id: None,
@@ -527,6 +531,8 @@ struct SourcePositions<'a> {
     text: &'a str,
     lines: Vec<usize>,
     characters: Vec<usize>,
+    tracking: Vec<usize>,
+    details: Vec<Range<usize>>,
 }
 
 impl<'a> SourcePositions<'a> {
@@ -537,6 +543,8 @@ impl<'a> SourcePositions<'a> {
                 .chain(text.match_indices('\n').map(|(i, _)| i + 1))
                 .collect(),
             characters: character_offsets(text),
+            tracking: Vec::new(),
+            details: Vec::new(),
         }
     }
 
@@ -643,6 +651,7 @@ fn finish_blocks(
             calculate_tables(positions, &mut blocks);
         }
         crate::footnotes::resolve_indexed(&mut blocks, source, &positions.characters, path);
+        tracking::attach(&mut blocks, positions);
     }
     blocks
 }

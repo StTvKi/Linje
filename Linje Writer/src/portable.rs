@@ -187,6 +187,11 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
         let Some(&at) = block.source_start.and_then(|i| bytes.get(i)) else {
             continue;
         };
+        if let Some(target) = block.tracking
+            && target.value.is_some()
+        {
+            edits.push((bytes[target.start]..at, String::new()));
+        }
         let line = source[at..].lines().next().unwrap_or("");
         match &block.kind {
             BlockKind::PageBreak | BlockKind::Title(_) | BlockKind::Contents { .. } => {
@@ -284,6 +289,18 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_tracking_removes_only_active_markers() {
+        let source = "Øy\n\n<!-- linje:tracking 4.0% -->\n\n## Plan\n\n<!-- linje:tracking 0% -->\nText\n\n~~~\n<!-- linje:tracking 1% -->\n~~~\n\n<!-- linje:tracking 99% -->\n\nEnd";
+        let copy = export(&Document::from_markdown(source)).unwrap();
+        assert_eq!(
+            copy.text,
+            source
+                .replace("<!-- linje:tracking 4.0% -->\n\n", "")
+                .replace("<!-- linje:tracking 0% -->\n", "")
+        );
+    }
 
     #[test]
     fn strips_only_writer_markup_and_keeps_authored_markdown() {

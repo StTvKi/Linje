@@ -2463,6 +2463,9 @@ impl<'a> Composer<'a> {
     }
 
     fn tracking(&self, previous: &[Block], block: &Block) -> i16 {
+        if let Some(value) = block.tracking.and_then(|t| t.value) {
+            return value;
+        }
         let spacing = self.settings.layout.body_spacing();
         if spacing != 0 && block.is_body_text(previous) {
             spacing
@@ -3884,7 +3887,13 @@ impl<'a> Composer<'a> {
             face,
             metrics.size,
             Some(width - gutter),
-            letter_spacing(self.settings.layout.heading_spacing(), metrics.size),
+            letter_spacing(
+                block
+                    .tracking
+                    .and_then(|t| t.value)
+                    .unwrap_or_else(|| self.settings.layout.heading_spacing()),
+                metrics.size,
+            ),
         );
         HeadingLines {
             lines,

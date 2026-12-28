@@ -4053,6 +4053,27 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
 }
 
 #[test]
+fn local_tracking_affects_only_the_marked_paragraph_or_heading() {
+    let text = "<!-- linje:tracking 10% -->\n\n# Heading\n\n# Heading\n\nSample text\n\n<!-- linje:tracking -1% -->\n\nSample text\n\n<!-- linje:tracking 0% -->\n\nSample text\n\nSample text";
+    let mut settings = Settings::default();
+    settings.layout.body_tracking = 20;
+    let p = compose(text, settings);
+    let widths: Vec<_> = p.pages[0]
+        .0
+        .iter()
+        .filter_map(|m| match m {
+            Mark::Text { line, .. } => Some(line.width),
+            _ => None,
+        })
+        .collect();
+    assert!(widths[0] > widths[1]);
+    assert!(widths[3] < widths[4] && widths[4] < widths[2]);
+    near(widths[2], widths[5]);
+    let pdf = p.pdf().unwrap();
+    assert!(!crate::native::pdf_page_text(&pdf, 0).contains("linje:tracking"));
+}
+
+#[test]
 fn writer_adjustments_modify_only_requested_text_and_keep_style_weights() {
     for style in DocumentStyle::ALL {
         let mut settings = Settings {

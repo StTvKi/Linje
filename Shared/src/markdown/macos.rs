@@ -92,7 +92,7 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
             ..Default::default()
         }];
     };
-    let positions = SourcePositions::new(source);
+    let mut positions = SourcePositions::new(source);
     let position_key = unsafe { NSMarkdownSourcePositionAttributeName };
     // Foundation consumes [^id]: word as a reference link definition.
     // Mask just its colon, preserving every UTF-8 and UTF-16 offset, including
@@ -216,6 +216,14 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
         };
         if inline & ((1 << 8) | (1 << 9)) != 0 {
             let tag = text.trim();
+            if details
+                && inline & (1 << 9) != 0
+                && intent.as_ref().and_then(|i| i.parentIntent()).is_none()
+                && let Some(line) = source_line
+                && tag.starts_with("<!-- linje:tracking ")
+            {
+                positions.tracking.push(line);
+            }
             if inline & (1 << 9) != 0
                 && let Some(kind) = page_marker(tag)
                 && (matches!(kind, BlockKind::PageBreak)
@@ -240,6 +248,9 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
             }
             match tag {
                 _ if details && inline & (1 << 9) != 0 && details_markup(text.trim()) => {
+                    if let Some(at) = source_start {
+                        positions.details.push(at..at + text.chars().count());
+                    }
                     let mut expanded = expand_details(&text, path, source_start.unwrap_or(0));
                     blocks.append(&mut expanded);
                     last_identity = None;

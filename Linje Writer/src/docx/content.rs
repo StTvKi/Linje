@@ -69,6 +69,7 @@ impl<'a> Writer<'a> {
         spans: &[Span],
         bold: bool,
         note: Option<notes::Kind>,
+        spacing: &str,
         width: u32,
     ) -> io::Result<()> {
         for s in spans {
@@ -105,7 +106,7 @@ impl<'a> Writer<'a> {
             } else if let Some(expression) = &s.math {
                 equations::inline(out, expression);
             } else {
-                Self::text(out, s, bold);
+                Self::text(out, s, bold, spacing);
             }
             if s.link.is_some() {
                 out.push_str("</w:hyperlink>");
@@ -114,7 +115,7 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn text(out: &mut String, s: &Span, bold: bool) {
+    fn text(out: &mut String, s: &Span, bold: bool, spacing: &str) {
         let mut p = String::new();
         if s.code {
             p.push_str(r#"<w:rStyle w:val="LinjeInlineCode"/>"#);
@@ -130,6 +131,9 @@ impl<'a> Writer<'a> {
         }
         if s.link.is_some() {
             p.push_str(r#"<w:color w:val="205F99"/>"#);
+        }
+        if !s.code {
+            p.push_str(spacing);
         }
         if s.highlight {
             p.push_str(r#"<w:highlight w:val="yellow"/>"#);
@@ -187,7 +191,14 @@ impl<'a> Writer<'a> {
                 _ => "left",
             };
             out.push_str(&format!(r#"<w:tc><w:tcPr><w:tcW w:w="{col}" w:type="dxa"/>{properties}</w:tcPr><w:p><w:pPr><w:pStyle w:val="{paragraph}"/><w:jc w:val="{align}"/></w:pPr>"#));
-            self.spans(out, cell, false, None, col.saturating_sub(2 * table.pad))?;
+            self.spans(
+                out,
+                cell,
+                false,
+                None,
+                "",
+                col.saturating_sub(2 * table.pad),
+            )?;
             out.push_str("</w:p></w:tc>");
         }
         out.push_str("</w:tr>");
@@ -298,7 +309,25 @@ impl<'a> Writer<'a> {
         } else if matches!(block.kind, BlockKind::Math) {
             equations::display(out, &block.spans)?;
         } else {
-            self.spans(out, &block.spans, block.definition_term, None, width)?;
+            let spacing = block
+                .tracking
+                .and_then(|t| t.value)
+                .map(|value| {
+                    let size = match block.kind {
+                        BlockKind::Heading(level) => settings.style().headings[level - 1].size,
+                        _ => settings.body_metrics().0,
+                    };
+                    styles::letter_spacing(value, size)
+                })
+                .unwrap_or_default();
+            self.spans(
+                out,
+                &block.spans,
+                block.definition_term,
+                None,
+                &spacing,
+                width,
+            )?;
         }
         if matches!(block.kind, BlockKind::Heading(_)) {
             out.push_str(&format!(r#"<w:bookmarkEnd w:id="{heading}"/>"#));
@@ -467,6 +496,7 @@ impl<'a> Writer<'a> {
                         &block.spans,
                         false,
                         Some(kind),
+                        "",
                         width.saturating_sub(360),
                     )?;
                     note.push_str(&format!("</w:p></w:{tag}>"));

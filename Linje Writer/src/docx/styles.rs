@@ -74,7 +74,7 @@ fn spaced_font(
 
 // Run spacing is signed twentieths of a point in Word. Keep it out of
 // Normal so captions, code, tables and notes cannot inherit body tracking.
-fn letter_spacing(tracking: i16, size: f64) -> String {
+pub(super) fn letter_spacing(tracking: i16, size: f64) -> String {
     let twips = (f64::from(tracking) * size / 50.).round() as i32;
     format!(r#"<w:spacing w:val="{twips}"/>"#)
 }

@@ -1421,6 +1421,42 @@ fn docx_final_table_ends_in_an_editable_paragraph_even_with_trailing_notes() {
 }
 
 #[test]
+fn docx_local_tracking_overrides_the_style_except_in_code() {
+    let mut doc = Document::from_markdown(
+        "<!-- linje:tracking 10% -->\n\n# Plan\n\n<!-- linje:tracking -1% -->\n\nText **bold** \u{60}code\u{60}\n\n<!-- linje:tracking 0% -->\n\nDefault\n\nAfter",
+    );
+    doc.settings.layout.body_size = Some(10.);
+    doc.settings.layout.body_tracking = 20;
+    let bytes = export(&doc, None).unwrap();
+    let xml = xml_part(&bytes, "word/document.xml");
+    for (text, expected) in [
+        ("Plan", Some("38")),
+        ("Text ", Some("-2")),
+        ("bold", Some("-2")),
+        ("code", None),
+        ("Default", Some("0")),
+        ("After", None),
+    ] {
+        let run = xml
+            .split("<w:r>")
+            .find(|r| r.contains(&format!(">{text}</w:t>")))
+            .unwrap()
+            .split("</w:r>")
+            .next()
+            .unwrap();
+        if let Some(value) = expected {
+            assert!(
+                run.contains(&format!(r#"<w:spacing w:val="{value}"/>"#)),
+                "{run}"
+            );
+        } else {
+            assert!(!run.contains("<w:spacing"), "{run}");
+        }
+    }
+    assert!(!xml.contains("linje:tracking"));
+}
+
+#[test]
 fn writer_adjustments_in_word_use_signed_run_spacing_without_global_inheritance() {
     let mut doc = Document::from_markdown("# Plan\n\nA short paragraph with `code`.\n\n> Quote\n");
     doc.settings.layout.body_size = Some(10.);
