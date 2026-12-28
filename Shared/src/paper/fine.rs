@@ -89,6 +89,27 @@ impl Start {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Measure {
+    count: usize,
+    last: f64,
+    hyphens: usize,
+    fits: bool,
+    even: bool,
+}
+
+impl Measure {
+    pub(super) fn new(lines: &[Line], width: f64) -> Self {
+        Self {
+            count: lines.len(),
+            last: lines.last().map_or(0., |l| l.width),
+            hyphens: lines.iter().filter(|l| l.ends_with_hyphen()).count(),
+            fits: lines.iter().all(|l| l.width + l.inset <= width + 0.1),
+            even: lines.iter().rev().skip(1).all(|l| l.width >= width * 0.7),
+        }
+    }
+}
+
 struct Placement {
     index: usize,
     page: usize,
@@ -233,33 +254,27 @@ impl Trace {
                     if !crate::document::PageLayout::BODY_TRACKING.contains(&value) {
                         continue;
                     }
-                    let lines = c.typesetter.prose_lines(
+                    let result = c.typesetter.measure_variant(
                         &b.spans,
                         c.body_face,
                         c.body_size,
                         row.width,
                         indent,
+                        base,
                         value,
                     );
-                    let Some(last) = lines.last() else {
-                        continue;
-                    };
-                    if lines.iter().any(|l| l.width + l.inset > row.width + 0.1)
-                        || lines.iter().filter(|l| l.ends_with_hyphen()).count() > row.hyphens
-                    {
+                    if !result.fits || result.hyphens > row.hyphens {
                         continue;
                     }
-                    if lines.len() + 1 == row.lines && last.width >= 0.35 * row.width {
+                    if result.count + 1 == row.lines && result.last >= 0.35 * row.width {
                         plan.tracking.insert(b, value);
                         chosen = true;
                         break;
                     }
-                    if lines.len() == row.lines
+                    if result.count == row.lines
                         && row.short_end()
-                        && last.width >= 0.25 * row.width
-                        && lines[..lines.len() - 1]
-                            .iter()
-                            .all(|line| line.width >= 0.7 * row.width)
+                        && result.last >= 0.25 * row.width
+                        && result.even
                     {
                         wider.get_or_insert(value);
                     }

@@ -51,6 +51,9 @@ pub(super) struct Paragraphs {
 
 struct Cached {
     lines: Vec<Line>,
+    // Keep only measurements for alternative spacing, never extra native
+    // lines or a pagination decision. Evict them with their base paragraph.
+    probes: Vec<(i16, fine::Measure)>,
     used: bool,
 }
 
@@ -192,6 +195,7 @@ impl Paragraphs {
                 key,
                 Cached {
                     lines: relative,
+                    probes: Vec::new(),
                     used: true,
                 },
             );
@@ -201,6 +205,37 @@ impl Paragraphs {
 }
 
 impl Typesetter {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn measure_variant(
+        &mut self,
+        spans: &[Span],
+        face: Face,
+        size: f64,
+        width: f64,
+        indent: f64,
+        base: i16,
+        tracking: i16,
+    ) -> fine::Measure {
+        let cache = self.paragraphs.clone();
+        let digits = self.digits;
+        let mut measure = || {
+            let lines = self.shape_prose(spans, face, size, width, indent, tracking);
+            fine::Measure::new(&lines, width)
+        };
+        if let Some(cache) = cache
+            && let Some((key, _)) = Paragraph::new(spans, face, digits, size, width, indent, base)
+            && let Some(entry) = cache.borrow_mut().entries.get_mut(&key)
+        {
+            if let Some((_, result)) = entry.probes.iter().find(|(v, _)| *v == tracking) {
+                return *result;
+            }
+            let result = measure();
+            entry.probes.push((tracking, result));
+            return result;
+        }
+        measure()
+    }
+
     pub(super) fn prose_lines(
         &mut self,
         spans: &[Span],
@@ -233,6 +268,32 @@ impl Typesetter {
 mod tests {
     use super::*;
     use crate::{document::DocumentStyle, markdown};
+
+    #[test]
+    fn fine_tuning_reuses_measurements_without_evicting_base_lines() {
+        let settings = Settings::default();
+        let mut c = Composer::new(&settings, None, None);
+        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        c.typesetter.paragraphs = Some(cache.clone());
+        let blocks = markdown::parse_shared("Båter i kveldssol ved fjorden.", None);
+        let spans = &blocks[0].spans;
+        let base = c
+            .typesetter
+            .prose_lines(spans, c.body_face, 11., 100., 0., 0);
+        for _ in 0..2 {
+            for value in [-1, -2, 1] {
+                c.typesetter
+                    .measure_variant(spans, c.body_face, 11., 100., 0., 0, value);
+            }
+        }
+        let mut cache = cache.borrow_mut();
+        assert_eq!(cache.entries.len(), 1);
+        assert_eq!(cache.line_count, base.len());
+        assert_eq!(cache.entries.values().next().unwrap().probes.len(), 3);
+        cache.finish();
+        cache.finish();
+        assert!(cache.entries.is_empty());
+    }
 
     #[test]
     fn preview_reuses_only_current_prose_and_rebases_unicode_offsets() {
