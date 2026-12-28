@@ -59,6 +59,18 @@ fn reset_row(ui: &mut egui::Ui, title: &str, enabled: bool) -> bool {
     )
 }
 
+fn reset_arrow(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response {
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::new(ActionIcon::Reset.atom())
+            .min_size(egui::Vec2::splat(CONTROL_HEIGHT))
+            .frame(false),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
+    response.on_hover_text(label)
+}
+
 impl Controls {
     pub(super) fn pagination(
         &mut self,
@@ -150,36 +162,70 @@ impl Controls {
 
     pub(super) fn tracking(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
         ui.separator();
-        let mut changed = reset_row(
-            ui,
-            tr("Letter spacing", "Bokstavavstand"),
-            layout.body_tracking != 0 || layout.heading_tracking != 0,
-        );
+        let mut changed = ui
+            .horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr("Letter spacing", "Bokstavavstand"))
+                        .font(setting_heading_font(ui)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    reset_arrow(
+                        ui,
+                        layout.body_tracking != 0 || layout.heading_tracking != 0,
+                        tr(
+                            "Reset body text and heading spacing",
+                            "Nullstill bokstavavstand for brødtekst og overskrifter",
+                        ),
+                    )
+                    .clicked()
+                })
+                .inner
+            })
+            .inner;
         if changed {
             layout.body_tracking = 0;
             layout.heading_tracking = 0;
         }
-        for (label, field, draft, range) in [
+        for (label, field, draft, range, hint) in [
             (
                 tr("Body text", "Brødtekst"),
                 &mut layout.body_tracking,
                 &mut self.body,
                 PageLayout::BODY_TRACKING,
+                tr(
+                    "Reset body text letter spacing",
+                    "Nullstill bokstavavstand for brødtekst",
+                ),
             ),
             (
                 tr("Headings", "Overskrifter"),
                 &mut layout.heading_tracking,
                 &mut self.headings,
                 PageLayout::HEADING_TRACKING,
+                tr(
+                    "Reset heading letter spacing",
+                    "Nullstill bokstavavstand for overskrifter",
+                ),
             ),
         ] {
-            changed |= percent_field(ui, label, field, draft, range, false);
+            if let Some(SpacingEdit::Override(value)) = percent_field(
+                ui,
+                label,
+                Some(*field),
+                draft,
+                range,
+                hint,
+                (*field != 0).then_some(SpacingEdit::Override(0)),
+            ) {
+                *field = value;
+                changed = true;
+            }
         }
         help(
             ui,
             tr(
-                "Drag a value or click to type. Negative values bring letters closer together. Positive values spread them apart.",
-                "Dra i tallet eller klikk for å skrive. Negative verdier gir tettere bokstaver. Positive gir mer luft.",
+                "Drag a value or click to type. Double-click to reset. Negative values bring letters closer together.",
+                "Dra i tallet eller klikk for å skrive. Dobbeltklikk for å nullstille. Negative verdier gir tettere bokstaver.",
             ),
         );
         changed
@@ -216,7 +262,6 @@ impl Controls {
         } else {
             PageLayout::BODY_TRACKING
         };
-        let mut value = local.value.unwrap_or(0);
         let mut enabled = local.overrides > 0;
         let mixed = local.value.is_none() || enabled && local.overrides < count;
         let partial = enabled && local.overrides < count;
@@ -239,16 +284,19 @@ impl Controls {
                 });
             }
             if enabled {
-                if percent_field(
+                edit = percent_field(
                     ui,
                     tr("Spacing", "Avstand"),
-                    &mut value,
+                    local.value,
                     &mut self.local,
                     range,
-                    local.value.is_none(),
-                ) {
-                    edit = Some(SpacingEdit::Override(value));
-                }
+                    tr(
+                        "Use document letter spacing",
+                        "Bruk dokumentets bokstavavstand",
+                    ),
+                    Some(SpacingEdit::Inherit),
+                )
+                .or(edit);
             } else {
                 self.local.0 = None;
             }
@@ -277,19 +325,23 @@ impl Controls {
 fn percent_field(
     ui: &mut egui::Ui,
     label: &str,
-    field: &mut i16,
+    value: Option<i16>,
     draft: &mut Adjustment,
     range: std::ops::RangeInclusive<i16>,
-    mixed: bool,
-) -> bool {
+    hint: &str,
+    reset: Option<SpacingEdit>,
+) -> Option<SpacingEdit> {
+    let mut edit = None;
     setting_row(ui, label, |ui| {
+        // The row lays out its controls from right to left.
+        let gap = ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = 4.;
+        let button = reset_arrow(ui, reset.is_some(), hint);
+        ui.spacing_mut().item_spacing.x = gap;
+        let mixed = value.is_none();
+        let mut field = value.unwrap_or_default();
         let percent = |v: i16| f64::from(v) / 10.;
-        let mut shown = percent(
-            draft
-                .0
-                .unwrap_or(*field)
-                .clamp(*range.start(), *range.end()),
-        );
+        let mut shown = percent(draft.0.unwrap_or(field).clamp(*range.start(), *range.end()));
         ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
         let typed_zero = std::cell::Cell::new(false);
         let mut input = egui::DragValue::new(&mut shown)
@@ -316,8 +368,16 @@ fn percent_field(
             input = input.suffix(" %");
         }
         let response = ui.add(input);
-        let changed = draft.commit(&response, (shown * 10.).round() as i16, field)
-            || mixed && typed_zero.get();
-        (response, changed)
-    })
+        if button.clicked() || response.double_clicked() {
+            response.surrender_focus();
+            draft.0 = None;
+            edit = reset;
+        } else if draft.commit(&response, (shown * 10.).round() as i16, &mut field)
+            || mixed && typed_zero.get()
+        {
+            edit = Some(SpacingEdit::Override(field));
+        }
+        (response, edit.is_some())
+    });
+    edit
 }

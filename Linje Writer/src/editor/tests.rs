@@ -91,8 +91,7 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
 }
 
 #[test]
-fn local_tracking_from_the_context_menu_edits_the_selection_in_one_undo_step() {
-    use egui::accesskit::Role;
+fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -102,29 +101,9 @@ fn local_tracking_from_the_context_menu_edits_the_selection_in_one_undo_step() {
         .unwrap();
     editor.select_in_document(&ctx, 0..source.find("Siste").unwrap(), true);
     accessible_frame(&mut editor, &ctx, vec![]);
-    let tree = accessible_frame(&mut editor, &ctx, vec![]);
-    let bounds = tree
-        .nodes
-        .iter()
-        .find(|(_, node)| node.role() == Role::MultilineTextInput)
-        .unwrap()
-        .1
-        .bounds()
-        .unwrap();
-    let pos = egui::pos2(bounds.x0 as f32 + 58., bounds.y0 as f32 + 16.);
-    let button = |pressed| egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Secondary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    };
-    accessible_frame(
-        &mut editor,
-        &ctx,
-        vec![egui::Event::PointerMoved(pos), button(true)],
-    );
-    accessible_frame(&mut editor, &ctx, vec![button(false)]);
-    click_tool(&mut editor, &ctx, "Letter spacing…");
+    editor.show_page_layout(&ctx, true);
+    click_tool(&mut editor, &ctx, "Advanced Settings");
+    click_tool(&mut editor, &ctx, "Typography");
     assert!(editor.page_layout_open && editor.tab.layout_panel.typography_visible());
     assert_eq!(editor.local_spacing(&ctx).unwrap().count, 2);
     click_tool(&mut editor, &ctx, "Custom letter spacing");
@@ -147,7 +126,7 @@ fn local_tracking_from_the_context_menu_edits_the_selection_in_one_undo_step() {
             .count(),
         2
     );
-    click_tool(&mut editor, &ctx, "Custom letter spacing");
+    click_tool(&mut editor, &ctx, "Use document letter spacing");
     assert_eq!(editor.tab.document.text, source);
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);

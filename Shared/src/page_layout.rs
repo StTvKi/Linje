@@ -44,6 +44,7 @@ pub(crate) enum ActionIcon {
     #[cfg(feature = "pdf-covers")]
     External,
     Navigate,
+    Reset,
     Formats,
     Export,
 }
@@ -79,6 +80,14 @@ impl ActionIcon {
                 Self::External => {
                     line(&[(-4.5, 4.5), (5., -5.)]);
                     line(&[(-2., -5.), (5., -5.), (5., 2.)]);
+                }
+                Self::Reset => {
+                    let arc = (0..=24).map(|i| {
+                        let angle = 2.4 - i as f32 * 5.4 / 24.;
+                        center + egui::Vec2::angled(angle) * 5.5
+                    });
+                    ui.painter().add(egui::Shape::line(arc.collect(), stroke));
+                    line(&[(-6.6, -4.6), (-5.5, -0.6), (-1.7, -2.2)]);
                 }
                 Self::Navigate => {
                     line(&[(-6., 0.), (5., 0.)]);
@@ -126,7 +135,6 @@ pub struct PanelState {
     flow: flow::Controls,
     pub local_spacing: Option<LocalSpacing>,
     pub spacing_edit: Option<SpacingEdit>,
-    reveal_spacing: bool,
     advanced_open: bool,
     advanced: DisclosureGroup<AdvancedSection>,
     reveal_advanced: bool,
@@ -141,12 +149,6 @@ enum AdvancedSection {
 }
 
 impl PanelState {
-    pub fn open_local_spacing(&mut self) {
-        self.advanced_open = true;
-        self.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
-        self.reveal_spacing = true;
-    }
-
     pub fn typography_visible(&self) -> bool {
         self.advanced_open && self.advanced.open == Some(AdvancedSection::Typography)
     }
@@ -726,9 +728,6 @@ fn settings(
                     changed |= typography_settings(ui, options);
                     if !notebook {
                         changed |= panel.flow.tracking(ui, &mut options.layout);
-                        if std::mem::take(&mut panel.reveal_spacing) {
-                            ui.scroll_to_cursor(Some(egui::Align::Min));
-                        }
                         panel.spacing_edit = panel.flow.local(ui, panel.local_spacing);
                     }
                 },
@@ -1695,6 +1694,10 @@ mod tests {
 
         fn click(&mut self, pos: egui::Pos2) -> (egui::FullOutput, Option<Change>, Option<Action>) {
             self.time += 0.7; // Each simulated click is a separate gesture.
+            self.tap(pos)
+        }
+
+        fn tap(&mut self, pos: egui::Pos2) -> (egui::FullOutput, Option<Change>, Option<Action>) {
             let button = |pressed| egui::Event::PointerButton {
                 pos,
                 button: egui::PointerButton::Primary,
@@ -2001,10 +2004,27 @@ mod tests {
         }
     }
 
+    fn arrow(output: &egui::FullOutput, name: &str) -> egui::Pos2 {
+        let tree = output.platform_output.accesskit_update.as_ref().unwrap();
+        let rect = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(name))
+            .unwrap_or_else(|| panic!("Missing button {name}"))
+            .1
+            .bounds()
+            .unwrap();
+        egui::pos2(
+            (rect.x0 + rect.x1) as f32 / 2.,
+            (rect.y0 + rect.y1) as f32 / 2.,
+        )
+    }
+
     #[test]
     fn writer_slider_commits_one_adjustment_and_resets_only_the_active_group() {
         for dark in [false, true] {
             let mut test = TestPanel::new(dark, 690., 830.);
+            test.ctx.enable_accesskit();
             test.panel.advanced_open = true;
             test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Pagination);
             test.options.layout.body_tracking = -5;
@@ -2045,13 +2065,60 @@ mod tests {
             test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
             let output = test.render(vec![]).0;
             assert_eq!(
-                test.click(label(&output, "Reset").unwrap().center()).1,
+                test.click(arrow(&output, "Reset body text and heading spacing"))
+                    .1,
                 Some(Change::Layout)
             );
             assert_eq!(test.options.layout.body_tracking, 0);
             assert_eq!(test.options.layout.heading_tracking, 0);
             assert_eq!(test.options.layout.top, Some(70.));
             assert_eq!(test.options.layout.pagination_balance, -1);
+        }
+    }
+
+    #[test]
+    fn tracking_arrows_and_double_clicks_reset_only_the_target() {
+        for double in [true, false] {
+            let mut test = TestPanel::new(double, 690., 1000.);
+            test.ctx.enable_accesskit();
+            test.panel.advanced_open = true;
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+            test.options.layout.body_tracking = 8;
+            test.options.layout.heading_tracking = 35;
+            test.panel.local_spacing = Some(LocalSpacing {
+                first: 0,
+                count: 1,
+                headings: 0,
+                overrides: 1,
+                value: Some(0),
+            });
+            test.render(vec![]);
+            for (value, hint, body, heading, local) in [
+                ("0.0", "Use document letter spacing", 8, 35, true),
+                ("0.8", "Reset body text letter spacing", 0, 35, false),
+                ("3.5", "Reset heading letter spacing", 0, 0, false),
+            ] {
+                let output = test.render(vec![]).0;
+                let button = arrow(&output, hint);
+                let field = label(&output, value).unwrap();
+                assert!(button.x > field.right() && field.y_range().contains(button.y));
+                let change = if double {
+                    assert_eq!(test.click(field.center()).1, None);
+                    assert_eq!(test.panel.spacing_edit, None);
+                    test.tap(field.center()).1
+                } else {
+                    test.click(button).1
+                };
+                assert_eq!(change, (!local).then_some(Change::Layout));
+                assert_eq!(
+                    test.panel.spacing_edit,
+                    local.then_some(SpacingEdit::Inherit)
+                );
+                assert_eq!(test.render(vec![]).1, None);
+                assert_eq!(test.options.layout.body_tracking, body);
+                assert_eq!(test.options.layout.heading_tracking, heading);
+                assert_eq!(test.panel.spacing_edit, None);
+            }
         }
     }
 
@@ -2063,7 +2130,7 @@ mod tests {
         test.render(vec![]);
         let output = test.render(vec![]).0;
         let row = label(&output, "Headings").unwrap();
-        let column = label(&output, "Reset").unwrap();
+        let column = label(&output, "0.0").unwrap();
         test.click(egui::pos2(column.center().x, row.center().y));
         assert_eq!(test.render(vec![egui::Event::Text("-0,5".into())]).1, None);
         assert_eq!(test.options.layout.heading_tracking, 0);
@@ -2080,7 +2147,7 @@ mod tests {
     }
 
     #[test]
-    fn local_tracking_is_revealed_in_compact_windows_and_accepts_mixed_edits() {
+    fn local_tracking_is_reachable_in_compact_windows_and_accepts_mixed_edits() {
         for (input, value) in [("-0,5", -5), ("0", 0)] {
             let mut test = TestPanel::new(false, 690., 510.);
             test.panel.local_spacing = Some(LocalSpacing {
@@ -2091,10 +2158,25 @@ mod tests {
                 value: None,
             });
             test.render(vec![]);
-            test.panel.open_local_spacing();
+            test.panel.advanced_open = true;
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+            test.panel.reveal_advanced = true;
             for _ in 0..30 {
                 test.render(vec![]);
                 assert_eq!(test.panel.spacing_edit, None);
+            }
+            test.render(vec![
+                egui::Event::PointerMoved(egui::pos2(510., 220.)),
+                egui::Event::MouseWheel {
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., -180.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            for _ in 0..30 {
+                test.render(vec![]);
             }
             let output = test.render(vec![]).0;
             let row = label(&output, "Spacing").unwrap();

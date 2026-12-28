@@ -159,38 +159,6 @@ impl Editor {
         self.parse_document();
         self.tab.history.selection(ctx, Self::text_id(), true);
     }
-
-    pub(super) fn spacing_menu(
-        &mut self,
-        ctx: &egui::Context,
-        output: &egui::text_edit::TextEditOutput,
-        before_menu: Option<CCursorRange>,
-    ) {
-        if self.tool_editor.is_some() || self.batch.is_some() {
-            return;
-        }
-        if let Some(range) = before_menu
-            && output.response.hovered()
-            && let Some(pointer) = output.response.interact_pointer_pos()
-        {
-            let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
-            if range.as_sorted_char_range().contains(&cursor.index) {
-                let mut state = output.state.clone();
-                state.cursor.set_char_range(Some(range));
-                state.store(ctx, Self::text_id());
-            }
-        }
-        output.response.context_menu(|ui| {
-            ui.set_min_width(166.);
-            ui.add_enabled_ui(self.local_spacing(ctx).is_some(), |ui| {
-                if chrome::menu_row(ui, tr("Letter spacing…", "Bokstavavstand…")).clicked() {
-                    ui.close();
-                    self.show_page_layout(ctx, true);
-                    self.tab.layout_panel.open_local_spacing();
-                }
-            });
-        });
-    }
 }
 
 #[cfg(test)]

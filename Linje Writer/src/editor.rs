@@ -1358,11 +1358,6 @@ impl Editor {
             }
             state.store(ui.ctx(), id);
         }
-        // TextEdit moves the caret on any button press, including a right-click.
-        let before_menu = ui
-            .input(|i| i.pointer.secondary_pressed())
-            .then(|| TextEditState::load(ui.ctx(), id)?.cursor.char_range())
-            .flatten();
         let area = self.tab.scroll_sync.editor_area(ui, &self.tab.source_id);
         let editor_target = self.tab.scroll_sync.editor_target(ui, id);
         let scroll = area.show_viewport(ui, |ui, viewport| {
@@ -1455,7 +1450,6 @@ impl Editor {
         });
         self.tab.scroll_sync.editor_scrolled(ui, &scroll);
         let (output, _, _) = scroll.inner;
-        self.spacing_menu(ui.ctx(), &output, before_menu);
         self.tab
             .history
             .selection(ui.ctx(), id, output.response.changed());
