@@ -200,6 +200,15 @@ impl Trace {
             if placement.split {
                 // The part of the paragraph on the first page filled the gap.
                 placement.gap = None;
+                // Only recover a split when the entire tail is the closing
+                // pair kept together by flow_lines. A shortfall earlier in a
+                // long paragraph says nothing about the rest of its lines.
+                if c.columns.width.is_some()
+                    || end.0 != start.flow.0 + 1
+                    || c.y - c.flow_top() > 2. * c.body_line + c.paragraph_gap + 0.01
+                {
+                    placement.shortfall = None;
+                }
             }
         }
         self.0.push(placement);
@@ -231,8 +240,8 @@ impl Trace {
             }
             let b = &blocks[row.index];
             if let Some(missing) = row.shortfall
-                && missing <= 2.0
-                && row.gap.is_some()
+                && missing <= (c.body_line * 0.25).min(4.)
+                && (row.gap.is_some() || row.split)
                 && self.tighten_gap(i, c, blocks, missing, &mut plan)
             {
                 chosen = true;
@@ -307,8 +316,8 @@ impl Trace {
         plan
     }
 
-    // A fractional overflow can sometimes be recovered entirely from the
-    // default gap. Never change a user-set measurement or line height.
+    // Share a small shortfall evenly across adjacent default paragraph gaps
+    // in this flow. Never change a user-set measurement or line height.
     fn tighten_gap(
         &self,
         i: usize,
@@ -319,8 +328,9 @@ impl Trace {
     ) -> bool {
         let row = &self.0[i];
         let block = &blocks[row.index];
-        let (target, gap, fraction) = if let BlockKind::Heading(level) = block.kind {
-            if block.tracking.is_none_or(|t| t.value.is_some()) {
+        let needed = missing + 0.001;
+        if let BlockKind::Heading(level) = block.kind {
+            if row.split || missing > 2. || block.tracking.is_none_or(|t| t.value.is_some()) {
                 return false;
             }
             let metrics = c.style.headings[level - 1];
@@ -330,21 +340,60 @@ impl Trace {
             } else {
                 0.
             };
-            (block, before + metrics.after, 0.04)
-        } else if i > 0
-            && self.0[i - 1].index + 1 == row.index
-            && c.settings.layout.paragraph_gap.is_none()
-            && adjustable(&blocks[row.index - 1])
-            && adjustable(block)
-        {
-            (&blocks[row.index - 1], c.paragraph_gap, 0.03)
-        } else {
-            return false;
-        };
-        if missing + 0.001 > fraction * gap {
+            let available = before + metrics.after;
+            if needed > 0.04 * available {
+                return false;
+            }
+            plan.gaps.insert(block, 1. - needed / available);
+            return true;
+        }
+        if c.settings.layout.paragraph_gap.is_some() || !adjustable(block) {
             return false;
         }
-        plan.gaps.insert(target, 1. - (missing + 0.001) / gap);
+        let mut first = i;
+        while first > 0 {
+            let previous = &self.0[first - 1];
+            if previous.index + 1 != self.0[first].index || !adjustable(&blocks[previous.index]) {
+                break;
+            }
+            first -= 1;
+            // Its trailing gap belongs here, but nothing before the page or
+            // column transition can help fit this paragraph.
+            if previous.gap.is_some() || previous.split {
+                break;
+            }
+        }
+        // ending_height can move several short paragraphs as a unit. Include
+        // their internal gaps only if they account for the entire measured
+        // opening, so the recovered page has one consistent spacing.
+        let mut last = i;
+        if let Some(remaining) = row.gap {
+            let mut height = 0.;
+            for (offset, next) in self.0[i..].iter().take(8).enumerate() {
+                if next.index != row.index + offset
+                    || !(1..=3).contains(&next.lines)
+                    || next.page != row.page
+                    || next.split
+                    || (offset > 0 && next.gap.is_some())
+                {
+                    break;
+                }
+                height += next.lines as f64 * c.body_line;
+                if (height - remaining - missing).abs() < 0.001 {
+                    last = i + offset;
+                    break;
+                }
+                height += c.paragraph_gap;
+            }
+        }
+        let available = (last - first) as f64 * c.paragraph_gap;
+        if needed > 0.03 * available {
+            return false;
+        }
+        let scale = 1. - needed / available;
+        for previous in &self.0[first..last] {
+            plan.gaps.insert(&blocks[previous.index], scale);
+        }
         true
     }
 

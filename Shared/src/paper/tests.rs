@@ -4221,8 +4221,96 @@ fn fine_tuning_only_borrows_a_fraction_of_default_vertical_space() {
     let mut custom = settings.clone();
     custom.layout.paragraph_gap = Some(gap);
     assert_eq!(compose(&source, custom).page_count(), 2);
+    // Larger than one gap's budget, but only a fraction of a point per gap.
+    settings.layout.bottom = Some(g.height - g.top - needed + 1.5);
+    let recovered = compose(&source, settings.clone());
+    assert_eq!(recovered.page_count(), 1);
+    let rows: Vec<_> = recovered.pages[0]
+        .0
+        .iter()
+        .filter_map(|m| match m {
+            Mark::Text {
+                baseline,
+                ink: Ink::Body,
+                ..
+            } => Some(*baseline),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows.len(), n);
+    let adjusted = gap - 1.501 / (n - 1) as f64;
+    assert!(adjusted >= gap * 0.97);
+    assert!(
+        rows.windows(2)
+            .all(|w| (w[1] - w[0] - line - adjusted).abs() < 0.001)
+    );
+    // Only the last two paragraphs have no explicit local override.
+    let protected = format!(
+        "{}{}",
+        "<!-- linje:tracking 0% -->\n\nOne line.\n\n".repeat(n - 2),
+        "One line.\n\n".repeat(2)
+    );
     settings.layout.bottom = Some(g.height - g.top - needed + gap * 0.04);
+    assert_eq!(compose(&protected, settings.clone()).page_count(), 2);
+    settings.layout.bottom = Some(g.height - g.top - needed + 4.1);
     assert_eq!(compose(&source, settings).page_count(), 2);
+}
+
+#[test]
+fn fine_tuning_can_keep_the_closing_pair_without_borrowing_from_an_earlier_page() {
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    let tail = "Fjorden lå stille denne morgenen. ".repeat(12);
+    let last = compose(&tail, settings.clone());
+    let count = last.pages[0]
+        .0
+        .iter()
+        .filter(|m| matches!(m, Mark::Text { ink: Ink::Body, .. }))
+        .count();
+    assert!(count >= 4);
+    let n = 24;
+    let text = format!("{}{tail}", "One line.\n\n".repeat(n));
+    let required = n as f64 * (line + gap) + count as f64 * line;
+    settings.layout.bottom = Some(g.height - g.top - required + 1.25);
+    settings.layout.disable_fine_tuning = true;
+    let fixed = compose(&text, settings.clone());
+    assert_eq!(fixed.page_count(), 2);
+    assert_eq!(
+        fixed.pages[1]
+            .0
+            .iter()
+            .filter(|m| matches!(m, Mark::Text { ink: Ink::Body, .. }))
+            .count(),
+        2
+    );
+    settings.layout.disable_fine_tuning = false;
+    assert_eq!(compose(&text, settings.clone()).page_count(), 1);
+    let protected = format!(
+        "{}<!-- linje:pagebreak -->\n\n{text}",
+        "Earlier.\n\n".repeat(9)
+    );
+    let result = compose(&protected, settings.clone());
+    assert_eq!(result.page_count(), 2);
+    settings.layout.disable_fine_tuning = true;
+    let original = compose(&protected, settings);
+    assert_eq!(original.page_count(), 3);
+    // Compare body positions independently of page numbers and total fields.
+    let body = |paper: &Paper| {
+        paper.pages[0]
+            .0
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Text {
+                    ink: Ink::Body,
+                    baseline,
+                    ..
+                } => Some(*baseline),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(body(&original), body(&result));
 }
 
 #[test]
