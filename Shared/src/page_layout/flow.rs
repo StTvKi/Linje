@@ -1,0 +1,178 @@
+//! Document-wide adjustments in Writer's advanced layout panel.
+use super::*;
+use crate::document::PageLayout;
+
+// Keep intermediate drag positions out of undo, recovery and Auto Save.
+// Each tab owns its drafts. A key press or a typed value commits directly.
+#[derive(Default)]
+struct Adjustment(Option<i16>);
+
+impl Adjustment {
+    fn commit(&mut self, response: &egui::Response, shown: i16, value: &mut i16) -> bool {
+        if response.dragged() {
+            self.0 = Some(shown);
+            return false;
+        }
+        let released = self.0.take().is_some() && response.drag_stopped();
+        if (released || response.changed()) && shown != *value {
+            *value = shown;
+            return true;
+        }
+        false
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Controls {
+    balance: Adjustment,
+    body: Adjustment,
+    headings: Adjustment,
+}
+
+fn reset_row(ui: &mut egui::Ui, title: &str, enabled: bool) -> bool {
+    setting_row(
+        ui,
+        RichText::new(title).font(setting_heading_font(ui)),
+        |ui| {
+            ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+            let button = ui.add_enabled(enabled, egui::Button::new(tr("Reset", "Nullstill")));
+            let clicked = button.clicked();
+            (button, clicked)
+        },
+    )
+}
+
+impl Controls {
+    pub(super) fn pagination(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
+        let mut step = self.balance.0.unwrap_or(layout.balance());
+        let label = ui.label(tr("Page fill", "Sidefylling"));
+        let slider = ui
+            .scope(|ui| {
+                ui.spacing_mut().slider_width = ui.available_width();
+                ui.add(
+                    egui::Slider::new(&mut step, -2..=2)
+                        .step_by(1.)
+                        .show_value(false),
+                )
+                .labelled_by(label.id)
+            })
+            .inner;
+        // Show the five stops on the standard slider rail.
+        let rail = slider.rect.x_range().shrink(slider.rect.height() * 0.35);
+        for stop in -2..=2 {
+            if stop != step {
+                let x = egui::lerp(rail.min..=rail.max, f32::from(stop + 2) / 4.);
+                ui.painter().circle_filled(
+                    egui::pos2(x, slider.rect.center().y),
+                    1.5,
+                    chrome::color("muted", ui.visuals().dark_mode),
+                );
+            }
+        }
+        let mut changed = self
+            .balance
+            .commit(&slider, step, &mut layout.pagination_balance);
+        ui.horizontal(|ui| {
+            help(ui, tr("Keep together", "Hold samlet"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                help(ui, tr("Fill pages", "Fyll siden"));
+            });
+        });
+        let name = match step {
+            -2 => tr("Keep more together", "Mest samlet"),
+            -1 => tr("Keep together", "Mer samlet"),
+            1 => tr("Fuller pages", "Tettere"),
+            2 => tr("Fullest pages", "Tettest"),
+            _ => tr("Style default", "Stilens standard"),
+        };
+        if reset_row(ui, name, layout.pagination_balance != 0) {
+            layout.pagination_balance = 0;
+            changed = true;
+            step = 0;
+        }
+        help(
+            ui,
+            match step {
+                -2 | -1 => tr(
+                    "Writer moves short paragraphs and lists to the next page more often to keep them together.",
+                    "Writer flytter oftere korte avsnitt og lister samlet til neste side.",
+                ),
+                1 | 2 => tr(
+                    "Writer can split lists and tables to fill more of the page. Manual breaks stay in place.",
+                    "Writer kan dele lister og tabeller for å fylle siden bedre. Manuelle sideskift beholdes.",
+                ),
+                _ => tr(
+                    "Try one step to the right if there’s too much space at the bottom of pages.",
+                    "Prøv ett trinn mot høyre hvis det er for mye luft nederst på sidene.",
+                ),
+            },
+        );
+        changed
+    }
+
+    pub(super) fn tracking(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
+        ui.separator();
+        let mut changed = reset_row(
+            ui,
+            tr("Letter spacing", "Bokstavavstand"),
+            layout.body_tracking != 0 || layout.heading_tracking != 0,
+        );
+        if changed {
+            layout.body_tracking = 0;
+            layout.heading_tracking = 0;
+        }
+        for (label, field, draft, range) in [
+            (
+                tr("Body text", "Brødtekst"),
+                &mut layout.body_tracking,
+                &mut self.body,
+                PageLayout::BODY_TRACKING,
+            ),
+            (
+                tr("Headings", "Overskrifter"),
+                &mut layout.heading_tracking,
+                &mut self.headings,
+                PageLayout::HEADING_TRACKING,
+            ),
+        ] {
+            changed |= setting_row(ui, label, |ui| {
+                let percent = |v: i16| f64::from(v) / 10.;
+                let mut shown = percent(
+                    draft
+                        .0
+                        .unwrap_or(*field)
+                        .clamp(*range.start(), *range.end()),
+                );
+                ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+                let response = ui.add(
+                    egui::DragValue::new(&mut shown)
+                        .range(percent(*range.start())..=percent(*range.end()))
+                        .speed(0.1)
+                        .fixed_decimals(1)
+                        .update_while_editing(false)
+                        .custom_parser(|text| {
+                            text.trim()
+                                .trim_end_matches('%')
+                                .trim()
+                                .replace(',', ".")
+                                .replace('−', "-")
+                                .parse::<f64>()
+                                .ok()
+                                .filter(|v| v.is_finite())
+                        })
+                        .suffix(" %"),
+                );
+                let changed = draft.commit(&response, (shown * 10.).round() as i16, field);
+                (response, changed)
+            });
+        }
+        help(
+            ui,
+            tr(
+                "Drag a value or click to type. Negative values bring letters closer together. Positive values spread them apart.",
+                "Dra i tallet eller klikk for å skrive. Negative verdier gir tettere bokstaver. Positive gir mer luft.",
+            ),
+        );
+        changed
+    }
+}

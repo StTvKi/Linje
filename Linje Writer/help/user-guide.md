@@ -138,6 +138,11 @@ To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. F
 
 Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing or **Margins** for page edges. Opening a section closes the previous one.
 
+- **Pagination → Page fill** has five steps. Start at **Style default**. If pages often end with too much blank space, move one step toward **Fill pages**. To keep short paragraphs and lists together more often, move toward **Keep together**. Release the slider and check the preview. A step only affects breaks where Writer has a choice. Manual breaks stay in place.
+- **Typography → Letter spacing** adjusts body text (including lists) and headings separately throughout the document. Drag a value or click and type a percentage of the font size. Try −0.5% for slightly tighter body text or 2% for more space in headings. The ranges are −1% to 2% and −3% to 10%, respectively. Check line endings and page breaks after changing spacing. Word approximates spacing in points and paginates the DOCX itself.
+
+**Reset** restores the style’s page fill or both letter spacing values in the current section. Writer stores only nonzero adjustments in the existing `linje:document` comment. For example, `{"layout":{"pagination_balance":1,"body_tracking":-5,"heading_tracking":20}}` means one step to the right, −0.5% and 2%. The centre is 0 and spacing uses tenths of a percent. You can leave the Markdown text as it is.
+
 To number headings, choose **Layout & Export → Document Style → Number headings**. End a heading with `{-}` to skip just that heading in the count. Its subheadings take the next number under the nearest numbered ancestor, or start at the top level if there is none. The heading stays in the table of contents.
 
 ```text

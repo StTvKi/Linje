@@ -1,3 +1,5 @@
+mod flow;
+
 use crate::locale::{pick as tr, tr_format};
 use eframe::egui::{
     self, RichText, TextBuffer,
@@ -111,6 +113,7 @@ pub struct PanelState {
     header_footer_open: bool,
     reveal_header_footer: bool,
     pub saved_control: crate::pdf::Metadata,
+    flow: flow::Controls,
     advanced_open: bool,
     advanced: DisclosureGroup<AdvancedSection>,
     reveal_advanced: bool,
@@ -119,6 +122,7 @@ pub struct PanelState {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum AdvancedSection {
     Typography,
+    Pagination,
     Margins,
     PdfMetadata,
 }
@@ -683,6 +687,9 @@ fn settings(
                 ui.separator();
             }
             let sections = &mut panel.advanced;
+            if reveal && sections.open == Some(AdvancedSection::Typography) {
+                ui.scroll_to_cursor(Some(egui::Align::Min));
+            }
             sections.section(
                 ui,
                 AdvancedSection::Typography,
@@ -690,8 +697,23 @@ fn settings(
                 false,
                 |ui| {
                     changed |= typography_settings(ui, options);
+                    if !notebook {
+                        changed |= panel.flow.tracking(ui, &mut options.layout);
+                    }
                 },
             );
+            if !notebook {
+                if reveal && sections.open == Some(AdvancedSection::Pagination) {
+                    ui.scroll_to_cursor(Some(egui::Align::Min));
+                }
+                sections.section(
+                    ui,
+                    AdvancedSection::Pagination,
+                    tr("Pagination", "Paginering"),
+                    false,
+                    |ui| changed |= panel.flow.pagination(ui, &mut options.layout),
+                );
+            }
             sections.section(
                 ui,
                 AdvancedSection::Margins,
@@ -724,10 +746,18 @@ fn settings(
         } else {
             section_body(ui, body);
         }
-        if !reveal
-            && (advanced.clicked()
-                || (panel.advanced.open.is_some() && panel.advanced.open != before))
+        let opened = panel.advanced.open.is_some() && panel.advanced.open != before;
+        if opened
+            && !notebook
+            && ui.clip_rect().height() < 450.
+            && matches!(
+                panel.advanced.open,
+                Some(AdvancedSection::Typography | AdvancedSection::Pagination)
+            )
         {
+            // The expanded body only has its final height on the next frame.
+            panel.reveal_advanced = true;
+        } else if !reveal && (advanced.clicked() || opened) {
             advanced.scroll_to_me(Some(egui::Align::Min));
         }
     }
@@ -1748,7 +1778,13 @@ mod tests {
                 &["Document Style", "Header & Footer", "Advanced Settings"][..],
                 &["Style", "Paper size", "Header", "Footer", "Left"],
                 &["Title", "Author"],
-                &["Document language", "Typography", "Margins", "PDF metadata"],
+                &[
+                    "Document language",
+                    "Typography",
+                    "Pagination",
+                    "Margins",
+                    "PDF metadata",
+                ],
             ] {
                 for &item in group {
                     assert!((left(item) - left(group[0])).abs() < 1., "{item}");
@@ -1910,7 +1946,13 @@ mod tests {
                     assert!(rect.top() > previous, "{name}");
                     previous = rect.bottom();
                 }
-                for name in ["Document language", "Typography", "Margins", "PDF metadata"] {
+                for name in [
+                    "Document language",
+                    "Typography",
+                    "Pagination",
+                    "Margins",
+                    "PDF metadata",
+                ] {
                     assert_eq!(label(&output, name).is_some(), open, "{name}");
                 }
                 for name in ["Line spacing", "Top", "Bottom", "Notes", "Default position"] {
@@ -1925,6 +1967,106 @@ mod tests {
     }
 
     #[test]
+    fn writer_slider_commits_one_adjustment_and_resets_only_the_active_group() {
+        for dark in [false, true] {
+            let mut test = TestPanel::new(dark, 690., 830.);
+            test.panel.advanced_open = true;
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Pagination);
+            test.options.layout.body_tracking = -5;
+            test.options.layout.heading_tracking = 50;
+            test.options.layout.top = Some(70.);
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let title = label(&output, "Page fill").unwrap();
+            let reset = label(&output, "Reset").unwrap();
+            let start = egui::pos2(title.left() + 8., title.bottom() + 18.);
+            let end = egui::pos2(reset.right(), start.y);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: egui::Modifiers::NONE,
+            };
+            assert_eq!(
+                test.render(vec![egui::Event::PointerMoved(start), button(start, true)])
+                    .1,
+                None
+            );
+            assert_eq!(test.render(vec![egui::Event::PointerMoved(end)]).1, None);
+            assert_eq!(test.options.layout.pagination_balance, 0);
+            assert_eq!(
+                test.render(vec![button(end, false)]).1,
+                Some(Change::Layout)
+            );
+            assert_eq!(test.options.layout.pagination_balance, 2);
+            let output = test.render(vec![]).0;
+            assert_eq!(
+                test.click(label(&output, "Reset").unwrap().center()).1,
+                Some(Change::Layout)
+            );
+            assert_eq!(test.options.layout.pagination_balance, 0);
+            assert_eq!(test.options.layout.body_tracking, -5);
+            test.options.layout.pagination_balance = -1;
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+            let output = test.render(vec![]).0;
+            assert_eq!(
+                test.click(label(&output, "Reset").unwrap().center()).1,
+                Some(Change::Layout)
+            );
+            assert_eq!(test.options.layout.body_tracking, 0);
+            assert_eq!(test.options.layout.heading_tracking, 0);
+            assert_eq!(test.options.layout.top, Some(70.));
+            assert_eq!(test.options.layout.pagination_balance, -1);
+        }
+    }
+
+    #[test]
+    fn writer_tracking_accepts_a_typed_decimal_comma_on_enter() {
+        let mut test = TestPanel::new(false, 690., 930.);
+        test.panel.advanced_open = true;
+        test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+        test.render(vec![]);
+        let output = test.render(vec![]).0;
+        let row = label(&output, "Headings").unwrap();
+        let column = label(&output, "Reset").unwrap();
+        test.click(egui::pos2(column.center().x, row.center().y));
+        assert_eq!(test.render(vec![egui::Event::Text("-0,5".into())]).1, None);
+        assert_eq!(test.options.layout.heading_tracking, 0);
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(test.render(vec![enter]).1, Some(Change::Layout));
+        assert_eq!(test.options.layout.heading_tracking, -5);
+        assert_eq!(test.options.layout.body_tracking, 0);
+    }
+
+    #[test]
+    fn compact_writer_reveals_the_selected_adjustments_above_export() {
+        for (section, control) in [("Typography", "Headings"), ("Pagination", "Style default")] {
+            let mut test = TestPanel::new(false, 690., 510.);
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            test.click(label(&output, "Advanced Settings").unwrap().center());
+            for _ in 0..30 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            test.click(label(&output, section).unwrap().center());
+            for _ in 0..30 {
+                test.render(vec![]);
+            }
+            let output = test.render(vec![]).0;
+            assert!(label(&output, section).is_some(), "{section}");
+            assert!(label(&output, control).is_some(), "{control}");
+            assert!(label(&output, "Export PDF").is_some());
+        }
+    }
+
+    #[test]
     fn advanced_subsections_are_nested_and_mutually_exclusive() {
         for dark in [false, true] {
             let mut test = TestPanel::new(dark, 760., 1120.);
@@ -1934,7 +2076,8 @@ mod tests {
             let parent = label(&output, "Advanced Settings").unwrap();
             test.click(parent.center());
             for (section, control) in [
-                ("Typography", "Body text"),
+                ("Typography", "Letter spacing"),
+                ("Pagination", "Page fill"),
                 ("Margins", "Top"),
                 ("PDF metadata", "Author"),
             ] {
@@ -1943,7 +2086,7 @@ mod tests {
                 assert!(row.left() > parent.left() && row.top() > parent.bottom());
                 assert_eq!(test.click(row.center()).1, None);
                 let output = test.render(vec![]).0;
-                for name in ["Body text", "Top", "Author"] {
+                for name in ["Letter spacing", "Page fill", "Top", "Author"] {
                     assert_eq!(
                         label(&output, name).is_some(),
                         name == control,

@@ -8,6 +8,8 @@ Write in Markdown and publish as PDF.
 
 Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
 
+In this development build, open **Layout & Export → Advanced Settings** to adjust **Pagination → Page fill** or **Typography → Letter spacing**. Both follow the document and start at the style defaults.
+
 ## Build and open
 
 Build from the [Linje workspace](../README.md) with stable Rust and the [platform tools](../BUILD.md).

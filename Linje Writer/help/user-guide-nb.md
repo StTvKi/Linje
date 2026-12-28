@@ -116,6 +116,11 @@ Velg **+** og et felt under **PDF-metadata** for å bruke en verdi fra PDF-egens
 
 Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll og merknadstitler. Velg **Typografi** for skriftstørrelse og avstand eller **Marger** for sidekantene. Når du åpner én del, lukkes den forrige.
 
+- **Paginering → Sidefylling** har fem trinn. Start med **Stilens standard**. Blir det ofte for mye luft nederst på sidene, prøv ett trinn mot **Fyll siden**. Vil du oftere holde korte avsnitt og lister samlet, dra mot **Hold samlet**. Slipp glidebryteren og se på forhåndsvisningen. Et trinn har bare effekt der Writer kan velge mellom flere sideskift. Manuelle sideskift beholdes.
+- **Typografi → Bokstavavstand** har egne valg for brødtekst (inkludert lister) og overskrifter i hele dokumentet. Dra i tallet eller klikk og skriv en prosent av skriftstørrelsen. Prøv −0,5 % for litt tettere brødtekst eller 2 % for mer luft i overskriftene. Brødtekst går fra −1 % til 2 % og overskrifter fra −3 % til 10 %. Kontroller linjeskift og sideskift etterpå. Ved DOCX-eksport avrundes avstanden i punkter, og Word beregner sideskiftene selv.
+
+**Nullstill** gjenoppretter stilens sidefylling eller begge verdiene for bokstavavstand i den åpne delen. Writer lagrer bare justeringer som avviker fra null i den eksisterende `linje:document`-kommentaren. For eksempel betyr `{"layout":{"pagination_balance":1,"body_tracking":-5,"heading_tracking":20}}` ett trinn mot høyre, −0,5 % og 2 %. Midtpunktet er 0 og avstand angis i tideler av en prosent. Selve Markdown-teksten kan stå som den er.
+
 ### Plasser tittelsider og innhold i teksten
 
 Sett markøren der listen skal stå. Velg **Innhold** til venstre. Velg tittel, omfang og **Overskriftsnivå** og trykk **Sett inn**. Nivået bestemmer hvor mange nivåer som vises i denne listen. Nye dokumenter og vanlige Markdown-filer bruker **Overskrift 2**, som tar med `#` og `##`. Velg **Overskrift 6** for alle nivåer.

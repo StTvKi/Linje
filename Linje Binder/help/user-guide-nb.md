@@ -182,6 +182,8 @@ Eksporter gjeldende PDF med ⌘E eller skriv ut med ⌘P. Velg enkeltvise PDF-er
 
 Enkeltfiler beholder Linjes markører for tittelside og innhold. I samlet PDF bruker Binder bokens felles innstillinger og utelater automatiske kapittelforsider og `<!-- linje:contents -->` fra kapitlene. Et sideskift rett før og rett etter en slik innholdsfortegnelse utelates sammen med listen. Nummererte tittelsider og `<!-- linje:contents local -->` beholdes. Hver fil har egne tittelnumre og PDF-lenker. Lokale lister stopper ved kapittelgrensen og viser bokens sidetall.
 
+En samlet PDF bruker justeringene for sidefylling og bokstavavstand fra det første kapitlet. Enkeltvise PDF-er bruker verdiene fra hvert dokument. Endrer du marger eller skriftstørrelse i Binder, beholder dokumentene disse justeringene fra Writer.
+
 Under **Prosjektinnstillinger → Samlet PDF** velger du felles forside, innholdsfortegnelse og kapitteloverskrifter for hele samlingen. **Forhåndsvis sider** viser alle kapitlene i leserekkefølge før du lagrer. Dokumentenes egne forsider og innholdsfortegnelser beholdes i enkeltfilene. Velg plassering av noter i Linje Writer for hver fil. I samlet PDF er hver fil ett kapittel. Første fil bestemmer hvordan notene nummereres i boken. Fotnoter bruker 1, 2, 3 og sluttnoter bruker i, ii, iii.
 
 Slå på **Forside** og velg **Bruk PDF-forside…** for å erstatte den genererte forsiden. Den teller som side én før innholdsfortegnelsen og vises uten topptekst og bunntekst. **Bruk generert tittelside** henter tilbake teksten. Du kan også velge en forside bare for denne eksporten under **Eksporter → Samlet PDF**.
