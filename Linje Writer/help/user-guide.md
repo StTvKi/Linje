@@ -129,7 +129,11 @@ Open **View → Layout & Export** (⇧⌘,) or use the toolbar. Expand **Documen
 
 Editing only the text of a plain file keeps it free of Linje settings. Older files open with a current style. Classic becomes Signature, Modern becomes Technical, Hybrid becomes Corporate and the original single-column Editorial becomes Contemporary. Check page breaks before republishing. Opening a file leaves it untouched. The next save records the current style in place of the old name.
 
-In **Editorial**, start the body with a level 1 heading (`#`) to span both columns. A title page, table of contents or page break can come before it. Text then flows down the left column, then down the right and on to the next page. Wide tables, detailed diagrams, display equations and code with long lines can use both columns. Linje Writer tries to balance the columns before full-width blocks and on the final page. **Literary** gives wide tables and diagrams extra room within its default margins and keeps a narrower measure for prose. Title pages, tables of contents and page headers and footers use the full width. If your page is too narrow for readable columns, Linje Writer uses one. Preview, PDF and print use the same layout. The Markdown stays in reading order, with the style saved in Linje Writer’s usual metadata comment.
+In **Editorial**, start the body with a level 1 heading (`#`) to span both columns. A title page, table of contents or page break can come before it. Text then flows down the left column, then down the right and on to the next page. Wide tables, detailed diagrams, display equations and code with long lines can use both columns. Long level 1 and 2 headings and tables with crowded headers can also span both columns when this saves lines.
+
+Before a wide block and on the last page, Writer compares column breaks. When splitting a regular paragraph, it tries to keep at least three lines on each side. Columns can end at different heights to keep a heading with its text or avoid adding a page.
+
+**Literary** gives wide tables and diagrams extra room within its default margins and keeps a narrower measure for prose. Title pages, tables of contents and page headers and footers use the full width. If your page is too narrow for readable columns, Linje Writer uses one. Preview, PDF and print use the same layout. The Markdown stays in reading order, with the style saved in Linje Writer’s usual metadata comment.
 
 ## Set up the pages
 

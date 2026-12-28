@@ -38,6 +38,7 @@ pub(super) struct TableMeasure {
     padding: f64,
 }
 
+#[derive(Clone)]
 struct Demands {
     minimums: Vec<f64>,
     preferred: Vec<f64>,
@@ -264,17 +265,45 @@ impl<'a> Composer<'a> {
             comfort
         } else {
             let demands = self.column_demands(rows, self.geometry.width, count);
-            let comfort = demands.minimums.iter().sum::<f64>();
+            // A column can use modestly tighter cell padding before it needs a whole page.
+            let padding = if self.style.two_columns {
+                self.style.table.x_pad.min(4.5)
+            } else {
+                self.style.table.x_pad
+            };
+            let mut comfort = demands.minimums.iter().sum::<f64>() + count as f64 * padding * 2.0;
+            // Long labels can each fit word by word yet make a very deep
+            // header. Check the actual shaped header before spanning the table.
+            if self.columns.refine
+                && count >= 3
+                && let Some(column) = self.columns.width
+                && comfort <= column + 0.5
+            {
+                let face = self.secondary_body_face.with_emphasis(true, false);
+                let size = self.style.table.size;
+                let full = self.geometry.content();
+                let mut wraps = |width, demands| {
+                    let measure = self.measure_table(rows, width, demands);
+                    cells
+                        .iter()
+                        .zip(&measure.widths)
+                        .map(|(cell, w)| {
+                            self.typesetter
+                                .lines(cell, face, size, (w - 2. * measure.padding).max(1.))
+                                .len()
+                        })
+                        .max()
+                        .unwrap_or_default()
+                };
+                let depth = wraps(column, demands.clone());
+                if depth >= 3 && wraps(full, demands) < depth {
+                    comfort = full;
+                }
+            }
             self.table_comfort = Some((rows, comfort));
             comfort
         };
-        // A column can use modestly tighter cell padding before it needs a whole page.
-        let padding = if self.style.two_columns {
-            self.style.table.x_pad.min(4.5)
-        } else {
-            self.style.table.x_pad
-        };
-        comfort + count as f64 * padding * 2.0 > width + 0.5
+        comfort > width + 0.5
     }
 
     pub(super) fn table_area(

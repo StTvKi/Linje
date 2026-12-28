@@ -528,6 +528,13 @@ impl Default for Typesetter {
 struct Prose {
     tracking: i16,
     keep_short: bool,
+    column_edges: bool,
+}
+
+// Reserve the same lines in heading lookahead and actual placement.
+fn prose_start(count: usize, columns: bool) -> usize {
+    let edge = if columns { 3 } else { 2 };
+    if count < edge * 2 { count } else { edge }
 }
 
 fn letter_spacing(tracking: i16, size: f64) -> Option<f64> {
@@ -1045,22 +1052,36 @@ impl Paper {
             // Publishing has no preview cache. Reuse the same bounded line
             // cache for any trial and discard it when this composition ends.
             let transient = Rc::default();
-            let paragraphs = paragraphs.or((!settings.layout.disable_fine_tuning
+            let paragraphs = paragraphs.or((settings.style().two_columns
+                || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
             fine::select_fill(settings, |settings| {
-                notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
-                    let composer = || {
-                        let mut composer = Composer::new(settings, remote_images, language);
-                        composer.alert_language = document.callout_language(language);
-                        composer.chapters = chapters;
-                        composer.typesetter.paragraphs = paragraphs.cloned();
-                        composer.notes = Rc::clone(&notes);
-                        composer.local_images = Rc::clone(&local_images);
-                        composer
-                    };
-                    fine::compose(composer, blocks, &title, date)
-                })
+                let render = |refine| {
+                    notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
+                        let composer = || {
+                            let mut composer = Composer::new(settings, remote_images, language);
+                            composer.columns.refine &= refine;
+                            composer.alert_language = document.callout_language(language);
+                            composer.chapters = chapters;
+                            composer.typesetter.paragraphs = paragraphs.cloned();
+                            composer.notes = Rc::clone(&notes);
+                            composer.local_images = Rc::clone(&local_images);
+                            composer
+                        };
+                        fine::compose(composer, blocks, &title, date)
+                    })
+                };
+                let result = render(true);
+                // Never buy a tidier column break with another printed page.
+                // Compare complete layouts, including page-local note numbering.
+                if result.page_count() > 1 && settings.style().two_columns {
+                    let compact = render(false);
+                    if compact.page_count() < result.page_count() {
+                        return compact;
+                    }
+                }
+                result
             })
         });
         let mut paper = paper;
@@ -1494,6 +1515,10 @@ struct Heading {
 
 #[derive(Default)]
 struct Columns {
+    // Optional Editorial rules only apply when the page supports two columns.
+    refine: bool,
+    // The next block resumes column flow after a spanning heading.
+    resume_after_heading: bool,
     width: Option<f64>,
     top: Option<f64>,
     left_end: Option<f64>,
@@ -1516,11 +1541,14 @@ impl ColumnEnd {
         (self.left - self.right).abs()
     }
 
-    fn limit(&self) -> Option<(usize, f64)> {
-        (self.left + self.right >= 5.0 * self.line && self.left - self.right >= 3.0 * self.line)
+    fn limit(&self, refine: bool) -> Option<(usize, f64)> {
+        let threshold = if refine { 2. } else { 3. };
+        (self.left + self.right >= 5.0 * self.line
+            && self.left - self.right >= threshold * self.line)
             .then_some((
                 self.page,
-                self.top + (self.left + self.right + self.line) / 2.0,
+                // A previous balanced band can move this one upwards.
+                (if refine { 0. } else { self.top }) + (self.left + self.right + self.line) / 2.0,
             ))
     }
 }
@@ -1596,9 +1624,10 @@ impl<'a> Composer<'a> {
         let geometry = Geometry::new(settings);
         let (body_size, body_line, paragraph_gap) = settings.body_metrics();
         let column_width = (geometry.content() - COLUMN_GAP) / 2.0;
+        let two_columns = style.two_columns && column_width >= 120.0_f64.max(body_size * 10.0);
         let columns = Columns {
-            width: (style.two_columns && column_width >= (120.0_f64).max(body_size * 10.0))
-                .then_some(column_width),
+            width: two_columns.then_some(column_width),
+            refine: two_columns,
             ..Columns::default()
         };
         let mut typesetter = Typesetter::for_language(language);
@@ -1664,8 +1693,10 @@ impl<'a> Composer<'a> {
         title: &str,
         date: &str,
     ) -> (Paper, Vec<ColumnEnd>, fine::Trace) {
-        let (paper, original, trace) = make().compose(blocks, title, date);
-        let mut limits: Vec<_> = original.iter().map(ColumnEnd::limit).collect();
+        let composer = make();
+        let refine = composer.columns.refine;
+        let (paper, original, trace) = composer.compose(blocks, title, date);
+        let mut limits: Vec<_> = original.iter().map(|end| end.limit(refine)).collect();
         let balance = |limits: &[_]| {
             let (candidate, columns, trace) =
                 make().layout(blocks, title, date, limits, &original)?;
@@ -1678,8 +1709,47 @@ impl<'a> Composer<'a> {
         };
         // If earlier bands regress, try just the final band.
         if limits.iter().any(Option::is_some) {
-            if let Some(balanced) = balance(&limits) {
-                return balanced;
+            let first = balance(&limits);
+            // A discrete heading or an intact paragraph can push the actual
+            // break well above the midpoint. Try the next legal break too.
+            // Adjust all affected bands together, never once per paragraph.
+            if refine {
+                let observed = first.as_ref().map_or(&original, |trial| &trial.1);
+                let mut alternative = limits.clone();
+                for ((limit, band), old) in alternative.iter_mut().zip(observed).zip(&original) {
+                    if band.page < old.page {
+                        // Earlier columns brought this band back a page. Its former
+                        // limit now refers to a different physical page.
+                        *limit = band.limit(true);
+                        continue;
+                    }
+                    if let Some((_, y)) = limit
+                        && band.difference() > band.line * 1.5
+                    {
+                        let shift = (band.difference() * 0.5).clamp(band.line, band.line * 3.);
+                        *y += if first.is_none() || band.left < band.right {
+                            shift
+                        } else {
+                            -shift
+                        };
+                    }
+                }
+                if alternative != limits
+                    && let Some(candidate) = balance(&alternative)
+                    && first.as_ref().is_none_or(|(prior, bands, _)| {
+                        candidate.0.page_count() <= prior.page_count()
+                            && candidate
+                                .1
+                                .iter()
+                                .zip(bands)
+                                .all(|(new, old)| new.difference() <= old.difference() + 0.01)
+                    })
+                {
+                    return candidate;
+                }
+            }
+            if let Some(result) = first {
+                return result;
             }
             if let Some((Some(_), earlier)) = limits.split_last_mut()
                 && earlier.iter().any(Option::is_some)
@@ -1840,6 +1910,26 @@ impl<'a> Composer<'a> {
             } else {
                 wide + 1
             })
+        } else if self.columns.refine
+            && let Some(width) = self.columns.width
+            && wide == index + 2
+            && caption.is_some()
+            && let BlockKind::Heading(level @ 1..=2) = blocks[index].kind
+            && blocks[index].marker.is_none()
+            && !blocks[index + 1].item
+        {
+            let block = &blocks[index];
+            let metrics = self.heading_metrics(block, level);
+            let narrow = self.heading_lines(block, metrics, width).lines;
+            let crowded = narrow.len() >= 4
+                || narrow.len() == 3 && (level == 1 || narrow[2].width < 0.4 * width);
+            (crowded
+                && self
+                    .heading_lines(block, metrics, self.geometry.content())
+                    .lines
+                    .len()
+                    < narrow.len())
+            .then_some(index + 1)
         } else {
             None
         }
@@ -1861,7 +1951,7 @@ impl<'a> Composer<'a> {
         let mut record = |new: ColumnEnd| {
             if let Some(old) = original.get(endings.len())
                 && (new.page > old.page
-                    || new.difference() > old.difference() + 0.01
+                    || (new.page == old.page && new.difference() > old.difference() + 0.01)
                     || new.right > 0.0 && new.left <= 0.0)
             {
                 return None;
@@ -1974,6 +2064,9 @@ impl<'a> Composer<'a> {
             let before = (!self.notebook && !self.settings.layout.disable_fine_tuning)
                 .then(|| fine::Start::capture(&self));
             self.shortfall = None;
+            self.columns.resume_after_heading = self.columns.refine
+                && wide_end == Some(index + 1)
+                && matches!(block.kind, BlockKind::Heading(_));
             self.layout_block(blocks, index, &mut headings, &mut flow);
             if let Some(before) = before {
                 trace.record(&self, before, index, block);
@@ -2557,6 +2650,10 @@ impl<'a> Composer<'a> {
 
     fn heading_metrics(&self, block: &Block, level: usize) -> crate::document_style::Heading {
         let mut metrics = self.style.headings[level - 1];
+        if self.columns.refine && self.columns.top.is_some() && matches!(level, 2 | 3) {
+            // Keep the type hierarchy but shorten the pause inside a narrow column.
+            metrics.before *= 0.85;
+        }
         let scale = self.tuning.gap_scale(block);
         metrics.before *= scale;
         metrics.after *= scale;
@@ -2576,6 +2673,20 @@ impl<'a> Composer<'a> {
         } else {
             0
         }
+    }
+
+    fn column_edges(&self, block: &Block) -> bool {
+        self.columns.refine
+            && self.columns.top.is_some()
+            && !block.item
+            && block.quote_depth == 0
+            && block.alert.is_none()
+            && !block.definition
+            && !block.definition_term
+            && block
+                .spans
+                .iter()
+                .all(|s| s.image.is_none() && s.footnote.is_none() && s.math.is_none())
     }
 
     fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {
@@ -2623,7 +2734,11 @@ impl<'a> Composer<'a> {
         (
             before
                 + alert
-                + self.measured_opening(&lines, line, if lines.len() <= 3 { 3 } else { 2 }),
+                + self.measured_opening(
+                    &lines,
+                    line,
+                    prose_start(lines.len(), self.column_edges(block)),
+                ),
             lines.len(),
         )
     }
@@ -3450,7 +3565,12 @@ impl<'a> Composer<'a> {
             && let Some((page, limit)) = self.columns.balance_limit
             && page == self.pages.len() - 1
         {
-            return bottom.min(limit);
+            let top = if self.columns.refine {
+                self.flow_top()
+            } else {
+                0.
+            };
+            return bottom.min(top + limit);
         }
         bottom
     }
@@ -3460,7 +3580,13 @@ impl<'a> Composer<'a> {
     }
 
     fn space_before(&mut self, gap: f64, opening: f64) {
-        let before = if self.y > self.flow_top() { gap } else { 0.0 };
+        let transition =
+            self.columns.refine && self.columns.width.is_some() && self.columns.top.is_none();
+        let before = if self.y > self.flow_top() || transition && self.y > self.geometry.top {
+            gap
+        } else {
+            0.0
+        };
         if !self.room(before + opening) {
             self.y += before;
         }
@@ -3733,8 +3859,8 @@ impl<'a> Composer<'a> {
             return;
         }
         let mut opening_height =
-            self.measured_opening(&lines, height, if lines.len() <= 3 { 3 } else { 2 });
-        let mut edge = 2;
+            self.measured_opening(&lines, height, prose_start(lines.len(), prose.column_edges));
+        let mut edge = if prose.column_edges { 3 } else { 2 };
         if prose.keep_short && lines.len() >= 4 {
             // A stronger preference for intact paragraphs also protects more
             // lines at either end when a long paragraph has to break.
@@ -4010,19 +4136,33 @@ impl<'a> Composer<'a> {
                 spans.to_mut().insert(0, plain(format!("{number}  ")));
             }
         }
-        let lines = self.typesetter.layout_lines(
-            &spans,
-            face,
+        let tracking = letter_spacing(
+            block
+                .tracking
+                .and_then(|t| t.value)
+                .unwrap_or_else(|| self.settings.layout.heading_spacing()),
             metrics.size,
-            Some(width - gutter),
-            letter_spacing(
-                block
-                    .tracking
-                    .and_then(|t| t.value)
-                    .unwrap_or_else(|| self.settings.layout.heading_spacing()),
-                metrics.size,
-            ),
         );
+        let available = width - gutter;
+        let mut wrap = |w| {
+            self.typesetter
+                .layout_lines(&spans, face, metrics.size, Some(w), tracking)
+        };
+        let mut lines = wrap(available);
+        // Avoid a single short word below a full line. Preserve font size,
+        // tracking, source positions and the original number of lines.
+        if self.columns.refine && lines.len() == 2 && lines[1].width < available * 0.4 {
+            for fraction in [0.65, 0.8] {
+                let trial = wrap(available * fraction);
+                if trial.len() == 2
+                    && !trial[0].ends_with_hyphen()
+                    && (trial[0].width - trial[1].width).abs()
+                        < (lines[0].width - lines[1].width).abs()
+                {
+                    lines = trial;
+                }
+            }
+        }
         HeadingLines {
             lines,
             label,

@@ -98,7 +98,9 @@ Signature passer til brev og artikler. Corporate bruker mørkeblå overskrifter 
 
 Hvis du bare redigerer teksten i en vanlig Markdown-fil, legger Writer ikke til dokumentinnstillinger. Eldre filer åpnes med en av dagens stiler. Classic blir Signature, Modern blir Technical, Hybrid blir Corporate og den opprinnelige Editorial med én spalte blir Contemporary. Sjekk sideskiftene før ny publisering. Filen forblir urørt når du åpner den. Neste gang du lagrer, erstatter det nye stilnavnet det gamle.
 
-I **Editorial** kan du starte hovedteksten med en overskrift på nivå 1 (`#`) som går over begge spaltene. Du kan ha en tittelside, innholdsfortegnelse eller et sideskift foran overskriften. Teksten fortsetter i venstre spalte og deretter i høyre.
+I **Editorial** kan du starte hovedteksten med en overskrift på nivå 1 (`#`) som går over begge spaltene. Du kan ha en tittelside, innholdsfortegnelse eller et sideskift foran overskriften. Teksten fortsetter i venstre spalte og deretter i høyre. Brede tabeller, diagrammer, formler og kode kan bruke begge spaltene. Det samme gjelder lange overskrifter på nivå 1 og 2 og tabeller med trange kolonneoverskrifter når det gir færre linjer.
+
+Før et bredt element og på siste side sammenligner Writer flere spaltebrudd. Når Writer deler et vanlig avsnitt, prøver programmet å beholde minst tre linjer på hver side av bruddet. Spaltene kan bli litt ulike i høyde for å holde en overskrift sammen med teksten eller unngå en ekstra side. Hvis siden er for smal, bruker Writer én spalte.
 
 Du kan ha **Dokumentstil**, **Topptekst og bunntekst** og **Avanserte innstillinger** åpne samtidig.
 

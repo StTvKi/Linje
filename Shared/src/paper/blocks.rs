@@ -180,6 +180,11 @@ impl<'a> Composer<'a> {
         let space = self
             .group_space(preceding, before)
             .after(heading_height + metrics.after);
+        // A full-width headline must reserve the opening at column width.
+        let resume = self.columns.resume_after_heading;
+        if resume {
+            self.columns.top = Some(self.y);
+        }
         let opening = self.opening_height(&blocks[index + 1..], space, metrics.after);
         let keep = heading_height + metrics.after + opening;
         let page_height = self.geometry.bottom - self.geometry.top;
@@ -203,6 +208,9 @@ impl<'a> Composer<'a> {
         } else {
             keep
         };
+        if resume {
+            self.columns.top = None;
+        }
         self.space_before(before, keep);
         heading.page_number = self.pages.len();
         self.mark(Mark::Destination {
@@ -284,6 +292,7 @@ impl<'a> Composer<'a> {
         // A lead-in may already have reserved just the opening lines.
         let prose = Prose {
             tracking: self.tracking(&blocks[..index], block),
+            column_edges: self.column_edges(block) && keep.is_none(),
             keep_short: self.settings.layout.balance() < 0
                 && preceding == 0.
                 && keep.is_none()

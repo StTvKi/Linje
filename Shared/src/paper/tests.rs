@@ -1037,6 +1037,65 @@ fn a_long_paragraph_has_source_anchors_on_each_page() {
 }
 
 #[test]
+fn editorial_keeps_three_lines_on_both_sides_of_a_column_break() {
+    let settings = Settings {
+        document_style: Some(DocumentStyle::Editorial),
+        ..Default::default()
+    };
+    for (lines, space, left) in [(5, 3, 0), (6, 4, 3), (9, 7, 6), (9, 2, 0)] {
+        let mut blocks = crate::markdown::parse("Paragraph", None);
+        blocks[0].spans[0].text = vec!["line"; lines].join("\n");
+        let mut c = Composer::new(&settings, None, None);
+        c.begin_columns();
+        c.y = c.geometry.bottom - c.body_line * (space as f64 + 0.5);
+        c.layout_block(&blocks, 0, &mut [], &mut blocks::BlockFlow::default());
+        assert_eq!(c.pages.len(), 1);
+        let mut counts = [0usize, 0];
+        for mark in &c.pages[0].0 {
+            if let Mark::Text { x, .. } = mark {
+                counts[usize::from(*x > c.geometry.width / 2.)] += 1;
+            }
+        }
+        assert_eq!(counts, [left, lines - left]);
+    }
+}
+
+#[test]
+fn editorial_rebalances_after_a_wide_heading_and_before_a_table() {
+    let settings = Settings {
+        document_style: Some(DocumentStyle::Editorial),
+        ..Default::default()
+    };
+    let before = "Harbour.\n\n".repeat(10);
+    let middle = "Island.\n\n".repeat(8);
+    let after = "Ferry.\n\n".repeat(10);
+    let title = "## The first morning on the island after the ferry made its final crossing to the old harbour";
+    let table = "| Year | Passengers on foot | Cars and delivery vans | Trips per day |\n|---|---|---|---|\n| 1980 | 9540 | 12700 | 12 |";
+    let text = format!("# Coast\n\n{before}{title}\n\n{middle}## Travel\n\n{table}\n\n{after}");
+    let paper = compose(&text, settings);
+    assert_eq!(paper.page_count(), 1);
+    let column = (paper.geometry.content() - COLUMN_GAP) / 2.;
+    assert!(
+        paper.pages[0]
+            .0
+            .iter()
+            .any(|mark| matches!(mark, Mark::Text{line,..}
+        if line.tag.role == crate::pdf::TextRole::Heading(2) && line.width > column))
+    );
+    for word in ["Harbour.", "Island.", "Ferry."] {
+        let mut counts = [0usize, 0];
+        for (offset, _) in text.match_indices(word) {
+            counts[usize::from(source_flow(&paper, offset).1)] += 1;
+        }
+        assert!(counts[0].abs_diff(counts[1]) <= 1, "{word}: {counts:?}");
+    }
+    let pdf = paper.pdf().unwrap();
+    let page = crate::native::pdf_page_text(&pdf, 0);
+    assert_eq!(page.matches("Island.").count(), 8);
+    assert!(page.contains("9540"));
+}
+
+#[test]
 fn editorial_opening_headline_spans_columns_after_front_matter() {
     let title = "<!-- linje:title 1 -->\n\n";
     let contents = "<!-- linje:contents | Innhold -->\n\n";
@@ -1077,7 +1136,8 @@ fn editorial_opening_headline_spans_columns_after_front_matter() {
                 .any(|anchor| anchor.right_column && anchor.position.page == first_page),
             "{prefix:?}"
         );
-        assert!(!wide_heading(paper.outline[2].page));
+        // Later long headlines can span both columns at a chapter boundary too.
+        assert!(wide_heading(paper.outline[2].page));
     }
 }
 
