@@ -1,7 +1,7 @@
 use super::{
     Block, BlockKind, Composer, Digits, Face, Ink, Line, Mark, Range, Span, Typesetter, line_height,
 };
-use ark_core::pagination::Space;
+use ark_core::pagination::{Groups, Space};
 use std::{collections::HashMap, rc::Rc};
 
 impl super::Style {
@@ -146,13 +146,13 @@ struct TableGroup {
 }
 
 impl TableGroup {
-    fn opening(&self, capacity: f64) -> f64 {
+    fn opening(&self, capacity: f64, groups: Groups) -> f64 {
         let header = &self.rows[0];
         let height = header.height();
         let Some(first) = self.rows.get(1) else {
             return height;
         };
-        let keep = ark_core::pagination::keep_height(&self.data_heights, 0, capacity - height);
+        let keep = groups.keep_height(&self.data_heights, 0, capacity - height);
         if keep > 0.0 {
             return height + keep;
         }
@@ -315,7 +315,7 @@ impl<'a> Composer<'a> {
             table
                 .groups
                 .first()
-                .map_or(0.0, |group| group.opening(capacity))
+                .map_or(0.0, |group| group.opening(capacity, space.groups))
         };
         self.prepared_table = Some(table);
         opening
@@ -622,7 +622,7 @@ impl<'a> Composer<'a> {
             self.y += gap(self);
             self.reserve_notes(table.notes, table.height);
         } else if let Some(first) = table.groups.first() {
-            self.space_before(before, first.opening(capacity));
+            self.space_before(before, first.opening(capacity, space.groups));
         }
         for (part, group) in table.groups.iter().enumerate() {
             self.table_index += 1;
@@ -641,9 +641,9 @@ impl<'a> Composer<'a> {
                 }
             } else {
                 if part > 0 {
-                    self.room(group.opening(page));
+                    self.room(group.opening(page, space.groups));
                 }
-                self.split_table(rows, group, x);
+                self.split_table(rows, group, x, space.groups);
             }
             self.y += self.block_gap(&rows[0]);
             if self.notebook {
@@ -652,7 +652,7 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn split_table(&mut self, blocks: &[Block], group: &TableGroup, x: f64) {
+    fn split_table(&mut self, blocks: &[Block], group: &TableGroup, x: f64, groups: Groups) {
         let page = self.geometry.bottom - self.geometry.top;
         let header = &group.rows[0];
         let mut header_flow = self.flow_index();
@@ -665,7 +665,7 @@ impl<'a> Composer<'a> {
                 if continued && start == 0 {
                     // Balancing the last two columns must not split a short
                     // continuation or leave room only for its repeated header.
-                    let opening = ark_core::pagination::keep_height(
+                    let opening = groups.keep_height(
                         &group.data_heights[index - 1..],
                         0,
                         page - header.height(),
@@ -703,7 +703,7 @@ impl<'a> Composer<'a> {
                     first_lines
                 };
                 if index > 0 && rows_on_flow > 0 && start == 0 {
-                    keep = keep.max(ark_core::pagination::keep_height(
+                    keep = keep.max(groups.keep_height(
                         &group.data_heights[index - 1..],
                         rows_on_flow,
                         page - fresh_header,

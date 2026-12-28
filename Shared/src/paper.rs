@@ -28,7 +28,7 @@ pub struct Bookmark {
     pub y: f64,
 }
 
-use ark_core::pagination::Space;
+use ark_core::pagination::{Groups, Space};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     ops::Range,
@@ -2650,6 +2650,11 @@ impl<'a> Composer<'a> {
     fn group_space(&self, preceding: f64, before: f64) -> Space {
         let page = self.geometry.bottom - self.geometry.top;
         Space {
+            groups: match self.settings.layout.balance() {
+                1 => Groups::Fuller,
+                2 => Groups::Fullest,
+                _ => Groups::Standard,
+            },
             weights: self
                 .settings
                 .style_id()
@@ -2732,7 +2737,9 @@ impl<'a> Composer<'a> {
             space.capacity
         };
         let mut keep =
-            ark_core::pagination::keep_height(remaining, if at_top { 0 } else { prior }, capacity);
+            space
+                .groups
+                .keep_height(remaining, if at_top { 0 } else { prior }, capacity);
         if remaining.len() >= 2 && (blocks[1].indent > first.indent || blocks[1].marker.is_none()) {
             let pair = remaining[0] + remaining[1];
             if pair <= capacity {
@@ -3575,23 +3582,35 @@ impl<'a> Composer<'a> {
         }
         let mut opening_height =
             self.measured_opening(&lines, height, if lines.len() <= 3 { 3 } else { 2 });
-        if prose.keep_short {
-            let limit = if self.settings.layout.balance() == -1 {
-                5
+        let mut edge = 2;
+        if prose.keep_short && lines.len() >= 4 {
+            // A stronger preference for intact paragraphs also protects more
+            // lines at either end when a long paragraph has to break.
+            let (limit, preferred) = if self.settings.layout.balance() == -1 {
+                (6, 3)
             } else {
-                8
+                (12, 4)
             };
-            if (4..=limit).contains(&lines.len()) {
+            let max_keep = (self.geometry.bottom - self.geometry.top) * 0.35;
+            if lines.len() <= limit {
                 let whole = self.measured_opening(&lines, height, lines.len());
-                if whole <= (self.geometry.bottom - self.geometry.top) * 0.32 {
+                if whole <= max_keep {
                     opening_height = whole;
+                }
+            } else {
+                let start = self.measured_opening(&lines, height, preferred);
+                let end =
+                    self.measured_opening(&lines[lines.len() - preferred..], height, preferred);
+                if start.max(end) <= max_keep {
+                    opening_height = start;
+                    edge = preferred;
                 }
             }
         }
         if !self.room(before + opening_height) {
             self.y += before;
         }
-        self.text_lines(lines, height, x, ink, marker);
+        self.flow_lines(lines, height, x, ink, marker, edge);
         self.y += after;
     }
 
@@ -3602,6 +3621,18 @@ impl<'a> Composer<'a> {
         x: f64,
         ink: Ink,
         marker: Option<&str>,
+    ) {
+        self.flow_lines(lines, height, x, ink, marker, 2);
+    }
+
+    fn flow_lines(
+        &mut self,
+        lines: Vec<Line>,
+        height: f64,
+        x: f64,
+        ink: Ink,
+        marker: Option<&str>,
+        edge: usize,
     ) {
         let mut lines = lines.into_iter();
         let mut first = true;
@@ -3614,10 +3645,20 @@ impl<'a> Composer<'a> {
                 || self.code_width.is_some()
                     && line.inset == 0.0
                     && next.is_some_and(|next| next.inset > 0.0);
-            let main_height = current
-                + next
-                    .filter(|_| keep_next)
-                    .map_or(0.0, |line| line_height(height, line));
+            // Only ordinary paragraphs without notes use a larger edge.
+            let main_height = if edge > 2 && lines.len() + 1 == edge {
+                current
+                    + lines
+                        .as_slice()
+                        .iter()
+                        .map(|l| line_height(height, l))
+                        .sum::<f64>()
+            } else {
+                current
+                    + next
+                        .filter(|_| keep_next)
+                        .map_or(0.0, |line| line_height(height, line))
+            };
             let notes: Vec<_> = line.decorations.iter().filter_map(|d| d.footnote).collect();
             // Reserve the real cost even when an earlier note already paid
             // for the separator. Keep a closing pair and its references together.

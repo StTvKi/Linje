@@ -19,11 +19,26 @@ impl Default for Weights {
     }
 }
 
+/// Use the same edge protection for lookahead and actual placement.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Groups {
+    Standard,
+    Fuller,
+    Fullest,
+}
+
+impl Groups {
+    fn edge(self) -> usize {
+        if self == Self::Fullest { 2 } else { 3 }
+    }
+}
+
 /// A lead-in already placed or measured consumes space on both alternatives.
 /// Only the current flow loses space to earlier, unrelated content.
 #[derive(Clone, Copy)]
 pub struct Space {
     pub weights: Weights,
+    pub groups: Groups,
     pub page: f64,
     pub capacity: f64,
     pub available: f64,
@@ -59,8 +74,8 @@ impl Space {
     /// Compare moving an intact group with breaking between complete entries.
     /// Use squared fractions of a page so the trade-off scales with the paper.
     pub fn prefers_split(self, heights: &[f64]) -> bool {
-        const EDGE: usize = 3;
-        if heights.len() < 2 * EDGE || self.available <= 0.0 || self.available >= self.capacity {
+        let edge = self.groups.edge();
+        if heights.len() < 2 * edge || self.available <= 0.0 || self.available >= self.capacity {
             return false;
         }
         let mut total = 0.0;
@@ -70,7 +85,7 @@ impl Space {
             if total > self.capacity {
                 return false; // A split is already mandatory.
             }
-            if total <= self.available && (EDGE..=heights.len() - EDGE).contains(&(i + 1)) {
+            if total <= self.available && (edge..=heights.len() - edge).contains(&(i + 1)) {
                 used = total;
             }
         }
@@ -82,43 +97,55 @@ impl Space {
         // A continuation should save roughly a quarter of a page even for a
         // long group. A half-page group needs a gap close to half a page.
         let separation = 0.28_f64.powi(2) + 0.55 * (1.0 - total / self.page).powi(2);
+        // The normal continuation cost approaches half a page for short groups.
+        // At the two fuller settings cap it relative to the group's own height,
+        // so a small table can use a gap that is large enough for several rows.
+        let fraction = total / self.page;
+        let separation = match self.groups {
+            Groups::Standard => separation,
+            Groups::Fuller => separation.min((1.2 * fraction).powi(2)),
+            Groups::Fullest => separation.min(fraction.powi(2)),
+        };
         self.weights.continuation * separation
             < self.weights.gap * (gap_if_moved.powi(2) - gap_if_split.powi(2))
     }
 }
 
-/// Space to reserve before placing a list item or data row. The caller deducts
-/// the introduction and any repeated column header from a fresh page's capacity.
-/// A zero reservation leaves an oversized item to the line breaker.
-pub fn keep_height(remaining: &[f64], prior: usize, capacity: f64) -> f64 {
-    let Some(&first) = remaining.first() else {
-        return 0.0;
-    };
-    if prior == 0 {
-        let mut whole = 0.0;
-        for &height in remaining {
-            whole += height;
-            if whole > capacity {
-                break;
+impl Groups {
+    /// Space to reserve before placing a list item or data row. The caller deducts
+    /// the introduction and any repeated column header from a fresh page's capacity.
+    /// A zero reservation leaves an oversized item to the line breaker.
+    pub fn keep_height(self, remaining: &[f64], prior: usize, capacity: f64) -> f64 {
+        let edge = self.edge();
+        let Some(&first) = remaining.first() else {
+            return 0.0;
+        };
+        if prior == 0 {
+            let mut whole = 0.0;
+            for &height in remaining {
+                whole += height;
+                if whole > capacity {
+                    break;
+                }
+            }
+            if whole <= capacity {
+                return whole;
+            }
+            // Reduce symmetrically for short groups.
+            for count in (2..=edge.min(remaining.len() / 2)).rev() {
+                let opening = remaining[..count].iter().sum::<f64>();
+                if opening <= capacity {
+                    return opening;
+                }
+            }
+        } else if remaining.len() <= edge && remaining.len() <= prior {
+            let tail = remaining.iter().sum::<f64>();
+            if tail <= capacity {
+                return tail;
             }
         }
-        if whole <= capacity {
-            return whole;
-        }
-        // Aim for three on either side, reducing symmetrically for short groups.
-        for count in (2..=3.min(remaining.len() / 2)).rev() {
-            let opening = remaining[..count].iter().sum::<f64>();
-            if opening <= capacity {
-                return opening;
-            }
-        }
-    } else if remaining.len() <= 3 && remaining.len() <= prior {
-        let tail = remaining.iter().sum::<f64>();
-        if tail <= capacity {
-            return tail;
-        }
+        if first <= capacity { first } else { 0.0 }
     }
-    if first <= capacity { first } else { 0.0 }
 }
 
 #[cfg(test)]
@@ -130,6 +157,7 @@ mod tests {
         for scale in [0.5, 1.0, 2.0] {
             let space = |left: f64| Space {
                 weights: Weights::default(),
+                groups: Groups::Standard,
                 page: 100.0 * scale,
                 capacity: 100.0 * scale,
                 available: left * scale,
@@ -152,9 +180,37 @@ mod tests {
     }
 
     #[test]
+    fn fuller_pages_can_share_small_groups_without_isolating_an_entry() {
+        let mut space = Space {
+            page: 700.,
+            capacity: 700.,
+            available: 90.,
+            weights: Weights::default(),
+            groups: Groups::Standard,
+        };
+        let six = [16.; 6];
+        let four = [25.; 4];
+        assert!(!space.prefers_split(&six));
+        space.groups = Groups::Fuller;
+        space.weights.gap = 3.;
+        assert!(space.prefers_split(&six));
+        assert!(!space.prefers_split(&four));
+        space.groups = Groups::Fullest;
+        space.weights.gap = 8.;
+        assert!(space.prefers_split(&four));
+        assert_eq!(space.groups.keep_height(&six, 0, 80.), 32.);
+        assert_eq!(space.groups.keep_height(&six[3..], 3, 700.), 16.);
+        assert_eq!(space.groups.keep_height(&six[4..], 4, 700.), 32.);
+        space.available = 49.;
+        assert!(!space.prefers_split(&four));
+        assert!(!space.prefers_split(&[20.; 3]));
+    }
+
+    #[test]
     fn avoid_sparse_final_pages_only_when_a_break_is_inevitable() {
         let space = Space {
             weights: Weights::default(),
+            groups: Groups::Standard,
             page: 600.,
             capacity: 600.,
             available: 80.,
@@ -166,12 +222,12 @@ mod tests {
 
     #[test]
     fn keep_whole_then_protect_both_edges_without_stranding_the_first_item() {
-        assert_eq!(keep_height(&[10.; 8], 0, 80.), 80.);
-        assert_eq!(keep_height(&[10.; 8], 0, 79.), 30.);
-        assert_eq!(keep_height(&[10.; 5], 0, 49.), 20.);
-        assert_eq!(keep_height(&[10.; 3], 1, 40.), 10.);
-        assert_eq!(keep_height(&[10.; 3], 5, 40.), 30.);
-        assert_eq!(keep_height(&[10.; 3], 5, 25.), 10.);
-        assert_eq!(keep_height(&[60., 10.], 0, 50.), 0.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 8], 0, 80.), 80.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 8], 0, 79.), 30.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 5], 0, 49.), 20.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 3], 1, 40.), 10.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 3], 5, 40.), 30.);
+        assert_eq!(Groups::Standard.keep_height(&[10.; 3], 5, 25.), 10.);
+        assert_eq!(Groups::Standard.keep_height(&[60., 10.], 0, 50.), 0.);
     }
 }

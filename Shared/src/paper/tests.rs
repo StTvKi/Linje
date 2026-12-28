@@ -4060,11 +4060,11 @@ fn writer_adjustments_modify_only_requested_text_and_keep_style_weights() {
             ..Default::default()
         };
         let base = style.pagination(0);
-        for step in -2..=2 {
+        for (step, factor) in [(-2, 0.125), (-1, 0.5), (0, 1.), (1, 3.), (2, 8.)] {
             settings.layout.pagination_balance = step;
             let c = Composer::new(&settings, None, None);
             let space = c.group_space(0., 0.);
-            assert!((space.weights.gap / base.gap - 2f64.powf(f64::from(step) / 2.)).abs() < 1e-10);
+            assert!((space.weights.gap / base.gap - factor).abs() < 1e-10);
             assert_eq!(space.weights.continuation, base.continuation);
             assert_eq!(space.weights.ending, base.ending);
         }
@@ -4110,6 +4110,78 @@ fn writer_adjustments_move_short_prose_but_leave_lead_ins_attached() {
             .count();
         assert_eq!(first, expected, "balance {balance}, lead {lead}");
         assert_eq!(c.pages.len(), 2);
+    }
+}
+
+#[test]
+fn page_fill_respects_lead_ins_and_both_edges_of_small_groups() {
+    for table in [false, true] {
+        let mut split = false;
+        let body = if table {
+            format!(
+                "| Column | Value |\n| --- | --- |\n{}",
+                "| Entry | 10 |\n".repeat(4)
+            )
+        } else {
+            "- Entry\n".repeat(4)
+        };
+        for count in 18..=29 {
+            let prefix = "Filler.\n\n".repeat(count);
+            let text = format!("{prefix}## Section\n\nIntroduction:\n\n{body}");
+            for step in -2..=2 {
+                let mut settings = Settings::default();
+                settings.layout.pagination_balance = step;
+                let paper = compose(&text, settings);
+                let page = |offset| source_flow(&paper, offset).0;
+                let first = page(prefix.len() + 3);
+                let last = page(text.len() - 2);
+                let entries: Vec<_> = text.match_indices("Entry").map(|(i, _)| page(i)).collect();
+                assert_eq!(
+                    entries,
+                    [first, first, last, last],
+                    "{table} {count} {step}"
+                );
+                assert_eq!(page(text.find("Introduction").unwrap()), first);
+                if first != last {
+                    assert_eq!(step, 2);
+                    if table && !split {
+                        let pdf = paper.pdf().unwrap();
+                        for index in [first, last] {
+                            let content = crate::native::pdf_page_text(&pdf, index);
+                            assert!(content.contains("Column"));
+                            assert_eq!(content.matches("Entry").count(), 2);
+                        }
+                    }
+                    split = true;
+                }
+            }
+        }
+        assert!(split, "table={table}");
+    }
+}
+
+#[test]
+fn page_fill_protects_longer_paragraph_fragments_only_when_requested() {
+    let mut blocks = crate::markdown::parse("Paragraph", None);
+    blocks[0].spans[0].text = vec!["line"; 14].join("\n");
+    for (step, expected) in [(-2, 10), (-1, 11), (0, 12), (1, 12), (2, 12)] {
+        let mut settings = Settings::default();
+        settings.layout.pagination_balance = step;
+        let mut c = Composer::new(&settings, None, None);
+        c.y = c.geometry.bottom - c.body_line * 12.5;
+        c.layout_block(&blocks, 0, &mut [], &mut blocks::BlockFlow::default());
+        assert_eq!(c.pages.len(), 2);
+        let lengths: Vec<_> = c
+            .pages
+            .iter()
+            .map(|page| {
+                page.0
+                    .iter()
+                    .filter(|m| matches!(m, Mark::Text { .. }))
+                    .count()
+            })
+            .collect();
+        assert_eq!(lengths, [expected, 14 - expected], "step {step}");
     }
 }
 

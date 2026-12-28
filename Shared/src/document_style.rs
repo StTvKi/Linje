@@ -68,12 +68,12 @@ impl DocumentStyle {
             },
             Self::Signature => Weights::default(),
         };
-        // Reciprocal steps keep every style's original trade-off at the centre.
+        // Only explicit adjustments change the style's original trade-off.
         weights.gap *= match balance {
-            -2 => 0.5,
-            -1 => std::f64::consts::FRAC_1_SQRT_2,
-            1 => std::f64::consts::SQRT_2,
-            2 => 2.0,
+            -2 => 0.125,
+            -1 => 0.5,
+            1 => 3.0,
+            2 => 8.0,
             _ => 1.0,
         };
         weights
