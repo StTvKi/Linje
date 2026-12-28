@@ -314,6 +314,7 @@ impl Changes {
                 heading1_break: settings.layout.heading1_break,
                 pagination_balance: settings.layout.pagination_balance,
                 disable_fine_tuning: settings.layout.disable_fine_tuning,
+                fine_tuning_strength: settings.layout.fine_tuning_strength,
                 body_tracking: settings.layout.body_tracking,
                 heading_tracking: settings.layout.heading_tracking,
                 ..measures.clone()

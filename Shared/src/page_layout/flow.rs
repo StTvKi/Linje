@@ -8,77 +8,16 @@ use crate::document::PageLayout;
 struct Adjustment(Option<i16>);
 
 impl Adjustment {
-    fn commit(&mut self, response: &egui::Response, shown: i16, value: &mut i16) -> bool {
-        if response.dragged() {
-            self.0 = Some(shown);
-            return false;
-        }
-        let released = self.0.take().is_some() && response.drag_stopped();
-        if (released || response.changed()) && shown != *value {
-            *value = shown;
-            return true;
-        }
-        false
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct LocalSpacing {
-    pub first: usize,
-    pub count: usize,
-    pub headings: usize,
-    pub overrides: usize,
-    pub value: Option<i16>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpacingEdit {
-    Enable,
-    Inherit,
-    Override(i16),
-}
-
-#[derive(Default)]
-pub(super) struct Controls {
-    local: Adjustment,
-    balance: Adjustment,
-    body: Adjustment,
-    headings: Adjustment,
-}
-
-fn reset_arrow(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response {
-    let response = ui.add_enabled(
-        enabled,
-        egui::Button::new(ActionIcon::Reset.atom())
-            .min_size(egui::Vec2::splat(CONTROL_HEIGHT))
-            .frame(false),
-    );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
-    response.on_hover_text(label)
-}
-
-// Numeric rows place the frameless arrow just to the right of the value.
-pub(super) fn field_reset(ui: &mut egui::Ui, enabled: bool, hint: &str) -> egui::Response {
-    let width = ui.available_width();
-    let gap = ui.spacing().item_spacing.x;
-    ui.spacing_mut().item_spacing.x = 4.;
-    let button = reset_arrow(ui, enabled, hint);
-    // Leave room for “Avsnittsavstand” even at the minimum panel width.
-    ui.spacing_mut().item_spacing.x = if width < 220. { 6. } else { gap };
-    ui.spacing_mut().interact_size.x = (width - 134.).clamp(58., MEASURE_WIDTH);
-    button
-}
-
-impl Controls {
-    pub(super) fn pagination(
+    fn slider(
         &mut self,
         ui: &mut egui::Ui,
-        layout: &mut PageLayout,
-        feedback: PageFillFeedback,
-    ) -> bool {
-        let mut step = self.balance.0.unwrap_or(layout.balance());
-        let label = ui.label(tr("Page fill", "Sidefylling"));
+        value: &mut i16,
+        title: &str,
+        left: &str,
+        right: &str,
+    ) -> (i16, bool) {
+        let mut step = self.0.unwrap_or((*value).clamp(-2, 2));
+        let label = ui.label(title);
         let slider = ui
             .scope(|ui| {
                 ui.spacing_mut().slider_width = ui.available_width();
@@ -116,19 +55,98 @@ impl Controls {
                 );
             }
         }
-        let mut changed = if reset {
-            self.balance.0 = None;
-            std::mem::take(&mut layout.pagination_balance) != 0
+        let changed = if reset {
+            self.0 = None;
+            std::mem::take(value) != 0
         } else {
-            self.balance
-                .commit(&slider, step, &mut layout.pagination_balance)
+            self.commit(&slider, step, value)
         };
         ui.horizontal(|ui| {
-            help(ui, tr("Keep together", "Hold samlet"));
+            help(ui, left);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                help(ui, tr("Fill pages", "Fyll siden"));
+                help(ui, right);
             });
         });
+        (step, changed)
+    }
+
+    fn commit(&mut self, response: &egui::Response, shown: i16, value: &mut i16) -> bool {
+        if response.dragged() {
+            self.0 = Some(shown);
+            return false;
+        }
+        let released = self.0.take().is_some() && response.drag_stopped();
+        if (released || response.changed()) && shown != *value {
+            *value = shown;
+            return true;
+        }
+        false
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LocalSpacing {
+    pub first: usize,
+    pub count: usize,
+    pub headings: usize,
+    pub overrides: usize,
+    pub value: Option<i16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpacingEdit {
+    Enable,
+    Inherit,
+    Override(i16),
+}
+
+#[derive(Default)]
+pub(super) struct Controls {
+    local: Adjustment,
+    balance: Adjustment,
+    fine: Adjustment,
+    body: Adjustment,
+    headings: Adjustment,
+}
+
+fn reset_arrow(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response {
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::new(ActionIcon::Reset.atom())
+            .min_size(egui::Vec2::splat(CONTROL_HEIGHT))
+            .frame(false),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
+    response.on_hover_text(label)
+}
+
+// Numeric rows place the frameless arrow just to the right of the value.
+pub(super) fn field_reset(ui: &mut egui::Ui, enabled: bool, hint: &str) -> egui::Response {
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 4.;
+    let button = reset_arrow(ui, enabled, hint);
+    // Leave room for “Avsnittsavstand” even at the minimum panel width.
+    ui.spacing_mut().item_spacing.x = if width < 220. { 6. } else { gap };
+    ui.spacing_mut().interact_size.x = (width - 134.).clamp(58., MEASURE_WIDTH);
+    button
+}
+
+impl Controls {
+    pub(super) fn pagination(
+        &mut self,
+        ui: &mut egui::Ui,
+        layout: &mut PageLayout,
+        feedback: PageFillFeedback,
+    ) -> bool {
+        let (step, mut changed) = self.balance.slider(
+            ui,
+            &mut layout.pagination_balance,
+            tr("Page fill", "Sidefylling"),
+            tr("Keep together", "Hold samlet"),
+            tr("Fill pages", "Fyll siden"),
+        );
         help(
             ui,
             match step {
@@ -146,7 +164,46 @@ impl Controls {
                 ),
             },
         );
-        if !changed && !slider.dragged() {
+        ui.separator();
+        let mut value = layout.fine_tuning_step();
+        let (level, adjusted) = self.fine.slider(
+            ui,
+            &mut value,
+            tr("Automatic fine-tuning", "Automatisk finjustering"),
+            tr("Off", "Av"),
+            tr("Strong", "Kraftig"),
+        );
+        if adjusted {
+            layout.disable_fine_tuning = value == -2;
+            layout.fine_tuning_strength = if value == -2 { 0 } else { value };
+            changed = true;
+        }
+        help(
+            ui,
+            match level {
+                -2 => tr(
+                    "Off. Keep the original spacing.",
+                    "Av. Behold opprinnelig avstand.",
+                ),
+                -1 => tr(
+                    "Subtle. Allow only the smallest spacing changes.",
+                    "Forsiktig. Tillat bare de minste endringene i avstand.",
+                ),
+                0 => tr(
+                    "Standard. Adjust letter spacing and gaps slightly for better breaks.",
+                    "Standard. Finjuster bokstavavstand og luft for bedre linje- og sideskift.",
+                ),
+                1 => tr(
+                    "Enhanced. Allow a little more adjustment to avoid short lines.",
+                    "Utvidet. Tillat litt større justeringer for å unngå korte linjer.",
+                ),
+                _ => tr(
+                    "Strong. Allow the largest adjustments. Manual settings take priority.",
+                    "Kraftig. Tillat de største justeringene. Manuelle valg har forrang.",
+                ),
+            },
+        );
+        if !changed && self.balance.0.is_none() && self.fine.0.is_none() {
             match feedback {
                 PageFillFeedback::Idle => {}
                 PageFillFeedback::Pending => help(ui, tr("Updating pages…", "Oppdaterer sider…")),
@@ -162,25 +219,6 @@ impl Controls {
                 ),
             }
         }
-        ui.separator();
-        let mut automatic = !layout.disable_fine_tuning;
-        if ui
-            .checkbox(
-                &mut automatic,
-                tr("Automatic fine-tuning", "Automatisk finjustering"),
-            )
-            .changed()
-        {
-            layout.disable_fine_tuning = !automatic;
-            changed = true;
-        }
-        help(
-            ui,
-            tr(
-                "Makes small spacing adjustments for better line and page breaks. Your manual settings take priority.",
-                "Finjusterer avstanden ved behov for bedre linje- og sideskift. Manuelle valg har forrang.",
-            ),
-        );
         changed
     }
 

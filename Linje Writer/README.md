@@ -8,7 +8,7 @@ Write in Markdown and publish as PDF.
 
 Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
 
-Writer automatically fine-tunes line and page breaks in preview, PDF and print. It recalculates spacing after edits and keeps the adjustments out of the Markdown source. To compare, turn off **Automatic fine-tuning** under **Pagination**. For fine adjustments in this development build, open **Layout & Export → Advanced Settings**. **Pagination → Page fill** shows how many page breaks changed. **Typography → Letter spacing** adjusts body text and headings separately. Both choices follow the document. To adjust individual paragraphs or headings, place the cursor or select text and turn on **Custom letter spacing** in the same panel. Double-click a value or click its circular arrow to reset it. Writer stores a Markdown comment above each adjusted block.
+Writer automatically fine-tunes line and page breaks in preview, PDF and print. It recalculates spacing after edits and keeps the adjustments out of the Markdown source. Under **Pagination**, drag **Automatic fine-tuning** to **Off** to compare. Double-click the slider to restore the style’s usual limits. For fine adjustments in this development build, open **Layout & Export → Advanced Settings**. **Pagination → Page fill** shows how many page breaks changed. **Typography → Letter spacing** adjusts body text and headings separately. Both choices follow the document. To adjust individual paragraphs or headings, place the cursor or select text and turn on **Custom letter spacing** in the same panel. Double-click a value or click its circular arrow to reset it. Writer stores a Markdown comment above each adjusted block.
 
 ## Build and open
 

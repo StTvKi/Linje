@@ -1024,6 +1024,7 @@ fn dimensions(layout: &PageLayout) -> PageLayout {
         heading1_break: Default::default(),
         pagination_balance: 0,
         disable_fine_tuning: false,
+        fine_tuning_strength: 0,
         body_tracking: 0,
         heading_tracking: 0,
         ..layout.clone()

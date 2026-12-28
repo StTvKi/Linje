@@ -219,6 +219,38 @@ fn adjustable(block: &Block) -> bool {
         })
 }
 
+// A level changes the permitted adjustment, never the acceptance criteria.
+// The middle stop keeps each style's original limits. Tracking is in 1/1000 em.
+struct Limits {
+    tracking: i16,
+    joint_tracking: i16,
+    expansion: i16,
+    factor: f64,
+}
+
+impl Limits {
+    fn new(settings: &Settings) -> Self {
+        let (base, joint) = match settings.style_id() {
+            DocumentStyle::Literary => (2, 2),
+            DocumentStyle::Technical | DocumentStyle::Corporate => (4, 4),
+            _ => (3, 4),
+        };
+        let step = settings.layout.fine_tuning_step();
+        Self {
+            tracking: base + step,
+            joint_tracking: joint + step,
+            expansion: 2 + step,
+            factor: match step {
+                -2 => 0.,
+                -1 => 0.5,
+                0 => 1.,
+                1 => 1.25,
+                _ => 1.5,
+            },
+        }
+    }
+}
+
 impl Trace {
     pub(super) fn record(&mut self, c: &Composer<'_>, start: Start, index: usize, block: &Block) {
         let end = c.flow_index();
@@ -277,13 +309,7 @@ impl Trace {
     fn propose(&self, c: &mut Composer<'_>, blocks: &[Block]) -> Plan {
         let mut plan = Plan::default();
         let layout = &c.settings.layout;
-        // Style limits are independent of the slider. Reserve the extra
-        // tenth of a percent for fitting a heading with its opening.
-        let (limit, heading_limit) = match c.settings.style_id() {
-            DocumentStyle::Literary => (2, 2),
-            DocumentStyle::Technical | DocumentStyle::Corporate => (4, 4),
-            _ => (3, 4),
-        };
+        let limits = Limits::new(c.settings);
 
         let mut page = 0;
         let mut tried = 0;
@@ -301,9 +327,9 @@ impl Trace {
             }
             let b = &blocks[row.index];
             if let Some(missing) = row.shortfall
-                && missing <= (c.body_line * 0.25).min(4.)
+                && missing <= (c.body_line * 0.25).min(4.) * limits.factor
                 && (row.gap.is_some() || row.split)
-                && self.tighten_gap(i, c, blocks, missing, &mut plan)
+                && self.tighten_gap(i, c, blocks, missing, &mut plan, &limits)
             {
                 chosen = true;
                 continue;
@@ -331,15 +357,15 @@ impl Trace {
             let mut wider = None;
             // Compare actual wrapping. A tiny change can move a whole word,
             // and different fonts do not respond monotonically to tracking.
-            let joint = self.heading_after(i, c, blocks);
+            let joint = self.heading_after(i, c, blocks, &limits);
             let max = if joint.is_some() {
-                heading_limit
+                limits.joint_tracking
             } else {
-                limit
+                limits.tracking
             };
             for amount in 1..=max {
                 for delta in [-amount, amount] {
-                    if delta > 0 && (amount > 2 || !row.short_end()) {
+                    if delta > 0 && (amount > limits.expansion || !row.short_end()) {
                         continue;
                     }
                     let value = base + delta;
@@ -362,8 +388,9 @@ impl Trace {
                         if let Some((heading, missing)) = joint
                             && missing > 0.
                             && (layout.balance() <= 0
-                                || !self.fit_heading(heading, c, blocks, missing, &mut plan))
-                            && amount > limit
+                                || !self
+                                    .fit_heading(heading, c, blocks, missing, &mut plan, &limits))
+                            && amount > limits.tracking
                         {
                             continue;
                         }
@@ -371,7 +398,7 @@ impl Trace {
                         chosen = true;
                         break;
                     }
-                    if amount <= limit
+                    if amount <= limits.tracking
                         && result.count == row.lines
                         && row.short_end()
                         && result.last >= 0.25 * row.width
@@ -394,7 +421,13 @@ impl Trace {
 
     // If removing one line almost makes room for a heading and its
     // opening, use the residual shortfall, not the full line, for spacing.
-    fn heading_after(&self, i: usize, c: &Composer<'_>, blocks: &[Block]) -> Option<(usize, f64)> {
+    fn heading_after(
+        &self,
+        i: usize,
+        c: &Composer<'_>,
+        blocks: &[Block],
+        limits: &Limits,
+    ) -> Option<(usize, f64)> {
         if c.columns.width.is_some() || self.0[i].split {
             return None;
         }
@@ -408,7 +441,7 @@ impl Trace {
                 return (matches!(block.kind, BlockKind::Heading(_))
                     && !c.forced_chapter(block)
                     && block.tracking.is_some_and(|t| t.value.is_none())
-                    && missing <= 2.)
+                    && missing <= 2. * limits.factor)
                     .then_some((i + 1 + offset, missing));
             }
             if !adjustable(block) {
@@ -425,13 +458,17 @@ impl Trace {
         blocks: &[Block],
         missing: f64,
         plan: &mut Plan,
+        limits: &Limits,
     ) -> bool {
         let row = &self.0[i];
         let block = &blocks[row.index];
         let BlockKind::Heading(level) = block.kind else {
             return false;
         };
-        if row.split || missing > 2. || block.tracking.is_none_or(|t| t.value.is_some()) {
+        if row.split
+            || missing > 2. * limits.factor
+            || block.tracking.is_none_or(|t| t.value.is_some())
+        {
             return false;
         }
         let metrics = c.style.headings[level - 1];
@@ -467,7 +504,7 @@ impl Trace {
         }
         let budget =
             0.04 * (before + metrics.after) + 0.03 * c.paragraph_gap * (last - first) as f64;
-        if missing + 0.001 > budget {
+        if missing + 0.001 > budget * limits.factor {
             return false;
         }
         let fraction = (missing + 0.001) / budget;
@@ -488,12 +525,13 @@ impl Trace {
         blocks: &[Block],
         missing: f64,
         plan: &mut Plan,
+        limits: &Limits,
     ) -> bool {
         let row = &self.0[i];
         let block = &blocks[row.index];
         let needed = missing + 0.001;
         if matches!(block.kind, BlockKind::Heading(_)) {
-            return self.fit_heading(i, c, blocks, missing, plan);
+            return self.fit_heading(i, c, blocks, missing, plan, limits);
         }
         if c.settings.layout.paragraph_gap.is_some() || !adjustable(block) {
             return false;
@@ -535,7 +573,7 @@ impl Trace {
             }
         }
         let available = (last - first) as f64 * c.paragraph_gap;
-        if needed > 0.03 * available {
+        if needed > 0.03 * available * limits.factor {
             return false;
         }
         let scale = 1. - needed / available;
@@ -628,6 +666,34 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fine_tuning_preserves_style_limits_at_the_middle_stop() {
+        for style in DocumentStyle::ALL {
+            let mut settings = Settings {
+                document_style: Some(style),
+                ..Default::default()
+            };
+            let original = Limits::new(&settings);
+            let base = match style {
+                DocumentStyle::Literary => 2,
+                DocumentStyle::Technical | DocumentStyle::Corporate => 4,
+                _ => 3,
+            };
+            assert_eq!(original.tracking, base);
+            assert_eq!(original.expansion, 2);
+            assert_eq!(original.factor, 1.);
+            let mut last = 0.;
+            for step in [-1, 0, 1, 2] {
+                settings.layout.fine_tuning_strength = step;
+                let limits = Limits::new(&settings);
+                assert_eq!(limits.tracking, base + step);
+                assert!(limits.factor > last);
+                assert!(limits.tracking <= limits.joint_tracking && limits.joint_tracking <= 6);
+                last = limits.factor;
+            }
+        }
+    }
 
     #[test]
     fn fine_tuning_keeps_independent_gains_and_detects_relative_page_loss() {

@@ -1770,7 +1770,7 @@ impl Editor {
             None
         };
         let pagination =
-            |layout: &document::PageLayout| (layout.pagination_balance, layout.disable_fine_tuning);
+            |layout: &document::PageLayout| (layout.pagination_balance, layout.fine_tuning_step());
         let old_fill = pagination(&self.tab.document.settings.layout);
         let (change, export) = page_layout::show(
             root,

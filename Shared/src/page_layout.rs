@@ -2216,18 +2216,19 @@ mod tests {
             assert!(label(&output, "Reset").is_none());
             assert!(label(&output, "Style default").is_none());
             assert!(label(&output, "Fill pages").is_some());
-            let rect = output
+            let mut sliders = output
                 .platform_output
                 .accesskit_update
                 .as_ref()
                 .unwrap()
                 .nodes
                 .iter()
-                .find(|(_, node)| node.role() == egui::accesskit::Role::Slider)
-                .unwrap()
-                .1
-                .bounds()
-                .unwrap();
+                .filter(|(_, node)| node.role() == egui::accesskit::Role::Slider)
+                .map(|(_, node)| node.bounds().unwrap())
+                .collect::<Vec<_>>();
+            sliders.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+            assert_eq!(sliders.len(), 2);
+            let rect = sliders[0];
             let y = (rect.y0 + rect.y1) as f32 * 0.5;
             assert!(title.bottom() < y);
             let start = egui::pos2(rect.x0 as f32 + 8., y);
@@ -2257,6 +2258,20 @@ mod tests {
             assert_eq!(test.options.layout.pagination_balance, 0);
             assert_eq!(test.options.layout.body_tracking, -5);
             test.options.layout.pagination_balance = -1;
+            let fine = sliders[1];
+            let start = egui::pos2(fine.x0 as f32 + 8., (fine.y0 + fine.y1) as f32 * 0.5);
+            let end = egui::pos2(fine.x1 as f32 - 8., start.y);
+            test.render(vec![egui::Event::PointerMoved(start), button(start, true)]);
+            test.render(vec![egui::Event::PointerMoved(end)]);
+            assert_eq!(test.options.layout.fine_tuning_step(), 0);
+            assert_eq!(
+                test.render(vec![button(end, false)]).1,
+                Some(Change::Layout)
+            );
+            assert_eq!(test.options.layout.fine_tuning_step(), 2);
+            test.click(end);
+            test.tap(end);
+            assert_eq!(test.options.layout.fine_tuning_step(), 0);
             test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
             let output = test.render(vec![]).0;
             assert_eq!(

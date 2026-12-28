@@ -176,8 +176,23 @@ fn reset_measure_inherits_style_and_supports_undo() {
     assert_eq!(editor.tab.document.settings.layout.body_size, None);
 }
 
+fn slider_id(tree: &egui::accesskit::TreeUpdate, label: &str) -> egui::accesskit::NodeId {
+    tree.nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == egui::accesskit::Role::Slider
+                && tree.nodes.iter().any(|(id, n)| {
+                    node.labelled_by().contains(id)
+                        && (n.value() == Some(label) || n.label() == Some(label))
+                })
+        })
+        .unwrap_or_else(|| panic!("Missing slider {label}"))
+        .0
+}
+
 #[test]
-fn fine_tuning_toggle_is_a_single_layout_edit() {
+fn fine_tuning_slider_is_a_single_layout_edit() {
+    use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -189,7 +204,17 @@ fn fine_tuning_toggle_is_a_single_layout_edit() {
     click_tool(&mut editor, &ctx, "Advanced Settings");
     click_tool(&mut editor, &ctx, "Pagination");
     assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
-    click_tool(&mut editor, &ctx, "Automatic fine-tuning");
+    let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    let id = slider_id(&tree, "Automatic fine-tuning");
+    let slide = |step| {
+        egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::SetValue,
+            target_node: id,
+            target_tree: TreeId::ROOT,
+            data: Some(ActionData::NumericValue(step)),
+        })
+    };
+    accessible_frame(&mut editor, &ctx, vec![slide(-2.)]);
     assert!(editor.tab.document.settings.layout.disable_fine_tuning);
     assert_eq!(editor.tab.document.text, source);
     assert_eq!(editor.tab.document.settings.layout.pagination_balance, 0);
@@ -200,11 +225,21 @@ fn fine_tuning_toggle_is_a_single_layout_edit() {
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
     assert_eq!(editor.tab.document.current_source().unwrap(), source);
+    editor.tab.next_layout = Some(Instant::now());
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![slide(2.)]);
+    assert_eq!(editor.tab.document.settings.layout.fine_tuning_step(), 2);
+    assert_eq!(
+        editor.tab.layout_panel.page_fill,
+        page_layout::PageFillFeedback::Pending
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.current_source().unwrap(), source);
 }
 
 #[test]
 fn page_fill_reports_real_break_changes_in_split_and_source_view() {
-    use egui::accesskit::{Action, ActionData, ActionRequest, Role, TreeId};
+    use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
     use page_layout::PageFillFeedback::{Changed, Idle, Pending};
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
@@ -223,15 +258,11 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
         click_tool(&mut editor, &ctx, "Advanced Settings");
         click_tool(&mut editor, &ctx, "Pagination");
         let tree = accessible_frame(&mut editor, &ctx, vec![]);
-        let (id, _) = tree
-            .nodes
-            .iter()
-            .find(|(_, n)| n.role() == Role::Slider)
-            .unwrap();
+        let id = slider_id(&tree, "Page fill");
         let slide = |value| {
             egui::Event::AccessKitActionRequest(ActionRequest {
                 action: Action::SetValue,
-                target_node: *id,
+                target_node: id,
                 target_tree: TreeId::ROOT,
                 data: Some(ActionData::NumericValue(value)),
             })

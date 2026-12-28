@@ -236,10 +236,12 @@ pub struct PageLayout {
     /// Zero follows the selected style. Tracking is in thousandths of an em.
     #[serde(skip_serializing_if = "is_zero")]
     pub pagination_balance: i16,
-    /// Only an explicit opt-out is stored. Individual automatic adjustments
-    /// live for one composition and are never part of the source.
+    /// Preserve the original off switch for older readers. Enabled levels
+    /// are relative to the style. Actual adjustments never enter the source.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disable_fine_tuning: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub fine_tuning_strength: i16,
     #[serde(skip_serializing_if = "is_zero")]
     pub body_tracking: i16,
     #[serde(skip_serializing_if = "is_zero")]
@@ -264,6 +266,14 @@ impl PageLayout {
             *Self::HEADING_TRACKING.start(),
             *Self::HEADING_TRACKING.end(),
         )
+    }
+
+    pub fn fine_tuning_step(&self) -> i16 {
+        if self.disable_fine_tuning {
+            -2
+        } else {
+            self.fine_tuning_strength.clamp(-1, 2)
+        }
     }
 
     pub(crate) fn balance(&self) -> i16 {

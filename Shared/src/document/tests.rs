@@ -717,6 +717,25 @@ fn heading1_break_round_trips_without_adding_breaks_to_markdown() {
 }
 
 #[test]
+fn fine_tuning_strength_round_trips_without_changing_legacy_defaults() {
+    let mut doc = Document::from_markdown("# Åpen");
+    for step in [-1, 1, 2] {
+        doc.settings.layout.fine_tuning_strength = step;
+        let saved = doc.current_source().unwrap();
+        let reopened = Document::from_markdown(&saved);
+        assert_eq!(reopened.settings.layout.fine_tuning_step(), step);
+        assert_eq!(reopened.text, "# Åpen");
+        assert!(!saved.contains("disable_fine_tuning"));
+    }
+    doc.settings.layout.fine_tuning_strength = 0;
+    assert_eq!(doc.current_source().unwrap(), "# Åpen");
+    let old = Document::from_markdown(
+        "<!-- linje:document\n{\"layout\":{\"disable_fine_tuning\":true}}\n-->\n\n# Åpen",
+    );
+    assert_eq!(old.settings.layout.fine_tuning_step(), -2);
+}
+
+#[test]
 fn writer_adjustments_round_trip_negative_values_and_reset_independently() {
     let source = "<!-- linje:document\n{\"layout\":{\"top\":50,\"future\":-5},\"custom\":\"a--b\"}\n-->\n\n# Blåbær";
     let mut doc = Document::from_markdown(source);

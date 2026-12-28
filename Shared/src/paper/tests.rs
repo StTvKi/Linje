@@ -4205,6 +4205,25 @@ fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices()
 }
 
 #[test]
+fn fine_tuning_strength_changes_the_budget_without_touching_fixed_gaps() {
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    let text = "One line.\n\n".repeat(27);
+    let bottom = g.height - g.top - (27. * (line + gap) - gap);
+    for (extra, expected) in [(3., [2, 1, 1, 1]), (4.5, [2, 2, 1, 1]), (5.5, [2, 2, 2, 1])] {
+        settings.layout.bottom = Some(bottom + extra);
+        let pages = [-1, 0, 1, 2].map(|step| {
+            settings.layout.fine_tuning_strength = step;
+            compose(&text, settings.clone()).page_count()
+        });
+        assert_eq!(pages, expected, "overflow {extra}");
+    }
+    settings.layout.paragraph_gap = Some(gap);
+    assert_eq!(compose(&text, settings).page_count(), 2);
+}
+
+#[test]
 fn fine_tuning_only_borrows_a_fraction_of_default_vertical_space() {
     // Place the last line a tenth of a point below the available area.
     let mut settings = Settings::default();
