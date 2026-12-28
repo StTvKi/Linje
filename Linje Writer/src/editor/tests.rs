@@ -722,6 +722,12 @@ fn editor_performance() {
 
 #[test]
 fn writer_dividers_drag_restore_and_reset_without_editing_the_document() {
+    for scale in [1., 1.25, 1.5, 2.] {
+        check_writer_dividers(scale);
+    }
+}
+
+fn check_writer_dividers(scale: f32) {
     use egui::{Event, PointerButton, Pos2, Rect, containers::panel::PanelState, vec2};
     let ctx = egui::Context::default();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -747,16 +753,42 @@ fn writer_dividers_drag_restore_and_reset_without_editing_the_document() {
     let mut time = 0.;
     let mut frame = |app: &mut Editor, width, events| {
         time += 0.12;
-        ark_desktop::desktop::test_frame(
-            &ctx,
-            egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 720.))),
-                time: Some(time),
-                events,
-                ..Default::default()
-            },
-            |root| eframe::App::ui(app, root, &mut eframe::Frame::_new_kittest()),
-        );
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 720.))),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(scale);
+        let output = ark_desktop::desktop::test_frame(&ctx, input, |root| {
+            eframe::App::ui(app, root, &mut eframe::Frame::_new_kittest())
+        });
+        assert_eq!(output.pixels_per_point, scale);
+        if app.tab.split {
+            let bounds = panel("preview");
+            if app.page_layout_open {
+                let layout = panel("page-layout");
+                assert!(
+                    (bounds.right() - layout.left()).abs() < 0.5,
+                    "preview {bounds:?}, layout {layout:?} at {scale}x"
+                );
+            }
+            let page = output
+                .shapes
+                .iter()
+                .find(|s| s.shape.texture_id() != egui::TextureId::default())
+                .expect("visible PDF page");
+            let sheet = page.shape.visual_bounding_rect();
+            assert!(
+                bounds.contains_rect(sheet) && page.clip_rect.contains_rect(sheet),
+                "page {sheet:?} clipped in {bounds:?} at {scale}x"
+            );
+            assert!((sheet.center().x - bounds.center().x).abs() < 2.);
+        }
         let selection = TextEditState::load(&ctx, Editor::text_id())
             .unwrap()
             .cursor
@@ -845,6 +877,20 @@ fn writer_dividers_drag_restore_and_reset_without_editing_the_document() {
             defaults
         );
     }
+    // With all panels open the PDF viewport can be narrower than 64 points.
+    frame(&mut editor, 690., vec![]);
+    for (i, delta) in [(3, -80.), (2, 160.)] {
+        let start = edge(i);
+        let end = start + vec2(delta, 0.);
+        frame(
+            &mut editor,
+            690.,
+            vec![Event::PointerMoved(start), button(start, true)],
+        );
+        frame(&mut editor, 690., vec![Event::PointerMoved(end)]);
+        frame(&mut editor, 690., vec![button(end, false)]);
+    }
+    assert!(panel("preview").width() < 100.);
     assert_eq!(editor.tab.document.text, text);
     assert!(!editor.tab.document.dirty());
 }

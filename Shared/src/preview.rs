@@ -560,6 +560,9 @@ impl PageView {
         }
         let scroll = egui::ScrollArea::both()
             .id_salt(self.id.as_str())
+            // The dividers already bound the viewport. egui's 64-point minimum
+            // would expand a compact preview into the neighbouring panel.
+            .min_scrolled_width(0.)
             // Native save panels can consume a mouse-up event. Never pan the sheet
             // on desktop pointer movement. Keep touch, wheel and scrollbar input.
             .scroll_source(if interactive {
