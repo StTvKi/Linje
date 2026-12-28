@@ -160,9 +160,18 @@ Bruk verktøyene ved teksten for sideskift, tabeller, fotnoter, sluttnoter, form
 
 Merk tekst på én linje og velg **Lenke** under **Bilder**. Skriv eller lim inn adressen over eksempelet som er merket. Uten markering skriver du først lenketeksten og bytter deretter ut eksempeladressen.
 
-Velg PNG, JPEG eller WebP. **Kopier til images/ og sett inn…** legger en kopi i mappen images ved det lagrede dokumentet. Angre fjerner lenken og beholder filen. Behold lokale bilder sammen med dokumentet. Last bare eksterne bilder fra adresser du stoler på. Kontroller at bildene er med i forhåndsvisningen før eksport.
-
 Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det.
+
+### Sett inn et bilde
+
+1. Velg **Bilder** til venstre og **Velg bilde…** for å forhåndsvise en PNG-, JPEG- eller WebP-fil. Lagre dokumentet først for å få relative filstier. Kryss av for **Kopier til images/** for å beholde en kopi av originalen ved dokumentet. Angre fjerner lenken og beholder kopien.
+2. Skriv **Bildetekst** under bildet og **Alternativ tekst** for lesere som ikke ser bildet. La alternativteksten stå tom for dekor. Uten bildetekst viser Writer alternativteksten. Et eget avsnitt i kursiv eller en tekst som «Figur 1. Vestinngangen» rett under et frittstående bilde har forrang.
+3. La **Bredde** stå på **Auto** eller velg en maksimal bredde i punkter. Under **Plassering** kan du sette inn bildet i et eget avsnitt ved markøren, før eller etter avsnittet eller direkte i teksten. Bruk eget avsnitt for å få med bildeteksten i Word. Velg **Sett inn bilde**.
+4. Sett markøren i bildekoden og klikk på blyanten på **Bilder** for å endre fil, bildetekst, alternativtekst eller bredde. Velg **Oppdater bilde**. Ta med bildemappen når du flytter dokumentet.
+
+Lokale filer kan være opptil 128 MiB. Writer kan lese bilder med opptil 16 384 piksler per side og 256 MiB dekodede bildedata. Bilder med mer enn 4096 piksler på lengste side skaleres ned i minnet for forhåndsvisning og eksport. Originalen er uendret.
+
+Under **Nettadresse** bruker du en direkte HTTPS-adresse til bildet. Velg **Last inn eksterne bilder…** i forhåndsvisningen etter innsetting og bekreft. Omdirigeringer er blokkert. Hver nedlasting er begrenset til 12 MiB.
 
 ### Sett inn en formel
 

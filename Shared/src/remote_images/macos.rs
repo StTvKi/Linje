@@ -123,6 +123,11 @@ declare_class!(
     }
 );
 
+pub(super) fn valid_address(address: &str) -> bool {
+    unsafe { NSURL::URLWithString(&NSString::from_str(address)) }
+        .is_some_and(|url| allowed_url(&url))
+}
+
 fn allowed_url(url: &NSURL) -> bool {
     unsafe {
         url.scheme()

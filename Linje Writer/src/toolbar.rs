@@ -1,7 +1,7 @@
 use crate::document::NotePlacement;
 use crate::locale::pick as tr;
 use crate::markdown::Element;
-use crate::writing::Insertion::{self, Block, Inline};
+use crate::writing::Insertion::{self, Block};
 use ark_desktop::sidebar::{self, Icon, Mark};
 pub use ark_desktop::toolbar::*;
 use eframe::egui;
@@ -11,7 +11,6 @@ pub enum InsertAction {
     Editor(Element, Option<Insertion>),
     Markdown(Insertion),
     Link,
-    LocalImage { copy: bool },
     Note(NotePlacement),
     EditNote,
     NoteSettings,
@@ -218,6 +217,7 @@ pub fn insert_panel(
                     (Icon::Footnote, _) if on_note => Some(tr("Edit Note", "Rediger note")),
                     (Icon::TitlePage, Some(Element::TitlePage)) => Some(tr("Edit Title Page", "Rediger tittelside")),
                     (Icon::Contents, Some(Element::Contents)) => Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse")),
+                    (Icon::Image, Some(Element::Image)) => Some(tr("Edit Image", "Rediger bilde")),
                     (Icon::Table, Some(Element::Table)) => Some(tr("Edit Table", "Rediger tabell")),
                     (Icon::Math, Some(Element::InlineMath | Element::DisplayMath)) => {
                         Some(tr("Edit Formula", "Rediger formel"))
@@ -232,6 +232,7 @@ pub fn insert_panel(
                 let direct = match tool {
                     Icon::Footnote if on_note => Some(InsertAction::EditNote),
                     Icon::Link => Some(InsertAction::Link),
+                    Icon::Image => Some(InsertAction::Editor(Element::Image, None)),
                     Icon::TitlePage => Some(InsertAction::Editor(Element::TitlePage,None)),
                     Icon::Contents => Some(InsertAction::Editor(Element::Contents,None)),
                     Icon::Table => Some(InsertAction::Editor(Element::Table, None)),
@@ -284,29 +285,6 @@ pub fn insert_panel(
                                 .clicked()
                             {
                                 choice = Some(InsertAction::NoteSettings);
-                                ui.close();
-                            }
-                        } else if matches!(tool, Icon::Image) {
-                            if ui.button(tr("Choose Image…", "Velg bilde…")).clicked() {
-                                choice = Some(InsertAction::LocalImage { copy: false });
-                                ui.close();
-                            }
-                            if ui
-                                .button(tr(
-                                    "Copy to images/ and insert…",
-                                    "Kopier til images/ og sett inn…",
-                                ))
-                                .clicked()
-                            {
-                                choice = Some(InsertAction::LocalImage { copy: true });
-                                ui.close();
-                            }
-                            if ui.button(tr("HTTPS Image", "HTTPS-bilde")).clicked() {
-                                choice = Some(InsertAction::Markdown(Inline(
-                                    tr("![Image description](", "![Bildebeskrivelse]("),
-                                    "https://example.com/image.png",
-                                    ")",
-                                )));
                                 ui.close();
                             }
                         } else {
@@ -420,6 +398,7 @@ mod tests {
             (5, Element::InlineMath),
             (5, Element::DisplayMath),
             (6, Element::Diagram),
+            (7, Element::Image),
             (9, Element::TitlePage),
             (10, Element::Contents),
         ] {

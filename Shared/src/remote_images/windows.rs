@@ -23,7 +23,7 @@ impl Drop for Fetch {
         self.cancelled.store(true, Ordering::Relaxed);
     }
 }
-fn allowed_url(address: &str) -> Option<url::Url> {
+pub(super) fn allowed_url(address: &str) -> Option<url::Url> {
     let url = url::Url::parse(address).ok()?;
     (url.scheme() == "https"
         && url.has_host()

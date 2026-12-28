@@ -74,7 +74,7 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
     let base = path.and_then(NSURL::from_file_path);
     let options = NSAttributedStringMarkdownParsingOptions::new();
     options.setAppliesSourcePositionAttributes(true);
-    let read = |input| {
+    let read = |input: &str| {
         NSAttributedString::initWithMarkdownString_options_baseURL_error(
             NSAttributedString::alloc(),
             &NSString::from_str(input),
@@ -129,6 +129,39 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
             formulas = math;
         }
     }
+    // Foundation omits positions for empty image labels. Probe with a one-byte
+    // label to distinguish actual images from code and escaped examples. Keep
+    // the original parse and map only the missing positions back to it.
+    let mut recovered = Vec::new().into_iter();
+    if source.contains("![](") {
+        let probe = notes.as_deref().unwrap_or(source).replace("![](", "![x](");
+        if let Ok(marked) = read(&probe) {
+            let index = SourcePositions::new(&probe);
+            let mut decorations = Vec::new();
+            for (n, (byte, _)) in source.match_indices("![](").enumerate() {
+                decorations.push((index.character(byte + n + 2), positions.character(byte + 2)));
+            }
+            let mut at = 0;
+            let mut images = Vec::new();
+            while at < marked.length() {
+                let mut range = NSRange::new(0, 0);
+                let attrs = unsafe { marked.attributesAtIndex_effectiveRange(at, &mut range) };
+                if range.length == 0 {
+                    break;
+                }
+                at = range.location + range.length;
+                if let Some(url) = attr::<NSURL>(&attrs, unsafe { NSImageURLAttributeName })
+                    && let Some(pos) =
+                        attr::<NSAttributedStringMarkdownSourcePosition>(&attrs, position_key)
+                    && let Some(r) = index.range(&pos, None)
+                    && let Ok(i) = decorations.binary_search_by_key(&r.start, |item| item.0)
+                {
+                    images.push((url, decorations[i].1));
+                }
+            }
+            recovered = images.into_iter();
+        }
+    }
     let string = parsed.string();
     let reference_titles = reference_titles(source);
     let length = parsed.length();
@@ -163,7 +196,19 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
             .as_ref()
             .and_then(|position| usize::try_from(position.startLine()).ok())
             .and_then(|line| line.checked_sub(1));
-        let source_start = source_line.and_then(|line| positions.line_start(line));
+        let missing_label = if position.is_none()
+            && let Some(url) = &image
+        {
+            recovered
+                .next()
+                .filter(|(candidate, _)| candidate == url)
+                .map(|(_, at)| at..at)
+        } else {
+            None
+        };
+        let source_start = source_line
+            .and_then(|line| positions.line_start(line))
+            .or_else(|| missing_label.as_ref().map(|r| r.start.saturating_sub(2)));
         let mut text = if inline & (1 << 7) != 0 {
             "\n".into()
         } else {
@@ -206,12 +251,15 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
                 _ => {}
             }
         }
-        let source = position.as_ref().and_then(|position| {
-            positions.range(
-                position,
-                (kind == Some(Kind::CodeBlock)).then_some(text.as_str()),
-            )
-        });
+        let source = position
+            .as_ref()
+            .and_then(|position| {
+                positions.range(
+                    position,
+                    (kind == Some(Kind::CodeBlock)).then_some(text.as_str()),
+                )
+            })
+            .or(missing_label);
         let mut link = attr::<NSURL>(&attributes, &link_key).and_then(|url| {
             if url.isFileURL()
                 && let Some(fragment) = url.fragment()
@@ -518,7 +566,12 @@ fn reference_key(label: &str) -> String {
 }
 
 fn quoted_title(destination: &str) -> Option<String> {
-    let (_, title) = destination.trim().split_once(char::is_whitespace)?;
+    let destination = destination.trim();
+    let title = if destination.starts_with('<') {
+        destination.split_once('>')?.1
+    } else {
+        destination.split_once(char::is_whitespace)?.1
+    };
     let title = title.trim();
     let boundary = title.chars().next()?;
     let closing = match boundary {
@@ -528,10 +581,20 @@ fn quoted_title(destination: &str) -> Option<String> {
     };
     let text = title.strip_prefix(boundary)?.strip_suffix(closing)?;
     (!text.is_empty()).then(|| {
-        text.replace(
-            &format!("{}{}", char::from(92), closing),
-            &closing.to_string(),
-        )
+        let mut chars = text.chars().peekable();
+        let mut title = String::new();
+        while let Some(c) = chars.next() {
+            if c == '\\'
+                && chars
+                    .peek()
+                    .is_some_and(|&next| next == closing || next == '\\')
+            {
+                title.push(chars.next().unwrap());
+            } else {
+                title.push(c);
+            }
+        }
+        title
     })
 }
 
@@ -542,31 +605,7 @@ fn markdown_title(
 ) -> Option<String> {
     let (_, tail) = source.lines().next()?.split_once(']')?;
     if let Some(target) = tail.strip_prefix('(') {
-        let mut depth = 1;
-        let mut quote = None;
-        let mut escaped = false;
-        let mut previous = ' ';
-        for (index, character) in target.char_indices() {
-            if !escaped {
-                if let Some(boundary) = quote {
-                    if boundary == character {
-                        quote = None;
-                    }
-                } else if matches!(character, '\'' | '"') && previous.is_whitespace() {
-                    quote = Some(character);
-                } else if character == '(' {
-                    depth += 1;
-                } else if character == ')' {
-                    depth -= 1;
-                    if depth == 0 {
-                        return quoted_title(&target[..index]);
-                    }
-                }
-            }
-            escaped = character == '\\' && !escaped;
-            previous = character;
-        }
-        None
+        quoted_title(&target[..link_target_end(target)?])
     } else {
         let reference = tail
             .strip_prefix('[')

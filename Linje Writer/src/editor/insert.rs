@@ -101,6 +101,15 @@ impl Editor {
                 return;
             }
         }
+        if apply
+            && let Some(element_editor::Editor::Image(draft)) = &mut self.tool_editor
+            && !draft.prepare(
+                &self.tab.document,
+                (self.tab.serial, self.tab.source_revision),
+            )
+        {
+            return;
+        }
         let editor = self.tool_editor.take().unwrap();
         cover::folio::disconnect_linje(ctx);
         let id = Self::text_id();
@@ -197,7 +206,10 @@ impl Editor {
         };
         if let Some(editor) = editor {
             match editor {
-                Ok(editor) => {
+                Ok(mut editor) => {
+                    if let element_editor::Editor::Image(draft) = &mut editor {
+                        draft.origin = (self.tab.serial, self.tab.source_revision);
+                    }
                     self.tool_editor = Some(editor);
                     ctx.memory_mut(|m| m.stop_text_input());
                     ctx.request_repaint();
@@ -227,105 +239,11 @@ impl Editor {
             toolbar::InsertAction::Note(placement) => {
                 selection = writing::insert_note(ctx, id, &mut self.tab.document, placement);
             }
-            toolbar::InsertAction::LocalImage { copy } => {
-                if copy && self.tab.document.path.is_none() {
-                    self.error = Some(
-                        tr(
-                            "Save the document first to create its images folder.",
-                            "Lagre dokumentet først for å opprette bildemappen.",
-                        )
-                        .into(),
-                    );
-                    return;
-                }
-                ctx.memory_mut(|memory| memory.stop_text_input());
-                let Some(path) = native::image_panel() else {
-                    ctx.memory_mut(|memory| memory.request_focus(id));
-                    return;
-                };
-                let path = if copy {
-                    match copy_image(self.tab.document.path.as_deref().unwrap(), &path) {
-                        Ok(path) => path,
-                        Err(error) => {
-                            self.error = Some(error.to_string());
-                            return;
-                        }
-                    }
-                } else {
-                    path
-                };
-                let destination =
-                    writing::image_destination(&path, self.tab.document.path.as_deref());
-                edit(&|text, before| writing::insert_image(text, before, &destination));
-            }
         }
         self.tab.selected_heading = None;
         self.document_changed(true);
         self.select_in_document(ctx, selection, true);
     }
-}
-
-fn copy_image(document: &std::path::Path, source: &std::path::Path) -> std::io::Result<PathBuf> {
-    use std::{fs, io};
-    let folder = document.with_file_name("images");
-    if ark_desktop::assets::local_image(source).is_none() {
-        return Err(io::Error::other(tr(
-            "Cannot read this image.",
-            "Kan ikke lese dette bildet.",
-        )));
-    }
-    match fs::create_dir(&folder) {
-        Ok(()) => (),
-        Err(e)
-            if e.kind() == io::ErrorKind::AlreadyExists && folder.symlink_metadata()?.is_dir() => {}
-        Err(e) => return Err(e),
-    }
-    let original = file_io::image_revision(source)?;
-    let bytes = fs::read(source)?;
-    if original.confirm_contents(source, &[&bytes])?.is_none() {
-        return Err(file_io::changed());
-    }
-    let stem = source
-        .file_stem()
-        .ok_or_else(file_io::changed)?
-        .to_string_lossy();
-    let ext = source
-        .extension()
-        .ok_or_else(file_io::changed)?
-        .to_string_lossy();
-    for i in 1..=10000 {
-        let target = folder.join(if i == 1 {
-            format!("{stem}.{ext}")
-        } else {
-            format!("{stem} {i}.{ext}")
-        });
-        if target == source {
-            return Ok(target);
-        }
-        match file_io::write_checked(&target, &bytes, None) {
-            Ok(_) => return Ok(target),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        }
-    }
-    Err(file_io::changed())
-}
-
-#[test]
-fn copied_image_uses_a_relative_link_and_preserves_existing_files() {
-    use std::fs;
-    let root = std::env::temp_dir().join(format!("ark-copy-{}", std::process::id()));
-    fs::create_dir(&root).unwrap();
-    let doc = root.join("Æ prøve.md");
-    let source = root.join("Blå.png");
-    fs::write(&source, include_bytes!("../../../Shared/assets/Writer.png")).unwrap();
-    let first = copy_image(&doc, &source).unwrap();
-    fs::write(&first, b"preserve").unwrap();
-    let second = copy_image(&doc, &source).unwrap();
-    assert_eq!(second, root.join("images/Blå 2.png"));
-    assert!(writing::image_destination(&second, Some(&doc)).starts_with("images/"));
-    assert_eq!(fs::read(first).unwrap(), b"preserve");
-    fs::remove_dir_all(root).unwrap();
 }
 
 fn link(text: &mut String, before: CCursorRange) -> CCursorRange {

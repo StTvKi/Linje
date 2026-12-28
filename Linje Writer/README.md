@@ -53,6 +53,8 @@ Use **Title page** and **Contents** beside **Page break** in the left toolbar. E
 
 Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering or `{-toc}` to omit that heading from all contents lists. Use both in either order, as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
 
+In the development version, open **Images** to preview a local PNG, JPEG or WebP file, write a caption and alternative text, and set the width and position. Click the pencil on **Images** to edit an inserted picture. See [Insert an image](help/user-guide.md#insert-an-image) for size limits, copies and web images.
+
 Choose **Diagrams → Pie chart** in the development version and enter category names and values. The [diagram editor](help/user-guide.md#insert-a-diagram) also offers visual fields for flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
 
 ## Share a Markdown copy

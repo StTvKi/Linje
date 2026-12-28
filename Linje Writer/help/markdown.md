@@ -70,7 +70,7 @@ Use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on a separ
 ![](images/divider.png)
 ```
 
-Use a heading such as `## Results` as a link target. In a Binder book include the destination chapter. Use a relative path for a picture and keep it with the Markdown file. The description in brackets supplies alternative text. Without a separate caption, Linje Writer also displays it below the image. Empty brackets mark decoration.
+Use a heading such as `## Results` as a link target. In a Binder book include the destination chapter. Use a relative path for a picture and keep it with the Markdown file. The description in brackets supplies alternative text. Without a separate caption, Linje Writer also displays it below the image. Empty brackets mark decoration. **Images** stores the maximum width in points and a caption in quotes, as in `![Ferry {width=240}](images/photo.png "Figure 1. Arrival")`.
 
 ## Tables
 

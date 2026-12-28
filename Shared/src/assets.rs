@@ -126,6 +126,26 @@ pub struct LocalImage {
 }
 
 impl LocalImage {
+    pub fn thumbnail(&self) -> eframe::egui::ColorImage {
+        let [w, h] = self.size();
+        #[cfg(target_os = "macos")]
+        let data = self.bitmap.data();
+        #[cfg(target_os = "macos")]
+        let pixels = data.bytes();
+        #[cfg(windows)]
+        let pixels = self.bitmap.as_raw().as_slice();
+        let rgba = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, pixels)
+            .expect("local bitmap contains RGBA pixels");
+        let ratio = (900. / w.max(h) as f32).min(1.);
+        let width = ((w as f32 * ratio).round() as u32).max(1);
+        let height = ((h as f32 * ratio).round() as u32).max(1);
+        let thumb = image::imageops::thumbnail(&rgba, width, height);
+        eframe::egui::ColorImage::from_rgba_unmultiplied(
+            [width as usize, height as usize],
+            thumb.as_raw(),
+        )
+    }
+
     pub fn size(&self) -> [u32; 2] {
         #[cfg(target_os = "macos")]
         return [self.bitmap.width() as u32, self.bitmap.height() as u32];

@@ -711,18 +711,6 @@ pub fn insert_element(
     insert(text, byte, source, "", "", block)
 }
 
-pub fn insert_image(text: &mut String, selection: CCursorRange, destination: &str) -> CCursorRange {
-    let byte = insertion_byte(text, selection);
-    insert(
-        text,
-        byte,
-        "![",
-        tr("Image description", "Bildebeskrivelse"),
-        &format!("]({destination})"),
-        false,
-    )
-}
-
 fn insert(
     text: &mut String,
     byte: usize,

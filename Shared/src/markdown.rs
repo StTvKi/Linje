@@ -1127,6 +1127,7 @@ pub enum Element {
     InlineMath,
     DisplayMath,
     Diagram,
+    Image,
 }
 
 pub struct EditTarget {
@@ -1147,7 +1148,7 @@ impl EditTarget {
 // Resolve boundaries once per parsed document, never from a pipe or dollar
 // sign alone. Preserve the original Markdown rather than recreating spans.
 pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
-    if !source.contains(['|', '$', '`', '~', '<']) {
+    if !source.contains(['|', '$', '`', '~', '<', '!']) {
         return vec![];
     }
     let positions = SourcePositions::new(source);
@@ -1189,6 +1190,11 @@ pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
             add(Element::Diagram, range);
         }
         for span in &b.spans {
+            if span.image.is_some()
+                && let Some(range) = image_bounds(&positions, span)
+            {
+                add(Element::Image, range);
+            }
             if let Some(r) = &span.source
                 && span.math.is_some()
             {
@@ -1214,6 +1220,61 @@ pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
         }
     }
     targets
+}
+
+// Foundation can return just the label, pulldown-cmark the whole expression.
+// Only offer edits for a self-contained image, never a reference definition.
+fn image_bounds(positions: &SourcePositions<'_>, span: &Span) -> Option<Range<usize>> {
+    let at = *positions.characters.get(span.source.as_ref()?.start)?;
+    let source = positions.text;
+    let start = if source[at..].starts_with("![") {
+        at
+    } else {
+        at.checked_sub(2)?
+    };
+    let line = source.get(start..)?.lines().next()?;
+    let label = line.strip_prefix("![")?;
+    let split = image_label_end(label)?;
+    let target = label[split..].strip_prefix("](")?;
+    let end = link_target_end(target)?;
+    Some(start..start + 2 + split + 2 + end + 1)
+}
+
+fn link_target_end(target: &str) -> Option<usize> {
+    let mut depth = 1;
+    let mut quoted = None;
+    let mut escaped = false;
+    for (i, c) in target.char_indices() {
+        if !escaped {
+            if let Some(quote) = quoted {
+                if c == quote {
+                    quoted = None;
+                }
+            } else if matches!(c, '"' | '\'') && target[..i].ends_with(char::is_whitespace) {
+                quoted = Some(c);
+            } else if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    None
+}
+
+pub fn image_label_end(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (i, ch) in text.char_indices() {
+        if !escaped && ch == ']' {
+            return Some(i);
+        }
+        escaped = !escaped && ch == '\\';
+    }
+    None
 }
 
 fn diagram_bounds(positions: &SourcePositions<'_>, block: &Block) -> Option<Range<usize>> {
@@ -1675,5 +1736,21 @@ $$
         let source = "# Two words\n\nA [short link](https://example.com) and **fø**r—after.";
         let blocks = crate::platform::pool(|| parse(source, None));
         assert_eq!(EditorContent::from_blocks(&blocks).word_count, 8);
+    }
+}
+
+#[test]
+fn inline_image_targets_preserve_unicode_and_adjacent_source() {
+    for label in ["Øy", "", r"\[Nord\]"] {
+        let image =
+            format!(r#"![{label} {{width=170}}](https://example.org/a.png "Båt (1) \"Nord\"")"#);
+        let source = format!("Se ø {image} her.\n\n`{image}`");
+        let blocks = parse(&source, None);
+        let targets = editor_targets(&source, &blocks);
+        assert_eq!(targets.len(), 1, "{source} {:?}", blocks[0].spans);
+        assert_eq!(&source[targets[0].bytes.clone()], image);
+        let span = blocks[0].spans.iter().find(|s| s.image.is_some()).unwrap();
+        assert_eq!(span.title.as_deref(), Some("Båt (1) \"Nord\""), "{span:?}");
+        assert_eq!(span.image_width, Some(170.), "{span:?}");
     }
 }

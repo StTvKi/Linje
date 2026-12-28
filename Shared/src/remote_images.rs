@@ -15,6 +15,13 @@ use macos::Fetch;
 mod windows;
 #[cfg(windows)]
 use windows::Fetch;
+pub fn valid_address(address: &str) -> bool {
+    #[cfg(windows)]
+    return windows::allowed_url(address).is_some();
+    #[cfg(target_os = "macos")]
+    return macos::valid_address(address);
+}
+
 const MAX_DOWNLOAD: usize = 12 * 1024 * 1024;
 const MAX_DECODED: usize = 64 * 1024 * 1024;
 

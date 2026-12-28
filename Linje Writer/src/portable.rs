@@ -96,7 +96,7 @@ fn image_width(source: &str, bytes: &[usize], span: &Span) -> Option<Range<usize
     // Foundation reports the description, pulldown-cmark the entire image.
     let raw = source.get(start..end)?;
     let (at, label) = if let Some(rest) = raw.strip_prefix("![") {
-        (start + 2, rest.split_once(']')?.0)
+        (start + 2, &rest[..markdown::image_label_end(rest)?])
     } else {
         (start, raw)
     };

@@ -231,10 +231,20 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
                 skip_image = true;
                 let label = raw
                     .strip_prefix("![")
-                    .and_then(|t| t.split_once(']'))
-                    .map_or("", |p| p.0);
+                    .and_then(|t| image_label_end(t).map(|end| &t[..end]))
+                    .unwrap_or("");
                 span.image = Some(image_source(&dest_url, path));
                 span.title = (!title.is_empty()).then(|| title.into_string());
+                let mut chars = label.chars().peekable();
+                let mut plain = String::new();
+                while let Some(c) = chars.next() {
+                    if c == '\\' && chars.peek().is_some_and(char::is_ascii_punctuation) {
+                        plain.push(chars.next().unwrap());
+                    } else {
+                        plain.push(c);
+                    }
+                }
+                let label = plain.as_str();
                 span.text = label.to_owned();
                 if let Some((name, width)) = label
                     .strip_suffix('}')

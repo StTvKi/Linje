@@ -2122,3 +2122,30 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
     assert!(app.tab.document.text.contains("=A1*2"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn image_tool_opens_directly_cancels_and_restores_an_edit_with_undo() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Åpning\n\n![Øy](https://example.org/a.png \"Kyst\")";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 0..0, true);
+    click_tool(&mut editor, &ctx, "Insert an image");
+    assert!(matches!(
+        editor.tool_editor,
+        Some(element_editor::Editor::Image(_))
+    ));
+    click_tool(&mut editor, &ctx, "Cancel");
+    assert!(editor.tool_editor.is_none());
+    assert_eq!(editor.tab.document.text, source);
+    editor.select_in_document(&ctx, 12..12, true);
+    click_tool(&mut editor, &ctx, "Edit Image");
+    click_tool(&mut editor, &ctx, "Custom");
+    click_tool(&mut editor, &ctx, "Update Image");
+    assert!(editor.tab.document.text.contains("Øy {width="));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+}

@@ -63,7 +63,7 @@ En opplysning[^kilde]. En forklaring[^mer].
 [^mer]: Mer om **bakgrunnen**.
 ```
 
-Bruk en overskrift som `## Resultater` som lenkemål. I en Binder-bok må målkapitlet være med. Flytt bildemappen sammen med Markdown-filen. Teksten i hakeparentesene er alternativ tekst. Uten egen bildetekst viser Linje Writer også beskrivelsen under bildet. Tomme hakeparenteser markerer dekor.
+Bruk en overskrift som `## Resultater` som lenkemål. I en Binder-bok må målkapitlet være med. Flytt bildemappen sammen med Markdown-filen. Teksten i hakeparentesene er alternativ tekst. Uten egen bildetekst viser Linje Writer også beskrivelsen under bildet. Tomme hakeparenteser markerer dekor. **Bilder** lagrer maksimal bredde i punkter og bildetekst i anførselstegn, som i `![Ferga {width=240}](bilder/ferge.png "Figur 1. Ankomst")`.
 
 **Noter** lager korte navn som `[^n1]`. Rediger noteteksten etter kolon. For å gi noten nytt navn setter du markøren i henvisningen eller definisjonen og klikker på blyanten på **Noter**. Skriv **Notenavn** uten klammer og velg **Oppdater**. Writer oppdaterer alle henvisningene og beholder plasseringen.
 

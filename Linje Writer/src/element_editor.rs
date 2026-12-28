@@ -18,12 +18,14 @@ use std::ops::Range;
 
 mod diagram;
 mod formula;
+mod image;
 pub mod note;
 mod structure;
 #[cfg(test)]
 mod test_window;
 
 pub enum Editor {
+    Image(Box<image::Draft>),
     Note(Box<note::Draft>),
     Structure(Box<structure::Draft>),
     Table(Box<TableEditor>),
@@ -45,6 +47,9 @@ impl Change {
     pub fn apply(self, text: &mut String, before: CCursorRange) -> CCursorRange {
         if let Some(range) = self.range {
             let at = text[..range.start].chars().count();
+            if range.is_empty() && self.block {
+                return writing::insert_element(text, writing::cursors(at..at), &self.source, true);
+            }
             text.replace_range(range, &self.source);
             CCursorRange::one(CCursor::new(at))
         } else {
@@ -66,6 +71,10 @@ impl Editor {
             let draft =
                 structure::Draft::new(kind, document, blocks, target.filter(|t| t.kind == kind))?;
             return Ok(Self::Structure(Box::new(draft)));
+        }
+        if kind == Element::Image {
+            let range = target.filter(|t| t.kind == kind).map(|t| t.bytes.clone());
+            return image::Draft::new(document, caret, range).map(|d| Self::Image(Box::new(d)));
         }
         if kind == Element::Table {
             return Ok(Self::Table(Box::new(TableEditor::new(markdown::table_at(
@@ -114,6 +123,7 @@ impl Editor {
 
     pub fn show(&mut self, ctx: &egui::Context, settings: &Settings) -> Option<bool> {
         match self {
+            Self::Image(d) => d.show(ctx, settings),
             Self::Note(d) => d.show(ctx),
             Self::Structure(d) => d.show(ctx, settings),
             Self::Table(t) => t.show(ctx),
@@ -122,6 +132,7 @@ impl Editor {
     }
     pub fn finish(self, text: &str) -> Option<Change> {
         let change = match self {
+            Self::Image(d) => return d.finish(text),
             Self::Note(d) => return d.finish(text),
             Self::Structure(d) => return d.finish(text),
             Self::Table(t) => {
@@ -227,7 +238,9 @@ impl Draft {
             }
             Element::DisplayMath => (2, raw.len().saturating_sub(2)),
             Element::InlineMath => (1, raw.len().saturating_sub(1)),
-            Element::Table | Element::Contents | Element::TitlePage => return Err(invalid),
+            Element::Table | Element::Contents | Element::TitlePage | Element::Image => {
+                return Err(invalid);
+            }
         };
         let inner = raw.get(start..end).ok_or(invalid)?;
         let body = inner.trim();
