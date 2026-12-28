@@ -365,15 +365,8 @@ pub fn show_panel(
     let ctx = &root.ctx().clone();
     let width = (root.available_rect_before_wrap().width() * 0.38).clamp(245.0, 320.0);
     let max_width = (root.available_rect_before_wrap().width() * 0.43).clamp(245.0, 425.0);
-    egui::Panel::right(if notebook {
-        "tall-layout"
-    } else {
-        "page-layout"
-    })
-    .default_size(width)
-    .size_range(245.0..=max_width)
-    .frame(egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(12))
-    .show(root, |ui| {
+    let frame = egui::Frame::side_top_panel(&ctx.global_style()).inner_margin(12);
+    let draw = |ui: &mut egui::Ui| {
         chrome::section(ui, title());
         ui.separator();
         ui.add_space(4.0);
@@ -518,8 +511,17 @@ pub fn show_panel(
         }
         ui.advance_cursor_after_rect(bounds);
         (changed, export)
-    })
-    .inner
+    };
+    if notebook {
+        egui::Panel::right("tall-layout")
+            .default_size(width)
+            .size_range(245.0..=max_width)
+            .frame(frame)
+            .show(root, draw)
+            .inner
+    } else {
+        chrome::Divider::Right.show(root, "page-layout", frame, width, 245.0..=max_width, draw)
+    }
 }
 
 fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {

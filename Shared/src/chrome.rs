@@ -95,6 +95,77 @@ pub fn install(ctx: &egui::Context, dark: bool) {
     });
 }
 
+/// Keep a window's preferred sidebar widths in points and the split as a
+/// fraction of the space left after the sidebars have been laid out.
+#[derive(Clone, Copy)]
+pub enum Divider {
+    Left,
+    Right,
+    Split,
+}
+
+impl Divider {
+    pub fn show<R>(
+        self,
+        root: &mut egui::Ui,
+        name: &'static str,
+        frame: egui::Frame,
+        default: f32,
+        limits: std::ops::RangeInclusive<f32>,
+        draw: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        use egui::containers::panel::PanelState;
+        let id = root.scope_id().with(name);
+        let available = root.available_width();
+        let scale = match self {
+            Self::Split => available.max(1.),
+            _ => 1.,
+        };
+        let left = matches!(self, Self::Left);
+        let reset = root.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+        }) && PanelState::load(root.ctx(), id).is_some_and(|state| {
+            let rect = state.outer_rect;
+            let edge = if left { rect.right() } else { rect.left() };
+            let handle = egui::Rect::from_x_y_ranges(edge..=edge, rect.y_range())
+                .expand2(vec2(root.style().interaction.resize_grab_radius_side, 0.));
+            root.rect_contains_pointer(handle)
+        });
+
+        // egui persists even a temporary clamp. Start each pass from the
+        // user's choice so a narrow window cannot overwrite it.
+        let preferred = root
+            .data_mut(|data| {
+                data.remove::<PanelState>(id);
+                if reset {
+                    data.remove::<f32>(id);
+                }
+                data.get_temp::<f32>(id).map_or(default, |v| v * scale)
+            })
+            .clamp(*limits.start(), *limits.end());
+        let panel = if left {
+            egui::Panel::left(name)
+        } else {
+            egui::Panel::right(name)
+        };
+        let result = panel
+            .default_size(preferred)
+            .size_range(limits)
+            .resizable(true)
+            .frame(frame)
+            .show(root, |ui| {
+                ui.take_available_width();
+                draw(ui)
+            });
+        let actual = available - root.available_width();
+        if (actual - preferred).abs() > 0.75 {
+            root.data_mut(|data| data.insert_temp(id, actual / scale));
+        }
+        result.inner
+    }
+}
+
 pub fn section(ui: &mut egui::Ui, label: &str) {
     ui.heading(label);
 }

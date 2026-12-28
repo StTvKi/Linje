@@ -1304,23 +1304,23 @@ impl Editor {
             return;
         }
         self.tab.pdf_only = false;
+        let nav_open = self.navigator_visible(compact);
         if self.tools_open
             && let Some(action) = toolbar::insert_panel(
                 root,
                 self.target(ctx).map(|t| t.kind),
                 self.note_at(Self::caret(ctx)).is_some(),
                 self.tab.document.settings.notes.placement,
+                nav_open,
             )
         {
             self.insert_markdown(ctx, action);
         }
-        let nav_open = self.navigator_visible(compact);
         if nav_open {
             self.navigator(root);
         }
         if self.tab.split {
-            crate::preview::page_panel(root, "preview", nav_open)
-                .show(root, |ui| self.preview(ui, escape_active));
+            crate::preview::split_panel(root, nav_open, |ui| self.preview(ui, escape_active));
         }
         crate::preview::editor_panel(
             root,
@@ -1381,6 +1381,26 @@ impl Editor {
         }
         let area = self.tab.scroll_sync.editor_area(ui, &self.tab.source_id);
         let editor_target = self.tab.scroll_sync.editor_target(ui, id);
+        // A divider press resizes the workspace. Keep focus in the source
+        // so TextEdit does not collapse the selection on the next frame.
+        let ctx = ui.ctx().clone();
+        let keep_focus = ctx.input(|i| i.pointer.primary_pressed())
+            && ctx.output(|o| {
+                matches!(
+                    o.cursor_icon,
+                    egui::CursorIcon::ResizeHorizontal
+                        | egui::CursorIcon::ResizeEast
+                        | egui::CursorIcon::ResizeWest
+                )
+            });
+        let restore = keep_focus.then(|| {
+            ctx.options_mut(|o| {
+                std::mem::replace(
+                    &mut o.input_options.surrender_focus_on,
+                    egui::SurrenderFocusOn::Never,
+                )
+            })
+        });
         let scroll = area.show_viewport(ui, |ui, viewport| {
             let output = egui::TextEdit::multiline(&mut self.tab.document.text)
                 .id(id)
@@ -1470,6 +1490,9 @@ impl Editor {
             }
             (output, viewport.top(), handled)
         });
+        if let Some(previous) = restore {
+            ctx.options_mut(|o| o.input_options.surrender_focus_on = previous);
+        }
         self.tab.scroll_sync.editor_scrolled(ui, &scroll);
         let (output, _, _) = scroll.inner;
         self.tab

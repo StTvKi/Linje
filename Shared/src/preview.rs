@@ -11,11 +11,13 @@ use std::collections::HashMap;
 
 const PANE_MARGIN: i8 = 18;
 
-pub fn page_panel(root: &mut egui::Ui, id: &'static str, outline: bool) -> egui::Panel {
-    let ctx = &root.ctx().clone();
-    // Measure after the tool rail, layout panel and optional outline have taken
-    // their space. Keep the editor usable on narrow screens.
-    let width = root.available_rect_before_wrap().width();
+fn page_frame(root: &egui::Ui) -> egui::Frame {
+    egui::Frame::side_top_panel(&root.ctx().global_style())
+        .fill(crate::chrome::workspace_color(root.visuals().dark_mode))
+        .inner_margin(PANE_MARGIN)
+}
+
+fn default_page_width(width: f32, outline: bool) -> f32 {
     let margin = f32::from(PANE_MARGIN);
     let preferred = width * 0.56 - margin;
     let editor_min = if outline {
@@ -23,17 +25,29 @@ pub fn page_panel(root: &mut egui::Ui, id: &'static str, outline: bool) -> egui:
     } else {
         355.0_f32.min(width * 0.66)
     };
-    let preview_width = preferred.min(width - editor_min);
+    preferred.min(width - editor_min)
+}
+
+pub fn page_panel(root: &mut egui::Ui, id: &'static str, outline: bool) -> egui::Panel {
     egui::Panel::right(id)
-        .exact_size(preview_width)
+        .exact_size(default_page_width(root.available_width(), outline))
         .resizable(false)
-        .frame(
-            egui::Frame::side_top_panel(&ctx.global_style())
-                .fill(crate::chrome::workspace_color(
-                    ctx.global_style().visuals.dark_mode,
-                ))
-                .inner_margin(PANE_MARGIN),
-        )
+        .frame(page_frame(root))
+}
+
+pub fn split_panel(root: &mut egui::Ui, outline: bool, draw: impl FnOnce(&mut egui::Ui)) {
+    // Measure only the space that remains after tools, navigation and layout.
+    let width = root.available_width();
+    let page_min = (width * 0.32).min(210.);
+    let editor_min = (width * 0.56).min(230.);
+    crate::chrome::Divider::Split.show(
+        root,
+        "preview",
+        page_frame(root),
+        default_page_width(width, outline),
+        page_min..=width - editor_min,
+        draw,
+    );
 }
 
 pub fn full_page(root: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {

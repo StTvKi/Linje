@@ -6,6 +6,8 @@ Bruk eksisterende Markdown-filer med innstillingene de allerede har. Åpne et ka
 
 Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Oversikt** ved siden av åpner et eget panel som hjelper deg å finne fram i dokumentet. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
 
+Dra i skillelinjene for å endre bredden på **Verktøy**, **Oversikt** og **Oppsett og eksport**. I **Delt** kan du også dra skillelinjen mellom **Kilde** og **PDF**. Vinduet husker fordelingen når du viser eller skjuler paneler. Dobbeltklikk på en skillelinje for å gå tilbake til standardbredden.
+
 Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
 
 I et nytt, tomt dokument kan du åpne en av de fem siste filene. **Tøm listen** fjerner bare snarveiene. Legg til innhold for å aktivere PDF-eksport. Hold pekeren over en understreket feil for å lese forklaringen.

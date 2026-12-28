@@ -97,9 +97,14 @@ pub fn insert_panel(
     active: Option<Element>,
     on_note: bool,
     default_note: NotePlacement,
+    navigator: bool,
 ) -> Option<InsertAction> {
-    sidebar::editor_rail(root, "markdown-tools")
-        .show(root, |ui| {
+    // Leave room for the document, plus a column for the navigator if open.
+    sidebar::resizable_rail(
+        root,
+        "markdown-tools",
+        if navigator { 375. } else { 275. },
+        |ui| {
             let mut choice = None;
             let tools = [
                 (
@@ -149,20 +154,14 @@ pub fn insert_panel(
                 (
                     Icon::Math,
                     tr("Math", "Matematikk"),
-                    tr(
-                        "Insert a formula",
-                        "Sett inn en formel",
-                    ),
+                    tr("Insert a formula", "Sett inn en formel"),
                     None,
                     &[][..],
                 ),
                 (
                     Icon::Diagram,
                     tr("Diagrams", "Diagrammer"),
-                    tr(
-                        "Insert a diagram",
-                        "Sett inn et diagram",
-                    ),
+                    tr("Insert a diagram", "Sett inn et diagram"),
                     None,
                     &[][..],
                 ),
@@ -195,8 +194,11 @@ pub fn insert_panel(
                 ),
                 (
                     Icon::Contents,
-                    tr("Contents","Innhold"),
-                    tr("Insert a table of contents here","Sett inn en innholdsfortegnelse her"),
+                    tr("Contents", "Innhold"),
+                    tr(
+                        "Insert a table of contents here",
+                        "Sett inn en innholdsfortegnelse her",
+                    ),
                     None,
                     &[][..],
                 ),
@@ -215,8 +217,12 @@ pub fn insert_panel(
                 }
                 let edit = match (tool, active) {
                     (Icon::Footnote, _) if on_note => Some(tr("Edit Note", "Rediger note")),
-                    (Icon::TitlePage, Some(Element::TitlePage)) => Some(tr("Edit Title Page", "Rediger tittelside")),
-                    (Icon::Contents, Some(Element::Contents)) => Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse")),
+                    (Icon::TitlePage, Some(Element::TitlePage)) => {
+                        Some(tr("Edit Title Page", "Rediger tittelside"))
+                    }
+                    (Icon::Contents, Some(Element::Contents)) => {
+                        Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse"))
+                    }
                     (Icon::Image, Some(Element::Image)) => Some(tr("Edit Image", "Rediger bilde")),
                     (Icon::Table, Some(Element::Table)) => Some(tr("Edit Table", "Rediger tabell")),
                     (Icon::Math, Some(Element::InlineMath | Element::DisplayMath)) => {
@@ -233,12 +239,15 @@ pub fn insert_panel(
                     Icon::Footnote if on_note => Some(InsertAction::EditNote),
                     Icon::Link => Some(InsertAction::Link),
                     Icon::Image => Some(InsertAction::Editor(Element::Image, None)),
-                    Icon::TitlePage => Some(InsertAction::Editor(Element::TitlePage,None)),
-                    Icon::Contents => Some(InsertAction::Editor(Element::Contents,None)),
+                    Icon::TitlePage => Some(InsertAction::Editor(Element::TitlePage, None)),
+                    Icon::Contents => Some(InsertAction::Editor(Element::Contents, None)),
                     Icon::Table => Some(InsertAction::Editor(Element::Table, None)),
                     _ if edit.is_some() => active.map(|kind| InsertAction::Editor(kind, None)),
                     Icon::Math => Some(InsertAction::Editor(Element::InlineMath, None)),
-                    Icon::Diagram => Some(InsertAction::Editor(Element::Diagram, Some(diagrams()[0].1))),
+                    Icon::Diagram => Some(InsertAction::Editor(
+                        Element::Diagram,
+                        Some(diagrams()[0].1),
+                    )),
                     _ => insertion.map(InsertAction::Markdown),
                 };
                 let response = if let Some(action) = direct {
@@ -320,12 +329,22 @@ pub fn insert_panel(
                 } else {
                     Mark::None
                 };
-                sidebar::paint_button(ui, &response, tool, mark, if matches!(tool, Icon::TitlePage | Icon::Contents) { caption } else { edit.unwrap_or(caption) });
+                sidebar::paint_button(
+                    ui,
+                    &response,
+                    tool,
+                    mark,
+                    if matches!(tool, Icon::TitlePage | Icon::Contents) {
+                        caption
+                    } else {
+                        edit.unwrap_or(caption)
+                    },
+                );
                 response.on_hover_text(hint);
             }
             choice
-        })
-        .inner
+        },
+    )
 }
 
 #[cfg(test)]
@@ -421,7 +440,9 @@ mod tests {
                         events,
                         ..Default::default()
                     },
-                    |root| action = insert_panel(root, Some(kind), false, NotePlacement::Page),
+                    |root| {
+                        action = insert_panel(root, Some(kind), false, NotePlacement::Page, false)
+                    },
                 );
             }
             assert!(
@@ -447,7 +468,7 @@ mod tests {
                         screen_rect: Some(screen),
                         ..Default::default()
                     },
-                    |root| action = insert_panel(root, None, false, NotePlacement::Chapter),
+                    |root| action = insert_panel(root, None, false, NotePlacement::Chapter, false),
                 );
                 (output, action)
             };
@@ -504,7 +525,7 @@ mod tests {
                     ..egui::RawInput::default()
                 },
                 |root| {
-                    assert!(insert_panel(root, None, false, NotePlacement::Page).is_none());
+                    assert!(insert_panel(root, None, false, NotePlacement::Page, false).is_none());
                     assert_eq!(root.available_rect_before_wrap().left(), 38.);
                 },
             );

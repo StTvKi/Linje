@@ -721,6 +721,135 @@ fn editor_performance() {
 }
 
 #[test]
+fn writer_dividers_drag_restore_and_reset_without_editing_the_document() {
+    use egui::{Event, PointerButton, Pos2, Rect, containers::panel::PanelState, vec2};
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let text = "# Rapport\n\nInnhold med æ, ø og å.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(text))
+        .unwrap();
+    editor.preferences.outline = true;
+    editor.page_layout_open = true;
+    editor.select_in_document(&ctx, 12..17, true);
+    let panel = |name: &str| {
+        PanelState::load(&ctx, ctx.viewport_id().root_ui_id().with(name))
+            .unwrap()
+            .outer_rect
+    };
+    let names = [
+        "markdown-tools",
+        "heading-outline",
+        "preview",
+        "page-layout",
+    ];
+    let widths = || names.map(|id| panel(id).width());
+    let mut time = 0.;
+    let mut frame = |app: &mut Editor, width, events| {
+        time += 0.12;
+        ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 720.))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |root| eframe::App::ui(app, root, &mut eframe::Frame::_new_kittest()),
+        );
+        let selection = TextEditState::load(&ctx, Editor::text_id())
+            .unwrap()
+            .cursor
+            .char_range()
+            .unwrap();
+        assert_eq!(selection.sorted_cursors().map(|c| c.index.0), [12, 17]);
+    };
+    let wide = 1600.;
+    frame(&mut editor, wide, vec![]);
+    let defaults = widths();
+    assert_eq!((defaults[0], defaults[1], defaults[3]), (150., 218., 320.));
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        pressed,
+        button: PointerButton::Primary,
+        modifiers: Default::default(),
+    };
+    let edge = |i: usize| {
+        let r = panel(names[i]);
+        if i < 2 {
+            r.right_center()
+        } else {
+            r.left_center()
+        }
+    };
+    for (i, delta) in [(0, 40.), (1, 84.), (2, 80.), (3, -60.)] {
+        let start = edge(i);
+        let end = start + vec2(delta, 0.);
+        frame(
+            &mut editor,
+            wide,
+            vec![Event::PointerMoved(start), button(start, true)],
+        );
+        frame(&mut editor, wide, vec![Event::PointerMoved(end)]);
+        assert!(
+            (edge(i).x - end.x).abs() < 1.,
+            "{} while dragging {:?}",
+            names[i],
+            widths()
+        );
+        frame(&mut editor, wide, vec![button(end, false)]);
+        frame(&mut editor, wide, vec![]);
+        assert!(
+            (edge(i).x - end.x).abs() < 1.,
+            "{} after release {:?}",
+            names[i],
+            widths()
+        );
+    }
+    let chosen = widths();
+    let ratio = chosen[2] / (wide - chosen[0] - chosen[1] - chosen[3]);
+    editor.preferences.outline = false;
+    editor.page_layout_open = false;
+    frame(&mut editor, wide, vec![]);
+    assert!((widths()[2] - ratio * (wide - chosen[0])).abs() < 1.);
+    editor.tab.split = false;
+    editor.tools_open = false;
+    frame(&mut editor, wide, vec![]);
+    editor.tab.split = true;
+    editor.tools_open = true;
+    editor.preferences.outline = true;
+    editor.page_layout_open = true;
+    chrome::install(&ctx, true);
+    frame(&mut editor, 690., vec![]);
+    assert!(panel("markdown-tools").width() < 60.);
+    assert!(panel("preview").left() - panel("heading-outline").right() >= 130.);
+    assert!(panel("preview").width() >= 75.);
+    frame(&mut editor, wide, vec![]);
+    assert_eq!(widths(), chosen);
+    for i in [3, 0, 1, 2] {
+        let pos = edge(i);
+        for _ in 0..2 {
+            frame(
+                &mut editor,
+                wide,
+                vec![Event::PointerMoved(pos), button(pos, true)],
+            );
+            frame(&mut editor, wide, vec![button(pos, false)]);
+        }
+        frame(&mut editor, wide, vec![]);
+        assert!(
+            (widths()[i] - defaults[i]).abs() < 1.,
+            "reset {} {:?} vs {:?}",
+            names[i],
+            widths(),
+            defaults
+        );
+    }
+    assert_eq!(editor.tab.document.text, text);
+    assert!(!editor.tab.document.dirty());
+}
+
+#[test]
 fn outline_round_trip_preserves_the_divider_and_paper() {
     for width in [690., 960., 1100., 1710.] {
         for layout in [false, true] {

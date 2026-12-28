@@ -53,15 +53,19 @@ pub enum Mark {
 /// Geometry for icon-only rails. A full-height rail starts on the same
 /// optical baseline as Linje Layout's first, captioned button. Compact windows
 /// spend the gaps first and retain a single column of reachable tools.
-pub fn rail(root: &mut egui::Ui, id: &'static str) -> egui::Panel {
-    let ctx = &root.ctx().clone();
+fn rail_style(root: &egui::Ui) -> (egui::Frame, f32) {
     // Keep the original editor width when page layout leaves little room.
     let compact = root.available_rect_before_wrap().width() <= 690.;
     let frame = egui::Frame::new()
-        .fill(ctx.global_style().visuals.panel_fill)
+        .fill(root.visuals().panel_fill)
         .inner_margin(egui::Margin::symmetric(if compact { 4 } else { 5 }, 10));
+    (frame, if compact { 38. } else { 48. })
+}
+
+pub fn rail(root: &mut egui::Ui, id: &'static str) -> egui::Panel {
+    let (frame, width) = rail_style(root);
     egui::Panel::left(id)
-        .exact_size(if compact { 38. } else { 48. })
+        .exact_size(width)
         .resizable(false)
         .show_separator_line(true)
         .frame(frame)
@@ -73,6 +77,22 @@ pub fn editor_rail(root: &mut egui::Ui, id: &'static str) -> egui::Panel {
     } else {
         panel
     }
+}
+
+pub fn resizable_rail<R>(
+    root: &mut egui::Ui,
+    id: &'static str,
+    reserve: f32,
+    draw: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let (frame, min) = rail_style(root);
+    let available = root.available_width();
+    let preferred = if available >= 970. { 150. } else { min };
+    let max = (available * 0.32)
+        .min(208.)
+        .min(available - reserve)
+        .max(min);
+    crate::chrome::Divider::Left.show(root, id, frame, preferred, min..=max, draw)
 }
 
 pub fn group(ui: &egui::Ui) {
@@ -122,15 +142,19 @@ pub fn paint_button(ui: &egui::Ui, response: &egui::Response, icon: Icon, mark: 
         ui.painter().rect_filled(response.rect, 6, background);
     }
     let mut center = response.rect.center();
-    if response.rect.width() > 110. {
+    if response.rect.width() >= 100. {
         center.x = response.rect.left() + 18.;
-        ui.painter().text(
-            center + vec2(20., 0.),
-            egui::Align2::LEFT_CENTER,
-            name,
+        let mut label = egui::text::LayoutJob::simple(
+            name.to_owned(),
             egui::TextStyle::Button.resolve(ui.style()),
             ink,
+            response.rect.width() - 42.,
         );
+        label.wrap.max_rows = 1;
+        label.wrap.break_anywhere = true;
+        let text = ui.painter().layout_job(label);
+        ui.painter()
+            .galley(center + vec2(20., -0.5 * text.size().y), text, ink);
     }
     icon.paint(ui.painter(), center, ink, mark, background);
 }

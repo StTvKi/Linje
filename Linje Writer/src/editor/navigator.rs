@@ -330,14 +330,17 @@ impl Editor {
         } else {
             (available * 0.30).clamp(162., 218.)
         };
-        egui::Panel::left("heading-outline")
-            .exact_size(width)
-            .resizable(false)
-            .frame(
-                egui::Frame::side_top_panel(&ctx.global_style())
-                    .inner_margin(egui::Margin::symmetric(8, 12)),
-            )
-            .show(root, |ui| self.navigator_list(ui));
+        let min = (available * 0.24).clamp(90., 136.);
+        let max = (available * 0.44).min(420.).min(available - 252.).max(min);
+        chrome::Divider::Left.show(
+            root,
+            "heading-outline",
+            egui::Frame::side_top_panel(&ctx.global_style())
+                .inner_margin(egui::Margin::symmetric(8, 12)),
+            width,
+            min..=max,
+            |ui| self.navigator_list(ui),
+        );
     }
 
     fn navigator_list(&mut self, ui: &mut egui::Ui) {
