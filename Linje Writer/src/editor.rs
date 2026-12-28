@@ -1757,7 +1757,9 @@ impl Editor {
         } else {
             None
         };
-        let old_fill = self.tab.document.settings.layout.pagination_balance;
+        let pagination =
+            |layout: &document::PageLayout| (layout.pagination_balance, layout.disable_fine_tuning);
+        let old_fill = pagination(&self.tab.document.settings.layout);
         let (change, export) = page_layout::show(
             root,
             &mut self.tab.document.settings,
@@ -1773,7 +1775,7 @@ impl Editor {
             use page_layout::PageFillFeedback;
             // Consecutive key presses can arrive before the next preview.
             // Never compare against stale text or unrelated layout edits.
-            let compare = old_fill != self.tab.document.settings.layout.pagination_balance
+            let compare = old_fill != pagination(&self.tab.document.settings.layout)
                 && (self.tab.next_layout.is_none()
                     || self.tab.layout_panel.page_fill == PageFillFeedback::Pending);
             self.document_changed(false);

@@ -4052,6 +4052,107 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices() {
+    let sentence = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land.";
+    let prefix = format!(
+        "{}{}",
+        format!("{sentence}\n\n").repeat(15),
+        "Veien følger elva hele veien ned til sjøen.\n\n".repeat(2)
+    );
+    let tail = format!("{sentence} Det er her vi møtes med de andre i bygda før soloppgang.");
+    let source = format!("{prefix}{tail}");
+    let mut doc = Document::from_markdown(&source);
+    let mut cache = PreviewLayout::default();
+    let render = |doc: &Document, cache: &mut PreviewLayout| {
+        let blocks = crate::markdown::parse_shared(&doc.text, None);
+        let fresh = Paper::compose(doc, &blocks, DATE, None, Some("nb"));
+        let warm = cache.compose(doc, &blocks, DATE, None, Some("nb"));
+        assert_eq!(fresh.page_count(), warm.page_count());
+        for page in 1..=fresh.page_count() {
+            assert_eq!(
+                fresh.inspect_layout(page).unwrap(),
+                warm.inspect_layout(page).unwrap()
+            );
+        }
+        warm
+    };
+    let original = doc.current_source().unwrap();
+    let auto = render(&doc, &mut cache);
+    assert_eq!(auto.page_count(), 1);
+    assert_eq!(doc.current_source().unwrap(), original);
+    assert!(!doc.dirty());
+    assert!(crate::native::pdf_page_text(&auto.pdf().unwrap(), 0).contains("soloppgang"));
+    doc.settings.layout.disable_fine_tuning = true;
+    assert_eq!(render(&doc, &mut cache).page_count(), 2);
+    doc.settings.layout.disable_fine_tuning = false;
+    for choice in ["0", "-0.1", "-0.2"] {
+        doc.text = format!("{prefix}<!-- linje:tracking {choice}% -->\n\n{tail}");
+        let fixed = render(&doc, &mut cache);
+        if choice == "-0.2" {
+            assert!(fixed.preview(0, false, 720).pixels() == auto.preview(0, false, 720).pixels());
+        } else {
+            assert_eq!(fixed.page_count(), 2);
+        }
+    }
+    doc.text = source.replace(" i bygda", "");
+    let shorter = render(&doc, &mut cache);
+    assert_eq!(shorter.page_count(), 1);
+    doc.settings.layout.disable_fine_tuning = true;
+    assert_eq!(
+        shorter.inspect_layout(1).unwrap(),
+        render(&doc, &mut cache).inspect_layout(1).unwrap()
+    );
+    doc.settings.layout.disable_fine_tuning = false;
+    doc.text = source;
+    assert_eq!(
+        auto.inspect_layout(1).unwrap(),
+        render(&doc, &mut cache).inspect_layout(1).unwrap()
+    );
+}
+
+#[test]
+fn fine_tuning_only_borrows_a_fraction_of_default_vertical_space() {
+    // Place the last line a tenth of a point below the available area.
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    let n = 27;
+    let source = "One line.\n\n".repeat(n);
+    let needed = n as f64 * (line + gap) - gap;
+    settings.layout.bottom = Some(g.height - g.top - needed + 0.1);
+    let mut fixed = settings.clone();
+    fixed.layout.disable_fine_tuning = true;
+    assert_eq!(compose(&source, fixed).page_count(), 2);
+    assert_eq!(compose(&source, settings.clone()).page_count(), 1);
+    let mut custom = settings.clone();
+    custom.layout.paragraph_gap = Some(gap);
+    assert_eq!(compose(&source, custom).page_count(), 2);
+    settings.layout.bottom = Some(g.height - g.top - needed + gap * 0.04);
+    assert_eq!(compose(&source, settings).page_count(), 2);
+}
+
+#[test]
+fn fine_tuning_respects_explicit_breaks_and_manual_paragraphs() {
+    let text = format!(
+        "<!-- linje:tracking 0% -->\n\n{}\n\n<!-- linje:pagebreak -->\n\n# Second\n\nFinal.",
+        "A short phrase. ".repeat(38)
+    );
+    let mut settings = Settings::default();
+    settings.layout.body_tracking = 10;
+    let normal = compose(&text, settings.clone());
+    settings.layout.disable_fine_tuning = true;
+    let fixed = compose(&text, settings);
+    assert_eq!(normal.page_count(), 2);
+    for i in 1..=2 {
+        assert_eq!(
+            normal.inspect_layout(i).unwrap(),
+            fixed.inspect_layout(i).unwrap()
+        );
+    }
+}
+
 #[test]
 fn local_tracking_affects_only_the_marked_paragraph_or_heading() {
     let text = "<!-- linje:tracking 10% -->\n\n# Heading\n\n# Heading\n\nSample text\n\n<!-- linje:tracking -1% -->\n\nSample text\n\n<!-- linje:tracking 0% -->\n\nSample text\n\nSample text";

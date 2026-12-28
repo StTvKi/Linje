@@ -1,6 +1,7 @@
 mod blocks;
 mod diagram;
 pub mod directory;
+mod fine;
 #[cfg(any(windows, test))]
 mod font_engine;
 mod formula;
@@ -1040,6 +1041,11 @@ impl Paper {
             // Measure, place and balance against the same pixels. The next
             // composition checks each file's full revision again.
             let local_images = Rc::default();
+            // Publishing has no preview cache. Reuse the same bounded line
+            // cache for any trial and discard it when this composition ends.
+            let transient = Rc::default();
+            let paragraphs =
+                paragraphs.or((!settings.layout.disable_fine_tuning).then_some(&transient));
             notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
                 let composer = || {
                     let mut composer = Composer::new(settings, remote_images, language);
@@ -1050,34 +1056,7 @@ impl Paper {
                     composer.local_images = Rc::clone(&local_images);
                     composer
                 };
-                let (paper, original) = composer().compose(blocks, &title, date);
-                let mut limits: Vec<_> = original.iter().map(ColumnEnd::limit).collect();
-                let balance = |limits: &[_]| {
-                    let (candidate, columns) =
-                        composer().layout(blocks, &title, date, limits, &original)?;
-                    (candidate.page_count() <= paper.page_count()
-                        && columns.len() == original.len()
-                        && original.iter().zip(columns).any(|(old, new)| {
-                            new.right > 0.0 && new.difference() < old.difference() - 0.01
-                        }))
-                    .then_some(candidate)
-                };
-                // Try all eligible bands together. If that changes later page
-                // breaks for the worse, retain the independent final-page pass.
-                if limits.iter().any(Option::is_some) {
-                    if let Some(balanced) = balance(&limits) {
-                        return balanced;
-                    }
-                    if let Some((Some(_), earlier)) = limits.split_last_mut()
-                        && earlier.iter().any(Option::is_some)
-                    {
-                        earlier.fill(None);
-                        if let Some(balanced) = balance(&limits) {
-                            return balanced;
-                        }
-                    }
-                }
-                paper
+                fine::compose(composer, blocks, &title, date)
             })
         });
         let mut paper = paper;
@@ -1549,6 +1528,8 @@ struct PreparedList {
 type LocalImages = std::cell::RefCell<HashMap<std::path::PathBuf, Option<CGImage>>>;
 
 struct Composer<'a> {
+    tuning: Rc<fine::Plan>,
+    shortfall: Option<f64>,
     table_index: usize,
     prepared_list: Option<PreparedList>,
     geometry: Geometry,
@@ -1609,6 +1590,8 @@ impl<'a> Composer<'a> {
         typesetter.digits = Digits::Proportional;
         typesetter.formula_height = Some((geometry.bottom - geometry.top) * 0.70);
         Self {
+            tuning: Rc::default(),
+            shortfall: None,
             geometry,
             style,
             columns,
@@ -1649,9 +1632,49 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn compose(self, blocks: &'a [Block], filename: &str, date: &str) -> (Paper, Vec<ColumnEnd>) {
+    fn compose(
+        self,
+        blocks: &'a [Block],
+        filename: &str,
+        date: &str,
+    ) -> (Paper, Vec<ColumnEnd>, fine::Trace) {
         self.layout(blocks, filename, date, &[], &[])
             .expect("the initial layout has no balance constraints")
+    }
+
+    fn balanced(
+        make: impl Fn() -> Self,
+        blocks: &'a [Block],
+        title: &str,
+        date: &str,
+    ) -> (Paper, Vec<ColumnEnd>, fine::Trace) {
+        let (paper, original, trace) = make().compose(blocks, title, date);
+        let mut limits: Vec<_> = original.iter().map(ColumnEnd::limit).collect();
+        let balance = |limits: &[_]| {
+            let (candidate, columns, trace) =
+                make().layout(blocks, title, date, limits, &original)?;
+            (candidate.page_count() <= paper.page_count()
+                && columns.len() == original.len()
+                && original.iter().zip(&columns).any(|(old, new)| {
+                    new.right > 0.0 && new.difference() < old.difference() - 0.01
+                }))
+            .then_some((candidate, columns, trace))
+        };
+        // If earlier bands regress, try just the final band.
+        if limits.iter().any(Option::is_some) {
+            if let Some(balanced) = balance(&limits) {
+                return balanced;
+            }
+            if let Some((Some(_), earlier)) = limits.split_last_mut()
+                && earlier.iter().any(Option::is_some)
+            {
+                earlier.fill(None);
+                if let Some(balanced) = balance(&limits) {
+                    return balanced;
+                }
+            }
+        }
+        (paper, original, trace)
     }
 
     fn front_matter(
@@ -1775,7 +1798,8 @@ impl<'a> Composer<'a> {
         date: &str,
         limits: &[Option<(usize, f64)>],
         original: &[ColumnEnd],
-    ) -> Option<(Paper, Vec<ColumnEnd>)> {
+    ) -> Option<(Paper, Vec<ColumnEnd>, fine::Trace)> {
+        let mut trace = fine::Trace::default();
         self.align_tables(blocks);
         let mut endings = Vec::new();
         // Once a band regresses, no subsequent content can repair it.
@@ -1887,7 +1911,13 @@ impl<'a> Composer<'a> {
                 self.start_wide_band();
                 wide_end = Some(end);
             }
+            let before = (!self.notebook && !self.settings.layout.disable_fine_tuning)
+                .then(|| fine::Start::capture(&self));
+            self.shortfall = None;
             self.layout_block(blocks, index, &mut headings, &mut flow);
+            if let Some(before) = before {
+                trace.record(&self, before, index, block);
+            }
         }
         if wide_end.is_some() && self.notes.ends_at(blocks.len()) {
             self.end_wide_band();
@@ -1932,6 +1962,7 @@ impl<'a> Composer<'a> {
         Some((
             self.finish_document(title, &headings, generated_pages, filename, date),
             endings,
+            trace,
         ))
     }
 
@@ -2268,10 +2299,12 @@ impl<'a> Composer<'a> {
             .rev()
             .find(|block| !matches!(block.kind, BlockKind::Footnote(_)))
         {
-            Some(Block {
-                kind: BlockKind::Heading(level),
-                ..
-            }) => self.style.headings[*level - 1].after,
+            Some(
+                block @ Block {
+                    kind: BlockKind::Heading(level),
+                    ..
+                },
+            ) => self.heading_metrics(block, *level).after,
             Some(block) if matches!(block.kind, BlockKind::Text) => {
                 self.prose_gap(block).max(self.block_gap(block))
             }
@@ -2458,13 +2491,24 @@ impl<'a> Composer<'a> {
         } else if block.quote_depth > 0 {
             self.paragraph_gap + self.style.quote_after
         } else {
-            self.paragraph_gap
+            self.paragraph_gap * self.tuning.gap_scale(block)
         }
+    }
+
+    fn heading_metrics(&self, block: &Block, level: usize) -> crate::document_style::Heading {
+        let mut metrics = self.style.headings[level - 1];
+        let scale = self.tuning.gap_scale(block);
+        metrics.before *= scale;
+        metrics.after *= scale;
+        metrics
     }
 
     fn tracking(&self, previous: &[Block], block: &Block) -> i16 {
         if let Some(value) = block.tracking.and_then(|t| t.value) {
             return value;
+        }
+        if let Some(t) = self.tuning.tracking(block) {
+            return t;
         }
         let spacing = self.settings.layout.body_spacing();
         if spacing != 0 && block.is_body_text(previous) {
@@ -2622,7 +2666,7 @@ impl<'a> Composer<'a> {
             let block = &body[index];
             sum += match block.kind {
                 BlockKind::Heading(level @ 3..=6) => {
-                    let metrics = self.style.headings[level - 1];
+                    let metrics = self.heading_metrics(block, level);
                     let width = self.flow_width() - self.inset(block);
                     let lines = self.heading_lines(block, metrics, width).lines;
                     metrics.before
@@ -3016,7 +3060,7 @@ impl<'a> Composer<'a> {
                 BlockKind::Footnote(_) => continue,
                 BlockKind::PageBreak | BlockKind::Contents { .. } | BlockKind::Title(_) => break,
                 BlockKind::Heading(level) => {
-                    let metrics = self.style.headings[level - 1];
+                    let metrics = self.heading_metrics(block, level);
                     let lines = self.heading_lines(block, metrics, width).lines;
                     total += (metrics.before - previous_gap).max(0.0)
                         + self.measured_opening(&lines, metrics.line, lines.len())
@@ -3344,6 +3388,8 @@ impl<'a> Composer<'a> {
         let mut moved = false;
         while self.y + height > self.body_bottom() {
             if self.y > self.flow_top() {
+                let missing = self.y + height - self.body_bottom();
+                self.shortfall.get_or_insert(missing);
                 self.advance_flow_for(height);
             } else if self.body_bottom() < self.note_top() && self.y + height <= self.note_top() {
                 // An intact group at the top outranks optional column balancing.

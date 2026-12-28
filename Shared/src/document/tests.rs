@@ -704,6 +704,7 @@ fn writer_adjustments_round_trip_negative_values_and_reset_independently() {
     let source = "<!-- linje:document\n{\"layout\":{\"top\":50,\"future\":-5},\"custom\":\"a--b\"}\n-->\n\n# Blåbær";
     let mut doc = Document::from_markdown(source);
     doc.settings.layout.pagination_balance = -2;
+    doc.settings.layout.disable_fine_tuning = true;
     doc.settings.layout.body_tracking = -10;
     doc.settings.layout.heading_tracking = 45;
     let encoded = doc.current_source().unwrap();
@@ -715,7 +716,9 @@ fn writer_adjustments_round_trip_negative_values_and_reset_independently() {
     reopened.settings.layout.body_tracking = 0;
     reopened.settings.layout.heading_tracking = 0;
     reopened.settings.layout.pagination_balance = 0;
+    reopened.settings.layout.disable_fine_tuning = false;
     let reset = reopened.current_source().unwrap();
+    assert!(!reset.contains("disable_fine_tuning"));
     assert!(!reset.contains("tracking") && !reset.contains("pagination_balance"));
     assert_eq!(
         Document::from_markdown(&reset)

@@ -144,6 +144,32 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
 }
 
 #[test]
+fn fine_tuning_toggle_is_a_single_layout_edit() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Et avsnitt.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.show_page_layout(&ctx, true);
+    click_tool(&mut editor, &ctx, "Advanced Settings");
+    click_tool(&mut editor, &ctx, "Pagination");
+    assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
+    click_tool(&mut editor, &ctx, "Automatic fine-tuning");
+    assert!(editor.tab.document.settings.layout.disable_fine_tuning);
+    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.document.settings.layout.pagination_balance, 0);
+    assert_eq!(
+        editor.tab.layout_panel.page_fill,
+        page_layout::PageFillFeedback::Pending
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
+    assert_eq!(editor.tab.document.current_source().unwrap(), source);
+}
+
+#[test]
 fn page_fill_reports_real_break_changes_in_split_and_source_view() {
     use egui::accesskit::{Action, ActionData, ActionRequest, Role, TreeId};
     use page_layout::PageFillFeedback::{Changed, Idle, Pending};

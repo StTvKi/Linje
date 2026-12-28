@@ -268,6 +268,43 @@ fn unmanaged_book_checks_its_local_image_before_export() {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn fine_tuning_recalculates_chapters_with_the_book_setting() {
+    let root = Folder::new("Automatic spacing");
+    let tail = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let file = root.put("B.md", tail);
+    for disabled in [false, true] {
+        root.put("A.md",&format!("<!-- linje:document\n{{\"layout\":{{\"disable_fine_tuning\":{disabled}}}}}\n-->\n\n# Introduction"));
+        let sources = root
+            .scan()
+            .entries
+            .into_iter()
+            .map(|e| e.source)
+            .collect::<Vec<_>>();
+        let single = Preview::load(&sources[1], "Today").unwrap();
+        let book = publish::Export::default()
+            .book(&sources, "Today", |_| true)
+            .unwrap();
+        for (preview, lines) in [(single, 2), (book, if disabled { 3 } else { 2 })] {
+            let layout = preview
+                .paper
+                .inspect_layout(preview.paper.page_count())
+                .unwrap();
+            assert_eq!(
+                layout["elements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|item| item["kind"] == "text" && item["source_offset"].is_number())
+                    .count(),
+                lines
+            );
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), tail);
+    }
+}
+
 #[test]
 fn local_tracking_survives_individual_and_combined_layout() {
     let root = Folder::new("Chapter spacing");

@@ -166,7 +166,7 @@ impl<'a> Composer<'a> {
         let level = heading.level;
         let block = &blocks[index];
         debug_assert_eq!(heading.block, index);
-        let metrics = self.style.headings[level - 1];
+        let metrics = self.heading_metrics(block, level);
         let HeadingLines {
             mut lines,
             label,

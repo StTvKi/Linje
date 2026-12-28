@@ -8,7 +8,7 @@ Organize documents and publish them as a book.
 
 Open the project folder, including its hidden project file. New projects use `.linje-binder.md`. Binder opens and updates an existing `.linje-studio.md` in place. Keep only one project file per folder. Older `.tall` and `.folio` inserts can stay where they are.
 
-This development build preserves Writer’s page fill and letter spacing adjustments. A combined PDF uses the first chapter’s document settings. Each chapter keeps its local paragraph and heading spacing overrides.
+This development build preserves Writer’s page fill and letter spacing adjustments. A combined PDF uses the first chapter’s document settings. Binder recalculates automatic spacing for the book. Each chapter keeps its local paragraph and heading spacing overrides.
 
 ## Build and open
 

@@ -157,6 +157,25 @@ impl Controls {
                 ),
             }
         }
+        ui.separator();
+        let mut automatic = !layout.disable_fine_tuning;
+        if ui
+            .checkbox(
+                &mut automatic,
+                tr("Automatic fine-tuning", "Automatisk finjustering"),
+            )
+            .changed()
+        {
+            layout.disable_fine_tuning = !automatic;
+            changed = true;
+        }
+        help(
+            ui,
+            tr(
+                "Makes small spacing adjustments for better line and page breaks. Your manual settings take priority.",
+                "Finjusterer avstanden ved behov for bedre linje- og sideskift. Manuelle valg har forrang.",
+            ),
+        );
         changed
     }
 

@@ -1,0 +1,397 @@
+//! Try one bounded set of small changes against a fully laid out document.
+//! The plan belongs to one immutable slice in one note-numbering pass. Block
+//! addresses distinguish repeated text and identical offsets in Binder chapters.
+use super::*;
+use crate::document::DocumentStyle;
+
+/// Both layouts use the same note plan, image snapshot and column balancing.
+/// Never reuse a decision when the text or its surroundings change.
+pub(super) fn compose<'a>(
+    make: impl Fn() -> Composer<'a>,
+    blocks: &'a [Block],
+    title: &str,
+    date: &str,
+) -> Paper {
+    let (paper, columns, trace) = Composer::balanced(&make, blocks, title, date);
+    if trace.0.is_empty() {
+        return paper;
+    }
+    let mut probe = make();
+    let plan = trace.propose(&mut probe, blocks);
+    if plan.is_empty() {
+        return paper;
+    }
+    let plan = Rc::new(plan);
+    let (trial, bands, result) = Composer::balanced(
+        || {
+            let mut c = make();
+            c.tuning = Rc::clone(&plan);
+            c
+        },
+        blocks,
+        title,
+        date,
+    );
+    if trial.page_count() <= paper.page_count()
+        && bands.len() == columns.len()
+        && bands
+            .iter()
+            .zip(&columns)
+            .all(|(new, old)| new.difference() <= old.difference() + 0.01)
+        && trace.accepts(
+            &result,
+            trial.page_count() < paper.page_count(),
+            probe.body_line,
+        )
+    {
+        trial
+    } else {
+        paper
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Plan {
+    tracking: HashMap<*const Block, i16>,
+    gaps: HashMap<*const Block, f64>,
+}
+
+impl Plan {
+    fn is_empty(&self) -> bool {
+        self.tracking.is_empty() && self.gaps.is_empty()
+    }
+    pub(super) fn tracking(&self, block: &Block) -> Option<i16> {
+        self.tracking.get(&std::ptr::from_ref(block)).copied()
+    }
+    pub(super) fn gap_scale(&self, block: &Block) -> f64 {
+        self.gaps
+            .get(&std::ptr::from_ref(block))
+            .copied()
+            .unwrap_or(1.)
+    }
+}
+
+pub(super) struct Start {
+    flow: (usize, bool),
+    marks: usize,
+    remaining: f64,
+    width: f64,
+}
+
+impl Start {
+    pub(super) fn capture(c: &Composer<'_>) -> Self {
+        Self {
+            flow: c.flow_index(),
+            marks: c.pages.last().unwrap().0.len(),
+            remaining: c.body_bottom() - c.y,
+            width: c.reading_width(c.flow_width()),
+        }
+    }
+}
+
+struct Placement {
+    index: usize,
+    page: usize,
+    width: f64,
+    lines: usize,
+    last: f64,
+    hyphens: usize,
+    split: bool,
+    gap: Option<f64>,
+    shortfall: Option<f64>,
+}
+
+impl Placement {
+    fn short_end(&self) -> bool {
+        self.lines >= 2 && self.last <= 0.15 * self.width
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Trace(Vec<Placement>);
+
+fn adjustable(block: &Block) -> bool {
+    block.tracking.is_some_and(|t| t.value.is_none())
+        && matches!(block.kind, BlockKind::Text)
+        && block.spans.len() <= 16
+        && block.spans.iter().map(|s| s.text.len()).sum::<usize>() <= 8192
+        && block.spans.iter().all(|s| {
+            s.footnote.is_none()
+                && s.math.is_none()
+                && !s.code
+                && s.image.is_none()
+                && s.script == 0
+                && !s.text.contains(['\r', '\n'])
+        })
+}
+
+impl Trace {
+    pub(super) fn record(&mut self, c: &Composer<'_>, start: Start, index: usize, block: &Block) {
+        let end = c.flow_index();
+        let moved = end != start.flow && !matches!(block.kind, BlockKind::PageBreak);
+        let mut placement = Placement {
+            index,
+            page: end.0,
+            width: start.width,
+            lines: 0,
+            last: 0.,
+            hyphens: 0,
+            split: false,
+            gap: moved.then_some(start.remaining.max(0.)),
+            shortfall: c.shortfall,
+        };
+        let measure = adjustable(block);
+        if measure || moved {
+            for (n, page) in c.pages[start.flow.0 - 1..].iter().enumerate() {
+                for mark in page.0.iter().skip(if n == 0 { start.marks } else { 0 }) {
+                    if let Mark::Text {
+                        line,
+                        ink: Ink::Body | Ink::Accent,
+                        x,
+                        ..
+                    } = mark
+                    {
+                        if measure {
+                            placement.lines += 1;
+                            placement.last = line.width;
+                            placement.hyphens += usize::from(line.ends_with_hyphen());
+                        }
+                        if moved && n == 0 && (end.0 > start.flow.0 || *x < c.geometry.width * 0.5)
+                        {
+                            placement.split = true;
+                        }
+                    }
+                }
+            }
+            if placement.split {
+                // The part of the paragraph on the first page filled the gap.
+                placement.gap = None;
+            }
+        }
+        self.0.push(placement);
+    }
+
+    fn propose(&self, c: &mut Composer<'_>, blocks: &[Block]) -> Plan {
+        let mut plan = Plan::default();
+        let layout = &c.settings.layout;
+        let balance = layout.balance();
+        let limit = match c.settings.style_id() {
+            DocumentStyle::Literary => 2,
+            DocumentStyle::Technical | DocumentStyle::Corporate => 4,
+            _ => 3,
+        };
+        let limit = (limit + balance).clamp(1, 4);
+        let mut page = 0;
+        let mut tried = 0;
+        let mut chosen = false;
+        // Prefer the end of a page. Bound the number of native shaping calls
+        // independently of the number of short paragraphs on a page.
+        for (i, row) in self.0.iter().enumerate().rev() {
+            if page != row.page {
+                page = row.page;
+                tried = 0;
+                chosen = false;
+            }
+            if chosen {
+                continue;
+            }
+            let b = &blocks[row.index];
+            if let Some(missing) = row.shortfall
+                && missing <= 2.0
+                && row.gap.is_some()
+                && self.tighten_gap(i, c, blocks, missing, &mut plan)
+            {
+                chosen = true;
+                continue;
+            }
+            if tried >= 3 || !(2..=12).contains(&row.lines) || row.last > row.width * 0.30 {
+                continue;
+            }
+            let near_break = row.split
+                || row.gap.is_some()
+                || self.0[i + 1..]
+                    .iter()
+                    .take(3)
+                    .take_while(|r| !matches!(blocks[r.index].kind, BlockKind::PageBreak))
+                    .any(|r| r.gap.is_some() || r.split);
+            if !row.short_end() && !near_break {
+                continue;
+            }
+            tried += 1;
+            let base = layout.body_spacing();
+            let indent = paragraph_indent(c.style, c.body_size, &blocks[..row.index], b)
+                .min(row.width * 0.15);
+            let mut wider = None;
+            // Compare actual wrapping. A tiny change can move a whole word,
+            // and different fonts do not respond monotonically to tracking.
+            for amount in 1..=limit {
+                for delta in [-amount, amount] {
+                    if delta > 0 && (amount > 2 || !row.short_end()) {
+                        continue;
+                    }
+                    let value = base + delta;
+                    if !crate::document::PageLayout::BODY_TRACKING.contains(&value) {
+                        continue;
+                    }
+                    let lines = c.typesetter.prose_lines(
+                        &b.spans,
+                        c.body_face,
+                        c.body_size,
+                        row.width,
+                        indent,
+                        value,
+                    );
+                    let Some(last) = lines.last() else {
+                        continue;
+                    };
+                    if lines.iter().any(|l| l.width + l.inset > row.width + 0.1)
+                        || lines.iter().filter(|l| l.ends_with_hyphen()).count() > row.hyphens
+                    {
+                        continue;
+                    }
+                    if lines.len() + 1 == row.lines && last.width >= 0.35 * row.width {
+                        plan.tracking.insert(b, value);
+                        chosen = true;
+                        break;
+                    }
+                    if lines.len() == row.lines
+                        && row.short_end()
+                        && last.width >= 0.25 * row.width
+                        && lines[..lines.len() - 1]
+                            .iter()
+                            .all(|line| line.width >= 0.7 * row.width)
+                    {
+                        wider.get_or_insert(value);
+                    }
+                }
+                if chosen || (!near_break && wider.is_some()) {
+                    break;
+                }
+            }
+            if !chosen && let Some(value) = wider {
+                plan.tracking.insert(b, value);
+                chosen = true;
+            }
+        }
+        plan
+    }
+
+    // A fractional overflow can sometimes be recovered entirely from the
+    // default gap. Never change a user-set measurement or line height.
+    fn tighten_gap(
+        &self,
+        i: usize,
+        c: &Composer<'_>,
+        blocks: &[Block],
+        missing: f64,
+        plan: &mut Plan,
+    ) -> bool {
+        let row = &self.0[i];
+        let block = &blocks[row.index];
+        let (target, gap, fraction) = if let BlockKind::Heading(level) = block.kind {
+            if block.tracking.is_none_or(|t| t.value.is_some()) {
+                return false;
+            }
+            let metrics = c.style.headings[level - 1];
+            let gap = c.preceding_gap(&blocks[..row.index]);
+            let before = if gap < 0.96 * metrics.before {
+                metrics.before
+            } else {
+                0.
+            };
+            (block, before + metrics.after, 0.04)
+        } else if i > 0
+            && self.0[i - 1].index + 1 == row.index
+            && c.settings.layout.paragraph_gap.is_none()
+            && adjustable(&blocks[row.index - 1])
+            && adjustable(block)
+        {
+            (&blocks[row.index - 1], c.paragraph_gap, 0.03)
+        } else {
+            return false;
+        };
+        if missing + 0.001 > fraction * gap {
+            return false;
+        }
+        plan.gaps.insert(target, 1. - (missing + 0.001) / gap);
+        true
+    }
+
+    fn accepts(&self, trial: &Trace, fewer_pages: bool, line: f64) -> bool {
+        if self.0.len() != trial.0.len() {
+            return false;
+        }
+        let mut better = fewer_pages;
+        // Ignore small differences at otherwise full page bottoms. Penalize
+        // conspicuous holes in line units and veto a substantially worse break
+        // even if another chapter improves by a larger amount.
+        let penalty = |gap: Option<f64>| (gap.unwrap_or_default() / line - 3.).max(0.).powi(2);
+        let mut old_gaps = 0.;
+        let mut new_gaps = 0.;
+        let mut old_worst: f64 = 0.;
+        let mut new_worst: f64 = 0.;
+        for (a, b) in self.0.iter().zip(&trial.0) {
+            if a.index != b.index
+                || b.page > a.page
+                || (b.split && !a.split)
+                || (b.short_end() && !a.short_end())
+                || b.hyphens > a.hyphens
+            {
+                return false;
+            }
+            better |= a.short_end() && !b.short_end() || a.split && !b.split;
+            old_gaps += penalty(a.gap);
+            new_gaps += penalty(b.gap);
+            old_worst = old_worst.max(a.gap.unwrap_or_default());
+            new_worst = new_worst.max(b.gap.unwrap_or_default());
+        }
+        new_worst <= old_worst + line
+            && new_gaps <= old_gaps + 1.
+            && (better || old_gaps - new_gaps > 4.)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fine_tuning_rejects_worse_following_breaks_and_insignificant_gains() {
+        let pair = |split, gap| {
+            Trace(vec![
+                Placement {
+                    index: 0,
+                    page: 1,
+                    width: 300.,
+                    lines: 3,
+                    last: 20.,
+                    hyphens: 0,
+                    split: false,
+                    gap: None,
+                    shortfall: None,
+                },
+                Placement {
+                    index: 1,
+                    page: 2,
+                    width: 300.,
+                    lines: 5,
+                    last: 105.,
+                    hyphens: 0,
+                    split,
+                    gap: Some(gap),
+                    shortfall: None,
+                },
+            ])
+        };
+        let base = pair(false, 55.);
+        let mut trial = pair(false, 54.);
+        assert!(!base.accepts(&trial, false, 15.));
+        trial.0[0].last = 90.;
+        assert!(base.accepts(&trial, false, 15.));
+        trial.0[1].split = true;
+        assert!(!base.accepts(&trial, false, 15.));
+        trial.0[1].split = false;
+        trial.0[1].gap = Some(120.);
+        assert!(!base.accepts(&trial, false, 15.));
+    }
+}

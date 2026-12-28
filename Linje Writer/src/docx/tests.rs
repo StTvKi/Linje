@@ -1421,6 +1421,19 @@ fn docx_final_table_ends_in_an_editable_paragraph_even_with_trailing_notes() {
 }
 
 #[test]
+fn fine_tuning_keeps_word_typography_independent() {
+    let mut doc = Document::from_markdown(
+        "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.",
+    );
+    let auto = export(&doc, None).unwrap();
+    doc.settings.layout.disable_fine_tuning = true;
+    let fixed = export(&doc, None).unwrap();
+    for part in ["word/document.xml", "word/styles.xml"] {
+        assert_eq!(xml_part(&auto, part), xml_part(&fixed, part));
+    }
+}
+
+#[test]
 fn docx_local_tracking_overrides_the_style_except_in_code() {
     let mut doc = Document::from_markdown(
         "<!-- linje:tracking 10% -->\n\n# Plan\n\n<!-- linje:tracking -1% -->\n\nText **bold** \u{60}code\u{60}\n\n<!-- linje:tracking 0% -->\n\nDefault\n\nAfter",

@@ -312,6 +312,7 @@ impl Changes {
                 landscape: settings.layout.landscape,
                 // These Writer choices are not part of Binder's measurement controls.
                 pagination_balance: settings.layout.pagination_balance,
+                disable_fine_tuning: settings.layout.disable_fine_tuning,
                 body_tracking: settings.layout.body_tracking,
                 heading_tracking: settings.layout.heading_tracking,
                 ..measures.clone()
