@@ -65,10 +65,10 @@ fn snapshot(file: &File) -> io::Result<Revision> {
 
 pub fn image_revision(path: &Path) -> io::Result<Revision> {
     // Size and modification time alone do not identify edited image pixels.
-    if path.metadata()?.len() > 32 * 1024 * 1024 {
+    if path.metadata()?.len() > 128 * 1024 * 1024 {
         return Err(io::Error::other(tr(
-            "Image exceeds 32 MB.",
-            "Bildet er større enn 32 MB.",
+            "Image file exceeds 128 MiB.",
+            "Bildefilen er større enn 128 MiB.",
         )));
     }
     revision(path)

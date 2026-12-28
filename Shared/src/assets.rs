@@ -12,14 +12,19 @@ pub type Bitmap = Arc<image::RgbaImage>;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 
 use crate::file_io::{self, Revision};
+use crate::locale::{pick as tr, tr_format};
 
 const CACHE_BYTES: usize = 64 * 1024 * 1024;
-const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+// Local Markdown images can use a larger transient decode buffer. Only the
+// reduced pixels enter the cache, preview and exports.
+const LOCAL_BYTES: u64 = 256 * 1024 * 1024;
+const LOCAL_EDGE: u32 = 16384;
+const OUTPUT_EDGE: u32 = 4096;
 
 struct CachedImage {
     path: PathBuf,
     revision: Revision,
-    image: Option<Bitmap>,
+    image: Result<LocalImage, String>,
     bytes: usize,
 }
 
@@ -40,20 +45,48 @@ pub trait RemoteImages {
 }
 
 pub fn read_image<R: std::io::BufRead + std::io::Seek>(
-    mut reader: ImageReader<R>,
+    reader: ImageReader<R>,
 ) -> Option<DynamicImage> {
+    // Keep the original stricter budget for downloads and PDF previews.
+    decode(reader, 8192, CACHE_BYTES as u64).ok()
+}
+
+fn decode<R: std::io::BufRead + std::io::Seek>(
+    mut reader: ImageReader<R>,
+    edge: u32,
+    bytes: u64,
+) -> Result<DynamicImage, String> {
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(CACHE_BYTES as u64);
+    limits.max_image_width = Some(edge);
+    limits.max_image_height = Some(edge);
+    limits.max_alloc = Some(bytes);
     reader.limits(limits);
-    let decoder = reader.into_decoder().ok()?;
+    let too_large = || {
+        let mib = bytes / (1024 * 1024);
+        tr_format!(
+            "Image exceeds the decode limit ({edge} px per side or {mib} MiB). Reduce its dimensions.",
+            "Bildet overskrider grensen på {edge} piksler per side eller {mib} MiB dekodet. Reduser størrelsen."
+        )
+    };
+    let problem = |error| match error {
+        image::ImageError::Limits(_) => too_large(),
+        image::ImageError::Unsupported(_) => tr(
+            "Unsupported image format. Use PNG, JPEG or WebP.",
+            "Ustøttet bildeformat. Bruk PNG, JPEG eller WebP.",
+        )
+        .to_owned(),
+        _ => tr(
+            "Cannot decode the image. Check for a damaged or incomplete file.",
+            "Kan ikke lese bildet. Sjekk om filen er skadet eller ufullstendig.",
+        )
+        .to_owned(),
+    };
+    let decoder = reader.into_decoder().map_err(problem)?;
     let (width, height) = decoder.dimensions();
-    let pixels = u64::from(width) * u64::from(height);
-    if pixels * 4 > CACHE_BYTES as u64 || decoder.total_bytes() > CACHE_BYTES as u64 {
-        return None;
+    if u64::from(width) * u64::from(height) > bytes / 4 || decoder.total_bytes() > bytes {
+        return Err(too_large());
     }
-    DynamicImage::from_decoder(decoder).ok()
+    DynamicImage::from_decoder(decoder).map_err(problem)
 }
 
 #[cfg(target_os = "macos")]
@@ -85,10 +118,41 @@ pub fn graphics_image(image: DynamicImage) -> Bitmap {
     Arc::new(image.into_rgba8())
 }
 
+#[derive(Clone)]
+pub struct LocalImage {
+    pub bitmap: Bitmap,
+    pub original_size: [u32; 2],
+    pub revision: Revision,
+}
+
+impl LocalImage {
+    pub fn size(&self) -> [u32; 2] {
+        #[cfg(target_os = "macos")]
+        return [self.bitmap.width() as u32, self.bitmap.height() as u32];
+        #[cfg(windows)]
+        return [self.bitmap.width(), self.bitmap.height()];
+    }
+}
+
 pub fn local_image(path: &Path) -> Option<Bitmap> {
-    crate::mcp::check_asset(path).ok()?;
-    let path = path.canonicalize().ok()?;
-    let revision = file_io::image_revision(&path).ok()?;
+    load_local_image(path).ok().map(|image| image.bitmap)
+}
+
+pub fn load_local_image(path: &Path) -> Result<LocalImage, String> {
+    let problem = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::NotFound => {
+            tr("Image file not found.", "Finner ikke bildefilen.").to_owned()
+        }
+        std::io::ErrorKind::PermissionDenied => tr(
+            "Permission denied reading image.",
+            "Mangler lesetilgang til bildet.",
+        )
+        .to_owned(),
+        _ => error.to_string(),
+    };
+    crate::mcp::check_asset(path).map_err(problem)?;
+    let path = path.canonicalize().map_err(problem)?;
+    let revision = file_io::image_revision(&path).map_err(problem)?;
     LOCAL.with_borrow_mut(|cache| {
         if let Some(index) = cache
             .iter()
@@ -99,23 +163,28 @@ pub fn local_image(path: &Path) -> Option<Bitmap> {
             cache.push_front(entry);
             return image;
         }
-        let image = (path.metadata().ok()?.len() <= MAX_FILE_BYTES)
-            .then(|| {
-                ImageReader::open(&path)
-                    .ok()?
-                    .with_guessed_format()
-                    .ok()
-                    .and_then(read_image)
+        let image = (|| {
+            let reader = ImageReader::new(std::io::BufReader::new(
+                file_io::open_regular(&path).map_err(problem)?,
+            ))
+            .with_guessed_format()
+            .map_err(problem)?;
+            let decoded = decode(reader, LOCAL_EDGE, LOCAL_BYTES)?;
+            let original_size = [decoded.width(), decoded.height()];
+            let scaled = if decoded.width().max(decoded.height()) > OUTPUT_EDGE {
+                decoded.thumbnail(OUTPUT_EDGE, OUTPUT_EDGE)
+            } else {
+                decoded
+            };
+            Ok(LocalImage {
+                bitmap: graphics_image(scaled),
+                original_size,
+                revision: revision.clone(),
             })
-            .flatten()
-            .map(graphics_image);
-        #[cfg(target_os = "macos")]
-        let bytes = image
-            .as_ref()
-            .map_or(0, |image| image.width() * image.height() * 4);
-        #[cfg(windows)]
-        let bytes = image.as_ref().map_or(0, |image| {
-            image.width() as usize * image.height() as usize * 4
+        })();
+        let bytes = image.as_ref().map_or(0, |im| {
+            let [w, h] = im.size();
+            w as usize * h as usize * 4
         });
         let result = image.clone();
         cache.retain(|entry| entry.path != path);
@@ -148,4 +217,35 @@ pub fn bitmap_png(image: &Bitmap) -> std::io::Result<Vec<u8>> {
         .write_image(pixels, width, height, image::ExtendedColorType::Rgba8)
         .map_err(std::io::Error::other)?;
     Ok(png)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_images_scale_in_memory_and_report_the_reason_for_rejection() {
+        let path = std::env::temp_dir().join(format!("Linje ø {} test.png", std::process::id()));
+        let missing = load_local_image(&path).err().unwrap();
+        image::RgbImage::new(10000, 50).save(&path).unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_len(33 * 1024 * 1024).unwrap();
+        let loaded = load_local_image(&path).unwrap();
+        assert_eq!(loaded.original_size, [10000, 50]);
+        assert_eq!((loaded.bitmap.width(), loaded.bitmap.height()), (4096, 20));
+        assert_eq!(file_io::image_revision(&path).unwrap(), loaded.revision);
+        file.set_len(128 * 1024 * 1024 + 1).unwrap();
+        drop(file);
+        assert!(load_local_image(&path).err().unwrap().contains("128 MiB"));
+        image::RgbImage::new(LOCAL_EDGE + 1, 1).save(&path).unwrap();
+        assert!(load_local_image(&path).err().unwrap().contains("256 MiB"));
+        std::fs::write(&path, b"invalid format").unwrap();
+        let format = load_local_image(&path).err().unwrap();
+        assert!(format.contains("WebP"));
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n").unwrap();
+        let broken = load_local_image(&path).err().unwrap();
+        assert_ne!(missing, broken);
+        assert_ne!(format, broken);
+        std::fs::remove_file(path).unwrap();
+    }
 }

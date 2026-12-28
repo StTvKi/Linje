@@ -158,10 +158,6 @@ pub fn located(
             let Some(image) = &span.image else { continue };
 
             match image {
-                ImageSource::Local(path)
-                    if *local_images.entry(path).or_insert_with(|| {
-                        path.is_file() && assets::local_image(path).is_some()
-                    }) => {}
                 ImageSource::Remote(url) => {
                     let message = match images
                         .map(|set| set.status(url))
@@ -173,8 +169,8 @@ pub fn located(
                             "Eksterne bilder lastes fortsatt",
                         ),
                         assets::Status::Failed => tr(
-                            "External images could not be loaded",
-                            "Eksterne bilder kunne ikke lastes",
+                            "Could not load this image. Check the direct HTTPS address (no redirects, max 12 MiB).",
+                            "Kunne ikke laste bildet. Sjekk den direkte HTTPS-adressen (ingen omdirigering, maks 12 MiB).",
                         ),
                         assets::Status::Blocked => {
                             tr("External images are blocked", "Eksterne bilder er blokkert")
@@ -183,27 +179,26 @@ pub fn located(
                     report(source.clone(), message.into());
                 }
                 ImageSource::Local(path) => {
+                    let Some(reason) = local_images
+                        .entry(path)
+                        .or_insert_with(|| assets::load_local_image(path).err())
+                    else {
+                        continue;
+                    };
                     let name = doc
                         .path
                         .as_deref()
                         .and_then(Path::parent)
                         .and_then(|parent| path.strip_prefix(parent).ok())
                         .unwrap_or(path);
-                    report(
-                        source.clone(),
-                        tr_format!(
-                            "Missing or unsupported image · {}",
-                            "Manglende eller ustøttet bilde · {}",
-                            name.display()
-                        ),
-                    );
+                    report(source.clone(), format!("{reason} · {}", name.display()));
                 }
                 ImageSource::Unavailable => {
                     report(
                         source.clone(),
                         tr(
-                            "Missing or unsupported image",
-                            "Manglende eller ustøttet bilde",
+                            "Cannot resolve the image. Check the path or use a direct HTTPS address.",
+                            "Finner ikke bildet. Sjekk filstien eller bruk en direkte HTTPS-adresse.",
                         )
                         .into(),
                     );

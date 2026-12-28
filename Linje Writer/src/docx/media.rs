@@ -140,13 +140,10 @@ impl<'a> Media<'a> {
             return Ok(picture);
         }
         let bitmap = match source {
-            ImageSource::Local(path) => assets::local_image(path).ok_or_else(|| {
+            ImageSource::Local(path) => assets::load_local_image(path).map_err(|reason| {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                Error::other(format!("{} {name}", tr(
-                    "Word export could not read this image. Check the file and its size:",
-                    "Word-eksport kunne ikke lese bildet. Kontroller filen og størrelsen:"
-                )))
-            })?,
+                Error::other(format!("{reason} · {name}"))
+            })?.bitmap,
             // An immutable snapshot has no method for starting a download.
             ImageSource::Remote(url) => self.remote.image(url).ok_or_else(|| Error::other(tr(
                 "Load external images in Preview and wait for them to appear before exporting to Word.",

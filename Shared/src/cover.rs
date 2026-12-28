@@ -225,7 +225,13 @@ fn load(
     if !path.symlink_metadata()?.is_file() {
         return Err(invalid());
     }
-    let revision = file_io::image_revision(path)?;
+    if path.metadata()?.len() > LIMIT {
+        return Err(io::Error::other(tr(
+            "The cover PDF must be 32 MiB or smaller.",
+            "PDF-forsiden kan være maks 32 MiB.",
+        )));
+    }
+    let revision = file_io::revision(path)?;
     let size = dimensions(layout);
     LAST.with_borrow_mut(|last| {
         if let Some(cached) = last
