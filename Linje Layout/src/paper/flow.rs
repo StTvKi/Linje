@@ -249,6 +249,83 @@ mod tests {
     }
 }
 
+// Check pagination independently of the platform rasterizer. A pixel
+// difference alone cannot tell us whether a line moved to another page.
+#[cfg(test)]
+fn assert_same_flow(cached: &Paper, fresh: &Paper) {
+    use crate::native::pdfkit;
+    for paper in [cached, fresh] {
+        assert!(paper.issues.is_empty(), "{:?}", paper.issues);
+    }
+    assert_eq!(cached.pages, fresh.pages);
+    assert_eq!(cached.blocks.len(), fresh.blocks.len());
+    for (index, (a, b)) in cached.blocks.iter().zip(&fresh.blocks).enumerate() {
+        assert_eq!(
+            (a.page, a.frame.line, a.frame.rect, a.lines.len()),
+            (b.page, b.frame.line, b.frame.rect, b.lines.len()),
+            "block {index}"
+        );
+        for (i, (left, right)) in a.lines.iter().zip(&b.lines).enumerate() {
+            let metrics = |l: &Line| (l.x, l.y, l.width, l.height, l.baseline, l.gap, l.keep_next);
+            assert_eq!(metrics(left), metrics(right), "block {index}, line {i}");
+            #[cfg(windows)]
+            assert_eq!(
+                left.native.logical_text(),
+                right.native.logical_text(),
+                "block {index}, line {i}"
+            );
+        }
+    }
+    let reused = cached.pdf("Reflow").unwrap();
+    let clean = fresh.pdf("Reflow").unwrap();
+    assert_eq!(pdfkit::page_count(&reused), cached.pages);
+    assert_eq!(pdfkit::page_count(&clean), fresh.pages);
+    for page in 0..fresh.pages {
+        let expected = pdfkit::pdf_page_text(&clean, page);
+        assert!(!expected.trim().is_empty(), "empty PDF page {}", page + 1);
+        assert_eq!(
+            pdfkit::pdf_page_text(&reused, page),
+            expected,
+            "PDF text on page {}",
+            page + 1
+        );
+    }
+}
+
+#[cfg(test)]
+fn assert_same_previews(cached: &Paper, fresh: &Paper) {
+    for page in 0..fresh.pages {
+        let expected = fresh.preview_page(page, 250);
+        let actual = cached.preview_page(page, 250);
+        assert_eq!(expected.resolution(), actual.resolution());
+        // A blank page or the solid error placeholder must never pass by matching itself.
+        for image in [&expected, &actual] {
+            assert!(
+                image.pixels().iter().any(|p| *p != image.pixels()[0]),
+                "uniform preview on page {} ({:?})",
+                page + 1,
+                image.pixels()[0]
+            );
+        }
+        if expected.pixels() != actual.pixels() {
+            let different = expected
+                .pixels()
+                .iter()
+                .zip(actual.pixels())
+                .filter(|(a, b)| a != b)
+                .count();
+            // Repeat only to diagnose unstable rendering. A mismatch always fails.
+            let stable_fresh = fresh.preview_page(page, 250).pixels() == expected.pixels();
+            let stable_cached = cached.preview_page(page, 250).pixels() == actual.pixels();
+            panic!(
+                "Preview page {} differs at {different}/{} pixels despite equal layout and PDF text. Repeat matches fresh={stable_fresh}, cached={stable_cached}",
+                page + 1,
+                expected.pixels().len()
+            );
+        }
+    }
+}
+
 #[test]
 fn reused_story_rebreaks_after_earlier_text_grows() {
     let src = format!(
@@ -259,23 +336,23 @@ fn reused_story_rebreaks_after_earlier_text_grows() {
     let changed = src.replace("First", &"First ".repeat(120));
     let cached = Paper::layout_at(&changed, None, Some(&first));
     let fresh = Paper::layout(&changed);
-    assert!(cached.pages > 1 && cached.issues.is_empty());
-    assert_eq!(cached.pages, fresh.pages);
+    assert!(cached.pages > 1);
+    assert_ne!(first.blocks[1].lines.len(), cached.blocks[1].lines.len());
     assert!(std::rc::Rc::ptr_eq(
         &first.blocks[1].lines[0].native,
         &cached.blocks[1].lines[0].native
     ));
-    for page in 0..fresh.pages {
-        assert_eq!(
-            fresh.preview_page(page, 250).pixels(),
-            cached.preview_page(page, 250).pixels()
-        );
-    }
+    assert_same_flow(&cached, &fresh);
+    assert_same_previews(&cached, &fresh);
+    // Shrinking the first box must pull text back from the continuation pages.
+    let restored = Paper::layout_at(&src, None, Some(&cached));
+    assert_same_flow(&restored, &first);
+    assert_same_previews(&restored, &first);
     let changed = changed.replace("fill: mint", "fill: mint\n  body: Georgia\n  font: 14");
     let new = Paper::layout_at(&changed, None, Some(&cached));
     assert!(!std::rc::Rc::ptr_eq(
         &cached.blocks[1].lines[0].native,
         &new.blocks[1].lines[0].native
     ));
-    assert_eq!(new.pages, Paper::layout(&changed).pages);
+    assert_same_flow(&new, &Paper::layout(&changed));
 }
