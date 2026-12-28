@@ -8,7 +8,7 @@ Write in Markdown and publish as PDF.
 
 Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
 
-In this development build, open **Layout & Export → Advanced Settings** to adjust **Pagination → Page fill** or **Typography → Letter spacing**. Both follow the document and start at the style defaults.
+The document style handles pagination and letter spacing automatically. For fine adjustments in this development build, open **Layout & Export → Advanced Settings**. **Pagination → Page fill** shows how many page breaks changed. **Typography → Letter spacing** adjusts body text and headings separately. Both choices follow the document.
 
 ## Build and open
 

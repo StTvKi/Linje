@@ -91,6 +91,58 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
 }
 
 #[test]
+fn page_fill_reports_real_break_changes_in_split_and_source_view() {
+    use egui::accesskit::{Action, ActionData, ActionRequest, Role, TreeId};
+    use page_layout::PageFillFeedback::{Changed, Idle, Pending};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = format!(
+        "{}{}\n<!-- linje:pagebreak -->\n\n# Last",
+        "Filler.\n\n".repeat(17),
+        "- Material\n".repeat(18)
+    );
+    for split in [true, false] {
+        editor.tab.split = split;
+        editor
+            .replace_document(&ctx, Document::from_markdown(&source))
+            .unwrap();
+        editor.show_page_layout(&ctx, true);
+        click_tool(&mut editor, &ctx, "Advanced Settings");
+        click_tool(&mut editor, &ctx, "Pagination");
+        let tree = accessible_frame(&mut editor, &ctx, vec![]);
+        let (id, _) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == Role::Slider)
+            .unwrap();
+        let slide = |value| {
+            egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::SetValue,
+                target_node: *id,
+                target_tree: TreeId::ROOT,
+                data: Some(ActionData::NumericValue(value)),
+            })
+        };
+        assert_eq!(editor.tab.paper.page_count(), 3);
+        for (step, count) in [(1, 1), (2, 0), (0, 1)] {
+            accessible_frame(&mut editor, &ctx, vec![slide(f64::from(step))]);
+            assert_eq!(editor.tab.document.settings.layout.pagination_balance, step);
+            assert_eq!(editor.tab.layout_panel.page_fill, Pending);
+            editor.tab.next_layout = Some(Instant::now());
+            accessible_frame(&mut editor, &ctx, vec![]);
+            assert_eq!(editor.tab.layout_panel.page_fill, Changed(count));
+            assert_eq!(editor.tab.paper.page_count(), 3);
+            assert_eq!(editor.tab.document.text, source);
+        }
+        accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+        assert_eq!(editor.tab.layout_panel.page_fill, Idle);
+        assert_eq!(editor.tab.document.settings.layout.pagination_balance, 2);
+        editor.show_page_layout(&ctx, false);
+    }
+}
+
+#[test]
 fn document_language_updates_callouts_and_undo_without_editing_the_source() {
     use preferences::ProofingLanguage::{English, Norwegian};
     let ctx = egui::Context::default();

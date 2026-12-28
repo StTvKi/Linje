@@ -103,8 +103,17 @@ impl ActionIcon {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum PageFillFeedback {
+    #[default]
+    Idle,
+    Pending,
+    Changed(usize),
+}
+
 #[derive(Default)]
 pub struct PanelState {
+    pub page_fill: PageFillFeedback,
     pub empty_source: bool,
     marker_revision: Option<u64>,
     titles: Vec<u32>,
@@ -128,6 +137,10 @@ enum AdvancedSection {
 }
 
 impl PanelState {
+    pub fn pagination_visible(&self) -> bool {
+        self.advanced_open && self.advanced.open == Some(AdvancedSection::Pagination)
+    }
+
     pub fn sync_markers(&mut self, revision: u64, blocks: &[crate::markdown::Block]) {
         use crate::markdown::BlockKind;
         if self.marker_revision == Some(revision) {
@@ -711,7 +724,11 @@ fn settings(
                     AdvancedSection::Pagination,
                     tr("Pagination", "Paginering"),
                     false,
-                    |ui| changed |= panel.flow.pagination(ui, &mut options.layout),
+                    |ui| {
+                        changed |= panel
+                            .flow
+                            .pagination(ui, &mut options.layout, panel.page_fill)
+                    },
                 );
             }
             sections.section(
@@ -2048,6 +2065,7 @@ mod tests {
     fn compact_writer_reveals_the_selected_adjustments_above_export() {
         for (section, control) in [("Typography", "Headings"), ("Pagination", "Style default")] {
             let mut test = TestPanel::new(false, 690., 510.);
+            test.panel.page_fill = PageFillFeedback::Changed(4);
             test.render(vec![]);
             let output = test.render(vec![]).0;
             test.click(label(&output, "Advanced Settings").unwrap().center());
@@ -2062,6 +2080,9 @@ mod tests {
             let output = test.render(vec![]).0;
             assert!(label(&output, section).is_some(), "{section}");
             assert!(label(&output, control).is_some(), "{control}");
+            if section == "Pagination" {
+                assert!(label(&output, "4 page breaks changed.").is_some());
+            }
             assert!(label(&output, "Export PDF").is_some());
         }
     }

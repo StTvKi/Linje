@@ -43,7 +43,12 @@ fn reset_row(ui: &mut egui::Ui, title: &str, enabled: bool) -> bool {
 }
 
 impl Controls {
-    pub(super) fn pagination(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
+    pub(super) fn pagination(
+        &mut self,
+        ui: &mut egui::Ui,
+        layout: &mut PageLayout,
+        feedback: PageFillFeedback,
+    ) -> bool {
         let mut step = self.balance.0.unwrap_or(layout.balance());
         let label = ui.label(tr("Page fill", "Sidefylling"));
         let slider = ui
@@ -94,12 +99,12 @@ impl Controls {
             ui,
             match step {
                 -2 | -1 => tr(
-                    "Writer moves short paragraphs and lists to the next page more often to keep them together.",
-                    "Writer flytter oftere korte avsnitt og lister samlet til neste side.",
+                    "Keep more lines of a paragraph, list or table together.",
+                    "Hold flere linjer i avsnitt, lister og tabeller samlet.",
                 ),
                 1 | 2 => tr(
-                    "Writer can split lists and tables to fill more of the page. Manual breaks stay in place.",
-                    "Writer kan dele lister og tabeller for å fylle siden bedre. Manuelle sideskift beholdes.",
+                    "Allow more lists and tables to split. Manual breaks stay in place.",
+                    "Tillat deling av flere lister og tabeller. Manuelle sideskift beholdes.",
                 ),
                 _ => tr(
                     "Try one step to the right if there’s too much space at the bottom of pages.",
@@ -107,6 +112,22 @@ impl Controls {
                 ),
             },
         );
+        if !changed && !slider.dragged() {
+            match feedback {
+                PageFillFeedback::Idle => {}
+                PageFillFeedback::Pending => help(ui, tr("Updating pages…", "Oppdaterer sider…")),
+                PageFillFeedback::Changed(0) => {
+                    help(ui, tr("No page breaks changed.", "Ingen sideskift endret."))
+                }
+                PageFillFeedback::Changed(1) => {
+                    help(ui, tr("1 page break changed.", "1 sideskift endret."))
+                }
+                PageFillFeedback::Changed(count) => help(
+                    ui,
+                    &tr_format!("{count} page breaks changed.", "{count} sideskift endret."),
+                ),
+            }
+        }
         changed
     }
 

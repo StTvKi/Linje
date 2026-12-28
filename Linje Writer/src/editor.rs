@@ -265,14 +265,14 @@ impl Editor {
 
     fn layout_document(&mut self) {
         self.parse_document();
-        self.tab.paper = Paper::compose(
+        let paper = Paper::compose(
             &self.tab.document,
             &self.tab.blocks,
             &self.tab.date,
             Some(&self.tab.remote_images),
             self.preferences.proofing_language.identifier(),
         );
-        self.layout_ready();
+        self.layout_ready(paper);
     }
 
     fn apply_parse(&mut self, parsed: ParsedDocument) {
@@ -315,17 +315,24 @@ impl Editor {
     }
 
     fn apply_layout(&mut self) {
-        self.tab.paper = self.tab.preview_layout.compose(
+        let paper = self.tab.preview_layout.compose(
             &self.tab.document,
             &self.tab.blocks,
             &self.tab.date,
             Some(&self.tab.remote_images),
             self.preferences.proofing_language.identifier(),
         );
-        self.layout_ready();
+        self.layout_ready(paper);
     }
 
-    fn layout_ready(&mut self) {
+    fn layout_ready(&mut self, paper: Paper) {
+        use page_layout::PageFillFeedback;
+        // Compare the two actual previews, without composing a second copy.
+        if self.tab.layout_panel.page_fill == PageFillFeedback::Pending {
+            self.tab.layout_panel.page_fill =
+                PageFillFeedback::Changed(paper.changed_page_breaks(&self.tab.paper));
+        }
+        self.tab.paper = paper;
         self.tab.issues = Self::collect_issues(
             &self.tab.document,
             &self.tab.blocks,
@@ -345,7 +352,7 @@ impl Editor {
     }
 
     fn needs_paper(&self) -> bool {
-        self.tab.split
+        self.tab.split || self.page_layout_open && self.tab.layout_panel.pagination_visible()
     }
 
     fn update_layout(&mut self, ctx: &egui::Context) {
@@ -413,6 +420,7 @@ impl Editor {
     }
 
     fn document_changed(&mut self, text_changed: bool) {
+        self.tab.layout_panel.page_fill = page_layout::PageFillFeedback::Idle;
         self.tab.history.command(
             &self.tab.document.text,
             (
@@ -802,6 +810,7 @@ impl Editor {
         if replacement.path.is_none() || replacement.text.trim().is_empty() {
             self.tab.pdf_only = false;
         }
+        self.tab.layout_panel.page_fill = page_layout::PageFillFeedback::Idle;
         self.tab.document = replacement;
         self.tab.preview_layout = Default::default();
         self.tab.parse_job = None;
@@ -1742,6 +1751,7 @@ impl Editor {
             .layout_panel
             .sync_markers(self.tab.parsed_revision, &self.tab.blocks);
         self.tab.layout_panel.empty_source = self.tab.document.text.trim().is_empty();
+        let old_fill = self.tab.document.settings.layout.pagination_balance;
         let (change, export) = page_layout::show(
             root,
             &mut self.tab.document.settings,
@@ -1751,7 +1761,16 @@ impl Editor {
             self.preferences.proofing_language,
         );
         if let Some(change) = change {
+            use page_layout::PageFillFeedback;
+            // Consecutive key presses can arrive before the next preview.
+            // Never compare against stale text or unrelated layout edits.
+            let compare = old_fill != self.tab.document.settings.layout.pagination_balance
+                && (self.tab.next_layout.is_none()
+                    || self.tab.layout_panel.page_fill == PageFillFeedback::Pending);
             self.document_changed(false);
+            if compare {
+                self.tab.layout_panel.page_fill = PageFillFeedback::Pending;
+            }
             self.tab.scroll_sync.layout_changed(change);
             ctx.request_repaint();
         }

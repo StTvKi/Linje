@@ -1170,6 +1170,27 @@ impl Paper {
         self.pages.len()
     }
 
+    /// Compare page starts in the same Markdown source. Inserting a page
+    /// renumbers later pages but does not move their breaks in the text.
+    pub fn changed_page_breaks(&self, previous: &Self) -> usize {
+        fn starts(paper: &Paper) -> HashSet<usize> {
+            let mut page = 0;
+            let mut starts = HashSet::new();
+            for anchor in &paper.source_positions {
+                if anchor.position.page != page {
+                    page = anchor.position.page;
+                    starts.insert(anchor.offset);
+                }
+            }
+            starts
+        }
+        let old = starts(previous);
+        let new = starts(self);
+        let moved = old.len().max(new.len()) - old.intersection(&new).count();
+        // Generated pages may have no source position.
+        moved.max(self.page_count().abs_diff(previous.page_count()))
+    }
+
     pub(crate) fn contents_page(&self) -> Option<usize> {
         self.generated_pages
             .contents
