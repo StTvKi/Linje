@@ -8,7 +8,7 @@ Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. 
 
 Dra i skillelinjene for å endre bredden på **Verktøy**, **Oversikt** og **Oppsett og eksport**. I **Delt** kan du også dra skillelinjen mellom **Kilde** og **PDF**. Vinduet husker fordelingen når du viser eller skjuler paneler. Dobbeltklikk på en skillelinje for å gå tilbake til standardbredden.
 
-Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
+Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** justerer siden etter plassen du har når du endrer vindusstørrelsen eller drar i en skillelinje. En prosentverdi betyr at zoomnivået er låst. Hvis bare deler av siden er synlige, kan du rulle sidelengs eller klikke på knappen med fire hjørner ved siden av **+** for å gå tilbake til **Tilpass**. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt.
 
 I et nytt, tomt dokument kan du åpne en av de fem siste filene. **Tøm listen** fjerner bare snarveiene. Legg til innhold for å aktivere PDF-eksport. Hold pekeren over en understreket feil for å lese forklaringen.
 

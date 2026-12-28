@@ -299,14 +299,17 @@ pub fn zoom_controls(ui: &mut egui::Ui, zoom: &mut Zoom, preview_open: bool) {
     }
     if preview_open {
         let label = zoom.label();
-        let response = status_action(
-            ui,
-            &label,
-            tr(
-                "Click for 100% · One PDF point per screen point",
-                "Klikk for 100 % · Ett PDF-punkt per skjermpunkt",
+        let hint = match zoom {
+            Zoom::Fit(_) => tr(
+                "The page resizes with the panel. Click for a fixed 100% zoom.",
+                "Siden følger panelbredden. Klikk for å låse zoom til 100 %.",
             ),
-        );
+            Zoom::Fixed(_) => tr(
+                "Zoom stays fixed when you resize panels. Click here for 100% or use the four-corner button to fit the page.",
+                "Zoom er låst når du endrer panelbredden. Klikk her for 100 % eller på knappen med fire hjørner for å tilpasse siden.",
+            ),
+        };
+        let response = status_action(ui, &label, hint);
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
         if response.clicked() {

@@ -8,7 +8,7 @@ Use **Tools** at the top left to hide or show the tools. **Navigator** beside it
 
 Drag the dividers to resize **Tools**, **Navigator** and **Layout & Export**. In **Split**, you can also drag the divider between **Source** and **PDF**. The window remembers the split when you show or hide panels. Double-click a divider to restore its default position.
 
-Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** follows the window. Zooming in or out locks the displayed percentage, even when you resize the window or toggle a panel. Click the zoom label for a fixed 100% scale with one screen point per PDF point. Use the fit button to return.
+Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** adjusts the page to the space available as you resize the window or drag a divider. A percentage means the zoom is fixed. If part of the page is out of view, scroll sideways or click the four-corner button next to **+** to return to **Fit**. Click the zoom label for a fixed 100% scale with one screen point per PDF point.
 
 In a new blank document, open one of the last five files or choose **Clear list** to remove only the shortcuts. Add content to enable PDF export. Hover over an underlined error for details.
 
