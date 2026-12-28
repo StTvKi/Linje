@@ -21,5 +21,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
         return Ok(assistant::serve()?);
     }
-    desktop::run(PRODUCT, APP_ICON, editor::Editor::new)
+    #[cfg(target_os = "macos")]
+    let create = editor::windows::Application::new;
+    #[cfg(windows)]
+    let create = editor::Editor::new;
+    desktop::run(PRODUCT, APP_ICON, create)
 }

@@ -27,10 +27,16 @@ use objc2_foundation::{
 };
 
 thread_local! {
+    static WRITER_WINDOWS: Cell<bool> = const { Cell::new(false) };
+    static QUIT_REQUESTED: Cell<bool> = const { Cell::new(false) };
     static TERMINATION_APPROVED: Cell<bool> = const { Cell::new(false) };
     static QUEUE: RefCell<VecDeque<Action>> = const { RefCell::new(VecDeque::new()) };
     static OPEN_FILES: RefCell<VecDeque<PathBuf>> = const { RefCell::new(VecDeque::new()) };
     static REPAINT: RefCell<Option<egui::Context>> = const { RefCell::new(None) };
+}
+
+pub fn take_quit_request() -> bool {
+    QUIT_REQUESTED.replace(false)
 }
 
 pub fn actions() -> Vec<Action> {
@@ -205,7 +211,10 @@ fn termination_reply(has_modal_window: bool) -> NSApplicationTerminateReply {
     if TERMINATION_APPROVED.replace(false) {
         return NSApplicationTerminateReply::TerminateNow;
     }
-    if !has_modal_window {
+    if !has_modal_window && WRITER_WINDOWS.get() {
+        QUIT_REQUESTED.set(true);
+        request_repaint();
+    } else if !has_modal_window {
         queue_action(Action::Close);
     }
     NSApplicationTerminateReply::TerminateCancel
@@ -235,6 +244,25 @@ fn appkit_quit_requires_document_approval() {
         NSApplicationTerminateReply::TerminateCancel
     );
     assert_eq!(actions(), vec![Action::Close]);
+}
+
+#[cfg(test)]
+#[test]
+fn writer_quit_is_distinct_from_close_window() {
+    WRITER_WINDOWS.set(true);
+    assert_eq!(
+        termination_reply(true),
+        NSApplicationTerminateReply::TerminateCancel
+    );
+    assert!(!take_quit_request());
+    assert_eq!(
+        termination_reply(false),
+        NSApplicationTerminateReply::TerminateCancel
+    );
+    assert!(take_quit_request());
+    assert!(!take_quit_request());
+    assert!(actions().is_empty());
+    WRITER_WINDOWS.set(false);
 }
 
 fn route_system_quit(application: &NSApplication) {
@@ -354,6 +382,7 @@ const ACTIONS: &[Action] = &[
 ];
 
 pub struct Menu {
+    pub(crate) bokmal: bool,
     _handler: Retained<MenuHandler>,
     file: Retained<NSMenu>,
     tabs: std::cell::Cell<Option<super::TabMenu>>,
@@ -426,14 +455,14 @@ impl Menu {
             command,
         );
         separator(&app);
-        item(
-            &app,
-            &handler,
-            &tr_format!("Quit {name}", "Avslutt {name}"),
-            Action::Close,
-            "q",
-            command,
-        );
+        let quit = tr_format!("Quit {name}", "Avslutt {name}");
+        WRITER_WINDOWS.set(product == super::Product::Linje);
+        if WRITER_WINDOWS.get() {
+            // Command-Q and Quit in the Dock both go through applicationShouldTerminate.
+            native_item(&app, &quit, sel!(terminate:), "q", command);
+        } else {
+            item(&app, &handler, &quit, Action::Close, "q", command);
+        }
 
         let file = submenu(mtm, &bar, tr("File", "Arkiv"));
         if studio {
@@ -1029,6 +1058,7 @@ impl Menu {
         application.setHelpMenu(Some(&help));
 
         let menu = Self {
+            bokmal: crate::locale::bokmal(),
             _handler: handler,
             file,
             tabs: Default::default(),

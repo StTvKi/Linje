@@ -51,7 +51,9 @@ Slår du av faner, har du fortsatt tilgang til de gamle fanene til du lukker dem
 
 Velg **Arkiv → Lukk fane** (⌘W) eller klikk på × i fanen. Den siste fanen lukker vinduet. **Arkiv → Lukk vindu** (⇧⌘W) lukker alle faner i vinduet. Hvert dokument har egen autolagring og gjenoppretting. Deling via MCP stopper når du bytter fane.
 
-Åpner du samme fil på nytt i et vindu, velger Linje Writer fanen der filen allerede er åpen. Separate vinduer kjører i hver sin prosess og kan ha ulike endringer i samme fil. Endringene synkroniseres ikke mellom vinduene. Har du lagret i det ene vinduet, sammenligner du versjonene i det andre før du lagrer. Bruk **Lagre som…** med et annet navn for å beholde begge.
+På macOS deler alle Writer-vinduene ett ikon i Dock. Åpner du en fil på nytt, kommer vinduet og fanen med filen fremst. Når du lukker siste vindu, avsluttes Writer. **Avslutt Linje Writer** (⌘Q) lukker alle vinduene. Writer spør om ulagrede endringer før lukking.
+
+På Windows velges den eksisterende fanen når du åpner samme fil på nytt i samme vindu. I separate vinduer kan du ha ulike endringer i samme fil. Sammenlign endringene før du lagrer, eller velg **Lagre som…** med et annet navn for å beholde begge versjonene.
 
 ## Sammenlign versjoner
 

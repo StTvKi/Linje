@@ -194,7 +194,7 @@ pub fn run<E: eframe::App + 'static>(
     let _launch_observer = native::LaunchObserver::install();
     #[cfg(target_os = "macos")]
     if product == native::Product::Linje {
-        // Linje Writer manages documents in one window. Avoid a second, empty AppKit tab bar.
+        // Writer manages its own tabs in each document window.
         objc2_app_kit::NSWindow::setAllowsAutomaticWindowTabbing(
             false,
             objc2::MainThreadMarker::new().unwrap(),
@@ -273,6 +273,16 @@ pub fn install_logo(ctx: &egui::Context, icon: &egui::IconData) {
         egui::TextureOptions::LINEAR,
     );
     ctx.data_mut(|data| data.insert_temp(egui::Id::unique("app-logo"), texture));
+}
+
+#[cfg(target_os = "macos")]
+pub fn document_widget_data(ctx: &egui::Context) -> egui::util::IdTypeMap {
+    let mut data = egui::util::IdTypeMap::default();
+    let id = egui::Id::unique("app-logo");
+    if let Some(logo) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        data.insert_temp(id, logo);
+    }
+    data
 }
 
 pub fn show_logo(ui: &mut egui::Ui, size: f32) {

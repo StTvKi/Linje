@@ -211,12 +211,40 @@ impl Editor {
         ctx: &egui::Context,
         request: WriterWindow,
     ) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        if self.window.managed {
+            self.requests.push_back(request);
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+            return Ok(());
+        }
+        #[cfg(any(windows, test))]
+        if self.needs_window(&request) {
+            return (self.open_window)(request).map_err(|e| e.to_string());
+        }
+        self.open_here(ctx, request)
+    }
+
+    pub(super) fn needs_window(&self, request: &WriterWindow) -> bool {
+        !self.preferences.open_in_tabs
+            && (!self.can_reuse_blank() || matches!(request, WriterWindow::New))
+    }
+
+    pub(super) fn open_here(
+        &mut self,
+        ctx: &egui::Context,
+        request: WriterWindow,
+    ) -> Result<(), String> {
         if self.can_reuse_blank() && !matches!(request, WriterWindow::New) {
             return self.request_replacement(ctx, Replacement::Open(request));
         }
-        if !self.preferences.open_in_tabs {
-            return (self.open_window)(request).map_err(|e| e.to_string());
-        }
+        let next = self.new_tab(request, self.tabs.serial + 1)?;
+        self.tabs.serial += 1;
+        self.tabs.others.push(next);
+        self.select_tab(ctx, self.tabs.others.len());
+        Ok(())
+    }
+
+    pub(super) fn new_tab(&mut self, request: WriterWindow, serial: u64) -> Result<Tab, String> {
         let document = Self::load_document(request)?;
         let autosave = self
             .preferences_path
@@ -224,12 +252,8 @@ impl Editor {
             .and_then(std::path::Path::parent)
             .map(|base| Autosave::with_directory(base.join("Recovery")))
             .unwrap_or_default();
-        self.tabs.serial += 1;
         self.recent.remember(document.path.as_deref());
-        let next = Tab::new(document, autosave, &self.preferences, self.tabs.serial);
-        self.tabs.others.push(next);
-        self.select_tab(ctx, self.tabs.others.len());
-        Ok(())
+        Ok(Tab::new(document, autosave, &self.preferences, serial))
     }
 
     // Inactive tabs stay in display order, with a gap at the active index.

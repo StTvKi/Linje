@@ -55,7 +55,7 @@ pub struct Window<R> {
     #[cfg(target_os = "macos")]
     window_fill: Option<eframe::egui::Color32>,
     #[cfg(target_os = "macos")]
-    bokmal: bool,
+    pub managed: bool,
 }
 impl<R> Window<R> {
     pub fn new(
@@ -65,7 +65,26 @@ impl<R> Window<R> {
         files: VecDeque<PathBuf>,
     ) -> Self {
         #[cfg(target_os = "macos")]
-        _ctx.add_plugin(WindowRepaint);
+        {
+            _ctx.add_plugin(WindowRepaint);
+            let mut window = Self::base(product, screenshot, files);
+            window.menu =
+                objc2::MainThreadMarker::new().map(|_| native::Menu::install(_ctx, product));
+            window
+        }
+        #[cfg(windows)]
+        Self::base(product, screenshot, files)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn secondary(product: Product) -> Self {
+        Self {
+            managed: true,
+            ..Self::base(product, None, VecDeque::new())
+        }
+    }
+
+    fn base(product: Product, screenshot: Option<PathBuf>, files: VecDeque<PathBuf>) -> Self {
         Self {
             product,
             files,
@@ -84,9 +103,9 @@ impl<R> Window<R> {
             #[cfg(target_os = "macos")]
             window_fill: None,
             #[cfg(target_os = "macos")]
-            bokmal: crate::locale::bokmal(),
+            managed: false,
             #[cfg(target_os = "macos")]
-            menu: objc2::MainThreadMarker::new().map(|_| native::Menu::install(_ctx, product)),
+            menu: None,
         }
     }
     #[cfg(windows)]
@@ -136,7 +155,11 @@ impl<R> Window<R> {
     ) -> (Vec<Action>, bool) {
         let ctx = &root.ctx().clone();
         #[cfg(target_os = "macos")]
-        let actions = native::actions();
+        let actions = if self.accepts_app_events() {
+            native::actions()
+        } else {
+            Vec::new()
+        };
         #[cfg(windows)]
         let actions = if self.product == Product::Studio {
             native::studio_actions(root, !modal)
@@ -188,6 +211,14 @@ impl<R> Window<R> {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
         }
     }
+    fn accepts_app_events(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if self.managed {
+            return self.menu.is_some();
+        }
+        true
+    }
+
     pub fn next_file(&mut self, ctx: &Context, modal: bool) -> Option<PathBuf> {
         ctx.input(|i| {
             self.files
@@ -196,20 +227,32 @@ impl<R> Window<R> {
         if modal {
             return None;
         }
-        let path = self.files.pop_front().or_else(native::next_open_file)?;
+        let path = self.files.pop_front().or_else(|| {
+            if self.accepts_app_events() {
+                native::next_open_file()
+            } else {
+                None
+            }
+        })?;
         ctx.request_repaint();
         Some(path)
     }
     pub fn finish(&mut self, ctx: &Context, name: &str, dirty: bool) {
         #[cfg(target_os = "macos")]
-        if self.bokmal != crate::locale::bokmal() && self.menu.is_some() {
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.bokmal != crate::locale::bokmal())
+        {
             self.menu = Some(native::Menu::install(ctx, self.product));
-            self.bokmal = crate::locale::bokmal();
         }
         #[cfg(target_os = "macos")]
         {
             let fill = ctx.global_style().visuals.panel_fill;
-            if self.window_fill != Some(fill) && native::configure_live_resize(fill) {
+            if self.accepts_app_events()
+                && self.window_fill != Some(fill)
+                && native::configure_live_resize(fill)
+            {
                 self.window_fill = Some(fill);
             }
         }
@@ -234,7 +277,9 @@ impl<R> Window<R> {
         #[cfg(target_os = "macos")]
         {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            native::terminate_after_event();
+            if !self.managed {
+                native::terminate_after_event();
+            }
         }
         #[cfg(windows)]
         ctx.send_viewport_cmd(ViewportCommand::Close);

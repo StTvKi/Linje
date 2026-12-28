@@ -49,7 +49,9 @@ If you turn tabs off, existing tabs stay accessible until you close them. New do
 
 Choose **File → Close Tab** (⌘W) or click the × on the tab. Closing the last tab closes the window. Auto Save and recovery work separately for each document. Sharing via MCP stops when you switch tabs.
 
-Opening the same file again in a window selects its existing tab. Separate windows run in separate processes and can each hold their own edits to the same file. Changes do not sync between windows. If one window has saved, compare the versions in the other before saving. Use **Save As…** with a different name to keep both copies.
+On macOS, all Writer windows share one Dock icon. Opening a file again brings its window and tab to the front. **File → Close Window** (⇧⌘W) closes all tabs in that window. Closing the last window quits Writer. **Quit Linje Writer** (⌘Q) closes all windows. Writer asks about unsaved changes before closing.
+
+On Windows, opening a file again in the same window selects its tab. Separate windows can hold different edits to the same file. Compare changes before saving or use **Save As…** with another name to keep both versions.
 
 ## Create, open and save
 

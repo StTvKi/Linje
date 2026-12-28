@@ -5,6 +5,8 @@ mod navigator;
 mod search;
 mod tabs;
 mod tracking;
+#[cfg(target_os = "macos")]
+pub(crate) mod windows;
 use super::*;
 use std::{
     collections::VecDeque,
@@ -67,6 +69,9 @@ struct PendingDialog {
 pub(crate) struct Editor {
     tab: Tab,
     tabs: Tabs,
+    #[cfg(target_os = "macos")]
+    requests: VecDeque<WriterWindow>,
+    #[cfg(any(windows, test))]
     open_window: fn(WriterWindow) -> std::io::Result<()>,
     live: ark_desktop::mcp::live::Live,
     pending: Option<PendingDialog>,
@@ -173,7 +178,7 @@ impl Editor {
                 None => (Preferences::default(), None),
             };
         preferences.locale.install();
-        let separate = std::env::var_os("LINJE_SEPARATE_WINDOW").is_some();
+        let separate = cfg!(windows) && std::env::var_os("LINJE_SEPARATE_WINDOW").is_some();
         let (autosave, restored) = if separate {
             (
                 app_support
@@ -236,27 +241,53 @@ impl Editor {
                 ));
             }
         }
+        let mut editor = Self::with_tab(
+            tab,
+            preferences,
+            preferences_path,
+            window::Window::new(ctx, PRODUCT, screenshot, files),
+        );
+        editor.tabs = tabs;
+        editor.preferences_error = preferences_error;
+        editor.error = message;
+        editor
+    }
+
+    fn with_tab(
+        tab: Tab,
+        preferences: Preferences,
+        preferences_path: Option<PathBuf>,
+        window: window::Window<Replacement>,
+    ) -> Self {
+        let recent = recent::Recent::new(
+            preferences_path
+                .as_deref()
+                .and_then(std::path::Path::parent),
+        );
         Self {
             tab,
-            tabs,
+            tabs: Tabs::default(),
+            #[cfg(target_os = "macos")]
+            requests: Default::default(),
+            #[cfg(any(windows, test))]
             open_window: companion::linje_window,
             live: Default::default(),
             pending: None,
-            window: window::Window::new(ctx, PRODUCT, screenshot, files),
+            window,
             batch: None,
             tool_editor: None,
             templates_open: None,
-            recent: recent::Recent::new(app_support.as_deref()),
+            recent,
             tools_open: true,
             saved_preferences: preferences::Snapshot::new(&preferences),
             preferences,
             preferences_path,
-            preferences_error,
+            preferences_error: None,
             preferences_open: false,
             page_layout_open: false,
             about: None,
             guide: None,
-            error: message,
+            error: None,
         }
     }
 
@@ -1837,6 +1868,11 @@ impl Editor {
     }
 
     fn apply_preferences(&mut self, ctx: &egui::Context, previous: Preferences) {
+        self.update_preferences(ctx, previous);
+        self.save_preferences();
+    }
+
+    fn update_preferences(&mut self, ctx: &egui::Context, previous: Preferences) {
         if self.preferences.open_in_tabs != previous.open_in_tabs {
             self.tabs.hidden = false;
         }
@@ -1879,7 +1915,6 @@ impl Editor {
         if self.preferences.proofing_language != previous.proofing_language {
             self.tab.next_layout = Some(Instant::now());
         }
-        self.save_preferences();
         ctx.request_repaint();
     }
 
@@ -2093,7 +2128,10 @@ impl eframe::App for Editor {
             self.action(ctx, Action::Close);
             self.window.cancel_close(ctx);
         }
-        if self.window.closing || self.window.pending() || self.pending.is_some() {
+        if self.window.closing {
+            return;
+        }
+        if self.window.pending() || self.pending.is_some() {
             self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
             return;
         }
