@@ -271,6 +271,10 @@ If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttes
 
 ### Windows verification
 
+On 28 December 2026, the Windows x64 tester reported 967 passing tests and 9 ignored on `windows-testing` at `1fedbf9` after a Layout rerun. The first run found a preview pixel mismatch in `reused_story_rebreaks_after_earlier_text_grows`. Its cause remains open. The builds produced 48 PDF samples and 28 DOCX samples. The MCP suite passed using all four extracted ZIPs.
+
+Limited desktop testing confirmed Ctrl+S and AltGr+2. The tester reported a panel covering the preview when resized. The desktop binary source and zoom mode were not recorded. Retest Writer in Split view at 100%, 125% and 150% display scaling. With **Fit** selected, open Tools, Navigator and Layout & Export and drag each divider in a narrow window. The page should stay inside the preview and shrink as needed. Repeat at a fixed zoom percentage, which should stay constant and allow scrolling. Select **Zoom to Fit** to restore automatic sizing.
+
 On 27 December 2026, the Windows tester reported 896 passing automated tests and zero failures (Writer 148, Binder 185, Solve 36, Layout 227 and shared libraries 300). All four apps started graphically and passed ZIP packaging and verification. The `windows-testing` branch pointed to `a5e23b7` at review time. The report did not identify the exact build or whether the desktop session used direct builds or extracted ZIPs.
 
 Manual use focused on Linje Writer. Checks passed for visual formula and diagram editing, Markdown export, 28 DOCX samples, PDF export and preview, and integration between apps. The later change in `768ae8e` needs a separate Windows desktop check. In Writer, open **Diagrams → Sequence diagram** and confirm that **Actor** shows a stick figure with the name below and **Participant** shows a box around the name. Switch roles, undo and check the PDF preview.
