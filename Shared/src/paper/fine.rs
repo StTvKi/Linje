@@ -21,36 +21,49 @@ pub(super) fn compose<'a>(
     if plan.is_empty() {
         return paper;
     }
-    let plan = Rc::new(plan);
-    let (trial, bands, result) = Composer::balanced(
-        || {
-            let mut c = make();
-            c.tuning = Rc::clone(&plan);
-            c
-        },
-        blocks,
-        title,
-        date,
-    );
-    if trial.page_count() <= paper.page_count()
-        && bands.len() == columns.len()
-        && bands
-            .iter()
-            .zip(&columns)
-            .all(|(new, old)| new.difference() <= old.difference() + 0.01)
-        && trace.accepts(
-            &result,
-            trial.page_count() < paper.page_count(),
-            probe.body_line,
-        )
-    {
-        trial
-    } else {
-        paper
+    let mut plan = Rc::new(plan);
+    // A rejected change in one chapter need not veto independent gains in
+    // others. At most one extra layout, regardless of the number of chapters.
+    for attempt in 0..=1 {
+        let (trial, bands, result) = Composer::balanced(
+            || {
+                let mut c = make();
+                c.tuning = Rc::clone(&plan);
+                c
+            },
+            blocks,
+            title,
+            date,
+        );
+        if trace.0.len() != result.0.len() {
+            return paper;
+        }
+        if trace.prune_sections(&result, &probe, blocks, Rc::make_mut(&mut plan)) {
+            if attempt == 1 || plan.is_empty() {
+                return paper;
+            }
+            continue;
+        }
+        if trial.page_count() <= paper.page_count()
+            && bands.len() == columns.len()
+            && bands
+                .iter()
+                .zip(&columns)
+                .all(|(new, old)| new.difference() <= old.difference() + 0.01)
+            && trace.accepts(
+                &result,
+                trial.page_count() < paper.page_count(),
+                probe.body_line,
+            )
+        {
+            return trial;
+        }
+        break;
     }
+    paper
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Plan {
     tracking: HashMap<*const Block, i16>,
     gaps: HashMap<*const Block, f64>,
@@ -233,7 +246,10 @@ impl Trace {
                 || self.0[i + 1..]
                     .iter()
                     .take(3)
-                    .take_while(|r| !matches!(blocks[r.index].kind, BlockKind::PageBreak))
+                    .take_while(|r| {
+                        !matches!(blocks[r.index].kind, BlockKind::PageBreak)
+                            && !c.forced_chapter(&blocks[r.index])
+                    })
                     .any(|r| r.gap.is_some() || r.split);
             if !row.short_end() && !near_break {
                 continue;
@@ -332,10 +348,56 @@ impl Trace {
         true
     }
 
-    fn accepts(&self, trial: &Trace, fewer_pages: bool, line: f64) -> bool {
-        if self.0.len() != trial.0.len() {
-            return false;
+    // Only hard boundaries isolate the two flows. A preferred break can
+    // disappear when the preceding prose rewraps, so keep it in the same run.
+    fn prune_sections(
+        &self,
+        trial: &Trace,
+        c: &Composer<'_>,
+        blocks: &[Block],
+        plan: &mut Plan,
+    ) -> bool {
+        let mut changed = false;
+        let mut start = 0;
+        let mut previous = (0, 0);
+        for end in 1..=self.0.len() {
+            if let Some(next) = self.0.get(end) {
+                let block = &blocks[next.index];
+                if !matches!(block.kind, BlockKind::PageBreak) && !c.forced_chapter(block) {
+                    continue;
+                }
+            } else if start == 0 {
+                // With no boundaries, the complete document check suffices.
+                return false;
+            }
+            let old = &self.0[start..end];
+            let new = &trial.0[start..end];
+            let last = (self.0[end - 1].page, trial.0[end - 1].page);
+            let shorter = last.1 - previous.1 < last.0 - previous.0;
+            if !Self::improves(old, new, previous, shorter, c.body_line) {
+                for row in old {
+                    let key = std::ptr::from_ref(&blocks[row.index]);
+                    changed |= plan.tracking.remove(&key).is_some();
+                    changed |= plan.gaps.remove(&key).is_some();
+                }
+            }
+            previous = last;
+            start = end;
         }
+        changed
+    }
+
+    fn accepts(&self, trial: &Trace, fewer_pages: bool, line: f64) -> bool {
+        Self::improves(&self.0, &trial.0, (0, 0), fewer_pages, line)
+    }
+
+    fn improves(
+        old: &[Placement],
+        new: &[Placement],
+        previous: (usize, usize),
+        fewer_pages: bool,
+        line: f64,
+    ) -> bool {
         let mut better = fewer_pages;
         // Ignore small differences at otherwise full page bottoms. Penalize
         // conspicuous holes in line units and veto a substantially worse break
@@ -345,9 +407,9 @@ impl Trace {
         let mut new_gaps = 0.;
         let mut old_worst: f64 = 0.;
         let mut new_worst: f64 = 0.;
-        for (a, b) in self.0.iter().zip(&trial.0) {
+        for (a, b) in old.iter().zip(new) {
             if a.index != b.index
-                || b.page > a.page
+                || b.page - previous.1 > a.page - previous.0
                 || (b.split && !a.split)
                 || (b.short_end() && !a.short_end())
                 || b.hyphens > a.hyphens
@@ -369,6 +431,60 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fine_tuning_keeps_independent_gains_and_detects_relative_page_loss() {
+        use crate::document::Heading1Break;
+        for mode in [Heading1Break::Always, Heading1Break::Automatic] {
+            let mut settings = Settings::default();
+            settings.layout.heading1_break = mode;
+            let boundary = if mode == Heading1Break::Always {
+                "# Chapter"
+            } else {
+                "<!-- linje:pagebreak -->"
+            };
+            let blocks = crate::markdown::parse(
+                &format!("Body.\n\n{boundary}\n\nBody.\n\n{boundary}\n\nBody."),
+                None,
+            );
+            assert_eq!(blocks.len(), 5);
+            let c = Composer::new(&settings, None, None);
+            let placements = |pages: [usize; 5]| {
+                Trace(
+                    pages
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, page)| Placement {
+                            index,
+                            page,
+                            width: 300.,
+                            lines: 4,
+                            last: 100.,
+                            hyphens: 0,
+                            split: false,
+                            gap: None,
+                            shortfall: None,
+                        })
+                        .collect(),
+                )
+            };
+            let original = placements([2, 3, 3, 4, 4]);
+            // The first section saves a page. The second takes it back, so
+            // its last paragraph still ends on page 3 in absolute terms.
+            let mut trial = placements([1, 2, 3, 4, 4]);
+            trial.0[4].last = 10.;
+            let mut plan = Plan::default();
+            for i in [0, 2, 4] {
+                plan.tracking.insert(&blocks[i], -2);
+            }
+            assert!(original.prune_sections(&trial, &c, &blocks, &mut plan));
+            assert_eq!(plan.tracking.len(), 1);
+            assert_eq!(plan.tracking(&blocks[0]), Some(-2));
+            let retry = placements([1, 2, 2, 3, 3]);
+            assert!(!original.prune_sections(&retry, &c, &blocks, &mut plan));
+            assert!(original.accepts(&retry, true, c.body_line));
+        }
+    }
 
     #[test]
     fn fine_tuning_rejects_worse_following_breaks_and_insignificant_gains() {

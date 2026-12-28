@@ -4165,6 +4165,12 @@ fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices()
         warm
     };
     let original = doc.current_source().unwrap();
+    // Repeated prose in two independent chapters can save a page in each.
+    let mut book =
+        Document::from_markdown(&format!("{source}\n\n<!-- linje:pagebreak -->\n\n{source}"));
+    assert_eq!(render(&book, &mut cache).page_count(), 2);
+    book.settings.layout.disable_fine_tuning = true;
+    assert_eq!(render(&book, &mut cache).page_count(), 4);
     let auto = render(&doc, &mut cache);
     assert_eq!(auto.page_count(), 1);
     assert_eq!(doc.current_source().unwrap(), original);
