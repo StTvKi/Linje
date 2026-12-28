@@ -144,6 +144,39 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
 }
 
 #[test]
+fn reset_measure_inherits_style_and_supports_undo() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let mut doc = Document::from_markdown("Text.");
+    let default_size = doc.settings.body_metrics().0;
+    doc.settings.layout.body_size = Some(default_size);
+    doc.settings.layout.leading_percent = Some(172.);
+    editor.replace_document(&ctx, doc).unwrap();
+    editor.show_page_layout(&ctx, true);
+    click_tool(&mut editor, &ctx, "Advanced Settings");
+    click_tool(&mut editor, &ctx, "Typography");
+    click_tool(&mut editor, &ctx, "Reset body text size");
+    assert_eq!(editor.tab.document.settings.layout.body_size, None);
+    let source = editor.tab.document.current_source().unwrap();
+    assert!(!source.contains("body_size"));
+    assert_eq!(
+        Document::from_markdown(&source)
+            .settings
+            .layout
+            .leading_percent,
+        Some(172.)
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(
+        editor.tab.document.settings.layout.body_size,
+        Some(default_size)
+    );
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.settings.layout.body_size, None);
+}
+
+#[test]
 fn fine_tuning_toggle_is_a_single_layout_edit() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();

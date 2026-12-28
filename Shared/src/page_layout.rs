@@ -725,7 +725,7 @@ fn settings(
                 tr("Typography", "Typografi"),
                 false,
                 |ui| {
-                    changed |= typography_settings(ui, options);
+                    changed |= typography_settings(ui, options, notebook);
                     if !notebook {
                         changed |= panel.flow.tracking(ui, &mut options.layout);
                         panel.spacing_edit = panel.flow.local(ui, panel.local_spacing);
@@ -754,7 +754,7 @@ fn settings(
                 tr("Margins", "Marger"),
                 false,
                 |ui| {
-                    changed |= page_margins(ui, options);
+                    changed |= page_margins(ui, options, notebook);
                 },
             );
             if reveal && sections.open == Some(AdvancedSection::PdfMetadata) {
@@ -1268,13 +1268,17 @@ fn group_heading(ui: &mut egui::Ui, name: &str) {
     ui.label(RichText::new(name).font(setting_heading_font(ui)));
 }
 
-fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
+fn typography_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
     let mut changed = false;
     let defaults = options.style().measures;
     let layout = &mut options.layout;
-    for (label, value, default, range, suffix) in [
+    for (label, hint, value, default, range, suffix) in [
         (
             tr("Body text", "Brødtekst"),
+            tr(
+                "Reset body text size",
+                "Nullstill skriftstørrelse for brødtekst",
+            ),
             &mut layout.body_size,
             defaults.size,
             8.0..=28.0,
@@ -1282,6 +1286,7 @@ fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
         ),
         (
             tr("Line spacing", "Linjeavstand"),
+            tr("Reset line spacing", "Nullstill linjeavstand"),
             &mut layout.leading_percent,
             defaults.leading,
             105.0..=220.0,
@@ -1289,28 +1294,75 @@ fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
         ),
         (
             tr("Paragraph spacing", "Avsnittsavstand"),
+            tr("Reset paragraph spacing", "Nullstill avsnittsavstand"),
             &mut layout.paragraph_gap,
             defaults.gap,
             0.0..=32.0,
             " pt",
         ),
     ] {
-        changed |= layout_measure(ui, label, value, default, range, suffix);
+        changed |= measure_row(
+            ui,
+            label,
+            value,
+            default,
+            range,
+            suffix,
+            (!notebook).then_some(hint),
+        );
     }
     changed
 }
 
-fn page_margins(ui: &mut egui::Ui, options: &mut Settings) -> bool {
+fn page_margins(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
     let mut changed = false;
     let defaults = options.style().measures;
+    // Inherited margins adapt to the paper size and orientation.
+    let page = crate::paper::Geometry::new(options);
     let layout = &mut options.layout;
-    for (label, value, default) in [
-        (tr("Top", "Topp"), &mut layout.top, defaults.top),
-        (tr("Bottom", "Bunn"), &mut layout.bottom, defaults.bottom),
-        (tr("Left", "Venstre"), &mut layout.left, defaults.sides),
-        (tr("Right", "Høyre"), &mut layout.right, defaults.sides),
+    for (label, hint, value, default) in [
+        (
+            tr("Top", "Topp"),
+            tr("Reset top margin", "Nullstill toppmarg"),
+            &mut layout.top,
+            if notebook { defaults.top } else { page.top },
+        ),
+        (
+            tr("Bottom", "Bunn"),
+            tr("Reset bottom margin", "Nullstill bunnmarg"),
+            &mut layout.bottom,
+            if notebook {
+                defaults.bottom
+            } else {
+                page.height - page.bottom
+            },
+        ),
+        (
+            tr("Left", "Venstre"),
+            tr("Reset left margin", "Nullstill venstre marg"),
+            &mut layout.left,
+            if notebook { defaults.sides } else { page.left },
+        ),
+        (
+            tr("Right", "Høyre"),
+            tr("Reset right margin", "Nullstill høyre marg"),
+            &mut layout.right,
+            if notebook {
+                defaults.sides
+            } else {
+                page.width - page.right
+            },
+        ),
     ] {
-        changed |= layout_measure(ui, label, value, default, 24.0..=134.0, " pt");
+        changed |= measure_row(
+            ui,
+            label,
+            value,
+            default,
+            24.0..=134.0,
+            " pt",
+            (!notebook).then_some(hint),
+        );
     }
     changed
 }
@@ -1355,9 +1407,27 @@ pub fn layout_measure(
     range: std::ops::RangeInclusive<f64>,
     suffix: &str,
 ) -> bool {
+    // Batch and project editors have their own explicit inheritance choices.
+    measure_row(ui, label, value, default, range, suffix, None)
+}
+
+fn measure_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut Option<f64>,
+    default: f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+    reset: Option<&str>,
+) -> bool {
     let mut shown = value.unwrap_or(default);
-    let changed = setting_row(ui, label, |ui| {
-        ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+    setting_row(ui, label, |ui| {
+        let clicked = if let Some(hint) = reset {
+            flow::field_reset(ui, value.is_some(), hint).clicked()
+        } else {
+            ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+            false
+        };
         let field = ui.add(
             egui::DragValue::new(&mut shown)
                 .range(range)
@@ -1365,13 +1435,19 @@ pub fn layout_measure(
                 .max_decimals(2)
                 .suffix(suffix),
         );
-        let changed = field.changed();
+        let changed = if clicked || (reset.is_some() && field.double_clicked()) {
+            field.surrender_focus();
+            // Inherit future style changes even if the explicit value was
+            // numerically equal to the current default.
+            value.take().is_some()
+        } else if field.changed() {
+            *value = Some(shown);
+            true
+        } else {
+            false
+        };
         (field, changed)
-    });
-    if changed {
-        *value = Some(shown);
-    }
-    changed
+    })
 }
 
 pub fn margin_settings(
@@ -1579,7 +1655,7 @@ mod tests {
             let egui::Shape::Text(text) = &item.shape else {
                 return None;
             };
-            let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
+            let rect = text.galley.rect.translate(text.pos.to_vec2());
             (text.galley.text() == value && item.clip_rect.contains_rect(rect)).then_some(rect)
         })
     }
@@ -2098,9 +2174,25 @@ mod tests {
             test.render(vec![]);
             let output = test.render(vec![]).0;
             let title = label(&output, "Page fill").unwrap();
-            let reset = label(&output, "Reset").unwrap();
-            let start = egui::pos2(title.left() + 8., title.bottom() + 18.);
-            let end = egui::pos2(reset.right(), start.y);
+            assert!(label(&output, "Reset").is_none());
+            assert!(label(&output, "Style default").is_none());
+            assert!(label(&output, "Fill pages").is_some());
+            let rect = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .unwrap()
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == egui::accesskit::Role::Slider)
+                .unwrap()
+                .1
+                .bounds()
+                .unwrap();
+            let y = (rect.y0 + rect.y1) as f32 * 0.5;
+            assert!(title.bottom() < y);
+            let start = egui::pos2(rect.x0 as f32 + 8., y);
+            let end = egui::pos2(rect.x1 as f32 - 8., y);
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
                 pressed,
@@ -2119,11 +2211,10 @@ mod tests {
                 Some(Change::Layout)
             );
             assert_eq!(test.options.layout.pagination_balance, 2);
-            let output = test.render(vec![]).0;
-            assert_eq!(
-                test.click(label(&output, "Reset").unwrap().center()).1,
-                Some(Change::Layout)
-            );
+            test.render(vec![]);
+            assert_eq!(test.click(end).1, None);
+            assert_eq!(test.tap(end).1, Some(Change::Layout));
+            assert_eq!(test.render(vec![]).1, None);
             assert_eq!(test.options.layout.pagination_balance, 0);
             assert_eq!(test.options.layout.body_tracking, -5);
             test.options.layout.pagination_balance = -1;
@@ -2138,6 +2229,67 @@ mod tests {
             assert_eq!(test.options.layout.heading_tracking, 0);
             assert_eq!(test.options.layout.top, Some(70.));
             assert_eq!(test.options.layout.pagination_balance, -1);
+        }
+    }
+
+    #[test]
+    fn writer_measurements_reset_to_inheritance_individually() {
+        for double in [true, false] {
+            let mut test = TestPanel::new(double, 690., 910.);
+            test.ctx.enable_accesskit();
+            test.panel.advanced_open = true;
+            let l = &mut test.options.layout;
+            l.body_size = Some(17.);
+            l.leading_percent = Some(156.);
+            l.paragraph_gap = Some(8.);
+            l.top = Some(50.);
+            l.bottom = Some(51.);
+            l.left = Some(52.);
+            l.right = Some(53.);
+            l.heading_tracking = 8;
+            for (i, (n, hint)) in [
+                ("17", "Reset body text size"),
+                ("156", "Reset line spacing"),
+                ("8", "Reset paragraph spacing"),
+                ("50", "Reset top margin"),
+                ("51", "Reset bottom margin"),
+                ("52", "Reset left margin"),
+                ("53", "Reset right margin"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                test.panel.advanced = DisclosureGroup::with_open(if i < 3 {
+                    AdvancedSection::Typography
+                } else {
+                    AdvancedSection::Margins
+                });
+                test.render(vec![]);
+                let output = test.render(vec![]).0;
+                let button = arrow(&output, hint);
+                let field = label(&output, n).unwrap_or_else(|| panic!("missing {n}"));
+                assert!(button.x > field.right() && field.y_range().contains(button.y));
+                let mut expected = test.options.layout.clone();
+                let target = [
+                    &mut expected.body_size,
+                    &mut expected.leading_percent,
+                    &mut expected.paragraph_gap,
+                    &mut expected.top,
+                    &mut expected.bottom,
+                    &mut expected.left,
+                    &mut expected.right,
+                ];
+                *target[i] = None;
+                let change = if double {
+                    assert_eq!(test.click(field.center()).1, None);
+                    test.tap(field.center()).1
+                } else {
+                    test.click(button).1
+                };
+                assert_eq!(change, Some(Change::Layout), "{hint}");
+                assert_eq!(test.render(vec![]).1, None);
+                assert_eq!(test.options.layout, expected);
+            }
         }
     }
 
@@ -2266,7 +2418,7 @@ mod tests {
 
     #[test]
     fn compact_writer_reveals_the_selected_adjustments_above_export() {
-        for (section, control) in [("Typography", "Headings"), ("Pagination", "Style default")] {
+        for (section, control) in [("Typography", "Headings"), ("Pagination", "Page fill")] {
             let mut test = TestPanel::new(false, 690., 510.);
             test.panel.page_fill = PageFillFeedback::Changed(4);
             test.render(vec![]);

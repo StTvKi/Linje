@@ -46,19 +46,6 @@ pub(super) struct Controls {
     headings: Adjustment,
 }
 
-fn reset_row(ui: &mut egui::Ui, title: &str, enabled: bool) -> bool {
-    setting_row(
-        ui,
-        RichText::new(title).font(setting_heading_font(ui)),
-        |ui| {
-            ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
-            let button = ui.add_enabled(enabled, egui::Button::new(tr("Reset", "Nullstill")));
-            let clicked = button.clicked();
-            (button, clicked)
-        },
-    )
-}
-
 fn reset_arrow(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response {
     let response = ui.add_enabled(
         enabled,
@@ -69,6 +56,18 @@ fn reset_arrow(ui: &mut egui::Ui, enabled: bool, label: &str) -> egui::Response 
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
     response.on_hover_text(label)
+}
+
+// Numeric rows place the frameless arrow just to the right of the value.
+pub(super) fn field_reset(ui: &mut egui::Ui, enabled: bool, hint: &str) -> egui::Response {
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = 4.;
+    let button = reset_arrow(ui, enabled, hint);
+    // Leave room for “Avsnittsavstand” even at the minimum panel width.
+    ui.spacing_mut().item_spacing.x = if width < 220. { 6. } else { gap };
+    ui.spacing_mut().interact_size.x = (width - 134.).clamp(58., MEASURE_WIDTH);
+    button
 }
 
 impl Controls {
@@ -89,8 +88,22 @@ impl Controls {
                         .show_value(false),
                 )
                 .labelled_by(label.id)
+                .on_hover_text(tr(
+                    "Double-click to return to the middle.",
+                    "Dobbeltklikk for å gå tilbake til midten.",
+                ))
             })
             .inner;
+        // The slider senses drags only. Read the primary double-click on
+        // release without adding a click target that would steal drags.
+        let reset = slider.contains_pointer()
+            && ui.input(|i| {
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+            });
+        if reset {
+            step = 0;
+        }
         // Show the five stops on the standard slider rail.
         let rail = slider.rect.x_range().shrink(slider.rect.height() * 0.35);
         for stop in -2..=2 {
@@ -103,27 +116,19 @@ impl Controls {
                 );
             }
         }
-        let mut changed = self
-            .balance
-            .commit(&slider, step, &mut layout.pagination_balance);
+        let mut changed = if reset {
+            self.balance.0 = None;
+            std::mem::take(&mut layout.pagination_balance) != 0
+        } else {
+            self.balance
+                .commit(&slider, step, &mut layout.pagination_balance)
+        };
         ui.horizontal(|ui| {
             help(ui, tr("Keep together", "Hold samlet"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 help(ui, tr("Fill pages", "Fyll siden"));
             });
         });
-        let name = match step {
-            -2 => tr("Keep more together", "Mest samlet"),
-            -1 => tr("Keep together", "Mer samlet"),
-            1 => tr("Fuller pages", "Tettere"),
-            2 => tr("Fullest pages", "Tettest"),
-            _ => tr("Style default", "Stilens standard"),
-        };
-        if reset_row(ui, name, layout.pagination_balance != 0) {
-            layout.pagination_balance = 0;
-            changed = true;
-            step = 0;
-        }
         help(
             ui,
             match step {
@@ -352,16 +357,11 @@ fn percent_field(
 ) -> Option<SpacingEdit> {
     let mut edit = None;
     setting_row(ui, label, |ui| {
-        // The row lays out its controls from right to left.
-        let gap = ui.spacing().item_spacing.x;
-        ui.spacing_mut().item_spacing.x = 4.;
-        let button = reset_arrow(ui, reset.is_some(), hint);
-        ui.spacing_mut().item_spacing.x = gap;
+        let button = field_reset(ui, reset.is_some(), hint);
         let mixed = value.is_none();
         let mut field = value.unwrap_or_default();
         let percent = |v: i16| f64::from(v) / 10.;
         let mut shown = percent(draft.0.unwrap_or(field).clamp(*range.start(), *range.end()));
-        ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
         let typed_zero = std::cell::Cell::new(false);
         let mut input = egui::DragValue::new(&mut shown)
             .range(percent(*range.start())..=percent(*range.end()))
