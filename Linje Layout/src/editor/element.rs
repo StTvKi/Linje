@@ -213,7 +213,7 @@ impl Draft {
         let fields = if doc {
             vec![
                 tr("Page", "Side"),
-                tr("Typography", "Typografi"),
+                tr("Colors", "Farger"),
                 tr("PDF metadata", "PDF-metadata"),
             ]
         } else if a == Action::Divider || (group && idx == 0) {
@@ -280,11 +280,8 @@ impl Draft {
                         field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
                     }
                     1 => {
-                        field(ui, "body", tr("Body font", "Brødtekst"), &[]);
-                        field(ui, "headings", tr("Heading font", "Overskriftsskrift"), &[]);
-                        field(ui, "font", tr("Size (pt)", "Størrelse (pt)"), &[]);
-                        field(ui, "ink", tr("Text colour", "Tekstfarge"), &[]);
-                        field(ui, "fill", tr("Fill", "Fyllfarge"), &[]);
+                        field(ui, "ink", tr("Text color", "Tekstfarge"), &[]);
+                        field(ui, "fill", tr("Box fill", "Fyllfarge i bokser"), &[]);
                     }
                     _ => {
                         for (k, n) in [
@@ -497,10 +494,7 @@ impl Editor {
             return;
         }
         let target = if action == Action::Defaults {
-            self.outline
-                .iter()
-                .position(|e| e.kind == Kind::Defaults)
-                .map(|i| i + 1)
+            self.defaults_line()
         } else {
             target
         };
@@ -563,7 +557,6 @@ impl Editor {
         };
         let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut apply = false;
-        let mut export = false;
         let defaults = d.action == Action::Defaults;
 
         if d.preview.is_none() || d.pending.is_some_and(|t| std::time::Instant::now() >= t) {
@@ -666,21 +659,13 @@ impl Editor {
                 apply = ui
                     .add_enabled(valid, ark_desktop::chrome::primary(name))
                     .clicked();
-                if defaults {
-                    export = ui
-                        .add_enabled(
-                            valid,
-                            egui::Button::new(tr("Apply & Export PDF", "Bruk og eksporter PDF")),
-                        )
-                        .clicked();
-                }
                 cancel |= ui.button(tr("Cancel", "Avbryt")).clicked();
             });
         });
         if cancel {
             return;
         }
-        if apply || export {
+        if apply {
             let next = d.preview.unwrap().source;
             if next != self.doc.text {
                 let page = self.layout(&next);
@@ -690,9 +675,6 @@ impl Editor {
                     page,
                     if edit { None } else { Some(d.base[0].line) },
                 );
-            }
-            if export {
-                Self::report(self.perform(ctx, Action::Export));
             }
         } else {
             self.element = Some(d);

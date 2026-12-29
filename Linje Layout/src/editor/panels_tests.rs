@@ -1400,6 +1400,94 @@ Blå"
 }
 
 #[test]
+fn defaults_keeps_colors_separate_from_type_and_export() {
+    let size = vec2(1090., 760.);
+    for text in [
+        "",
+        "Defaults\n  body: Georgia\n  headings: Baskerville\n  font: 13\n  ink: teal\n\nBox\n\nNorth",
+    ] {
+        let ctx = Context::default();
+        let mut e = Editor::new(&ctx, None, None);
+        e.replace(
+            &ctx,
+            Document {
+                text: text.into(),
+                ..Default::default()
+            },
+        );
+        click(&ctx, &mut e, size, "Defaults");
+        click(&ctx, &mut e, size, "Colors");
+        label(&ctx, &mut e, size, "Text color");
+        label(&ctx, &mut e, size, "Box fill");
+        let out = frame(&ctx, &mut e, size, vec![]);
+        for s in &out.shapes {
+            if let egui::Shape::Text(t) = &s.shape {
+                assert!(!matches!(
+                    t.galley.text(),
+                    "Apply & Export PDF"
+                        | "Typography"
+                        | "Body font"
+                        | "Heading font"
+                        | "Size (pt)"
+                ));
+            }
+        }
+        if text.is_empty() {
+            click(&ctx, &mut e, size, "Cancel");
+        } else {
+            click(&ctx, &mut e, size, "×");
+            std::thread::sleep(std::time::Duration::from_millis(110));
+            click(&ctx, &mut e, size, "Apply");
+            assert_eq!(e.doc.text, text.replace("  ink: teal\n", ""));
+            history_tests::drive(&ctx, &mut e, Action::Undo);
+        }
+        assert!(e.element.is_none());
+        assert_eq!(e.doc.text, text);
+    }
+}
+
+#[test]
+fn type_edits_document_fonts_from_a_blank_page_or_a_box_without_changing_local_fonts() {
+    let size = vec2(1090., 760.);
+    for text in [
+        "",
+        "Box\n  body: Baskerville\n\nNorth",
+        "Defaults\n  body: Georgia\n  ink: teal\n\nBox\n  body: Baskerville\n\nNorth",
+    ] {
+        let ctx = Context::default();
+        let mut e = Editor::new(&ctx, None, None);
+        e.replace(
+            &ctx,
+            Document {
+                text: text.into(),
+                ..Default::default()
+            },
+        );
+        if text.is_empty() {
+            click(&ctx, &mut e, size, "Type");
+        } else {
+            e.jump = Some(text.lines().count());
+            click(&ctx, &mut e, size, "Type");
+            assert_eq!(e.typography.as_ref().unwrap().fields[7], "Baskerville");
+            e.close_type();
+            quick(&ctx, &mut e, size, "Type");
+            click(&ctx, &mut e, size, "Document fonts…");
+        }
+        let mut fields = e.typography.as_ref().unwrap().fields.clone();
+        fields[7] = "Avenir Next".into();
+        e.edit_type(&ctx, fields, true);
+        let expected = if text.starts_with("Defaults") {
+            text.replace("Georgia", "Avenir Next")
+        } else {
+            format!("Defaults\n  body: Avenir Next\n\n{text}")
+        };
+        assert_eq!(e.doc.text, expected);
+        history_tests::drive(&ctx, &mut e, Action::Undo);
+        assert_eq!(e.doc.text, text);
+    }
+}
+
+#[test]
 fn defaults_dialog_preserves_the_status_bar_and_compact_sidebar() {
     for dark in [true, false] {
         let ctx = Context::default();

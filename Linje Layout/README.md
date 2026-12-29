@@ -47,7 +47,7 @@ styles, rows, layers, columns and images. Both are in the **Help** menu.
 
 ## Choose a layout
 
-Choose **Box**, **Shape**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Navigator to edit it. Use **Image** to check the crop. **Defaults** opens a window for this design. **Apply** updates the source in one undo step.
+Choose **Box**, **Shape**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Navigator to edit it. Use **Image** to check the crop. **Defaults** sets page layout, colors and PDF metadata. **Apply** updates the source in one undo step. Use **Type** for fonts and sizes at the cursor. Right-click **Type** and choose **Document fonts…** to set them for the design.
 
 Use **Size & Position** for dimensions and distances from the page edges. **Appearance** changes the outline, fill and corner radius. **Navigator** can show a tree or just one kind of item, in source order or alphabetically.
 

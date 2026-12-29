@@ -306,8 +306,8 @@ impl Editor {
                     None,
                     tr("Type", "Skrift"),
                     tr(
-                        "Choose body and heading fonts and sizes",
-                        "Velg skrift og størrelse for brødtekst og overskrifter",
+                        "Fonts and sizes at the cursor. Right-click for document fonts",
+                        "Skrift og størrelse ved markøren. Høyreklikk for skrift i hele dokumentet",
                     ),
                 ),
             ];
@@ -322,6 +322,19 @@ impl Editor {
                     response.context_menu(|ui| {
                         if let Some(cmd) = tool_menu(ui, action, line, kind) {
                             command = Some(cmd);
+                        }
+                    });
+                } else if action == Action::Typography {
+                    response.context_menu(|ui| {
+                        if ui
+                            .button(tr("Document fonts…", "Skrift for dokumentet…"))
+                            .clicked()
+                        {
+                            command = Some(Command::Edit(
+                                self.defaults_line().unwrap_or(0),
+                                actions::Edit::Typography,
+                            ));
+                            ui.close();
                         }
                     });
                 }

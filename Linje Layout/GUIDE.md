@@ -81,7 +81,7 @@ Reset restores one command. Restore All Defaults resets the whole list. Changes 
 
 ## Write inside a box
 
-Choose **Box**, enter the text, adjust size or colour and check the page before choosing **Insert**. Double-click an explicit box on the page or in Navigator to reopen it. Clear a local setting to inherit it. Right-click the tool for quick actions. For a row or layers, select each numbered box to edit it. Use **Defaults** to set paper, spacing, fonts and PDF metadata. In **Image**, try Fit and Fill at a fixed height to compare the crop.
+Choose **Box**, enter the text, adjust size or colour and check the page before choosing **Insert**. Double-click an explicit box on the page or in Navigator to reopen it. Clear a local setting to inherit it. Right-click the tool for quick actions. For a row or layers, select each numbered box to edit it. Use **Defaults** to set paper, spacing, text color, box fill and PDF metadata. In **Image**, try Fit and Fill at a fixed height to compare the crop.
 
 When writing in Source, start a box with Box. Press Return after a layout header for an indented property. Leave a blank line before the text.
 
@@ -121,7 +121,7 @@ To give a regular box a fixed height and let its width follow the margins, use �
 
 ## Change the look
 
-Place the cursor in a paragraph or heading to see its font and size. Choose Type to compare the body and heading samples, choose fonts and adjust sizes. Clear a field to inherit its value. Click Apply to save these edits together. If the source changes, copy any pending values and reopen Type on the correct box.
+Choose **Type** on a blank page to set the document fonts and sizes. From anywhere in the design, right-click **Type** and choose **Document fonts…**. To adjust a box, group or style, place the cursor inside it and click **Type**. The window shows what you are editing and previews the body and heading fonts. Clear a field to inherit its value. Click Apply to save these edits together. If the source changes, copy any pending values and reopen Type on the correct box.
 
 In the editor, type part of a font name after “body:” or “headings:”. Use the arrows and Tab or Return to accept a suggestion. Tab on a completed name opens the full list. A family can change weight and style with the text. A specific face such as Avenir Next Demi Bold stays the same throughout. Use “headings: auto” to follow the body.
 

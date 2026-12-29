@@ -61,10 +61,7 @@ impl Editor {
             ) {
             owner
         } else {
-            self.outline
-                .iter()
-                .position(|e| e.kind == Defaults)
-                .map_or(0, |i| i + 1)
+            self.defaults_line().unwrap_or(0)
         };
         self.open_type(target);
     }
@@ -216,6 +213,7 @@ impl Dialog {
         let line = self.line;
         if line > 0
             && let Some(header) = scan(text).nth(line - 1)
+            && header.kind != Kind::Defaults
         {
             ark_desktop::tr_format!(
                 "{}  ·  Line {line}",
@@ -223,7 +221,7 @@ impl Dialog {
                 header.content.trim()
             )
         } else {
-            tr("Document defaults", "Standardinnstillinger").into()
+            tr("Document fonts", "Skrift for dokumentet").into()
         }
     }
 

@@ -65,6 +65,12 @@ impl Editor {
         }
         (0, None)
     }
+    pub(super) fn defaults_line(&self) -> Option<usize> {
+        self.outline
+            .iter()
+            .position(|e| e.kind == Defaults)
+            .map(|i| i + 1)
+    }
     pub(super) fn owner(&self) -> usize {
         self.selection().0
     }

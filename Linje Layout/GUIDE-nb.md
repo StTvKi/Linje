@@ -49,7 +49,7 @@ Velg **Figur** for å sette inn et rektangel, en sirkel, en ellipse, en trekant,
 
 Velg **Dokument** i **Navigator** for å vise treet, eller vis bare overskrifter, bokser, figurer, bilder, rader og lag, spalter, linjer eller stiler. **A–Z** sorterer bare listen. Klikk for å gå til kildelinjen.
 
-Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller siden før du velger **Sett inn**. Dobbeltklikk på en boks i forhåndsvisningen eller i Navigator for å endre den. Tøm et lokalt felt for å arve verdien. I en rad eller laggruppe velger du nummeret til boksen du vil redigere. Velg **Standard** for papir, avstander, skrift og PDF-metadata. I **Bilde** kan du sammenligne Tilpass og Fyll med fast høyde.
+Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller siden før du velger **Sett inn**. Dobbeltklikk på en boks i forhåndsvisningen eller i Navigator for å endre den. Tøm et lokalt felt for å arve verdien. I en rad eller laggruppe velger du nummeret til boksen du vil redigere. Velg **Standard** for papir, avstander, tekstfarge, fyllfarge i bokser og PDF-metadata. I **Bilde** kan du sammenligne Tilpass og Fyll med fast høyde.
 
 Du kan også skrive direkte i kilden. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
 
@@ -61,7 +61,7 @@ Velg **Linje** for å sette inn en vannrett linje. Endre tykkelsen ved å skrive
 
 ## Skrift, farger og bilder
 
-Plasser markøren i en overskrift eller et avsnitt og velg Skrift. Sammenlign skriftene og juster størrelsene. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Hvis kilden endres, kan du kopiere uferdige valg før du åpner Skrift på riktig boks igjen.
+Velg **Skrift** på en tom side for å angi skrifttyper og størrelser for dokumentet. Du kan også høyreklikke på **Skrift** og velge **Skrift for dokumentet…** uansett hvor markøren står. For å endre en boks, gruppe eller stil plasserer du markøren der og klikker på **Skrift**. Vinduet viser hva du redigerer og eksempler på skriftene for brødtekst og overskrifter. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Hvis kilden endres, kan du kopiere uferdige valg før du åpner Skrift på riktig boks igjen.
 
 Skriv starten på et skriftnavn etter body eller headings. Velg et forslag med piltastene og trykk Tab eller Enter. Start Linje Layout på nytt etter at du har installert skrifter. Bruk Hjelp → Kort om syntaks for å finne eksempler på skrift, farger og figurer.
 
