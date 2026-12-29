@@ -72,7 +72,7 @@ impl Editor {
         line > 0 && self.outline.get(line - 1).is_some_and(|e| e.kind == Box)
     }
     pub(super) fn install(&mut self, ctx: &Context, page: Paper) {
-        self.close_type();
+        self.invalidate_type();
         self.find.revision = None;
         self.search_selection = None;
         self.paper = page;

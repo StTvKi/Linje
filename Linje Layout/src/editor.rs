@@ -237,6 +237,7 @@ impl Editor {
         self.watch.reset();
         self.live = Default::default();
         self.pictures = None;
+        self.close_type();
         if doc.path.is_none() || doc.text.trim().is_empty() {
             self.pdf_only = false;
         }

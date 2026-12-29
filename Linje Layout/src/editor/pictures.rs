@@ -434,13 +434,23 @@ impl Editor {
             }
         } else if let Some(next) = switch {
             if next != target {
-                p = Picker::new(&self.doc.text, next);
+                let old = Picker::new(&self.doc.text, target);
+                if !selected && old.alt == p.alt && old.decorative == p.decorative {
+                    p = Picker::new(&self.doc.text, next);
+                } else {
+                    p.error = Some(
+                        tr(
+                            "Apply or cancel your changes before choosing another box.",
+                            "Bruk eller avbryt endringene før du velger en annen boks.",
+                        )
+                        .into(),
+                    );
+                }
             }
         } else if choose {
             let doc = doc.to_owned();
             self.begin_panel(ctx);
             if let Some(path) = ark_desktop::native::image_panel() {
-                p.selected = None;
                 p.error = None;
                 match Selection::prepare(ctx, &doc, path) {
                     Ok(s) => p.selected = Some(s),

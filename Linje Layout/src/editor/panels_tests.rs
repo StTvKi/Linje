@@ -582,6 +582,12 @@ fn typography_rejects_invalid_sizes_and_discards_stale_edits() {
     fields[0] = "12".into();
     e.edit_type(&ctx, fields.clone(), false);
     assert!(e.typography.as_ref().unwrap().status().2);
+    e.invalidate_type();
+    let draft = e.typography.as_ref().unwrap();
+    assert_eq!(draft.fields, fields);
+    assert!(!draft.status().2);
+    e.edit_type(&ctx, fields.clone(), true);
+    assert_eq!(e.doc.text, EXAMPLE);
     e.replace(&ctx, Document::default());
     assert!(e.typography.is_none());
     e.edit_type(&ctx, fields, true);

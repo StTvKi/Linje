@@ -73,7 +73,7 @@ impl Editor {
         if self
             .typography
             .as_ref()
-            .is_some_and(|dialog| dialog.line == line)
+            .is_some_and(|dialog| dialog.line == line || dialog.fields != dialog.original)
         {
             #[cfg(target_os = "macos")]
             if let Some(menu) = &self.menu {
@@ -109,6 +109,18 @@ impl Editor {
 
     // A modeless inspector must never apply a stale line number after
     // the underlying document has changed or been replaced.
+    pub(super) fn invalidate_type(&mut self) {
+        if let Some(d) = self.typography.as_mut()
+            && d.fields != d.original
+        {
+            d.stale = true;
+            if let Some(menu) = &self.menu {
+                d.report(menu);
+            }
+        } else {
+            self.close_type();
+        }
+    }
     pub(super) fn close_type(&mut self) {
         if self.typography.take().is_some()
             && let Some(menu) = &self.menu
@@ -146,6 +158,7 @@ impl Editor {
             {
                 self.typography.as_mut().unwrap().error = Some(issue.to_string());
             } else {
+                self.close_type();
                 self.transaction(ctx, next, page, None);
                 return;
             }
@@ -157,6 +170,7 @@ impl Editor {
 }
 
 pub(super) struct Dialog {
+    stale: bool,
     values: source::values::Values,
     line: usize,
     inherited: TypeSizes,
@@ -186,6 +200,7 @@ impl Dialog {
         }
         let (inherited, body, headings) = source::inherited_type(text, line);
         Self {
+            stale: false,
             values: source::values::Values::read(text),
             line,
             inherited,
@@ -220,7 +235,17 @@ impl Dialog {
     pub(super) fn status(&self) -> ([String; 9], String, bool) {
         let mut sizes = self.inherited;
         let mut invalid_body = false;
-        let mut error = self.error.clone();
+        let mut error = if self.stale {
+            Some(
+                tr(
+                    "Source changed. Copy your edits, close and select the box again.",
+                    "Kilden er endret. Kopier valgene, lukk og velg boksen på nytt.",
+                )
+                .to_owned(),
+            )
+        } else {
+            self.error.clone()
+        };
         let resolve = |i: usize, inherited: Option<Family>| match self
             .values
             .resolve(self.fields[i].trim())?
