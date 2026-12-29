@@ -338,6 +338,20 @@ pub(super) fn suffix(s: &str) -> Result<Unit> {
         Ok(parse(s)?.unit)
     }
 }
+/// The chooser uses the same conversion rules as a plain numeric operand.
+/// Currency codes and incompatible dimensions must not imply exchange rates.
+pub fn compatible(from: &str, to: &str) -> bool {
+    convert(Number::plain(1), from, to).is_ok()
+}
+
+#[test]
+fn chooser_respects_dimensions_and_temperatures() {
+    assert!(compatible("km", "mi"));
+    assert!(compatible("°C", "°F"));
+    assert!(!compatible("km", "s"));
+    assert!(!compatible("NOK", "USD"));
+}
+
 pub(super) fn convert(value: Number, from: &str, to: &str) -> Result<Number> {
     let from = canonical(from);
     let to = canonical(to);

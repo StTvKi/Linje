@@ -160,7 +160,7 @@ pub(super) fn function_fields(
             .selected_text(&*name)
             .show_ui(ui, |ui| {
                 for (n, h) in engine::functions() {
-                    if ui.selectable_label(n == name, n).on_hover_text(h).clicked() {
+                    if ui.selectable_label(n == name, n).on_hover_text(h).clicked() && n != name {
                         if name == "round" && args.len() == 2 {
                             args.pop();
                         }
@@ -232,14 +232,9 @@ pub(super) fn function_fields(
                                     }
                                     if i == 2
                                         && let Some(from) = &from
-                                        && units::UNITS.contains(&from.as_str())
-                                        && units::UNITS.contains(unit)
-                                        && !notebook::calculate(
-                                            &format!("convert(1; {from}; {unit})"),
-                                            None,
-                                        )[0]
-                                        .problem
-                                        .is_empty()
+                                        && (units::UNITS.contains(&from.as_str())
+                                            || units::CODES.contains(&from.as_str()))
+                                        && !units::compatible(from, unit)
                                     {
                                         continue;
                                     }
