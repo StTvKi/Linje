@@ -246,8 +246,8 @@ impl Controls {
                 (
                     tr("Standard", "Standard"),
                     tr(
-                        "Balance page fill against splitting text and tables.",
-                        "Vei tomrom mot deling av tekst og tabeller.",
+                        "Balance page fill against the cost of splitting related passages.",
+                        "Vei tomrom mot delinger og hold beslektet innhold samlet.",
                     ),
                 ),
                 (
@@ -290,22 +290,22 @@ impl Controls {
                 (
                     tr("Standard", "Standard"),
                     tr(
-                        "Compare breaks and spacing to limit short endings and repeated hyphens.",
-                        "Unngå korte sluttlinjer og orddelinger på rad med nye linjeskift og små justeringer.",
+                        "Compare breaks. In one column, adjust line spacing up to 0.5% and shrink auto-sized images up to 1%.",
+                        "Vurder brudd og avstander. I én spalte kan linjeavstanden endres opptil 0,5 % og bilder med automatisk bredde krympes opptil 1 %.",
                     ),
                 ),
                 (
                     tr("Enhanced", "Utvidet"),
                     tr(
-                        "Stretch lines further or tighten paragraphs to save a line.",
-                        "Strekk linjene mer eller sett avsnitt tettere for å spare en linje.",
+                        "Stretch lines further. In one column, adjust line spacing up to 1% and shrink auto-sized images up to 3%.",
+                        "Strekk linjene mer. I én spalte kan linjeavstanden endres opptil 1 % og bilder med automatisk bredde krympes opptil 3 %.",
                     ),
                 ),
                 (
                     tr("Strong", "Kraftig"),
                     tr(
-                        "Allow visible changes to letter spacing. With Fill pages, also try tighter spacing around headings.",
-                        "Tillat synlige endringer i bokstavavstanden. Med «Fyll siden» prøves også mindre luft rundt overskrifter.",
+                        "Allow visible changes. In one column, adjust line spacing up to 1.5% and shrink auto-sized images up to 5%.",
+                        "Tillat synlige endringer. I én spalte kan linjeavstanden endres opptil 1,5 % og bilder med automatisk bredde krympes opptil 5 %.",
                     ),
                 ),
             ],

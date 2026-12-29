@@ -59,7 +59,7 @@ Use **Edit in Linje Writer** for chapter text. Choose **Export → Insert pages*
 
 ## Check the book before export
 
-Compare **Document** with **Book**. A combined PDF uses the first chapter’s settings for page fill, automatic fine-tuning, letter spacing and breaks before level 1 headings. Binder calculates spacing across the whole book. Separate PDFs use each file’s own settings. Both keep local paragraph and heading overrides.
+Compare **Document** with **Book**. A combined PDF uses the first chapter’s settings for page fill, automatic fine-tuning, letter spacing and breaks before level 1 headings. Binder calculates spacing across the whole book. In a single column, compare questions and answers across pages and check how automatic line spacing and images fit beside their captions. Separate PDFs use each file’s own settings. Both keep local paragraph and heading overrides.
 
 Click the warning count to open **Preview Warnings** for the current document or book. Save a report for review, then check **Export → Combined PDF** for the final selection. See [book export](help/user-guide.md#export-a-book-manual-or-magazine) and [inserted pages](help/user-guide.md#insert-pages).
 

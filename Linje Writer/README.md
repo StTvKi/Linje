@@ -58,7 +58,8 @@ Use **Split** and drag the dividers to give the source or preview more space. Do
 | Goal | Control |
 | --- | --- |
 | Start chapters on a fresh page | Under **Advanced Settings → Pagination → Page break before Heading 1**, choose **Always new page**. **Prefer new page** starts a fresh page when the current one is at least three-quarters full. |
-| Balance gaps and splits | Under **Advanced Settings → Pagination**, start both sliders at **Standard**. **Page fill** controls where paragraphs, tables and lists can split. |
+| Balance gaps and splits | Under **Advanced Settings → Pagination**, start both sliders at **Standard**. **Page fill** controls where paragraphs, tables and lists can split. In a single column Writer compares breaks across pages to keep introductions, examples and short answers with their context. |
+| Keep specific measurements | At **Standard**, Writer can adjust default line spacing by up to 0.5% in a single column and shrink a standalone image with automatic width by up to 1%. Set a value for line spacing or image width to keep that measurement. **Off** still allows page breaks to move. |
 | Check automatic spacing | Compare **Standard** with **Off** under **Automatic fine-tuning**. Standard can redistribute words across a paragraph to improve short endings, avoid repeated hyphens and keep expressions such as 10 kg together. Check the affected paragraph count and changes to page, column or line breaks. To keep one paragraph at normal spacing, enter 0% under **Custom letter spacing**. Clear the checkbox to follow the document again. Inspect headings and line endings carefully with **Strong** and **Fill pages** together. |
 | Adjust one paragraph or heading | Under **Advanced Settings → Local adjustment**, select **Custom letter spacing**. A local 0% overrides the document value. Choose **Follow document** to remove the override. |
 
