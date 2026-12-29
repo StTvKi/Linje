@@ -353,6 +353,13 @@ impl Workspace {
                         } => {
                             let formula =
                                 function_fields(ui, function, args, raw, &self.rows[..d.row]);
+                            if raw.is_none() && args.iter().any(|s| s.trim().is_empty()) {
+                                ui.weak(tr(
+                                    "Enter a value or choose an earlier result.",
+                                    "Skriv inn en verdi eller velg et tidligere resultat.",
+                                ));
+                                return;
+                            }
                             if d.candidate.as_ref().is_none_or(|(f, _)| f != &formula) {
                                 let mut text = self.note.text
                                     [..line_span(&self.note.text, d.row).end]
@@ -538,6 +545,33 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_chart_shows_values_on_both_sides_of_zero_before_confirmation() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.note.text = "North = 120 kr\nSouth = -35 kr\nTotal = North + South".into();
+        app.changed(&ctx);
+        app.select(&ctx, 0..0);
+        app.begin_visual(&ctx, Tool::Chart(""));
+        for pass in 0..3 {
+            let out = ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(710., 465.),
+                    )),
+                    ..Default::default()
+                },
+                |_| app.show_visual(&ctx),
+            );
+            if pass == 2 {
+                for name in ["North", "South", "Total"] {
+                    assert!(out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()==name && t.pos.y > 184. && s.clip_rect.contains(t.visual_bounding_rect().center()))),"{name}");
+                }
+            }
+        }
+    }
     #[test]
     fn chart_roundtrip_keeps_group_results_and_order() {
         let s = "Nord = 20 kr\nSør = 30 kr\nTotal = sum()";

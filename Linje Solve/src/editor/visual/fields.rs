@@ -18,70 +18,83 @@ pub(super) fn chart(
         ));
     }
     ui.separator();
-    egui::ScrollArea::vertical()
-        .id_salt("results")
-        .max_height(140.)
-        .show(ui, |ui| {
-            for r in rows
-                .iter()
-                .filter(|r| r.calculation() && !r.label.is_empty())
-            {
-                let id = engine::key(&r.label);
-                let mut chosen = labels.iter().any(|s| engine::key(s) == id);
-                let error = notebook::bars(
-                    &index,
-                    labels
-                        .first()
-                        .map(String::as_str)
-                        .into_iter()
-                        .chain([r.label.as_str()]),
-                )
-                .err();
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(
-                            chosen || error.is_none(),
-                            egui::Checkbox::new(
-                                &mut chosen,
-                                format!("{}    {}", r.label, r.display_result()),
-                            ),
-                        )
-                        .changed()
-                    {
-                        if chosen {
-                            labels.push(r.label.clone())
-                        } else {
-                            labels.retain(|s| engine::key(s) != id)
-                        }
-                    }
-                    if let Some(e) = error {
-                        ui.weak(e);
-                    }
-                });
-            }
-        });
-    ui.separator();
     let mut swap = None;
     let mut remove = None;
-    for (i, s) in labels.iter().enumerate() {
-        ui.push_id(i, |ui| {
-            ui.horizontal(|ui| {
-                if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
-                    swap = Some((i, i - 1));
-                }
-                if ui
-                    .add_enabled(i + 1 < labels.len(), egui::Button::new("↓"))
-                    .clicked()
+    let compact = ui.ctx().content_rect().height() < 560.;
+    let list_height = if compact { 103. } else { 168. };
+    ui.columns(2, |cols| {
+        let ui = &mut cols[0];
+        ui.strong(tr("Results", "Resultater"));
+        egui::ScrollArea::vertical()
+            .id_salt("results")
+            .max_height(list_height)
+            .show(ui, |ui| {
+                for r in rows
+                    .iter()
+                    .filter(|r| r.calculation() && !r.label.is_empty())
                 {
-                    swap = Some((i, i + 1));
+                    let id = engine::key(&r.label);
+                    let mut chosen = labels.iter().any(|s| engine::key(s) == id);
+                    let error = notebook::bars(
+                        &index,
+                        labels
+                            .first()
+                            .map(String::as_str)
+                            .into_iter()
+                            .chain([r.label.as_str()]),
+                    )
+                    .err();
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(
+                                chosen || error.is_none(),
+                                egui::Checkbox::new(
+                                    &mut chosen,
+                                    format!("{}    {}", r.label, r.display_result()),
+                                ),
+                            )
+                            .changed()
+                        {
+                            if chosen {
+                                labels.push(r.label.clone())
+                            } else {
+                                labels.retain(|s| engine::key(s) != id)
+                            }
+                        }
+                        if let Some(e) = error {
+                            ui.weak(e);
+                        }
+                    });
                 }
-                if ui.button("×").clicked() {
-                    remove = Some(i);
-                }
-                ui.label(s);
             });
-        });
-    }
+        let ui = &mut cols[1];
+        ui.strong(tr("Order", "Rekkefølge"));
+        egui::ScrollArea::vertical()
+            .id_salt("chart-order")
+            .max_height(list_height)
+            .show(ui, |ui| {
+                for (i, s) in labels.iter().enumerate() {
+                    ui.push_id(i, |ui| {
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
+                                swap = Some((i, i - 1));
+                            }
+                            if ui
+                                .add_enabled(i + 1 < labels.len(), egui::Button::new("↓"))
+                                .clicked()
+                            {
+                                swap = Some((i, i + 1));
+                            }
+                            if ui.button("×").clicked() {
+                                remove = Some(i);
+                            }
+                            ui.add(egui::Label::new(s).truncate()).on_hover_text(s);
+                        });
+                    });
+                }
+            });
+    });
+    ui.separator();
     if let Some(i) = remove {
         labels.remove(i);
     }
@@ -107,8 +120,15 @@ pub(super) fn chart(
             return None;
         }
     };
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.), egui::Sense::hover());
-    let rect = rect.shrink(7.);
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), if compact { 104. } else { 150. }),
+        egui::Sense::hover(),
+    );
+    let mut rect = rect.shrink(7.);
+    let captions = rect.width() / bars.len() as f32 >= 54.;
+    if captions {
+        rect.max.y -= 18.;
+    }
     let ink = ui.visuals().text_color();
     let accent = ui.visuals().hyperlink_color;
     let painter = ui.painter();
@@ -119,6 +139,15 @@ pub(super) fn chart(
         let mut x = rect.left() + (i as f32 + 0.5) * w;
         if *kind == Plot::Grouped {
             x += if i % 2 == 0 { w * 0.1 } else { -w * 0.1 };
+        }
+        if captions {
+            let galley =
+                painter.layout_no_wrap(labels[i].clone(), egui::FontId::proportional(12.), ink);
+            let center = egui::pos2(rect.left() + (i as f32 + 0.5) * w, rect.bottom() + 11.);
+            let clip = egui::Rect::from_center_size(center, vec2(w - 6., 19.));
+            painter
+                .with_clip_rect(clip)
+                .galley(center - galley.size() * 0.5, galley, ink);
         }
         let pt = egui::pos2(x, y(b.end));
         if *kind == Plot::Line {
