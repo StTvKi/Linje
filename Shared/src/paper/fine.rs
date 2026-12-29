@@ -156,6 +156,15 @@ impl Coverage {
         }
     }
 
+    fn worse_columns(&self, old: &Self, line: f64) -> bool {
+        let heights = |coverage: &Self| coverage.0.each_ref().map(|f| f.end + f.notes);
+        let [a, b] = heights(old);
+        let [left, right] = heights(self);
+        a.min(b).min(left).min(right) > 0.
+            && left + right < a + b - 0.5 * line
+            && (left - right).abs() > ((a - b).abs() + 0.5 * line).max(1.25 * line)
+    }
+
     fn cost(&self, target: f64, weight: f64) -> f64 {
         self.0
             .iter()
@@ -263,6 +272,13 @@ pub(super) fn compose<'a>(
             if trace.prune_sections(&result, &probe, blocks, &mut extra) {
                 continue;
             }
+            if probe.columns.width.is_some()
+                && trial.page_count() == paper.page_count()
+                && !extra.shortened.is_empty()
+                && trace.restore_columns(&paper, &trial, blocks, probe.body_line, &mut extra)
+            {
+                continue;
+            }
             trial.short_line_cost = score(&result);
             let accept = trial.page_count() <= paper.page_count()
                 && bands.len() == columns.len()
@@ -298,8 +314,8 @@ pub(super) fn compose<'a>(
             if extra.shortened.is_empty() {
                 break;
             }
-            for key in extra.shortened.drain() {
-                extra.tracking.remove(&key);
+            for (key, fallback) in std::mem::take(&mut extra.shortened) {
+                extra.restore(key, fallback);
             }
             extra.gaps.clear();
         }
@@ -311,7 +327,9 @@ pub(super) fn compose<'a>(
 #[derive(Default, Clone)]
 pub(super) struct Plan {
     tracking: HashMap<*const Block, i16>,
-    shortened: HashSet<*const Block>,
+    // Keep a measured alternative at the original height while trialling
+    // a shorter paragraph. Accepted plans need only remember the key.
+    shortened: HashMap<*const Block, Option<Spacing>>,
     gaps: HashMap<*const Block, f64>,
     variants: HashMap<*const Block, breaks::Variant>,
 }
@@ -321,14 +339,28 @@ impl Plan {
         self.tracking.is_empty() && self.gaps.is_empty() && self.variants.is_empty()
     }
 
+    fn restore(&mut self, key: *const Block, spacing: Option<Spacing>) {
+        self.tracking.remove(&key);
+        match spacing {
+            Some(Spacing::Rewrap(value)) => {
+                self.tracking.insert(key, value);
+            }
+            Some(Spacing::Breaks(v)) => {
+                self.variants.insert(key, v);
+            }
+            None => {}
+        }
+    }
+
     fn with_additions(&self, extra: &Self) -> Self {
         let mut plan = self.clone();
         // A saved line must use the full measure again, even if the
         // previous stop combined an earlier break with extra spacing.
-        for key in &extra.shortened {
+        for key in extra.shortened.keys() {
             plan.variants.remove(key);
         }
-        plan.shortened.extend(&extra.shortened);
+        plan.shortened
+            .extend(extra.shortened.keys().map(|&k| (k, None)));
         plan.tracking.extend(&extra.tracking);
         plan.gaps.extend(&extra.gaps);
         plan.variants
@@ -400,12 +432,13 @@ struct Placement {
     last: f64,
     hyphens: usize,
     split: bool,
+    column_split: bool,
     gap: Option<f64>,
     shortfall: Option<f64>,
 }
 
+#[derive(Clone)]
 enum Spacing {
-    Shorten(i16),
     Rewrap(i16),
     Breaks(breaks::Variant),
 }
@@ -433,7 +466,7 @@ impl Placement {
         max: i16,
         rebalance: bool,
         near: bool,
-    ) -> Option<Spacing> {
+    ) -> (Option<i16>, Option<Spacing>) {
         use crate::document::PageLayout;
         let breaks::Request {
             spans, width, base, ..
@@ -454,7 +487,9 @@ impl Placement {
             self.lines,
             self.last / width
         );
-        let mut choice = None;
+        let mut compact = None;
+        let mut normal = None;
+        let mut normal_cost = best;
         // Keep the unmodified paragraph in the competition. A line saved
         // carries a modest credit here, then has to survive page composition.
         let mut consider = |result: Measure, delta: i16, variant: Option<breaks::Variant>| {
@@ -518,12 +553,13 @@ impl Placement {
             );
             if improves {
                 best = cost;
-                choice = Some(if let Some(value) = variant {
-                    Spacing::Breaks(value)
-                } else if shorter {
-                    Spacing::Shorten(base + delta)
-                } else {
-                    Spacing::Rewrap(base + delta)
+                compact = shorter.then_some(base + delta);
+            }
+            if !shorter && cost < normal_cost && cost + margin < self.tail_cost() {
+                normal_cost = cost;
+                normal = Some(match variant {
+                    Some(value) => Spacing::Breaks(value),
+                    None => Spacing::Rewrap(base + delta),
                 });
             }
         };
@@ -544,7 +580,7 @@ impl Placement {
                 }
             }
         });
-        choice
+        (compact, normal)
     }
 
     fn short_end(&self, fraction: f64) -> bool {
@@ -668,6 +704,7 @@ impl Trace {
             last: 0.,
             hyphens: 0,
             split: false,
+            column_split: false,
             gap: moved.then_some(start.remaining.max(0.)),
             shortfall: c.shortfall,
         };
@@ -699,6 +736,7 @@ impl Trace {
                         if moved && n == 0 && (end.0 > start.flow.0 || *x < c.geometry.width * 0.5)
                         {
                             placement.split = true;
+                            placement.column_split = end.0 == start.flow.0;
                         }
                     }
                 }
@@ -758,7 +796,7 @@ impl Trace {
             let b = &blocks[row.index];
             let key = std::ptr::from_ref(b);
             let initial = &original[i];
-            if c.tuning.shortened.contains(&key)
+            if c.tuning.shortened.contains_key(&key)
                 || initial.index != row.index
                 || initial.lines != row.lines
                 || !(2..=48).contains(&row.lines)
@@ -810,31 +848,65 @@ impl Trace {
                 indent,
                 base,
             };
-            let choice =
+            let (compact, normal) =
                 row.choose_spacing(&mut c.typesetter, req, limits, max, rebalance, near_break);
-            match choice {
-                Some(Spacing::Shorten(value)) => {
-                    if let Some((heading, missing)) = joint
-                        && missing > 0.
-                        && (layout.balance() <= 0
-                            || !self.fit_heading(heading, c, blocks, missing, &mut plan, limits))
-                        && base - value > limits.tracking
-                    {
-                        continue;
-                    }
-                    plan.shortened.insert(key);
-                    plan.tracking.insert(key, value);
+            if let Some(value) = compact {
+                if let Some((heading, missing)) = joint
+                    && missing > 0.
+                    && (layout.balance() <= 0
+                        || !self.fit_heading(heading, c, blocks, missing, &mut plan, limits))
+                    && base - value > limits.tracking
+                {
+                    plan.restore(key, normal);
+                    continue;
                 }
-                Some(Spacing::Rewrap(value)) => {
-                    plan.tracking.insert(key, value);
-                }
-                Some(Spacing::Breaks(v)) => {
-                    plan.variants.insert(key, v);
-                }
-                None => {}
+                plan.shortened.insert(key, normal);
+                plan.tracking.insert(key, value);
+            } else if normal.is_some() {
+                plan.restore(key, normal);
             }
         }
         plan
+    }
+
+    // The ordinary column balancer handles the end of a band. On a
+    // continuing page, shortening an already split paragraph can leave
+    // room on the left that the protected final lines cannot use. Restore
+    // its best alternative before giving up improvements on other pages.
+    fn restore_columns(
+        &self,
+        before: &Paper,
+        after: &Paper,
+        blocks: &[Block],
+        line: f64,
+        extra: &mut Plan,
+    ) -> bool {
+        let mut retry = false;
+        for row in self
+            .0
+            .iter()
+            .filter(|r| r.column_split && r.page < before.page_count())
+        {
+            let key = std::ptr::from_ref(&blocks[row.index]);
+            if !extra.shortened.contains_key(&key) {
+                continue;
+            }
+            let old = &before.pages[row.page - 1];
+            let new = &after.pages[row.page - 1];
+            if old.2 || new.2 || !new.3.worse_columns(&old.3, line) {
+                continue;
+            }
+            if let Some(fallback) = extra.shortened.remove(&key) {
+                decision!(
+                    "  block={} page={} rejected=column-gap",
+                    row.index,
+                    row.page
+                );
+                extra.restore(key, fallback);
+                retry = true;
+            }
+        }
+        retry
     }
 
     // If removing one line almost makes room for a heading and its
@@ -1148,6 +1220,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn column_retry_accounts_for_notes_and_keeps_other_paragraphs() {
+        let settings = Settings::default();
+        let paper = |left, notes| {
+            let mut c = Composer::new(&settings, None, None);
+            c.start_page();
+            let mut p = c.finish_document(String::new(), &[], GeneratedPages::default(), "", "");
+            p.pages[0].3 = Coverage([
+                Flow {
+                    end: left,
+                    notes,
+                    ..Default::default()
+                },
+                Flow {
+                    end: 650.,
+                    ..Default::default()
+                },
+            ]);
+            p
+        };
+        let before = paper(642., 0.);
+        let blocks = crate::markdown::parse("First.\n\nSecond.", None);
+        let mut trace = Trace(vec![Placement {
+            quality: Default::default(),
+            index: 0,
+            page: 1,
+            width: 200.,
+            lines: 10,
+            last: 75.,
+            hyphens: 0,
+            split: true,
+            column_split: false,
+            gap: None,
+            shortfall: None,
+        }]);
+        let mut extra = Plan::default();
+        extra.tracking.insert(&blocks[0], -4);
+        extra.tracking.insert(&blocks[1], -3);
+        extra.shortened.insert(&blocks[0], Some(Spacing::Rewrap(2)));
+        let trial = paper(616., 0.);
+        // A paragraph crossing a physical page is handled separately.
+        assert!(!trace.restore_columns(&before, &trial, &blocks, 17., &mut extra));
+        trace.0[0].column_split = true;
+        for ok in [paper(0., 0.), paper(630., 0.), paper(616., 26.)] {
+            assert!(!trace.restore_columns(&before, &ok, &blocks, 17., &mut extra));
+        }
+        assert!(trace.restore_columns(&before, &trial, &blocks, 17., &mut extra));
+        assert_eq!(extra.tracking(&blocks[0]), Some(2));
+        assert_eq!(extra.tracking(&blocks[1]), Some(-3));
+        assert!(!trace.restore_columns(&before, &trial, &blocks, 17., &mut extra));
+    }
+
+    #[test]
     fn fill_cost_uses_the_same_ending_as_paragraph_lookahead() {
         let settings = Settings::default();
         let c = Composer::new(&settings, None, None);
@@ -1296,6 +1420,7 @@ mod tests {
                             last: 100.,
                             hyphens: 0,
                             split: false,
+                            column_split: false,
                             gap: None,
                             shortfall: None,
                         })
@@ -1333,6 +1458,7 @@ mod tests {
                     last: 20.,
                     hyphens: 0,
                     split: false,
+                    column_split: false,
                     gap: None,
                     shortfall: None,
                 },
@@ -1345,6 +1471,7 @@ mod tests {
                     last: 105.,
                     hyphens: 0,
                     split,
+                    column_split: false,
                     gap: Some(gap),
                     shortfall: None,
                 },
