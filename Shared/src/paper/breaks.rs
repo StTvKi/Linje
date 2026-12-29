@@ -57,6 +57,15 @@ fn isolated(word: &str, fill: f64) -> f64 {
     }
 }
 
+fn address_or_identifier(token: &str) -> bool {
+    token.contains(['@', '_'])
+        || token.contains("://")
+        || token.starts_with("www.")
+        || token
+            .split_once('/')
+            .is_some_and(|(host, _)| host.contains('.'))
+}
+
 impl Quality {
     // Compare the actual shaped lines, including any automatic hyphens.
     // Tracking varies only on filled intermediate lines.
@@ -88,14 +97,14 @@ impl Quality {
                     q.penalty += 5.;
                     q.conflict = true;
                 }
-            } else if [left, right]
-                .iter()
-                .any(|s| s.contains("://") || s.contains(['@', '_']))
-            {
-                // Prefer a complete address or identifier when the preceding
-                // line can carry the cost. Long tokens may still wrap natively.
-                q.penalty += 1.5;
-                q.conflict = true;
+            } else {
+                // The break can be inside the scheme or the host. Inspect
+                // both halves together, including the punctuation at the cut.
+                let at = text.len() - rest.len();
+                if address_or_identifier(&text[at - left.len()..at + right.len()]) {
+                    q.penalty += 1.5;
+                    q.conflict = true;
+                }
             }
             let divided = line.ends_with_hyphen();
             if divided {
@@ -351,11 +360,15 @@ impl Request<'_> {
         } = self;
         let text = text_of(spans);
         // Only introduce ordinary space boundaries in left-to-right prose.
-        // Leave controls, complex direction changes and forced breaks native.
+        // A single-token external link can move intact. Keep multiword
+        // labels native: splitting their run would truncate the PDF name.
         if !simple_direction(&text)
-            || spans
-                .iter()
-                .any(|s| s.link.is_some() || s.book_target.is_some())
+            || spans.iter().any(|s| {
+                s.book_target.is_some()
+                    || s.link.as_deref().is_some_and(|link| {
+                        !external_link(link) || s.text.contains(char::is_whitespace)
+                    })
+            })
         {
             return None;
         }
@@ -447,6 +460,97 @@ mod tests {
             "a\u{2028}b",
         ] {
             assert!(!simple_direction(s));
+        }
+    }
+
+    #[test]
+    fn technical_tokens_use_surrounding_spaces_for_dynamic_breaks() {
+        for token in [
+            "https://example.org/path?a=b",
+            "www.example.org",
+            "example.org/path",
+            "person@example.org",
+            "annual_average_velocity",
+        ] {
+            assert!(address_or_identifier(token));
+            let text = format!("Left {token} right");
+            assert_eq!(
+                boundaries(&text).collect::<Vec<_>>(),
+                [5, 6 + token.len(), text.len()]
+            );
+        }
+        for token in ["and/or", "km/t", "v1.2"] {
+            assert!(!address_or_identifier(token));
+        }
+    }
+
+    #[test]
+    fn external_links_move_intact_and_keep_their_pdf_name_and_destination() {
+        const URL: &str = "https://example.org/source";
+        let short = "https://eksempel.no/kontakt";
+        let long = format!("{short}/{}", "rapport/".repeat(25));
+        for label in [short, &long] {
+            let prefix = "Kontrolløren målte trykket i det siste røret langs sjøveggen og noterte";
+            let rest = "som del av denne kontrollen. I forrige uke fikk vi et noe annet svar fra prøvene som lå i hyllen.";
+            let source = format!("{prefix} [{label}]({URL}) {rest}");
+            let doc = Document::from_markdown(&source);
+            let blocks = crate::markdown::parse_shared(&doc.text, None);
+            let paper = Paper::compose(&doc, &blocks, "", None, None);
+            assert_eq!(paper.page_count(), 1);
+            let mut hits = 0;
+            for mark in &paper.pages[0].0 {
+                let Mark::Text {
+                    x, baseline, line, ..
+                } = mark
+                else {
+                    continue;
+                };
+                for d in line.decorations.iter().filter(|d| d.link.is_some()) {
+                    hits += 1;
+                    assert_eq!(d.label(), label);
+                    assert!(matches!(
+                        paper.preview_link(0, x + (d.left + d.right) / 2., *baseline),
+                        Some(PreviewLink::External { url, .. }) if url == URL
+                    ));
+                }
+            }
+            if label == short {
+                assert_eq!(hits, 1);
+            } else {
+                assert!(hits > 1);
+            }
+            let bytes = paper.pdf().unwrap();
+            let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+            let links = pdf
+                .objects
+                .values()
+                .filter_map(|o| o.as_dict().ok())
+                .filter(|d| {
+                    d.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Link")
+                });
+            let mut annotations = 0;
+            for link in links {
+                annotations += 1;
+                let action = link.get_deref(b"A", &pdf).unwrap().as_dict().unwrap();
+                assert_eq!(
+                    action.get_deref(b"URI", &pdf).unwrap().as_str().unwrap(),
+                    URL.as_bytes()
+                );
+                assert_eq!(
+                    lopdf::decode_text_string(link.get(b"Contents").unwrap()).unwrap(),
+                    label
+                );
+            }
+            assert_eq!(annotations, hits);
+            #[cfg(target_os = "macos")]
+            {
+                let text = crate::native::pdf_page_text(&bytes, 0);
+                let visible = |s: &str| s.split_whitespace().collect::<String>().replace('‐', "");
+                assert!(
+                    visible(&text).contains(&visible(&format!("{prefix} {label} {rest}"))),
+                    "{text}"
+                );
+            }
         }
     }
 
