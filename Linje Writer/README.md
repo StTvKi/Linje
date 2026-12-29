@@ -53,14 +53,14 @@ Choose **Notes** to insert a note. Place the caret in a note or reference and cl
 
 ## Adjust the pages
 
-Use **Split** and drag the dividers to give the source or preview more space. Double-click a divider to reset it. To change the printed layout, open **Layout & Export**.
+Use **Split** and drag the dividers to give the source or preview more space. Double-click a divider to reset it. To change the printed layout, open **Layout & Export**. Under **Advanced Settings**, keep **Typography**, **Letter spacing** and **Pagination** open together to compare changes. Each tab remembers the open sections when you hide the panel.
 
 | Goal | Control |
 | --- | --- |
-| Start chapters on a fresh page | Under **Document Style → Page break before Heading 1**, choose **Always new page**. **Prefer new page** starts a fresh page when the current one is at least three-quarters full. |
+| Start chapters on a fresh page | Under **Advanced Settings → Pagination → Page break before Heading 1**, choose **Always new page**. **Prefer new page** starts a fresh page when the current one is at least three-quarters full. |
 | Balance gaps and splits | Under **Advanced Settings → Pagination**, start both sliders at **Standard**. **Page fill** controls where paragraphs, tables and lists can split. |
 | Check automatic spacing | Compare **Standard** with **Off** under **Automatic fine-tuning**. Standard can redistribute words across a paragraph to improve short endings, avoid repeated hyphens and keep expressions such as 10 kg together. Check the affected paragraph count and changes to page, column or line breaks. To keep one paragraph at normal spacing, enter 0% under **Custom letter spacing**. Clear the checkbox to follow the document again. Inspect headings and line endings carefully with **Strong** and **Fill pages** together. |
-| Adjust one paragraph or heading | Under **Advanced Settings → Typography → Letter spacing**, select **Custom letter spacing**. A local 0% overrides the document value. Clear the checkbox to follow the document again. |
+| Adjust one paragraph or heading | Under **Advanced Settings → Local adjustment**, select **Custom letter spacing**. A local 0% overrides the document value. Choose **Follow document** to remove the override. |
 
 Writer recalculates automatic adjustments for preview, PDF and print. Manual choices travel with the file. Keep each local `linje:tracking` comment above its paragraph or heading. See [page setup](help/user-guide.md#set-up-the-pages) for the five slider positions, separate body and heading controls and resets.
 

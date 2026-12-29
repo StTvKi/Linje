@@ -1582,7 +1582,7 @@ impl Editor {
         self.guide = None;
         self.preferences_open = false;
         if open && !self.page_layout_open {
-            self.tab.layout_panel = page_layout::PanelState::default();
+            self.tab.layout_panel.cancel_slider_drafts();
         }
         self.page_layout_open = open;
         ctx.request_repaint();
@@ -1806,7 +1806,7 @@ impl Editor {
             } else {
                 0
             };
-        self.tab.layout_panel.local_spacing = if self.tab.layout_panel.typography_visible() {
+        self.tab.layout_panel.local_spacing = if self.tab.layout_panel.local_adjustment_visible() {
             self.local_spacing(ctx)
         } else {
             None
@@ -1822,6 +1822,9 @@ impl Editor {
             &mut self.tab.document.proofing_language,
             self.preferences.proofing_language,
         );
+        if std::mem::take(&mut self.tab.layout_panel.show_note_settings) {
+            self.insert_markdown(ctx, toolbar::InsertAction::NoteSettings);
+        }
         if std::mem::take(&mut self.tab.layout_panel.show_adjustments) {
             self.show_adjustments(root);
         }

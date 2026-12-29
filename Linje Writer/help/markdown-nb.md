@@ -149,7 +149,7 @@ Dette avsnittet har litt tettere bokstaver.
 
 ## Sideskift
 
-Skriv `# Kapitteltittel` og velg **Dokumentstil → Sideskift før overskrift 1** for kapitler. Writer lagrer `layout.heading1_break` som `prefer` eller `always` i dokumentinnstillingene. **Automatisk** trenger ingen innstilling.
+Skriv `# Kapitteltittel` og velg **Avanserte innstillinger → Paginering → Sideskift før overskrift 1** for kapitler. Writer lagrer `layout.heading1_break` som `prefer` eller `always` i dokumentinnstillingene. **Automatisk** trenger ingen innstilling.
 
 Sett inn et manuelt sideskift slik
 

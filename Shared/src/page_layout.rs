@@ -140,33 +140,44 @@ pub struct PanelState {
     pub spacing_edit: Option<SpacingEdit>,
     pub local_adjustments: usize,
     pub show_adjustments: bool,
-    reveal_spacing: bool,
+    pub show_note_settings: bool,
     advanced_open: bool,
     advanced: DisclosureGroup<AdvancedSection>,
-    reveal_advanced: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum AdvancedSection {
     Typography,
+    LetterSpacing,
     Pagination,
+    LocalAdjustment,
     Margins,
+    Notes,
     PdfMetadata,
 }
 
 impl PanelState {
+    /// Keep open sections when reopening the panel, but discard unfinished drags.
+    pub fn cancel_slider_drafts(&mut self) {
+        self.flow = Default::default();
+    }
+
     /// Only compare consecutive slider settings on the same content.
     pub fn clear_pagination_feedback(&mut self) {
         self.page_fill = PageFillFeedback::Idle;
         self.adjusted_paragraphs = None;
     }
 
-    pub fn typography_visible(&self) -> bool {
-        self.advanced_open && self.advanced.open == Some(AdvancedSection::Typography)
+    pub fn local_adjustment_visible(&self) -> bool {
+        self.advanced_open
+            && self
+                .advanced
+                .open
+                .contains(&AdvancedSection::LocalAdjustment)
     }
 
     pub fn pagination_visible(&self) -> bool {
-        self.advanced_open && self.advanced.open == Some(AdvancedSection::Pagination)
+        self.advanced_open && self.advanced.open.contains(&AdvancedSection::Pagination)
     }
 
     pub fn sync_markers(&mut self, revision: u64, blocks: &[crate::markdown::Block]) {
@@ -184,10 +195,9 @@ impl PanelState {
             .any(|b| matches!(b.kind, BlockKind::Contents { .. }));
     }
 
-    pub fn open_letter_spacing(&mut self) {
+    pub fn open_local_adjustment(&mut self) {
         self.advanced_open = true;
-        self.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
-        self.reveal_spacing = true;
+        self.advanced.reveal(AdvancedSection::LocalAdjustment);
     }
 
     pub fn open_header_footer(&mut self) {
@@ -198,15 +208,17 @@ impl PanelState {
 
 #[derive(Clone)]
 pub struct DisclosureGroup<T> {
-    open: Option<T>,
-    reveal: bool,
+    open: std::collections::BTreeSet<T>,
+    reveal: Option<T>,
+    multiple: bool,
 }
 
 impl<T> Default for DisclosureGroup<T> {
     fn default() -> Self {
         Self {
-            open: None,
-            reveal: false,
+            open: Default::default(),
+            reveal: None,
+            multiple: false,
         }
     }
 }
@@ -214,10 +226,15 @@ impl<T> Default for DisclosureGroup<T> {
 impl<T: Copy + Ord + std::hash::Hash + std::fmt::Debug> DisclosureGroup<T> {
     pub fn with_open(section: T) -> Self {
         Self {
-            open: Some(section),
-            reveal: false,
+            open: [section].into(),
+            ..Self::default()
         }
     }
+    fn reveal(&mut self, section: T) {
+        self.open.insert(section);
+        self.reveal = Some(section);
+    }
+
     pub fn section<R>(
         &mut self,
         ui: &mut egui::Ui,
@@ -227,20 +244,43 @@ impl<T: Copy + Ord + std::hash::Hash + std::fmt::Debug> DisclosureGroup<T> {
         body: impl FnOnce(&mut egui::Ui) -> R,
     ) -> Option<R> {
         ui.push_id(section, |ui| {
-            let open = self.open == Some(section);
+            let open = self.open.contains(&section);
             let row = disclosure_row(ui, title, main, open);
-            if open && std::mem::take(&mut self.reveal) && row.rect.top() < ui.clip_rect().top() {
-                row.scroll_to_me(None);
-            }
             if row.clicked() {
-                // A previously open body above this row can move the new heading above the viewport.
-                self.reveal = self.open.is_some_and(|previous| previous < section);
-                self.open = (!open).then_some(section);
+                if open {
+                    self.open.remove(&section);
+                } else if self.multiple {
+                    self.reveal(section);
+                } else {
+                    // An accordion can move the new row above the viewport.
+                    self.reveal = self
+                        .open
+                        .first()
+                        .is_some_and(|&prev| prev < section)
+                        .then_some(section);
+                    self.open.clear();
+                    self.open.insert(section);
+                }
                 ui.ctx().request_repaint();
             }
             open.then(|| {
+                let reveal = self.reveal == Some(section);
+                if reveal {
+                    self.reveal = None;
+                }
                 ui.add_space(2.0);
                 let result = ui.indent("body", body).inner;
+                if reveal {
+                    let rect = row.rect.union(ui.min_rect());
+                    if self.multiple
+                        && (row.rect.top() < ui.clip_rect().top()
+                            || rect.bottom() > ui.clip_rect().bottom())
+                    {
+                        row.scroll_to_me(Some(egui::Align::Min));
+                    } else if !self.multiple && row.rect.top() < ui.clip_rect().top() {
+                        row.scroll_to_me(None);
+                    }
+                }
                 ui.add_space(4.0);
                 result
             })
@@ -702,8 +742,7 @@ fn settings(
                     .clicked()
                 {
                     panel.advanced_open = true;
-                    panel.advanced = DisclosureGroup::with_open(AdvancedSection::PdfMetadata);
-                    panel.reveal_advanced = true;
+                    panel.advanced.reveal(AdvancedSection::PdfMetadata);
                 }
             });
         }
@@ -721,8 +760,8 @@ fn settings(
         panel.advanced_open = !panel.advanced_open;
     }
     if panel.advanced_open {
-        let before = panel.advanced.open;
-        let reveal = std::mem::take(&mut panel.reveal_advanced);
+        panel.advanced.multiple = !notebook;
+        let before = panel.advanced.open.first().copied();
         let body = |ui: &mut egui::Ui| {
             if let Some(language) = language {
                 // Align the picker label with the subsection captions, leaving
@@ -736,19 +775,46 @@ fn settings(
                 ui.separator();
             }
             let sections = &mut panel.advanced;
-            if reveal && sections.open == Some(AdvancedSection::Typography) {
-                ui.scroll_to_cursor(Some(egui::Align::Min));
-            }
             sections.section(
                 ui,
                 AdvancedSection::Typography,
                 tr("Typography", "Typografi"),
                 false,
-                |ui| {
-                    changed |= typography_settings(ui, options, notebook);
-                    if !notebook {
-                        changed |= panel.flow.tracking(ui, &mut options.layout);
-                        let start = ui.cursor().top();
+                |ui| changed |= typography_settings(ui, options, notebook),
+            );
+            if !notebook {
+                sections.section(
+                    ui,
+                    AdvancedSection::LetterSpacing,
+                    tr("Letter spacing", "Bokstavavstand"),
+                    false,
+                    |ui| changed |= panel.flow.tracking(ui, &mut options.layout),
+                );
+                sections.section(
+                    ui,
+                    AdvancedSection::Pagination,
+                    tr("Pagination", "Paginering"),
+                    false,
+                    |ui| {
+                        if ui.clip_rect().height() < 450. {
+                            ui.spacing_mut().item_spacing.y = 2.;
+                        }
+                        changed |= heading_break(ui, &mut options.layout.heading1_break);
+                        ui.separator();
+                        changed |= panel.flow.pagination(
+                            ui,
+                            &mut options.layout,
+                            panel.page_fill,
+                            panel.adjusted_paragraphs,
+                        );
+                    },
+                );
+                sections.section(
+                    ui,
+                    AdvancedSection::LocalAdjustment,
+                    tr("Local adjustment", "Lokal justering"),
+                    false,
+                    |ui| {
                         panel.spacing_edit = panel.flow.local(ui, panel.local_spacing);
                         let count = panel.local_adjustments;
                         if count > 0 {
@@ -770,36 +836,6 @@ fn settings(
                                 panel.show_adjustments = true;
                             }
                         }
-                        if std::mem::take(&mut panel.reveal_spacing) {
-                            let rect = egui::Rect::from_min_max(
-                                egui::pos2(ui.min_rect().left(), start),
-                                ui.min_rect().right_bottom(),
-                            );
-                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                        }
-                    }
-                },
-            );
-            if !notebook {
-                if reveal && sections.open == Some(AdvancedSection::Pagination) {
-                    ui.scroll_to_cursor(Some(egui::Align::Min));
-                }
-                sections.section(
-                    ui,
-                    AdvancedSection::Pagination,
-                    tr("Pagination", "Paginering"),
-                    false,
-                    |ui| {
-                        // Leave room for the shared note and the live break count.
-                        if ui.clip_rect().height() < 450. {
-                            ui.spacing_mut().item_spacing.y = 2.;
-                        }
-                        changed |= panel.flow.pagination(
-                            ui,
-                            &mut options.layout,
-                            panel.page_fill,
-                            panel.adjusted_paragraphs,
-                        )
                     },
                 );
             }
@@ -812,8 +848,31 @@ fn settings(
                     changed |= page_margins(ui, options, notebook);
                 },
             );
-            if reveal && sections.open == Some(AdvancedSection::PdfMetadata) {
-                ui.scroll_to_cursor(Some(egui::Align::Min));
+            if !notebook {
+                sections.section(
+                    ui,
+                    AdvancedSection::Notes,
+                    tr("Notes", "Noter"),
+                    false,
+                    |ui| {
+                        let position = options.notes.placement.label();
+                        let numbering = options.notes.numbering.label();
+                        help(ui, &format!("{position} · {numbering}"));
+                        if ActionIcon::Navigate
+                            .button(
+                                ui,
+                                tr("Note Settings…", "Noteinnstillinger…"),
+                                tr(
+                                    "Edit placement and numbering for this document",
+                                    "Endre plassering og nummerering for dokumentet",
+                                ),
+                            )
+                            .clicked()
+                        {
+                            panel.show_note_settings = true;
+                        }
+                    },
+                );
             }
             sections.section(
                 ui,
@@ -835,18 +894,13 @@ fn settings(
         } else {
             section_body(ui, body);
         }
-        let opened = panel.advanced.open.is_some() && panel.advanced.open != before;
-        if opened
-            && !notebook
-            && ui.clip_rect().height() < 450.
-            && matches!(
-                panel.advanced.open,
-                Some(AdvancedSection::Typography | AdvancedSection::Pagination)
-            )
-        {
-            // The expanded body only has its final height on the next frame.
-            panel.reveal_advanced = true;
-        } else if !reveal && (advanced.clicked() || opened) {
+        let switched = notebook
+            && panel
+                .advanced
+                .open
+                .first()
+                .is_some_and(|&next| Some(next) != before);
+        if advanced.clicked() || switched {
             advanced.scroll_to_me(Some(egui::Align::Min));
         }
     }
@@ -946,45 +1000,50 @@ fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> 
                 "Bruk {-} til slutt for å hoppe over bare denne overskriften i nummereringen.",
             ),
         );
-        ui.add_space(4.);
-        let label = ui.label(tr(
-            "Page break before Heading 1",
-            "Sideskift før overskrift 1",
-        ));
-        let mode = &mut options.layout.heading1_break;
-        egui::ComboBox::from_id_salt("heading1-break")
-            .selected_text(mode.label())
-            .width(ui.available_width())
-            .show_ui(ui, |ui| {
-                for value in [
-                    Heading1Break::Automatic,
-                    Heading1Break::Prefer,
-                    Heading1Break::Always,
-                ] {
-                    changed |= ui.selectable_value(mode, value, value.label()).changed();
-                }
-            })
-            .response
-            .labelled_by(label.id);
-        help(
-            ui,
-            match mode {
-                Heading1Break::Automatic => tr(
-                    "Writer chooses where to break the page.",
-                    "Writer velger hvor siden skal brytes.",
-                ),
-                Heading1Break::Prefer => tr(
-                    "Start a new page when the current page is at least three-quarters full.",
-                    "Start på ny side når minst tre firedeler av siden er fylt.",
-                ),
-                Heading1Break::Always => tr(
-                    "Start each level 1 heading on a new page.",
-                    "Start hver overskrift på nivå 1 på ny side.",
-                ),
-            },
-        );
     }
 
+    changed
+}
+
+fn heading_break(ui: &mut egui::Ui, mode: &mut Heading1Break) -> bool {
+    let mut changed = false;
+    let label = ui.label(tr(
+        "Page break before Heading 1",
+        "Sideskift før overskrift 1",
+    ));
+    let picker = egui::ComboBox::from_id_salt("heading1-break")
+        .selected_text(mode.label())
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            for value in [
+                Heading1Break::Automatic,
+                Heading1Break::Prefer,
+                Heading1Break::Always,
+            ] {
+                changed |= ui.selectable_value(mode, value, value.label()).changed();
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    let hint = match mode {
+        Heading1Break::Automatic => tr(
+            "Writer chooses the page break.",
+            "Writer velger sideskiftet.",
+        ),
+        Heading1Break::Prefer => tr(
+            "Start a new page when the current page is at least three-quarters full.",
+            "Start på ny side når minst tre firedeler av siden er fylt.",
+        ),
+        Heading1Break::Always => tr(
+            "Start each level 1 heading on a new page.",
+            "Start hver overskrift på nivå 1 på ny side.",
+        ),
+    };
+    if ui.clip_rect().height() < 450. {
+        picker.on_hover_text(hint);
+    } else {
+        help(ui, hint);
+    }
     changed
 }
 
@@ -1329,7 +1388,11 @@ fn typography_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool
     let layout = &mut options.layout;
     for (label, hint, value, default, range, suffix) in [
         (
-            tr("Body text", "Brødtekst"),
+            if notebook {
+                tr("Body text", "Brødtekst")
+            } else {
+                tr("Body text size", "Skriftstørrelse")
+            },
             tr(
                 "Reset body text size",
                 "Nullstill skriftstørrelse for brødtekst",
@@ -1987,8 +2050,11 @@ mod tests {
                 &[
                     "Document language",
                     "Typography",
+                    "Letter spacing",
                     "Pagination",
+                    "Local adjustment",
                     "Margins",
+                    "Notes",
                     "PDF metadata",
                 ],
             ] {
@@ -2013,6 +2079,13 @@ mod tests {
         for (dark, width) in [(true, 640.), (false, 1200.)] {
             let mut panel = TestPanel::new(dark, width, 640.);
             panel.panel.style_open = true;
+            panel.render(vec![]);
+            let output = panel.render(vec![]).0;
+            assert!(label(&output, "Number headings").is_some());
+            assert!(label(&output, "Page break before Heading 1").is_none());
+            panel.panel.style_open = false;
+            panel.panel.advanced_open = true;
+            panel.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Pagination);
             for mode in [
                 Heading1Break::Prefer,
                 Heading1Break::Always,
@@ -2022,9 +2095,9 @@ mod tests {
                 let out = panel.render(vec![]).0;
                 let caption = label(&out, "Page break before Heading 1").unwrap();
                 let field = label(&out, panel.options.layout.heading1_break.label()).unwrap();
-                assert!(caption.top() > label(&out, "Number headings").unwrap().bottom());
+                assert!(caption.top() > label(&out, "Pagination").unwrap().bottom());
                 assert!(field.top() > caption.bottom());
-                assert!(field.bottom() < label(&out, "Header & Footer").unwrap().top());
+                assert!(field.bottom() < label(&out, "Page fill").unwrap().top());
                 panel.click(field.center());
                 let popup = panel.render(vec![]).0;
                 assert_eq!(
@@ -2183,13 +2256,22 @@ mod tests {
                 for name in [
                     "Document language",
                     "Typography",
+                    "Letter spacing",
                     "Pagination",
+                    "Local adjustment",
                     "Margins",
+                    "Notes",
                     "PDF metadata",
                 ] {
                     assert_eq!(label(&output, name).is_some(), open, "{name}");
                 }
-                for name in ["Line spacing", "Top", "Bottom", "Notes", "Default position"] {
+                for name in [
+                    "Line spacing",
+                    "Top",
+                    "Bottom",
+                    "Note Settings…",
+                    "Default position",
+                ] {
                     assert!(label(&output, name).is_none(), "{name}");
                 }
                 assert!(label(&output, "Show on table of contents").is_none());
@@ -2223,11 +2305,11 @@ mod tests {
         test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Pagination);
         test.render(vec![]);
         for (step, fill, fine) in [
-            (-2, "Keep together.", "Off."),
-            (-1, "Fewer splits.", "Subtle."),
-            (0, "Standard. Balance", "Standard. Compare"),
-            (1, "Fuller pages.", "Enhanced."),
-            (2, "Fill pages.", "Strong."),
+            (-2, "Move whole paragraphs", "Keep your spacing"),
+            (-1, "Keep short paragraphs", "Try tiny changes"),
+            (0, "Balance page fill", "Compare breaks"),
+            (1, "Split lists", "Stretch lines"),
+            (2, "Allow splits", "Allow visible changes"),
         ] {
             test.options.layout.pagination_balance = step;
             test.options.layout.disable_fine_tuning = step == -2;
@@ -2408,7 +2490,11 @@ mod tests {
             let mut test = TestPanel::new(dark, 690., 1100.);
             test.ctx.enable_accesskit();
             test.panel.advanced_open = true;
-            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::LetterSpacing);
+            test.panel
+                .advanced
+                .open
+                .insert(AdvancedSection::LocalAdjustment);
             test.options.layout.body_tracking = 8;
             test.options.layout.heading_tracking = 35;
             test.panel.local_spacing = Some(LocalSpacing {
@@ -2457,7 +2543,7 @@ mod tests {
     fn writer_tracking_accepts_a_typed_decimal_comma_on_enter() {
         let mut test = TestPanel::new(false, 690., 930.);
         test.panel.advanced_open = true;
-        test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
+        test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::LetterSpacing);
         test.render(vec![]);
         let output = test.render(vec![]).0;
         let row = label(&output, "Headings").unwrap();
@@ -2490,8 +2576,7 @@ mod tests {
             });
             test.render(vec![]);
             test.panel.advanced_open = true;
-            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
-            test.panel.reveal_advanced = true;
+            test.panel.open_local_adjustment();
             for _ in 0..30 {
                 test.render(vec![]);
                 assert_eq!(test.panel.spacing_edit, None);
@@ -2540,8 +2625,9 @@ mod tests {
             (-5, 0, Some("-0,5"), egui::Key::Enter, Some(-5)),
         ] {
             let mut test = TestPanel::new(false, 690., 1100.);
+            test.ctx.enable_accesskit();
             test.options.layout.body_tracking = body;
-            test.panel.open_letter_spacing();
+            test.panel.open_local_adjustment();
             test.panel.local_spacing = Some(LocalSpacing {
                 first: 0,
                 count: 2,
@@ -2552,8 +2638,11 @@ mod tests {
             test.render(vec![]);
             let output = test.render(vec![]).0;
             let row = label(&output, "Spacing").unwrap();
-            let column = label(&output, "0.0").unwrap();
-            test.click(egui::pos2(column.center().x, row.center().y));
+            let rail = tracking_rails(&output)[0];
+            test.click(egui::pos2(
+                rail.right() - MEASURE_WIDTH / 2.,
+                row.center().y,
+            ));
             if let Some(input) = input {
                 test.render(vec![egui::Event::Text(input.into())]);
             } else {
@@ -2580,7 +2669,11 @@ mod tests {
 
     #[test]
     fn compact_writer_reveals_the_selected_adjustments_above_export() {
-        for (section, control) in [("Typography", "Headings"), ("Pagination", "Page fill")] {
+        for (section, control) in [
+            ("Typography", "Line spacing"),
+            ("Letter spacing", "Headings"),
+            ("Pagination", "Page fill"),
+        ] {
             let mut test = TestPanel::new(false, 690., 510.);
             test.panel.page_fill = PageFillFeedback::Changed(4);
             test.panel.adjusted_paragraphs = Some(12);
@@ -2620,33 +2713,45 @@ mod tests {
     }
 
     #[test]
-    fn advanced_subsections_are_nested_and_mutually_exclusive() {
+    fn writer_sections_remain_open_across_parent_toggle_and_shortcuts() {
         for dark in [false, true] {
-            let mut test = TestPanel::new(dark, 760., 1120.);
+            let mut test = TestPanel::new(dark, 760., 2600.);
             let saved = test.options.clone();
             test.render(vec![]);
             let output = test.render(vec![]).0;
             let parent = label(&output, "Advanced Settings").unwrap();
             test.click(parent.center());
+            let mut controls = Vec::new();
             for (section, control) in [
-                ("Typography", "Letter spacing"),
+                ("Typography", "Line spacing"),
+                ("Letter spacing", "Headings"),
                 ("Pagination", "Page fill"),
                 ("Margins", "Top"),
+                ("Notes", "Note Settings…"),
                 ("PDF metadata", "Author"),
             ] {
                 let output = test.render(vec![]).0;
                 let row = label(&output, section).unwrap();
                 assert!(row.left() > parent.left() && row.top() > parent.bottom());
                 assert_eq!(test.click(row.center()).1, None);
+                controls.push(control);
                 let output = test.render(vec![]).0;
-                for name in ["Letter spacing", "Page fill", "Top", "Author"] {
-                    assert_eq!(
-                        label(&output, name).is_some(),
-                        name == control,
-                        "{section} {name}"
-                    );
+                for &name in &controls {
+                    assert!(label(&output, name).is_some(), "{section} {name}");
                 }
             }
+            test.click(parent.center());
+            assert!(!test.panel.pagination_visible());
+            test.panel.open_local_adjustment();
+            let output = test.render(vec![]).0;
+            assert!(test.panel.pagination_visible() && test.panel.local_adjustment_visible());
+            for name in controls {
+                assert!(label(&output, name).is_some(), "{name}");
+            }
+            test.click(label(&output, "Letter spacing").unwrap().center());
+            let output = test.render(vec![]).0;
+            assert!(label(&output, "Headings").is_none());
+            assert!(label(&output, "Page fill").is_some());
             assert_eq!(test.options, saved);
         }
     }

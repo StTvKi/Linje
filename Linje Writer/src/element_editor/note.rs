@@ -288,11 +288,12 @@ impl Draft {
                         tr("Numbering", "Nummerering"),
                         &mut self.settings.numbering,
                         [
-                            (NoteNumbering::Continuous, tr("Continuous", "Fortløpende")),
-                            (NoteNumbering::Page, tr("Per page", "Per side")),
-                            (NoteNumbering::Chapter, tr("Per chapter", "Per kapittel")),
+                            NoteNumbering::Continuous,
+                            NoteNumbering::Page,
+                            NoteNumbering::Chapter,
                         ]
-                        .into_iter(),
+                        .into_iter()
+                        .map(|value| (value, value.label())),
                     );
                     if !self.settings.overrides.is_empty()
                         && ui

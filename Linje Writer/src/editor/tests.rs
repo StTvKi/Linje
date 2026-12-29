@@ -91,7 +91,7 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
 }
 
 #[test]
-fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
+fn local_tracking_from_adjustment_section_edits_the_selection_in_one_undo_step() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
@@ -103,8 +103,8 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
     accessible_frame(&mut editor, &ctx, vec![]);
     editor.show_page_layout(&ctx, true);
     click_tool(&mut editor, &ctx, "Advanced Settings");
-    click_tool(&mut editor, &ctx, "Typography");
-    assert!(editor.page_layout_open && editor.tab.layout_panel.typography_visible());
+    click_tool(&mut editor, &ctx, "Local adjustment");
+    assert!(editor.page_layout_open && editor.tab.layout_panel.local_adjustment_visible());
     assert_eq!(editor.local_spacing(&ctx).unwrap().count, 2);
     click_tool(&mut editor, &ctx, "Custom letter spacing");
     assert_eq!(
@@ -126,7 +126,7 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
             .count(),
         2
     );
-    click_tool(&mut editor, &ctx, "Custom letter spacing");
+    click_tool(&mut editor, &ctx, "Follow document");
     assert_eq!(editor.tab.document.text, source);
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
@@ -141,6 +141,38 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
     assert_eq!(editor.tab.document.text, source);
+}
+
+#[test]
+fn layout_reopens_with_adjacent_sections_and_notes_without_editing_the_document() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "The first paragraph.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.show_page_layout(&ctx, true);
+    for title in [
+        "Advanced Settings",
+        "Pagination",
+        "Local adjustment",
+        "Notes",
+    ] {
+        click_tool(&mut editor, &ctx, title);
+    }
+    editor.show_page_layout(&ctx, false);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    editor.show_page_layout(&ctx, true);
+    assert!(editor.tab.layout_panel.pagination_visible());
+    assert!(editor.tab.layout_panel.local_adjustment_visible());
+    click_tool(&mut editor, &ctx, "Note Settings…");
+    assert!(matches!(
+        editor.tool_editor,
+        Some(element_editor::Editor::Note(_))
+    ));
+    assert_eq!(editor.tab.document.current_source().unwrap(), source);
+    assert!(!editor.tab.document.dirty());
 }
 
 #[test]
@@ -304,7 +336,7 @@ fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
     editor.select_in_document(&ctx, 5..5, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     editor.show_page_layout(&ctx, true);
-    editor.tab.layout_panel.open_letter_spacing();
+    editor.tab.layout_panel.open_local_adjustment();
     let slide = |editor: &mut Editor, name, value| {
         let tree = accessible_frame(editor, &ctx, vec![]);
         let id = slider_id(&tree, name);
@@ -323,6 +355,7 @@ fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
     assert_eq!(editor.tab.index.spacing.len(), 1);
     let marked = editor.tab.document.text.clone();
     assert_eq!(marked, format!("<!-- linje:tracking 0.0% -->\n\n{source}"));
+    click_tool(&mut editor, &ctx, "Letter spacing");
     slide(&mut editor, "Body text", -0.5);
     assert_eq!(editor.tab.document.settings.layout.body_tracking, -5);
     editor.layout_document();
@@ -378,8 +411,12 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
             .replace_document(&ctx, Document::from_markdown(&source))
             .unwrap();
         editor.show_page_layout(&ctx, true);
-        click_tool(&mut editor, &ctx, "Advanced Settings");
-        click_tool(&mut editor, &ctx, "Pagination");
+        if split {
+            click_tool(&mut editor, &ctx, "Advanced Settings");
+            click_tool(&mut editor, &ctx, "Pagination");
+        } else {
+            assert!(editor.tab.layout_panel.pagination_visible());
+        }
         let tree = accessible_frame(&mut editor, &ctx, vec![]);
         let id = slider_id(&tree, "Page fill");
         let slide = |value| {
@@ -573,7 +610,7 @@ fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
             .is_empty()
     );
     click(&mut app, "Edit letter spacing");
-    assert!(app.page_layout_open && app.tab.layout_panel.typography_visible());
+    assert!(app.page_layout_open && app.tab.layout_panel.local_adjustment_visible());
     assert_eq!(app.local_spacing(&ctx).unwrap().value, Some(-5));
     assert!(!app.tab.document.dirty());
     click(&mut app, "Custom letter spacing");
@@ -640,7 +677,7 @@ fn navigator_compact_switch_reveals_the_current_adjustment_in_a_long_list() {
     let pos = src.split_once("Avsnitt 158.").unwrap().0.chars().count();
     app.select_in_document(&ctx, pos..pos, true);
     app.show_page_layout(&ctx, true);
-    app.tab.layout_panel.open_letter_spacing();
+    app.tab.layout_panel.open_local_adjustment();
     let mut time = 0.;
     let mut run = |app: &mut Editor, events| {
         time += 0.1;

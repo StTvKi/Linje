@@ -176,7 +176,7 @@ This paragraph uses slightly tighter spacing.
 
 ## Page breaks
 
-For chapters, write `# Chapter title` and use **Document Style → Page break before Heading 1**. Writer saves `layout.heading1_break` as `prefer` or `always` in the document settings. **Automatic** needs no setting.
+For chapters, write `# Chapter title` and use **Advanced Settings → Pagination → Page break before Heading 1**. Writer saves `layout.heading1_break` as `prefer` or `always` in the document settings. **Automatic** needs no setting.
 
 Insert a page break in Preview, PDF and print.
 

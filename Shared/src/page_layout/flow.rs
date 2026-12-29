@@ -16,11 +16,25 @@ impl Adjustment {
         ui: &mut egui::Ui,
         value: &mut i16,
         title: &str,
-        left: &str,
-        right: &str,
-    ) -> (i16, bool) {
+        levels: [(&str, &str); 5],
+    ) -> bool {
         let mut step = self.drag.unwrap_or((*value).clamp(-2, 2));
-        let label = ui.label(title);
+        let (name, hint) = levels[(step + 2) as usize];
+        let label = ui
+            .horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.;
+                let label = ui.label(title).on_hover_text(hint);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(name)
+                            .size(12.)
+                            .color(chrome::color("muted", ui.visuals().dark_mode)),
+                    )
+                    .on_hover_text(hint);
+                });
+                label
+            })
+            .inner;
         let (slider, reset) = slider_rail(
             ui,
             label.id,
@@ -32,22 +46,27 @@ impl Adjustment {
                 "Dobbeltklikk for å gå tilbake til midten.",
             ),
         );
-        if reset {
-            step = 0;
-        }
+
         let changed = if reset {
             self.drag = None;
             std::mem::take(value) != 0
         } else {
             self.commit(&slider, step, value)
         };
-        ui.horizontal(|ui| {
-            help(ui, left);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                help(ui, right);
+        ui.scope(|ui| {
+            // Captions do not need the hit area of a slider.
+            ui.spacing_mut().interact_size.y = 0.;
+            ui.horizontal(|ui| {
+                help(ui, levels[0].0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    help(ui, levels[4].0);
+                });
             });
         });
-        (step, changed)
+        if ui.clip_rect().height() >= 450. {
+            help(ui, hint);
+        }
+        changed
     }
 
     fn commit(&mut self, response: &egui::Response, shown: i16, value: &mut i16) -> bool {
@@ -205,77 +224,96 @@ impl Controls {
         feedback: PageFillFeedback,
         adjusted_paragraphs: Option<usize>,
     ) -> bool {
-        let (step, mut changed) = self.balance.slider(
+        let mut changed = self.balance.slider(
             ui,
             &mut layout.pagination_balance,
             tr("Page fill", "Sidefylling"),
-            tr("Keep together", "Hold samlet"),
-            tr("Fill pages", "Fyll siden"),
-        );
-        help(
-            ui,
-            match step {
-                -2 => tr(
-                    "Keep together. Move whole paragraphs to the next page even if large gaps remain.",
-                    "Hold samlet. Flytt hele avsnitt til neste side selv om det gir store tomrom.",
+            [
+                (
+                    tr("Keep together", "Hold samlet"),
+                    tr(
+                        "Move whole paragraphs to the next page even if large gaps remain.",
+                        "Flytt hele avsnitt til neste side selv om det gir store tomrom.",
+                    ),
                 ),
-                -1 => tr(
-                    "Fewer splits. Keep short paragraphs together and split fewer lists and tables.",
-                    "Færre delinger. Hold korte avsnitt samlet og del lister og tabeller sjeldnere.",
+                (
+                    tr("Fewer splits", "Færre delinger"),
+                    tr(
+                        "Keep short paragraphs together and split fewer lists and tables.",
+                        "Hold korte avsnitt samlet og del lister og tabeller sjeldnere.",
+                    ),
                 ),
-                0 => tr(
-                    "Standard. Balance page fill against splitting text and tables.",
-                    "Standard. Vei tomrom mot deling av tekst og tabeller.",
+                (
+                    tr("Standard", "Standard"),
+                    tr(
+                        "Balance page fill against splitting text and tables.",
+                        "Vei tomrom mot deling av tekst og tabeller.",
+                    ),
                 ),
-                1 => tr(
-                    "Fuller pages. Split lists and tables more often to reduce blank space.",
-                    "Fyll mer. Del lister og tabeller oftere for å redusere tomrom.",
+                (
+                    tr("Fuller pages", "Fyll mer"),
+                    tr(
+                        "Split lists and tables more often to reduce blank space.",
+                        "Del lister og tabeller oftere for å redusere tomrom.",
+                    ),
                 ),
-                _ => tr(
-                    "Fill pages. Allow splits with two items or rows per side. With fine-tuning, try smaller paragraph gaps.",
-                    "Fyll siden. Tillat deling med to punkter eller rader på hver side. Med finjustering prøves også mindre avsnittsavstand.",
+                (
+                    tr("Fill pages", "Fyll siden"),
+                    tr(
+                        "Allow splits with two items or rows per side. With fine-tuning, try smaller paragraph gaps.",
+                        "Tillat deling med to punkter eller rader på hver side. Med finjustering prøves også mindre avsnittsavstand.",
+                    ),
                 ),
-            },
+            ],
         );
         ui.separator();
         let mut value = layout.fine_tuning_step();
-        let (level, adjusted) = self.fine.slider(
+        if self.fine.slider(
             ui,
             &mut value,
             tr("Automatic fine-tuning", "Automatisk finjustering"),
-            tr("Off", "Av"),
-            tr("Strong", "Kraftig"),
-        );
-        if adjusted {
+            [
+                (
+                    tr("Off", "Av"),
+                    tr(
+                        "Keep your spacing. Page fill still controls where content can split.",
+                        "Behold valgte avstander. Sidefylling styrer fortsatt deling.",
+                    ),
+                ),
+                (
+                    tr("Subtle", "Forsiktig"),
+                    tr(
+                        "Try tiny changes to letter spacing and gaps to improve breaks.",
+                        "Prøv små endringer i bokstavavstand og luft for å bedre linje- og sideskift.",
+                    ),
+                ),
+                (
+                    tr("Standard", "Standard"),
+                    tr(
+                        "Compare breaks and spacing to limit short endings and repeated hyphens.",
+                        "Unngå korte sluttlinjer og orddelinger på rad med nye linjeskift og små justeringer.",
+                    ),
+                ),
+                (
+                    tr("Enhanced", "Utvidet"),
+                    tr(
+                        "Stretch lines further or tighten paragraphs to save a line.",
+                        "Strekk linjene mer eller sett avsnitt tettere for å spare en linje.",
+                    ),
+                ),
+                (
+                    tr("Strong", "Kraftig"),
+                    tr(
+                        "Allow visible changes to letter spacing. With Fill pages, also try tighter spacing around headings.",
+                        "Tillat synlige endringer i bokstavavstanden. Med «Fyll siden» prøves også mindre luft rundt overskrifter.",
+                    ),
+                ),
+            ],
+        ) {
             layout.disable_fine_tuning = value == -2;
             layout.fine_tuning_strength = if value == -2 { 0 } else { value };
             changed = true;
         }
-        help(
-            ui,
-            match level {
-                -2 => tr(
-                    "Off. Keep your spacing. Page fill still controls where content can split.",
-                    "Av. Behold valgte avstander. Sidefylling styrer fortsatt deling.",
-                ),
-                -1 => tr(
-                    "Subtle. Try tiny changes to letter spacing and gaps to improve breaks.",
-                    "Forsiktig. Prøv små endringer i bokstavavstand og luft for å bedre linje- og sideskift.",
-                ),
-                0 => tr(
-                    "Standard. Compare breaks and spacing to limit short endings and repeated hyphens.",
-                    "Standard. Unngå korte sluttlinjer og orddelinger på rad med nye linjeskift og små justeringer.",
-                ),
-                1 => tr(
-                    "Enhanced. Stretch lines further or tighten paragraphs to save a line.",
-                    "Utvidet. Strekk linjene mer eller sett avsnitt tettere for å spare en linje.",
-                ),
-                _ => tr(
-                    "Strong. Allow visible changes to letter spacing. With Fill pages, also try tighter spacing around headings.",
-                    "Kraftig. Tillat synlige endringer i bokstavavstanden. Med «Fyll siden» prøves også mindre luft rundt overskrifter.",
-                ),
-            },
-        );
         help(
             ui,
             tr(
@@ -340,10 +378,6 @@ impl Controls {
     }
 
     pub(super) fn tracking(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
-        ui.separator();
-        ui.label(
-            RichText::new(tr("Letter spacing", "Bokstavavstand")).font(setting_heading_font(ui)),
-        );
         let mut changed = false;
         for (label, field, draft, range) in [
             (
@@ -376,8 +410,8 @@ impl Controls {
         help(
             ui,
             tr(
-                "Drag left to tighten or right to loosen. Click a value to type. Double-click a slider to reset.",
-                "Dra mot venstre for tettere tekst eller mot høyre for mer luft. Klikk på tallet for å skrive. Dobbeltklikk for å nullstille.",
+                "Applies to the document. Double-click a slider to reset.",
+                "Gjelder hele dokumentet. Dobbeltklikk på en glidebryter for å nullstille.",
             ),
         );
         changed
@@ -388,7 +422,6 @@ impl Controls {
         ui: &mut egui::Ui,
         local: Option<LocalSpacing>,
     ) -> Option<SpacingEdit> {
-        ui.separator();
         let Some(local) = local else {
             self.local = Adjustment::default();
             help(
@@ -408,7 +441,7 @@ impl Controls {
             (_, n) if n == count => tr_format!("{count} headings", "{count} overskrifter"),
             _ => tr_format!("{count} selected blocks", "{count} markerte tekstdeler"),
         };
-        ui.label(RichText::new(title).font(setting_heading_font(ui)));
+        ui.label(title);
         let range = if local.headings == count {
             PageLayout::HEADING_TRACKING
         } else {
@@ -417,6 +450,24 @@ impl Controls {
         let mut enabled = local.overrides > 0;
         let mixed = local.value.is_none() || enabled && local.overrides < count;
         let partial = enabled && local.overrides < count;
+        help(
+            ui,
+            if mixed {
+                tr(
+                    "Mixed values. Changes apply to the selection.",
+                    "Ulike verdier. Endringer gjelder hele utvalget.",
+                )
+            } else if enabled && local.value == Some(0) {
+                tr(
+                    "Normal spacing fixed at 0%.",
+                    "Normal avstand låst til 0 %.",
+                )
+            } else if enabled {
+                tr("Manually adjusted.", "Manuelt justert.")
+            } else {
+                tr("Follows the document.", "Følger dokumentet.")
+            },
+        );
         let mut edit = None;
         ui.push_id(("local-spacing", local.first, count), |ui| {
             if ui
@@ -449,30 +500,19 @@ impl Controls {
             if adjustment != Some(SpacingEdit::Inherit) || local.overrides > 0 {
                 edit = adjustment.or(edit);
             }
-            if mixed {
-                help(
-                    ui,
-                    tr(
-                        "Mixed values. A new value applies to the whole selection.",
-                        "Ulike verdier. En ny verdi gjelder hele utvalget.",
-                    ),
-                );
-            } else if enabled {
-                help(
-                    ui,
-                    tr(
-                        "0% fixes normal spacing. Double-click to follow the document.",
-                        "0 % låser normal avstand. Dobbeltklikk for å følge dokumentet.",
-                    ),
-                );
-            } else {
-                help(
-                    ui,
-                    tr(
-                        "Follows the document. Drag to set custom spacing.",
-                        "Følger dokumentet. Dra for å velge egen avstand.",
-                    ),
-                );
+            if local.overrides > 0
+                && ActionIcon::Reset
+                    .button(
+                        ui,
+                        tr("Follow document", "Følg dokumentet"),
+                        tr(
+                            "Remove local letter spacing and allow automatic adjustments",
+                            "Fjern egen bokstavavstand og tillat automatisk finjustering",
+                        ),
+                    )
+                    .clicked()
+            {
+                edit = Some(SpacingEdit::Inherit);
             }
         });
         edit

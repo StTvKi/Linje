@@ -315,6 +315,16 @@ pub enum NoteNumbering {
     Chapter,
 }
 
+impl NoteNumbering {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Continuous => tr("Continuous", "Fortløpende"),
+            Self::Page => tr("Per page", "Per side"),
+            Self::Chapter => tr("Per chapter", "Per kapittel"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NoteSettings {

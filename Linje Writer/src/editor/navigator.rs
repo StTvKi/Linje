@@ -429,7 +429,7 @@ impl Editor {
                             match row.action {
                                 Some(Follow::Edit) => {
                                     self.show_page_layout(&ctx, true);
-                                    self.tab.layout_panel.open_letter_spacing();
+                                    self.tab.layout_panel.open_local_adjustment();
                                 }
                                 Some(Follow::Note(_, target)) => {
                                     range = target;
