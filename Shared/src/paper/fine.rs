@@ -574,6 +574,7 @@ fn adjustable(block: &Block) -> bool {
 pub(super) struct LineFill {
     pub width: f64,
     pub limit: i16,
+    pub extra: i16,
 }
 
 impl LineFill {
@@ -594,10 +595,18 @@ impl LineFill {
         {
             return None;
         }
+        // Filling may ease a user's negative document tracking, but must
+        // never turn a request for tighter type into widely spaced type.
+        let base = layout.body_spacing();
+        let max = if base < 0 {
+            0
+        } else {
+            *crate::document::PageLayout::BODY_TRACKING.end()
+        };
         Some(Self {
             width,
-            limit: (layout.body_spacing() + extra)
-                .min(*crate::document::PageLayout::BODY_TRACKING.end()),
+            extra,
+            limit: (base + extra).min(max),
         })
     }
 }

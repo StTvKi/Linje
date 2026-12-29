@@ -255,6 +255,30 @@ impl Typesetter {
         })
     }
 
+    // Smooth the extra space from both ends. The last line retains the
+    // paragraph's spacing and a nearly full line limits its neighbours.
+    // Only the two stronger stops can exceed this step and need lookahead.
+    const MAX_TRACKING_CHANGE: i16 = 8;
+
+    fn fill_limits(lines: &[Line], width: f64, max: i16) -> Vec<i16> {
+        if max <= Self::MAX_TRACKING_CHANGE {
+            return Vec::new();
+        }
+        let mut next = 0;
+        let mut limits = vec![0; lines.len()];
+        for (line, limit) in lines.iter().zip(&mut limits).rev() {
+            #[cfg(target_os = "macos")]
+            let units = line.utf16_len;
+            #[cfg(windows)]
+            let units = line.logical_text.encode_utf16().count();
+            let room = (width - line.inset - line.width).max(0.);
+            let estimate = (room * 1000. / (line.base_size * units.max(1) as f64)) as i16;
+            next = estimate.min(max).min(next + Self::MAX_TRACKING_CHANGE);
+            *limit = next;
+        }
+        limits
+    }
+
     // Keep the chosen word boundaries, including a deliberately earlier
     // break. Reshape each complete line against the real column width.
     pub(super) fn fill_lines(
@@ -267,12 +291,54 @@ impl Typesetter {
         if lines.len() < 2 || tracking >= fill.limit {
             return false;
         }
+        let max = fill.extra.min(fill.limit - tracking);
+        if max > Self::MAX_TRACKING_CHANGE {
+            // A font can veto a predicted expansion. Check actual neighbours
+            // before replacing the original, including the untouched tail.
+            let mut trial = lines.to_vec();
+            let changed = self.expand_lines(spans, &mut trial, tracking, fill.width, max);
+            if trial.windows(2).all(|pair| {
+                (pair[1].tracking - pair[0].tracking).abs() <= Self::MAX_TRACKING_CHANGE
+            }) {
+                if changed {
+                    for (line, replacement) in lines.iter_mut().zip(trial) {
+                        *line = replacement;
+                    }
+                }
+                return changed;
+            }
+        }
+        self.expand_lines(
+            spans,
+            lines,
+            tracking,
+            fill.width,
+            max.min(Self::MAX_TRACKING_CHANGE),
+        )
+    }
+
+    fn expand_lines(
+        &mut self,
+        spans: &[Span],
+        lines: &mut [Line],
+        tracking: i16,
+        measure: f64,
+        max: i16,
+    ) -> bool {
         let mut changed = false;
         let mut runs = spans.iter();
         let mut remaining = runs.next().map(|s| (s, s.text.as_str()));
         let mut slice = Vec::new();
         let count = lines.len() - 1;
-        for line in &mut lines[..count] {
+        let limits = Self::fill_limits(&lines[..count], measure, max);
+        let mut previous = max;
+        for (i, line) in lines[..count].iter_mut().enumerate() {
+            let allowed = limits
+                .get(i)
+                .copied()
+                .unwrap_or(max)
+                .min(previous + Self::MAX_TRACKING_CHANGE);
+            previous = 0;
             // Markdown offsets need not match the rendered text. Walk the
             // original styled runs once, using the native line lengths.
             #[cfg(target_os = "macos")]
@@ -309,14 +375,14 @@ impl Typesetter {
                     Some((span, &rest[end..]))
                 };
             }
-            if chars < 2 || line.width + line.inset >= fill.width {
+            if chars < 2 || line.width + line.inset >= measure {
                 continue;
             }
-            let width = fill.width - line.inset;
+            let width = measure - line.inset;
             let size = line.base_size;
             let estimate =
                 ((width - line.width) * 1000. / (size * f64::from(chars))).floor() as i16;
-            let delta = estimate.min(fill.limit - tracking);
+            let delta = estimate.min(allowed);
             // Kerning and ligatures can change when tracking first becomes
             // nonzero. Accept only a measured improvement with identical height.
             for step in [delta, delta - 1] {
@@ -341,6 +407,7 @@ impl Typesetter {
                         wider.source = line.source;
                         wider.tag = line.tag;
                         *line = wider;
+                        previous = step;
                         changed = true;
                         break;
                     }

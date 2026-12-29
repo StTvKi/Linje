@@ -5172,3 +5172,44 @@ fn editorial_keeps_short_expressions_and_survives_an_edit_before_them() {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn stronger_filling_does_not_undo_a_saved_line_or_reverse_tighter_document_spacing() {
+    let sentence = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let text = [sentence; 6].join(" ");
+    let mut settings = Settings::default();
+    for spacing in [0, -20] {
+        settings.layout.body_tracking = spacing;
+        let mut previous = usize::MAX;
+        for step in -2..=2 {
+            settings.layout.disable_fine_tuning = step == -2;
+            settings.layout.fine_tuning_strength = step.max(-1);
+            let p = compose(&text, settings.clone());
+            let lines = p.pages[0]
+                .0
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Text {
+                        line,
+                        ink: Ink::Body,
+                        ..
+                    } => Some(line.tracking),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert!(lines.len() <= previous, "{spacing} {step} {lines:?}");
+            if spacing == 0 && step >= 0 {
+                assert_eq!(lines.len(), 12, "{step} {lines:?}");
+            }
+            previous = lines.len();
+            assert!(
+                lines.windows(2).all(|l| l[0].abs_diff(l[1]) <= 8),
+                "{step} {lines:?}"
+            );
+            if spacing < 0 {
+                assert!(lines.iter().all(|v| *v <= 0), "{step} {lines:?}");
+            }
+        }
+    }
+}
