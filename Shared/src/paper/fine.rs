@@ -134,12 +134,14 @@ fn fill_cost(paper: &Paper, settings: &Settings) -> f64 {
         .flat_map(|(range, _)| range.clone())
         .peekable();
     let mut cost = paper.short_line_cost;
+    let mut continuing = false;
     for (index, page) in paper.pages.iter().enumerate() {
         // A fixed sheet or title can have intentional, unchangeable whitespace.
         if titles.next_if_eq(&index).is_some()
             || page.1.is_some()
             || index < paper.generated_pages.cover_count
         {
+            continuing = false;
             continue;
         }
         let last = index + 1 == paper.page_count();
@@ -154,6 +156,13 @@ fn fill_cost(paper: &Paper, settings: &Settings) -> f64 {
             (1., 1.)
         };
         cost += page.3.cost(height * fraction, weight);
+        if last && continuing {
+            // A deliberately short closing page after a forced break is
+            // exempt. For two columns measure the page as a whole.
+            let used = page.3.0.iter().map(|f| f.end + f.notes).sum::<f64>() * 0.5;
+            cost += weight * height.powi(2) * Space::sparse_tail(used / height);
+        }
+        continuing = !page.2;
     }
     cost
 }
@@ -1035,6 +1044,27 @@ mod tests {
         };
         assert!(space.move_ending(first, total, true));
         assert!(cost(0.) < cost(first));
+    }
+
+    #[test]
+    fn fill_cost_only_penalizes_sparse_continuations() {
+        let settings = Settings::default();
+        let cost = |forced, fraction: f64| {
+            let mut c = Composer::new(&settings, None, None);
+            let g = c.geometry;
+            let h = g.bottom - g.top;
+            c.rect(g.left, g.top, g.content(), h, Ink::Code);
+            if forced {
+                c.start_section();
+            } else {
+                c.start_page();
+            }
+            c.rect(g.left, g.top, g.content(), fraction * h, Ink::Code);
+            let p = c.finish_document(String::new(), &[], GeneratedPages::default(), "", "");
+            fill_cost(&p, &settings)
+        };
+        assert!(cost(false, 0.07) > cost(true, 0.07));
+        assert_eq!(cost(false, 0.20), cost(true, 0.20));
     }
 
     #[test]

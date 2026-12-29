@@ -62,6 +62,13 @@ impl Space {
         if document_end { 1.0 / 3.0 } else { 1.0 / 6.0 }
     }
 
+    /// Extra cost for an unforced last page below one sixth of a page.
+    /// The fourth power starts with zero slope and curvature at that boundary.
+    pub fn sparse_tail(fraction: f64) -> f64 {
+        let limit = Self::ending_target(false);
+        0.30 * (1. - fraction / limit).max(0.).powi(4)
+    }
+
     pub fn after(self, height: f64) -> Self {
         Self {
             capacity: self.capacity - height,
@@ -80,8 +87,12 @@ impl Space {
         let target = Self::ending_target(document_end);
         let cost = |used: f64| {
             let gap = (self.available - used) / self.page;
-            let shortfall = (target - (total - used) / self.page).max(0.0);
-            self.weights.gap * gap.powi(2) + self.weights.ending * shortfall.powi(2)
+            let remaining = (total - used) / self.page;
+            let mut tail = (target - remaining).max(0.).powi(2);
+            if document_end {
+                tail += Self::sparse_tail(remaining);
+            }
+            self.weights.gap * gap.powi(2) + self.weights.ending * tail
         };
         // Costs are convex as more paragraphs stay here.
         cost(0.0) < cost(first)
@@ -235,6 +246,24 @@ mod tests {
         assert!(!space.move_ending(20., 100., false));
         assert!(!space.move_ending(20., 80., true));
         assert!(!space.move_ending(20., 240., true));
+    }
+
+    #[test]
+    fn a_sparse_tail_matters_only_for_the_final_page() {
+        let space = Space {
+            weights: Weights {
+                gap: 4.,
+                ..Default::default()
+            },
+            groups: Groups::Fullest,
+            page: 600.,
+            capacity: 600.,
+            available: 54.,
+        };
+        assert!(space.move_ending(36., 78., true));
+        assert!(!space.move_ending(36., 78., false));
+        assert_eq!(Space::sparse_tail(1. / 6.), 0.);
+        assert_eq!(Space::sparse_tail(1. / 4.), 0.);
     }
 
     #[test]
