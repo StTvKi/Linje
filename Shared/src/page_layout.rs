@@ -2315,7 +2315,7 @@ mod tests {
             test.options.layout.disable_fine_tuning = step == -2;
             test.options.layout.fine_tuning_strength = step;
             let output = test.render(vec![]).0;
-            for prefix in [fill, fine, "Manual breaks and"] {
+            for prefix in [fill, fine, "Manual page breaks and"] {
                 assert!(output.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(text)
                     if text.galley.text().starts_with(prefix)
                         && item.clip_rect.contains_rect(text.galley.rect.translate(text.pos.to_vec2())))), "{prefix}");
@@ -2509,6 +2509,8 @@ mod tests {
                 [(2, 8, 35, true), (0, 0, 35, false), (1, 0, 0, false)]
             {
                 let output = test.render(vec![]).0;
+                let hint = "0% keeps normal letter spacing even when fine-tuning is on.";
+                assert_eq!(label(&output, hint).is_some(), local);
                 let rails = tracking_rails(&output);
                 assert_eq!(rails.len(), 3);
                 let rail = rails[index];
@@ -2695,7 +2697,7 @@ mod tests {
                 assert!(
                     label(
                         &output,
-                        "Manual breaks and local spacing take priority, including 0%."
+                        "Manual page breaks and custom spacing are always respected."
                     )
                     .is_some()
                 );

@@ -317,8 +317,8 @@ impl Controls {
         help(
             ui,
             tr(
-                "Manual breaks and local spacing take priority, including 0%.",
-                "Manuelle sideskift og lokal bokstavavstand har forrang, også 0 %.",
+                "Manual page breaks and custom spacing are always respected.",
+                "Manuelle sideskift og egne avstandsvalg respekteres alltid.",
             ),
         );
         if !changed && self.balance.drag.is_none() && self.fine.drag.is_none() {
@@ -457,11 +457,6 @@ impl Controls {
                     "Mixed values. Changes apply to the selection.",
                     "Ulike verdier. Endringer gjelder hele utvalget.",
                 )
-            } else if enabled && local.value == Some(0) {
-                tr(
-                    "Normal spacing fixed at 0%.",
-                    "Normal avstand låst til 0 %.",
-                )
             } else if enabled {
                 tr("Manually adjusted.", "Manuelt justert.")
             } else {
@@ -499,6 +494,15 @@ impl Controls {
             );
             if adjustment != Some(SpacingEdit::Inherit) || local.overrides > 0 {
                 edit = adjustment.or(edit);
+            }
+            if !mixed && local.overrides > 0 && local.value == Some(0) {
+                help(
+                    ui,
+                    tr(
+                        "0% keeps normal letter spacing even when fine-tuning is on.",
+                        "0 % låser normal bokstavavstand selv når finjustering er på.",
+                    ),
+                );
             }
             if local.overrides > 0
                 && ActionIcon::Reset
