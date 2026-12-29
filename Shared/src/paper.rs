@@ -1004,6 +1004,7 @@ impl Paper {
     }
 
     pub fn prepare_pdf(&self, profile: crate::pdf::Profile) -> std::io::Result<crate::pdf::Output> {
+        self.check_notes()?;
         self.metadata.finish(
             self.render_pdf()?,
             profile,

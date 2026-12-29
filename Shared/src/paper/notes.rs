@@ -2,18 +2,21 @@
 //! and visible labels belong to one pagination.
 use super::*;
 use crate::document::{NoteNumbering, NotePlacement, NoteSettings};
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Plan {
-    pub entries: HashMap<usize, Entry>,
+    // Handles are assigned in first-mention order, including table cells.
+    pub entries: BTreeMap<usize, Entry>,
+    numbering: NoteNumbering,
     // Definition offsets do not follow page order. Keep them separate from
     // body anchors, which are also searched in visual reading order.
-    pub sources: std::collections::BTreeMap<usize, (usize, usize)>,
+    pub sources: BTreeMap<usize, (usize, usize)>,
     // Insert these groups before the given block, or at blocks.len().
     ends: HashMap<usize, Vec<usize>>,
     // A fixed marker width breaks a cycle when a shorter number would
     // pull its own reference back onto the previous page.
-    fixed_width: usize,
+    fixed_width: Option<[usize; 2]>,
 }
 
 pub(super) struct Entry {
@@ -26,6 +29,16 @@ pub(super) struct Entry {
     block: usize,
     chapter: usize,
     scope: usize,
+}
+
+impl Entry {
+    fn mismatch(&self) -> std::io::Error {
+        std::io::Error::other(crate::tr_format!(
+            "Could not verify the page and numbering of note [^{}]. Check its first reference and nearby page breaks.",
+            "Kunne ikke bekrefte side og nummer for noten [^{}]. Kontroller første henvisning og sideskiftene rundt den.",
+            self.id
+        ))
+    }
 }
 
 pub fn roman(mut n: usize) -> String {
@@ -59,7 +72,10 @@ impl Plan {
     }
 
     fn collect(blocks: &[Block], settings: &NoteSettings, chapters: &[ChapterMargins]) -> Self {
-        let mut plan = Self::default();
+        let mut plan = Self {
+            numbering: settings.numbering,
+            ..Self::default()
+        };
         for (index, block) in blocks.iter().enumerate() {
             let BlockKind::Footnote(key) = block.kind else {
                 continue;
@@ -148,19 +164,14 @@ impl Plan {
         plan
     }
 
-    fn number(&mut self, numbering: NoteNumbering, pages: &HashMap<usize, usize>) {
+    fn number(&mut self, pages: &[usize]) {
         let mut counts = HashMap::new();
-        // Handles follow first mention, including table cells, regardless
-        // of where the author chose to write the definitions.
-        let mut keys = self.entries.keys().copied().collect::<Vec<_>>();
-        keys.sort_unstable();
-        for key in keys {
-            let entry = self.entries.get_mut(&key).unwrap();
+        for (i, entry) in self.entries.values_mut().enumerate() {
             let end = entry.placement != NotePlacement::Page;
-            entry.scope = match numbering {
+            entry.scope = match self.numbering {
                 NoteNumbering::Continuous => 0,
                 NoteNumbering::Chapter => entry.chapter,
-                NoteNumbering::Page => pages.get(&key).copied().unwrap_or(1),
+                NoteNumbering::Page => pages[i],
             };
             let count = counts.entry((entry.scope, end)).or_insert(0);
             *count += 1;
@@ -170,6 +181,25 @@ impl Plan {
                 count.to_string()
             };
         }
+    }
+
+    fn fix_marker_widths(&mut self) {
+        // Each series has its own bound. A long Roman label should never
+        // force the same width on a single decimal footnote.
+        let footnotes = self
+            .entries
+            .values()
+            .filter(|e| e.placement == NotePlacement::Page)
+            .count();
+        let endnotes = self.entries.len() - footnotes;
+        // Roman lengths repeat every thousand with one extra 'm'. Only
+        // the last complete and partial thousand can contain the maximum.
+        let prefix = (endnotes / 1000).saturating_sub(1);
+        let longest = (1..=endnotes - prefix * 1000)
+            .map(|n| prefix + roman(n).len())
+            .max()
+            .unwrap_or(0);
+        self.fixed_width = Some([footnotes.to_string().len(), longest]);
     }
 }
 
@@ -183,25 +213,11 @@ pub(super) fn paginate(
     if plan.entries.is_empty() {
         return render(blocks, Rc::new(plan));
     }
-    let mut pages = HashMap::new();
+    let mut pages = vec![1; plan.entries.len()];
+    let mut previous = Vec::new();
     let mut prepared = std::borrow::Cow::Borrowed(blocks);
-    // Reflow only if page-local labels changed. Usually the second pass
-    // is final. Bound pathological cases (e.g. viii wrapping to i).
-    for pass in 0..=5 {
-        if pass == 4 {
-            let digits = plan.entries.len().to_string().len();
-            let romans = plan
-                .entries
-                .values()
-                .filter(|n| n.placement != NotePlacement::Page)
-                .count();
-            plan.fixed_width = (1..=romans.min(3999))
-                .map(|i| roman(i).len())
-                .max()
-                .unwrap_or(0)
-                .max(digits);
-        }
-        plan.number(settings.numbering, &pages);
+    loop {
+        plan.number(&pages);
         if settings.numbering != NoteNumbering::Continuous || !plan.ends.is_empty() {
             for block in prepared.to_mut() {
                 let cells = match &mut block.kind {
@@ -211,34 +227,85 @@ pub(super) fn paginate(
                 for span in block.spans.iter_mut().chain(cells.iter_mut().flatten()) {
                     if let Some(entry) = span.footnote.and_then(|key| plan.entries.get(&key)) {
                         span.text.clone_from(&entry.label);
-                        if plan.fixed_width > 0 {
+                        if let Some(widths) = plan.fixed_width {
+                            let width = widths[usize::from(entry.placement != NotePlacement::Page)];
                             span.code = true;
-                            span.text.extend(std::iter::repeat_n(
-                                '\u{a0}',
-                                plan.fixed_width.saturating_sub(entry.label.len()),
-                            ));
+                            span.text
+                                .extend(std::iter::repeat_n('\u{a0}', width - entry.label.len()));
                         }
                     }
                 }
             }
         }
         let paper = render(&prepared, Rc::new(plan));
-        if settings.numbering != NoteNumbering::Page || pass >= 5 {
+        if settings.numbering != NoteNumbering::Page {
             return paper;
         }
-        let mut changed = false;
-        for (&key, entry) in &paper.notes.entries {
-            if let Some(dest) = paper.destinations.get(&format!("linje-reference-{key}")) {
-                pages.insert(key, dest.page + 1);
-                changed |= entry.scope != dest.page + 1;
-            }
+        let actual: Vec<_> = paper
+            .notes
+            .entries
+            .keys()
+            .map(|key| paper.reference_page(*key).unwrap_or(0))
+            .collect();
+        if actual == pages {
+            return paper;
         }
-        if !changed {
+        previous.push(pages);
+        // A repeated assignment will produce the same layout. Switch to
+        // stable metrics immediately, also bounding non-repeating cascades.
+        let retry_fixed = previous.len() >= 4 || previous.contains(&actual);
+        if actual.contains(&0) || retry_fixed && paper.notes.fixed_width.is_some() {
+            // Preserve the preview for editing. check_notes refuses output
+            // until its first-reference pages and printed labels agree.
             return paper;
         }
         plan = Rc::into_inner(paper.notes).expect("finished page model owns its note plan");
+        if retry_fixed {
+            plan.fix_marker_widths();
+            previous.clear();
+        }
+        pages = actual;
     }
-    unreachable!()
+}
+
+impl Paper {
+    fn reference_page(&self, key: usize) -> Option<usize> {
+        self.destinations
+            .get(&format!("linje-reference-{key}"))
+            .map(|d| d.page + 1)
+    }
+
+    pub(crate) fn check_notes(&self) -> std::io::Result<()> {
+        if self.notes.entries.is_empty() {
+            return Ok(());
+        }
+        for (&key, entry) in &self.notes.entries {
+            let reference = self.reference_page(key);
+            let note = self.destinations.get(&format!("linje-footnote-{key}"));
+            if reference.is_none()
+                || note.is_none()
+                || entry.placement == NotePlacement::Page && reference != note.map(|d| d.page + 1)
+                || self.notes.numbering == NoteNumbering::Page && reference != Some(entry.scope)
+            {
+                return Err(entry.mismatch());
+            }
+        }
+        // Both shapers retain the marker text on each link. A later mention
+        // must keep the number of the first one, even on a different page.
+        for mark in self.pages.iter().flat_map(|page| &page.0) {
+            if let Mark::Text { line, .. } = mark {
+                for decoration in &line.decorations {
+                    if let Some(key) = decoration.footnote
+                        && let Some(entry) = self.notes.entries.get(&key)
+                        && decoration.link_label.as_deref().map(str::trim_end) != Some(&entry.label)
+                    {
+                        return Err(entry.mismatch());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Composer<'_> {
@@ -260,7 +327,7 @@ impl Composer<'_> {
 
     pub(super) fn note_style(&self) -> crate::document_style::Notes {
         let mut style = self.style.notes;
-        style.hang |= self.notes.fixed_width > 0;
+        style.hang |= self.notes.fixed_width.is_some();
         style.size = style.size.min(self.body_size * 0.9);
         style
     }
@@ -273,8 +340,8 @@ impl Composer<'_> {
             return;
         }
         self.note_insets = [notes.size * 2.5; 2];
-        if self.notes.fixed_width > 0 {
-            self.note_insets = [notes.size * (self.notes.fixed_width + 5) as f64 * 0.75; 2];
+        if let Some(widths) = self.notes.fixed_width {
+            self.note_insets = widths.map(|width| notes.size * (width + 5) as f64 * 0.75);
             return;
         }
         for (&key, entry) in &self.notes.entries {
@@ -398,5 +465,96 @@ impl Composer<'_> {
             }
         }
         self.y += self.paragraph_gap;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    // Reproduce the feedback loop without depending on a particular font's
+    // advances. The third reference fits only as "i", which makes it "iii".
+    fn oscillating(fixed_fits: bool) -> Paper {
+        let mut settings = Settings::default();
+        settings.notes.numbering = NoteNumbering::Page;
+        settings.notes.placement = NotePlacement::Document;
+        settings.notes.set_placement("f", NotePlacement::Page);
+        let source = "One[^z] two[^a].\n\n<!-- linje:pagebreak -->\n\n| Name | Item |\n| --- | --- |\n| Three[^b] | Again[^a] here[^f] |\n\n[^f]: Foot.\n[^a]: Second.\n[^b]: Third.\n[^z]: First.";
+        let blocks = crate::markdown::parse_shared(source, None);
+        let passes = Cell::new(0);
+        let paper = paginate(&blocks, &settings.notes, &[], |blocks, plan| {
+            passes.set(passes.get() + 1);
+            let mut trial = blocks.to_vec();
+            if plan.entries[&3].label == "i" && (!fixed_fits || plan.fixed_width.is_none()) {
+                trial
+                    .iter_mut()
+                    .find(|b| matches!(b.kind, BlockKind::PageBreak))
+                    .unwrap()
+                    .kind = BlockKind::Rule;
+            }
+            let mut composer = Composer::new(&settings, None, Some("en"));
+            composer.notes = plan;
+            composer.compose(&trial, "Notes", "").0
+        });
+        assert_eq!(passes.get(), 4);
+        assert_eq!(paper.notes.fixed_width, Some([1, 3]));
+        paper
+    }
+
+    #[test]
+    fn cycle_uses_fixed_markers_and_preserves_first_mention_across_table_and_pdf() {
+        let paper = oscillating(true);
+        assert_eq!(paper.reference_page(2), Some(1));
+        assert_eq!(paper.reference_page(3), Some(2));
+        assert_eq!(paper.destinations["linje-footnote-4"].page, 1);
+        let mut references = Vec::new();
+        for mark in &paper.pages[1].0 {
+            if let Mark::Text { line, .. } = mark {
+                for d in &line.decorations {
+                    if let Some(key) = d.footnote {
+                        references.push((key, d.link_label.as_deref().unwrap().trim_end()));
+                    }
+                }
+            }
+        }
+        references.sort_unstable();
+        assert_eq!(references, [(2, "ii"), (3, "i"), (4, "1")]);
+        let pdf = paper.pdf().unwrap();
+        let text = crate::native::pdf_page_text(&pdf, 1);
+        assert!(text.contains("1·ii.") && text.contains("2·i."), "{text}");
+    }
+
+    #[test]
+    fn persistent_cycle_blocks_output_instead_of_using_the_last_guess() {
+        let paper = oscillating(false);
+        assert_ne!(paper.reference_page(3), Some(paper.notes.entries[&3].scope));
+        assert!(paper.pdf().unwrap_err().to_string().contains("[^b]"));
+    }
+
+    #[test]
+    fn an_incorrect_repeated_marker_blocks_output_even_with_valid_destinations() {
+        let mut paper = oscillating(true);
+        let marker = paper.pages[1]
+            .0
+            .iter_mut()
+            .find_map(|mark| {
+                let Mark::Text { line, .. } = mark else {
+                    return None;
+                };
+                line.decorations.iter_mut().find(|d| d.footnote == Some(2))
+            })
+            .unwrap();
+        marker.link_label = Some("i".into());
+        assert!(paper.pdf().unwrap_err().to_string().contains("[^a]"));
+    }
+
+    #[test]
+    fn output_requires_first_footnote_line_on_the_reference_page() {
+        let mut paper = oscillating(true);
+        paper.destinations.get_mut("linje-footnote-4").unwrap().page = 0;
+        assert!(paper.pdf().unwrap_err().to_string().contains("[^f]"));
+        paper.destinations.remove("linje-reference-2");
+        assert!(paper.pdf().unwrap_err().to_string().contains("[^a]"));
     }
 }

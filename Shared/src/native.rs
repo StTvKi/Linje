@@ -445,6 +445,8 @@ pub fn save_path(
 }
 
 pub fn print_paper(paper: &crate::paper::Paper) -> Result<(), String> {
+    #[cfg(windows)]
+    paper.check_notes().map_err(|e| e.to_string())?;
     #[cfg(all(windows, feature = "pdf-covers"))]
     paper.check_cover().map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
