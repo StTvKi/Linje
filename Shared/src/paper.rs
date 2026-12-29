@@ -824,8 +824,8 @@ fn alert_outline(
 }
 
 #[derive(Default)]
-// Marks, optional imported sheet, and whether an explicit boundary ends the page.
-struct Page(Vec<Mark>, Option<(usize, bool)>, bool);
+// Marks, optional imported sheet, explicit boundary, and measured vertical coverage.
+struct Page(Vec<Mark>, Option<(usize, bool)>, bool, fine::Coverage);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MarginIssue {
@@ -3116,13 +3116,9 @@ impl<'a> Composer<'a> {
         (has_body && self.ending_space(space).move_ending(first?, total, true)).then_some(total)
     }
 
-    // Give the last page more protection than an ordinary continuation.
-    // Keep some of the requested preference for filling the previous page.
     fn ending_space(&self, mut space: Space) -> Space {
-        if self.settings.layout.balance() > 0 {
-            let base = self.settings.style_id().pagination(0);
-            space.weights.gap = (base.gap * space.weights.gap).sqrt();
-        }
+        let base = self.settings.style_id().pagination(0);
+        space.weights = space.weights.at_document_end(base);
         space
     }
 
@@ -3549,7 +3545,14 @@ impl<'a> Composer<'a> {
                 Mark::Jump { .. } | Mark::ChapterDestination { .. } => {}
             }
         }
-        self.pages.last_mut().unwrap().0.push(mark);
+        let page = self.pages.last_mut().unwrap();
+        page.3.mark(
+            &mark,
+            &self.columns,
+            self.geometry.top,
+            self.body_line + self.paragraph_gap.max(self.body_line),
+        );
+        page.0.push(mark);
     }
 
     fn begin_columns(&mut self) {
@@ -3826,6 +3829,11 @@ impl<'a> Composer<'a> {
         if self.note_lines.is_empty() {
             return;
         }
+        self.pages
+            .last_mut()
+            .unwrap()
+            .3
+            .footnotes(&self.columns, self.note_height);
         // Shared notes always start at the left margin, even if the final
         // reference was in the right column.
         let column = self.columns.left_end;

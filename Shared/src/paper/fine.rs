@@ -23,7 +23,7 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
         let candidate = render(&trial, 1.);
         if candidate.page_count() < best.page_count()
             || (candidate.page_count() == best.page_count()
-                && fill_cost(&candidate) + 0.01 < fill_cost(&best))
+                && fill_cost(&candidate, settings) + 0.01 < fill_cost(&best, settings))
         {
             best = candidate;
         }
@@ -53,7 +53,7 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
             if compact.page_count() < best.page_count()
                 || (compact.page_count() == best.page_count()
                     && compact.changed_page_breaks(&best) > 0
-                    && fill_cost(&compact) + line * line < fill_cost(&best))
+                    && fill_cost(&compact, settings) + line * line < fill_cost(&best, settings))
             {
                 best = compact;
             }
@@ -62,37 +62,98 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
     best
 }
 
-// Measure visible content, excluding running headers and footers. Penalize
-// large holes more than small ones. A section can end naturally with a
-// partial page. Penalize a very short tail, but allow short lists to split.
-fn fill_cost(paper: &Paper) -> f64 {
-    let g = &paper.geometry;
-    // A marginal reduction in white space should not sacrifice dozens of
-    // improved endings. Express each shortfall in squared body-line units.
-    let mut cost = paper.short_line_cost;
-    for (index, page) in paper.pages.iter().enumerate() {
-        let mut bottom = g.top;
-        for mark in &page.0 {
-            let (top, end) = match mark {
-                Mark::Text { baseline, line, .. } => {
-                    (baseline - line.ascent, baseline + line.descent)
-                }
-                Mark::Rect { y, h, .. } | Mark::Image { y, h, .. } => (*y, y + h),
-                Mark::Diagram {
-                    y, scale, diagram, ..
-                } => (*y, y + scale * diagram.height),
-                _ => continue,
-            };
-            if top < g.bottom && end > g.top {
-                bottom = bottom.max(end);
+// Measure the two vertical flows as content is emitted. A spanning block
+// advances both. This preserves holes above it even when it ends at the
+// bottom margin. Running fields are added later, outside Composer::mark.
+#[derive(Default)]
+pub(super) struct Coverage([Flow; 2]);
+
+#[derive(Default)]
+struct Flow {
+    end: f64,
+    holes: f64,
+    notes: f64,
+}
+
+impl Coverage {
+    fn columns(&mut self, columns: &Columns, shared: bool) -> &mut [Flow] {
+        if columns.top.is_some() && !shared {
+            let side = usize::from(columns.left_end.is_some());
+            &mut self.0[side..=side]
+        } else {
+            &mut self.0
+        }
+    }
+
+    pub(super) fn footnotes(&mut self, columns: &Columns, height: f64) {
+        for flow in self.columns(columns, columns.shared_notes) {
+            // The reserved area counts, not the absolute bottom of the last
+            // note. Otherwise one footnote always makes its page look full.
+            flow.notes = height;
+        }
+    }
+
+    pub(super) fn mark(&mut self, mark: &Mark, columns: &Columns, top: f64, allowance: f64) {
+        let (start, end) = match mark {
+            Mark::Text { baseline, line, .. } => (baseline - line.ascent, baseline + line.descent),
+            Mark::Rect { y, h, .. } | Mark::Image { y, h, .. } => (*y, y + h),
+            Mark::Diagram {
+                y, scale, diagram, ..
+            } => (*y, y + scale * diagram.height),
+            _ => return,
+        };
+        for flow in self.columns(columns, false) {
+            if flow.notes == 0. {
+                // The allowance absorbs normal leading, paragraph spacing
+                // and heading margins. Overlapping marks cost nothing.
+                flow.holes += (start - top - flow.end - allowance).max(0.).powi(2);
+                flow.end = flow.end.max(end - top);
             }
         }
-        let target = if page.2 || index + 1 == paper.page_count() {
-            g.top + (g.bottom - g.top) / 6.
+    }
+
+    fn cost(&self, target: f64, weight: f64) -> f64 {
+        self.0
+            .iter()
+            .map(|f| f.holes + weight * (target - f.end - f.notes).max(0.).powi(2))
+            .sum::<f64>()
+            * 0.5
+    }
+}
+
+fn fill_cost(paper: &Paper, settings: &Settings) -> f64 {
+    let height = paper.geometry.bottom - paper.geometry.top;
+    // Match the relative cost used by ending_space for the requested
+    // preference, identical for all candidates including weaker stops.
+    let base = settings.style_id().pagination(0);
+    let fill = settings.style_id().pagination(settings.layout.balance());
+    let mut titles = paper
+        .generated_pages
+        .titles
+        .iter()
+        .flat_map(|(range, _)| range.clone())
+        .peekable();
+    let mut cost = paper.short_line_cost;
+    for (index, page) in paper.pages.iter().enumerate() {
+        // A fixed sheet or title can have intentional, unchangeable whitespace.
+        if titles.next_if_eq(&index).is_some()
+            || page.1.is_some()
+            || index < paper.generated_pages.cover_count
+        {
+            continue;
+        }
+        let last = index + 1 == paper.page_count();
+        let (fraction, weight) = if last || page.2 {
+            let w = if last {
+                fill.at_document_end(base)
+            } else {
+                fill
+            };
+            (Space::ending_target(last), w.ending / w.gap)
         } else {
-            g.bottom
+            (1., 1.)
         };
-        cost += (target - bottom).max(0.).powi(2);
+        cost += page.3.cost(height * fraction, weight);
     }
     cost
 }
@@ -166,7 +227,7 @@ pub(super) fn compose<'a>(
                 && (probe.settings.layout.balance() != 2
                     || trial.page_count() < paper.page_count()
                     || trial.changed_page_breaks(&paper) == 0
-                    || fill_cost(&trial) <= fill_cost(&paper) + 0.01)
+                    || fill_cost(&trial, probe.settings) <= fill_cost(&paper, probe.settings) + 0.01)
             {
                 paper = trial;
                 columns = bands;
@@ -951,6 +1012,75 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fill_cost_uses_the_same_ending_as_paragraph_lookahead() {
+        let settings = Settings::default();
+        let c = Composer::new(&settings, None, None);
+        let mut space = c.group_space(0., 0.);
+        let h = space.page;
+        space.available = h * 0.10;
+        let first = h * 0.05;
+        let total = h * 0.20;
+        let cost = |keep: f64| {
+            let mut c = Composer::new(&settings, None, None);
+            let top = c.geometry.top;
+            c.rect(0., top, 100., h - space.available + keep, Ink::Code);
+            c.start_page();
+            c.rect(0., top, 100., total - keep, Ink::Code);
+            fill_cost(
+                &c.finish_document(String::new(), &[], GeneratedPages::default(), "", ""),
+                &settings,
+            )
+        };
+        assert!(space.move_ending(first, total, true));
+        assert!(cost(0.) < cost(first));
+    }
+
+    #[test]
+    fn fill_cost_keeps_each_column_visible_above_a_spanning_block() {
+        let settings = Settings {
+            document_style: Some(DocumentStyle::Editorial),
+            ..Settings::default()
+        };
+        let cost = |left, right| {
+            let mut c = Composer::new(&settings, None, None);
+            let g = c.geometry;
+            c.begin_columns();
+            c.rect(g.left, g.top, c.flow_width(), left, Ink::Code);
+            c.advance_flow();
+            c.rect(g.left, g.top, c.flow_width(), right, Ink::Code);
+            c.start_wide_band();
+            c.rect(
+                g.left,
+                g.top + 300.,
+                g.content(),
+                g.bottom - g.top - 300.,
+                Ink::Code,
+            );
+            c.pages[0].3.cost(g.bottom - g.top, 1.)
+        };
+        assert_eq!(cost(300., 300.), 0.);
+        assert_eq!(cost(290., 300.), 0.);
+        let short = cost(160., 300.);
+        assert!(short > 0.);
+        assert_eq!(short, cost(300., 160.));
+        assert_eq!(2. * short, cost(160., 160.));
+    }
+
+    #[test]
+    fn fill_cost_measures_the_space_above_a_bottom_note() {
+        let cost = |n| {
+            let text = format!("{}Ref[^n].\n\n[^n]: Note.", "Body.\n\n".repeat(n));
+            let doc = Document::from_markdown(&text);
+            let blocks = crate::markdown::parse(&doc.text, None);
+            let paper = Paper::compose(&doc, &blocks, "", None, None);
+            assert_eq!(paper.page_count(), 1);
+            assert!(paper.pages[0].3.0[0].notes > 0.);
+            fill_cost(&paper, &doc.settings)
+        };
+        assert!(cost(1) > cost(5));
+    }
 
     #[test]
     fn fine_tuning_scales_style_limits_at_every_stop() {

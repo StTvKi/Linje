@@ -19,6 +19,17 @@ impl Default for Weights {
     }
 }
 
+impl Weights {
+    /// Keep the requested preference for a fuller penultimate page but
+    /// moderate its cost when the next page is the end of the document.
+    pub fn at_document_end(mut self, standard: Self) -> Self {
+        if self.gap > standard.gap {
+            self.gap = (self.gap * standard.gap).sqrt();
+        }
+        self
+    }
+}
+
 /// Use the same edge protection for lookahead and actual placement.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Groups {
@@ -45,6 +56,12 @@ pub struct Space {
 }
 
 impl Space {
+    /// Minimum desired fraction of an ending page. A later section can
+    /// still occupy the space after a section ending.
+    pub fn ending_target(document_end: bool) -> f64 {
+        if document_end { 1.0 / 3.0 } else { 1.0 / 6.0 }
+    }
+
     pub fn after(self, height: f64) -> Self {
         Self {
             capacity: self.capacity - height,
@@ -60,8 +77,7 @@ impl Space {
         if total <= self.available || total > self.capacity || first > self.available {
             return false;
         }
-        // A following section can fill the rest of the next page.
-        let target = if document_end { 1.0 / 3.0 } else { 1.0 / 6.0 };
+        let target = Self::ending_target(document_end);
         let cost = |used: f64| {
             let gap = (self.available - used) / self.page;
             let shortfall = (target - (total - used) / self.page).max(0.0);
@@ -216,6 +232,7 @@ mod tests {
             available: 80.,
         };
         assert!(space.move_ending(20., 100., true));
+        assert!(!space.move_ending(20., 100., false));
         assert!(!space.move_ending(20., 80., true));
         assert!(!space.move_ending(20., 240., true));
     }
