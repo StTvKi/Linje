@@ -1380,6 +1380,29 @@ Blå"
 }
 
 #[test]
+fn page_setup_preserves_the_status_bar_and_restores_compact_sidebars() {
+    for dark in [true, false] {
+        let ctx = Context::default();
+        let mut e = Editor::new(&ctx, None, None);
+        ctx.set_theme(if dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        });
+        e.outline_open = true;
+        let size = vec2(710., 465.);
+        let source = e.doc.text.clone();
+        e.open_element(Action::Defaults, None);
+        let sync = label(&ctx, &mut e, size, "Preview sync on");
+        assert!(sync.x > 20. && sync.y < size.y && sync.y > size.y - 80.);
+        assert!(label(&ctx, &mut e, size, "Apply").x > size.x / 2.);
+        click(&ctx, &mut e, size, "Cancel");
+        assert!(!e.page_setup_open() && e.outline_open);
+        assert_eq!(source, e.doc.text);
+    }
+}
+
+#[test]
 fn status_controls_work_in_both_widths_and_keep_the_document_clean() {
     for size in [vec2(730., 490.), vec2(1650., 900.)] {
         let ctx = Context::default();

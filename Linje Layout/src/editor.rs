@@ -562,7 +562,6 @@ impl Editor {
     fn workspace(&mut self, root: &mut eframe::egui::Ui) {
         let ctx = &root.ctx().clone();
         self.toolbar(root);
-        self.show_page_setup(root);
         if self.find.open {
             use ark_desktop::toolbar::{Navigation, find_controls};
             let id = egui::Id::unique(("source", self.generation));
@@ -587,6 +586,7 @@ impl Editor {
         if self.errors.open {
             self.show_errors(root);
         }
+        self.show_page_setup(root);
         if self.pdf_only {
             ark_desktop::preview::full_page(root, |ui| self.preview(ui));
         } else {
@@ -595,7 +595,9 @@ impl Editor {
             } else {
                 self.tool_hint = None;
             }
-            let sidebar = self.outline_open || self.values_open;
+            // Preserve the sidebar preference while the document settings need its space.
+            let sidebar = (self.outline_open || self.values_open)
+                && (!self.page_setup_open() || root.available_width() >= 540.);
             if sidebar {
                 self.show_sidebar(root);
             }

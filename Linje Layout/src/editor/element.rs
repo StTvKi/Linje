@@ -212,15 +212,19 @@ impl Draft {
                         )
                         .changed();
                     if !options.is_empty() {
-                        ui.menu_button("▾", |ui| {
-                            for &s in options {
-                                if ui.selectable_label(val == s, s).clicked() {
-                                    *val = s.into();
-                                    changed = true;
-                                    ui.close();
+                        let menu = egui::ComboBox::from_id_salt(k)
+                            .width(26.)
+                            .selected_text("")
+                            .show_ui(ui, |ui| {
+                                for &s in options {
+                                    if ui.selectable_label(val == s, s).clicked() {
+                                        *val = s.into();
+                                        changed = true;
+                                        ui.close();
+                                    }
                                 }
-                            }
-                        });
+                            });
+                        menu.response.on_hover_text(name);
                     }
                     if ui
                         .add_enabled(!val.is_empty(), egui::Button::new("×"))
@@ -485,12 +489,13 @@ impl Editor {
         };
         self.open_element(action, Some(line));
     }
-    pub(super) fn show_page_setup(&mut self, root: &mut Ui) {
-        if !self
-            .element
+    pub(super) fn page_setup_open(&self) -> bool {
+        self.element
             .as_ref()
             .is_some_and(|d| d.action == Action::Defaults)
-        {
+    }
+    pub(super) fn show_page_setup(&mut self, root: &mut Ui) {
+        if !self.page_setup_open() {
             return;
         }
         let ctx = root.ctx().clone();
@@ -563,11 +568,7 @@ impl Editor {
         }
     }
     pub(super) fn show_element(&mut self, ctx: &Context) {
-        if self
-            .element
-            .as_ref()
-            .is_some_and(|d| d.action == Action::Defaults)
-        {
+        if self.page_setup_open() {
             return;
         }
         let Some(mut d) = self.element.take() else {
