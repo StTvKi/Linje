@@ -226,6 +226,12 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
+## macOS verification
+
+On 29 December 2026, `./test.sh` at `f7abd57` passed on Apple silicon with macOS 27.3. The six workspace packages passed 1,009 tests, with 13 set aside in the main run. Formatting, Clippy, the separate Binder language check and 28 DOCX package checks passed.
+
+The preceding revision `5396411` had the same application code and one fewer test. All 13 set-aside tests passed separately in release mode from the extracted source transfer. The four macOS ZIPs passed signing and extraction checks. The packaged apps passed the MCP suite, and Layout passed its PDF and panel checks. The font inventory covered 16 PDFs. The Corporate sample passed PDFKit checks for 38 headings, 50 link names and five formulas. See the [manual screen reader tests](#manual-screen-reader-tests) for the remaining checks.
+
 ## macOS window lifetime
 
 On 29 December 2026, a 60-minute test at `f6b90ff` used optimized, instrumented builds of all four apps on an Apple silicon Mac with 16 GiB of memory and macOS 27.3. The driver isolated app data, suppressed foreground activation, sent files through the open queue and closed AppKit windows with `performClose:`. It used example and synthetic documents. The run covered window lifetime and idle resource use. Editing, save dialogs and the distribution binaries were outside its scope.
@@ -285,6 +291,10 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 29 December 2026, [GitHub Actions run 52514473398](https://github.com/StTvKi/Linje/actions/runs/52514473398) passed at `f7abd57` on `windows-2025` x64. Counting each shared package once, 978 tests passed and 12 were ignored in the main runs (349 shared, 178 Writer, 36 Solve, 188 Binder and 227 Layout passed). The workflow built and verified all four ZIPs, checked 28 DOCX files and ran the MCP suite from the extracted packages. All eight PDF preview processes returned the requested image widths and exited normally.
+
+The [previous run](https://github.com/StTvKi/Linje/actions/runs/52512726992) at `5396411` failed Writer’s divider assertion at 125% scaling. The updated test compares the page and clip at physical pixel edges, keeps the panel bounds check and detects a one-pixel crop. Both tests and Layout’s reflow test passed. The change only affects tests. Check Fit, fixed zoom and panel resizing on a Windows desktop as described below. Manual printing and NVDA checks remain open.
 
 On 28 December 2026, the Windows x64 tester reported 967 passing tests and 9 ignored on `windows-testing` at `1fedbf9` after a Layout rerun. The first run found a preview pixel mismatch in `reused_story_rebreaks_after_earlier_text_grows`. Its cause remains open. The builds produced 48 PDF samples and 28 DOCX samples. The MCP suite passed using all four extracted ZIPs.
 

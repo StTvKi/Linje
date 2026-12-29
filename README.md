@@ -20,8 +20,8 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 
 **Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for the new editing tools, window behaviour, pagination and export choices.
 
-- **macOS 13 or later.** Local builds on Apple silicon use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `f6b90ff`.
-- **Windows 11 x64.** Builds are unsigned. [Windows verification](BUILD.md#windows-verification) records the tested revisions. Retest Layout page rendering and Writer’s narrow panels at different display scales on a Windows desktop.
+- **macOS 13 or later.** All four [macOS packages](BUILD.md#macos-verification) passed local checks on Apple silicon. Local builds use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `f6b90ff`.
+- **Windows 11 x64.** All four unsigned ZIPs passed [Windows verification](BUILD.md#windows-verification) on GitHub Actions at `f7abd57`. Retest Layout page rendering and Writer’s narrow panels at different display scales on a Windows desktop.
 - **Document checks.** [Manual PDF testing with VoiceOver and NVDA](BUILD.md#manual-screen-reader-tests) and manual testing of Writer exports in Microsoft Word remain open. Check the exported file in the application your readers use.
 
 ## Build
