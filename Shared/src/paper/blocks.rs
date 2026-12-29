@@ -292,6 +292,7 @@ impl<'a> Composer<'a> {
         // A lead-in may already have reserved just the opening lines.
         let prose = Prose {
             variant: self.tuning.variant(block).cloned(),
+            break_line: self.tuning.break_line(block),
             fill: fine::LineFill::new(self.settings, block, self.reading_width(width)),
             tracking: self.tracking(&blocks[..index], block),
             column_edges: self.column_edges(block) && keep.is_none(),
@@ -382,7 +383,8 @@ impl<'a> Composer<'a> {
                     first_indent = 0.0;
                 }
                 let explicit = Block::has_figure_text(block, blocks.get(index + 1));
-                let (w, h, caption_lines, keep) = self.image_layout(span, &image, width, explicit);
+                let (w, h, caption_lines, keep) =
+                    self.image_layout(block, span, &image, width, explicit);
                 self.room(keep);
                 let y = self.y;
                 self.record_source(span.source.as_ref().map(|source| source.start), y, h);
@@ -394,7 +396,7 @@ impl<'a> Composer<'a> {
                     image,
                     alt: span.text.clone(),
                 });
-                self.y += h + 5.0;
+                self.y += h + 5.0 * self.tuning.figure_gap(block);
                 self.text_lines(
                     caption_lines,
                     self.style.graphics.caption_line,
@@ -403,7 +405,7 @@ impl<'a> Composer<'a> {
                     None,
                 );
                 if !explicit {
-                    self.y += 6.0;
+                    self.y += 6.0 * self.tuning.figure_gap(block);
                 }
             } else if span.image.is_some() {
                 segment.push(self.unavailable_image(span));

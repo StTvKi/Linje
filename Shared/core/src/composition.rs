@@ -3,7 +3,7 @@
 use crate::pagination::Space;
 
 const MAX_SCAN: usize = 128;
-const MAX_PIECES: usize = 16_384;
+pub const MAX_PIECES: usize = 16_384;
 
 /// A legal line group or a whole object. All lengths are in points. Spaces
 /// between neighbours belong to the second object and disappear at page top.
@@ -110,6 +110,25 @@ impl Measure {
     }
 
     fn fit(&self, rules: Rules, count: usize, last: bool, leading: f64) -> Option<Choice> {
+        let normal = self.adjust(rules, count, last, leading, None);
+        if self.used <= rules.height || self.shorter.is_none() {
+            return normal;
+        }
+        let short = self.adjust(rules, count, last, leading, self.shorter);
+        match (normal, short) {
+            (Some(a), Some(b)) if b.cost < a.cost => Some(b),
+            (a, b) => a.or(b),
+        }
+    }
+
+    fn adjust(
+        &self,
+        rules: Rules,
+        count: usize,
+        last: bool,
+        leading: f64,
+        alternative: Option<(usize, f64, f64)>,
+    ) -> Option<Choice> {
         let mut used = self.used;
         let mut page = Page {
             count,
@@ -117,8 +136,7 @@ impl Measure {
         };
         let mut cost = 0.;
         let space = self.spaces.min(rules.max_space);
-        if used > rules.height + space + self.images {
-            let (offset, saved, penalty) = self.shorter?;
+        if let Some((offset, saved, penalty)) = alternative {
             page.shorter = Some(offset);
             used -= saved;
             cost += penalty;
@@ -256,17 +274,47 @@ mod tests {
     #[test]
     fn earlier_break_can_save_a_pair_several_pages_later() {
         let mut pieces = vec![piece(30.); 13];
-        // Greedy would end on 3,6,9,12 and leave a single answer.
-        pieces[11].cut = Some(9.);
+        for i in [2, 5, 8] {
+            pieces[i].cut = Some(0.3);
+        }
         let mut cache = Cache::default();
-        let solution = cache.search(&pieces, rules()).unwrap();
-        assert_eq!(solution.pages.len(), 5);
-        assert!(solution.pages.last().unwrap().count >= 2);
+        let counts = |s: Solution| s.pages.iter().map(|p| p.count).collect::<Vec<_>>();
+        assert_eq!(
+            counts(cache.search(&pieces, rules()).unwrap()),
+            [3, 3, 3, 3, 1]
+        );
+        // Changing only the twelfth edge moves the first break on page one.
+        pieces[11].cut = Some(9.);
+        assert_eq!(
+            counts(cache.search(&pieces, rules()).unwrap()),
+            [2, 3, 3, 3, 2]
+        );
         // A structural edge cannot be traded for whitespace.
         pieces[0].cut = None;
         pieces[1].cut = None;
         pieces[2].cut = None;
         assert!(cache.search(&pieces, rules()).is_none());
+    }
+
+    #[test]
+    fn stretch_is_bounded_and_never_fills_a_deliberately_short_ending() {
+        let mut pieces = [piece(90.), piece(75.)];
+        for p in &mut pieces {
+            p.internal_space = 12.;
+        }
+        let plan = Cache::default().search(&pieces, rules()).unwrap();
+        assert!((-0.5..0.).contains(&plan.pages[0].pressure));
+        assert_eq!(plan.pages[1].pressure, 0.);
+        pieces[0].height = 74.;
+        assert_eq!(
+            Cache::default().search(&pieces, rules()).unwrap().pages[0].pressure,
+            0.
+        );
+        assert!(
+            Cache::default()
+                .search(&vec![piece(1.); MAX_PIECES + 1], rules())
+                .is_none()
+        );
     }
 
     #[test]

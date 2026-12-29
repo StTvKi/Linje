@@ -42,6 +42,7 @@ impl PreviewLayout {
 
 #[derive(Default)]
 pub(super) struct Paragraphs {
+    pub(super) pages: ark_core::composition::Cache,
     entries: HashMap<Paragraph, Cached>,
     #[cfg(test)]
     hits: usize,

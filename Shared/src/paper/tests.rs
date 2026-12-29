@@ -5213,3 +5213,118 @@ fn stronger_filling_does_not_undo_a_saved_line_or_reverse_tighter_document_spaci
         }
     }
 }
+
+#[test]
+fn editorial_question_and_answer_cross_the_boundary_together_without_source_edits() {
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    let count = 25;
+    settings.layout.bottom = Some(g.height - g.top - count as f64 * (line + gap) + gap - 0.2);
+    for step in -2..=2 {
+        settings.layout.disable_fine_tuning = step == -2;
+        settings.layout.fine_tuning_strength = step.max(-1);
+        let prefix = "En setning.\n\n".repeat(count - 1);
+        let tail = "Videre.\n\n".repeat(12);
+        let source = format!("{prefix}Hvor er vi?\n\nVed sjøen.\n\n{tail}");
+        let pair = compose(&source, settings.clone());
+        assert_eq!(source_flow(&pair, prefix.len()).0, 1, "step={step}");
+        assert_eq!(source_flow(&pair, source.find("Ved").unwrap()).0, 1);
+        let manual = source.replace("Ved sjøen.", "<!-- linje:pagebreak -->\n\nVed sjøen.");
+        let fixed = compose(&manual, settings.clone());
+        assert_eq!(source_flow(&fixed, prefix.len()).0, 0);
+        assert_eq!(source_flow(&fixed, manual.find("Ved").unwrap()).0, 1);
+        let neutral = compose(&source.replace("vi?", "vi."), settings.clone());
+        assert_eq!(source_flow(&neutral, prefix.len()).0, 0);
+    }
+}
+
+#[test]
+fn editorial_leading_can_recover_a_page_but_manual_measurements_are_fixed() {
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    let tail = "Havet ligger stille mellom holmene. ".repeat(16);
+    let lines = compose(&tail, settings.clone()).source_positions.len();
+    assert!((6..=16).contains(&lines), "{lines}");
+    let count = ((g.bottom - g.top - line * lines as f64) / (line + gap)).floor() as usize;
+    let text = format!("{}{tail}", "Tidligere.\n\n".repeat(count));
+    settings.layout.paragraph_gap = Some(gap);
+    settings.layout.bottom =
+        Some(g.height - g.top - count as f64 * (line + gap) - lines as f64 * line + 0.3);
+    let tight = compose(&text, settings.clone());
+    assert_eq!(tight.page_count(), 1);
+    let locked = text.replace(&tail, &format!("<!-- linje:tracking 0% -->\n\n{tail}"));
+    assert_eq!(compose(&locked, settings.clone()).page_count(), 2);
+    settings.layout.leading_percent = Some(settings.style().measures.leading);
+    assert_eq!(compose(&text, settings.clone()).page_count(), 2);
+    settings.layout.leading_percent = None;
+    settings.layout.disable_fine_tuning = true;
+    assert_eq!(compose(&text, settings).page_count(), 2);
+}
+
+#[test]
+fn editorial_only_scales_automatic_images_and_keeps_the_aspect_ratio() {
+    let mut settings = Settings::default();
+    settings.layout.left = Some(145.);
+    settings.layout.right = Some(145.);
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    settings.layout.paragraph_gap = Some(gap);
+    let count = 12;
+    let target = count as f64 * (line + gap) + g.content() + 5. - 1.2;
+    settings.layout.bottom = Some(g.height - g.top - target);
+    let render = |label: &str, settings: &Settings| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/sample.md");
+        let source = format!("{}![{label}](Writer.png)", "Før.\n\n".repeat(count));
+        let blocks = crate::markdown::parse(&source, Some(&path));
+        let mut doc = Document::from_markdown(&source);
+        doc.settings = settings.clone();
+        let paper = Paper::compose(&doc, &blocks, DATE, None, None);
+        let (w, h) = paper
+            .pages
+            .iter()
+            .flat_map(|p| &p.0)
+            .find_map(|mark| match mark {
+                Mark::Image { w, h, .. } => Some((*w, *h)),
+                _ => None,
+            })
+            .unwrap();
+        assert!((w - h).abs() < 0.001);
+        (paper.page_count(), w)
+    };
+    let (pages, width) = render("", &settings);
+    assert_eq!(pages, 1);
+    assert!(
+        (g.content() * 0.99..g.content()).contains(&width),
+        "{width}"
+    );
+    let (pages, fixed) = render("{width=320}", &settings);
+    assert_eq!(pages, 2);
+    assert!((fixed - g.content()).abs() < 0.001);
+    settings.layout.disable_fine_tuning = true;
+    assert_eq!(render("", &settings).0, 2);
+}
+
+#[test]
+fn editorial_cached_previews_match_fresh_composition_after_revisions() {
+    let mut cache = PreviewLayout::default();
+    let rest =
+        "Hva skjer nå?\n\nVi åpner lokket.\n\n## Konklusjon\n\nForsøket lyktes.\n\n".repeat(36);
+    for (extra, stop) in [(0, 0), (1, 0), (2, 2), (4, -2), (0, 0)] {
+        let source = format!("{}{}", "Ny linje.\n\n".repeat(extra), rest);
+        let mut doc = Document::from_markdown(&source);
+        doc.settings.layout.pagination_balance = stop;
+        let blocks = crate::markdown::parse_shared(&doc.text, None);
+        let fresh = Paper::compose(&doc, &blocks, DATE, None, Some("nb"));
+        let warm = cache.compose(&doc, &blocks, DATE, None, Some("nb"));
+        assert!(fresh.page_count() >= 4);
+        assert_eq!(fresh.page_count(), warm.page_count());
+        for page in 1..=fresh.page_count() {
+            assert_eq!(
+                fresh.inspect_layout(page).unwrap(),
+                warm.inspect_layout(page).unwrap()
+            );
+        }
+    }
+}

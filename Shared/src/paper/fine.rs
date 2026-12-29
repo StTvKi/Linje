@@ -18,6 +18,10 @@ macro_rules! decision {
     };
 }
 
+mod relations;
+pub(super) use relations::connection;
+mod rhythm;
+
 // Keep the saved gap (including an explicit default value) separate from
 // a temporary reduction. Local spacing locks apply during whole-book trials.
 #[derive(Clone, Copy)]
@@ -53,9 +57,7 @@ pub(super) fn select_fill(
         }
         trial.layout.pagination_balance = step;
         let candidate = render(&trial, GapScale::NORMAL);
-        let accept = candidate.page_count() < best.page_count()
-            || (candidate.page_count() == best.page_count()
-                && fill_cost(&candidate, settings) + 0.01 < fill_cost(&best, settings));
+        let accept = prefer(&candidate, &best, settings, 0.01);
         decision!(
             "fill step={step} pages={}->{} cost={:.2}->{:.2} accepted={accept}",
             best.page_count(),
@@ -87,10 +89,9 @@ pub(super) fn select_fill(
                 gaps.heading -= 0.04 * limits.factor * fraction;
             }
             let compact = render(&trial, gaps);
-            let accept = compact.page_count() < best.page_count()
-                || (compact.page_count() == best.page_count()
-                    && compact.changed_page_breaks(&best) > 0
-                    && fill_cost(&compact, settings) + line * line < fill_cost(&best, settings));
+            let accept = (compact.page_count() < best.page_count()
+                || compact.changed_page_breaks(&best) > 0)
+                && prefer(&compact, &best, settings, line * line);
             decision!(
                 "compact fraction={fraction} pages={}->{} cost={:.2}->{:.2} accepted={accept}",
                 best.page_count(),
@@ -174,6 +175,17 @@ impl Coverage {
     }
 }
 
+// Use the requested stop to compare every candidate. A rescued page earns
+// a finite credit, so serious damage to the rest of the book still vetoes it.
+fn prefer(new: &Paper, old: &Paper, settings: &Settings, margin: f64) -> bool {
+    if new.page_count() > old.page_count() {
+        return false;
+    }
+    let saved = (old.page_count() - new.page_count()) as f64;
+    let credit = 20. * saved * settings.body_metrics().1.powi(2) / rhythm::gap_weight(settings);
+    fill_cost(new, settings) + margin < fill_cost(old, settings) + credit
+}
+
 fn fill_cost(paper: &Paper, settings: &Settings) -> f64 {
     let height = paper.geometry.bottom - paper.geometry.top;
     // Match the relative cost used by ending_space for the requested
@@ -186,7 +198,9 @@ fn fill_cost(paper: &Paper, settings: &Settings) -> f64 {
         .iter()
         .flat_map(|(range, _)| range.clone())
         .peekable();
-    let mut cost = paper.short_line_cost;
+    // Apply the full requested gap weight here, as for lists and tables.
+    // The inner search uses its square root to moderate local changes.
+    let mut cost = paper.short_line_cost + paper.separation_cost / (0.18 * fill.gap);
     let mut continuing = false;
     for (index, page) in paper.pages.iter().enumerate() {
         // A fixed sheet or title can have intentional, unchangeable whitespace.
@@ -242,10 +256,15 @@ pub(super) fn compose<'a>(
     let target = probe.settings.layout.fine_tuning_step();
     // Settle text first, then measure vertical shortfalls on the resulting
     // pages. Never shrink a gap for a page break that has already disappeared.
-    for step in (-1..=target).map(Some).chain([None]) {
+    let mut alternatives = HashMap::new();
+    for step in (-1..=target)
+        .map(Some)
+        .chain([None])
+        .filter(|_| target != -2)
+    {
         let mut extra = if let Some(step) = step {
             let limits = Limits::for_step(probe.settings, step);
-            trace.propose(&mut probe, blocks, &original, &limits)
+            trace.propose(&mut probe, blocks, &original, &limits, &mut alternatives)
         } else {
             trace.close_gaps(&probe, blocks, &Limits::new(probe.settings))
         };
@@ -320,6 +339,28 @@ pub(super) fn compose<'a>(
             extra.gaps.clear();
         }
     }
+    let mut strain = 0.;
+    if let Some(proposal) = trace.plan_pages(&probe, blocks, &paper, &alternatives) {
+        let plan = Rc::new(proposal.plan);
+        let (mut trial, _, result) = Composer::balanced(
+            || {
+                let mut c = make();
+                c.tuning = plan.clone();
+                c
+            },
+            blocks,
+            title,
+            date,
+        );
+        trial.short_line_cost = score(&result);
+        if trace.better_pages(&probe, blocks, (&paper, &trial), &result, proposal.strain) {
+            paper = trial;
+            trace = result;
+            strain = proposal.strain;
+            probe.tuning = plan;
+        }
+    }
+    paper.separation_cost = (trace.connection_cost(&probe, blocks, &paper) + strain) * scale;
     paper.adjusted_paragraphs += probe.tuning.tracking.len();
     paper
 }
@@ -332,6 +373,7 @@ pub(super) struct Plan {
     shortened: HashMap<*const Block, Option<Spacing>>,
     gaps: HashMap<*const Block, f64>,
     variants: HashMap<*const Block, breaks::Variant>,
+    vertical: HashMap<*const Block, rhythm::Adjustment>,
 }
 
 impl Plan {
@@ -386,6 +428,8 @@ pub(super) struct Start {
     flow: (usize, bool),
     marks: usize,
     remaining: f64,
+    y: f64,
+    notes: f64,
     width: f64,
 }
 
@@ -395,6 +439,8 @@ impl Start {
             flow: c.flow_index(),
             marks: c.pages.last().unwrap().0.len(),
             remaining: c.body_bottom() - c.y,
+            y: c.y,
+            notes: c.note_height,
             width: c.reading_width(c.flow_width()),
         }
     }
@@ -424,6 +470,7 @@ impl Measure {
 
 #[derive(Clone, Copy)]
 struct Placement {
+    metrics: rhythm::Metrics,
     quality: breaks::Quality,
     index: usize,
     page: usize,
@@ -466,7 +513,7 @@ impl Placement {
         max: i16,
         rebalance: bool,
         near: bool,
-    ) -> (Option<i16>, Option<Spacing>) {
+    ) -> (Option<i16>, Option<Spacing>, Option<rhythm::Alternative>) {
         use crate::document::PageLayout;
         let breaks::Request {
             spans, width, base, ..
@@ -487,6 +534,7 @@ impl Placement {
             self.lines,
             self.last / width
         );
+        let mut alternative = None;
         let mut compact = None;
         let mut normal = None;
         let mut normal_cost = best;
@@ -545,6 +593,17 @@ impl Placement {
                     0.
                 };
             // Hysteresis depends on the natural layout, never edit history.
+            // A locally second-best wrap can still remove a bad page break.
+            if shorter && delta >= -limits.tracking && !result.quality.conflict {
+                let loss = result.quality.penalty + tail + f64::from(delta).powi(2) * 0.006
+                    - self.tail_cost();
+                if loss <= 0.8 && alternative.is_none_or(|a: rhythm::Alternative| loss < a.loss) {
+                    alternative = Some(rhythm::Alternative {
+                        tracking: base + delta,
+                        loss,
+                    });
+                }
+            }
             let improves = cost < best && cost + margin < self.tail_cost();
             decision!(
                 "  {method} delta={delta} lines={} tail={:.3} cost={cost:.3} new_best={improves}",
@@ -580,7 +639,7 @@ impl Placement {
                 }
             }
         });
-        (compact, normal)
+        (compact, normal, alternative)
     }
 
     fn short_end(&self, fraction: f64) -> bool {
@@ -696,6 +755,7 @@ impl Trace {
         let end = c.flow_index();
         let moved = end != start.flow && !matches!(block.kind, BlockKind::PageBreak);
         let mut placement = Placement {
+            metrics: rhythm::Metrics::default(),
             quality: Default::default(),
             index,
             page: end.0,
@@ -712,9 +772,17 @@ impl Trace {
         let mut measured: Vec<&Line> = Vec::new();
         let mut prior_flow = None;
         let mut divided_at_break = false;
-        if measure || moved {
+        let figure = block.spans.first().is_some_and(|s| s.image.is_some());
+        // Count lines for structural hints independently of eligibility for
+        // tracking. A locked or code paragraph may still be a long explanation.
+        if measure || moved || figure || matches!(block.kind, BlockKind::Code | BlockKind::Text) {
             for (n, page) in c.pages[start.flow.0 - 1..].iter().enumerate() {
                 for mark in page.0.iter().skip(if n == 0 { start.marks } else { 0 }) {
+                    match mark {
+                        Mark::Image { h, .. } => placement.metrics.image += h,
+                        Mark::Text { .. } => placement.metrics.text_lines += 1,
+                        _ => {}
+                    }
                     if let Mark::Text {
                         line,
                         ink: Ink::Body | Ink::Accent,
@@ -728,6 +796,9 @@ impl Trace {
                             divided_at_break |= prior_flow != Some(flow)
                                 && measured.last().is_some_and(|l| l.ends_with_hyphen());
                             prior_flow = Some(flow);
+                            if n == 0 {
+                                placement.metrics.first_lines += 1;
+                            }
                             measured.push(line);
                             placement.lines += 1;
                             placement.last = line.width;
@@ -755,6 +826,9 @@ impl Trace {
                 }
             }
         }
+        placement
+            .metrics
+            .record(c, &start, block, &measured, placement.split, moved);
         if measured.len() >= 2 {
             let text = breaks::text_of(&block.spans);
             placement.quality = breaks::Quality::assess(measured.into_iter(), start.width, &text);
@@ -785,6 +859,7 @@ impl Trace {
         blocks: &[Block],
         original: &[Placement],
         limits: &Limits,
+        alternatives: &mut HashMap<usize, rhythm::Alternative>,
     ) -> Plan {
         let mut plan = Plan::default();
         let layout = &c.settings.layout;
@@ -848,8 +923,11 @@ impl Trace {
                 indent,
                 base,
             };
-            let (compact, normal) =
+            let (compact, normal, alternative) =
                 row.choose_spacing(&mut c.typesetter, req, limits, max, rebalance, near_break);
+            if let Some(alternative) = alternative {
+                alternatives.insert(row.index, alternative);
+            }
             if let Some(value) = compact {
                 if let Some((heading, missing)) = joint
                     && missing > 0.
@@ -1148,13 +1226,7 @@ impl Trace {
         // Compare all endings, continuations and page bottoms in line units.
         // At the left stops an extra split is never a way to save space.
         // Towards Fill pages it must earn back its cost across the document.
-        let split_cost = match balance {
-            -2 => 12.,
-            -1 => 8.,
-            0 => 4.,
-            1 => 2.,
-            _ => 1.,
-        };
+        let split_cost = rhythm::split_base(balance);
         // Moving an intact paragraph often leaves several unused lines.
         // Respect the space requested by Keep together in the final check too.
         let free_lines = match balance {
@@ -1242,6 +1314,7 @@ mod tests {
         let before = paper(642., 0.);
         let blocks = crate::markdown::parse("First.\n\nSecond.", None);
         let mut trace = Trace(vec![Placement {
+            metrics: Default::default(),
             quality: Default::default(),
             index: 0,
             page: 1,
@@ -1412,6 +1485,7 @@ mod tests {
                         .into_iter()
                         .enumerate()
                         .map(|(index, page)| Placement {
+                            metrics: Default::default(),
                             quality: Default::default(),
                             index,
                             page,
@@ -1450,6 +1524,7 @@ mod tests {
         let pair = |split, gap| {
             Trace(vec![
                 Placement {
+                    metrics: Default::default(),
                     quality: Default::default(),
                     index: 0,
                     page: 1,
@@ -1463,6 +1538,7 @@ mod tests {
                     shortfall: None,
                 },
                 Placement {
+                    metrics: Default::default(),
                     quality: Default::default(),
                     index: 1,
                     page: 2,

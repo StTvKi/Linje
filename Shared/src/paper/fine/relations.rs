@@ -1,0 +1,237 @@
+//! A confidence scale for editorial relationships. Strong structure is
+//! inferred from the parsed document. Punctuation alone is only a hint.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Relation {
+    pub before: u8,
+    pub inside: u8,
+}
+
+fn ordinary(block: &Block) -> bool {
+    matches!(block.kind, BlockKind::Text)
+        && !block.item
+        && block.quote_depth == 0
+        && block.alert.is_none()
+        && block.spans.iter().all(|s| s.image.is_none())
+}
+
+fn ends(block: &Block, ch: char) -> bool {
+    block
+        .spans
+        .iter()
+        .rev()
+        .map(|s| s.text.trim_end())
+        .find(|s| !s.is_empty())
+        .is_some_and(|s| s.trim_end_matches(['»', '"', '”', ')']).ends_with(ch))
+}
+
+fn closing(block: &Block) -> bool {
+    if block.spans.iter().map(|s| s.text.len()).sum::<usize>() > 160 {
+        return false;
+    }
+    let label = breaks::text_of(&block.spans);
+    let label = label.trim().trim_end_matches([':', '.']).trim_end();
+    let title = label
+        .split_once(char::is_whitespace)
+        .filter(|(prefix, _)| {
+            prefix.starts_with(|c: char| c.is_ascii_digit())
+                && prefix.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+        .map_or(label, |(_, rest)| rest.trim_start());
+    matches!(
+        title.to_lowercase().as_str(),
+        "konklusjon"
+            | "konklusjoner"
+            | "oppsummering"
+            | "sammendrag"
+            | "anbefaling"
+            | "anbefalinger"
+            | "conclusion"
+            | "conclusions"
+            | "summary"
+            | "recommendations"
+            | "recommendation"
+    )
+}
+
+pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
+    if matches!(right.kind, BlockKind::Heading(_)) {
+        return if matches!(left.kind, BlockKind::Heading(_)) {
+            100
+        } else {
+            0
+        };
+    }
+    if matches!(left.kind, BlockKind::Heading(_) | BlockKind::Rule)
+        || Block::has_figure_text(left, Some(right)) && Block::image_caption(left, right)
+    {
+        return 100;
+    }
+    if left.definition_term && right.definition {
+        return 85;
+    }
+    if ordinary(left) {
+        if right.item || matches!(right.kind, BlockKind::TableRow { header: true, .. }) {
+            return 85;
+        }
+        if matches!(right.kind, BlockKind::Code) {
+            return if ends(left, ':') || left.spans.iter().all(|s| s.bold) {
+                85
+            } else {
+                65
+            };
+        }
+        if ordinary(right) {
+            if ends(left, '?') && !ends(right, '?') {
+                return 90;
+            }
+            if ends(left, ':') || left.spans.iter().all(|s| s.bold) {
+                return 75;
+            }
+        }
+    }
+    if matches!(left.kind, BlockKind::Code) && ordinary(right) {
+        return 70;
+    }
+    10
+}
+
+pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Vec<Relation> {
+    let mut relations = Vec::with_capacity(rows.len());
+    let mut list = 0..0;
+    let mut closing_left = 0;
+    for (i, row) in rows.iter().enumerate() {
+        let block = &blocks[row.index];
+        let lines = row.metrics.text_lines.max(row.lines);
+        let mut inside = 35;
+        let mut before = 0;
+        if i > 0 {
+            let previous = &rows[i - 1];
+            let left = &blocks[previous.index];
+            before = connection(left, block);
+            let previous_lines = previous.metrics.text_lines.max(previous.lines);
+            if before < 100 && (previous_lines > 3 || lines > 8) {
+                before = before.min(45);
+            }
+            if before == 90 || matches!(left.kind, BlockKind::Heading(_)) {
+                inside = if lines <= 6 { 75 } else { 45 };
+            }
+        }
+        if matches!(block.kind, BlockKind::Heading(_)) {
+            closing_left = if closing(block) { 2 } else { 0 };
+        } else if closing_left > 0 && ordinary(block) {
+            inside = if lines <= 8 { 75 } else { 45 };
+            before = before.max(65);
+            closing_left -= 1;
+        } else {
+            closing_left = 0;
+        }
+        // Avoid leaving the last short paragraph of a section alone
+        // immediately above the next heading.
+        if i > 0
+            && ordinary(block)
+            && ordinary(&blocks[rows[i - 1].index])
+            && (1..=3).contains(&lines)
+            && (1..=3).contains(&rows[i - 1].metrics.text_lines.max(rows[i - 1].lines))
+            && rows
+                .get(i + 1)
+                .is_some_and(|r| matches!(blocks[r.index].kind, BlockKind::Heading(_)))
+        {
+            before = before.max(60);
+        }
+        if Composer::list_item(block) {
+            if i >= list.end {
+                let count = rows[i..]
+                    .iter()
+                    .take_while(|r| {
+                        let item = &blocks[r.index];
+                        Composer::list_item(item)
+                            && item.list_id == block.list_id
+                            && item.quote_depth == block.quote_depth
+                    })
+                    .count();
+                list = i..i + count;
+            }
+            if i > list.start {
+                let edge = if balance == 2 { 2 } else { 3 };
+                let short = (i - list.start).min(list.end - i) < edge;
+                let parent = &blocks[rows[i - 1].index];
+                before = if short || block.indent > parent.indent || block.marker.is_none() {
+                    100
+                } else {
+                    (20 + 45 * 20_usize.saturating_sub(list.len()) / 16).min(65) as u8
+                };
+            }
+        }
+        relations.push(Relation { before, inside });
+    }
+    relations
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn weights(text: &str, balance: i16) -> Vec<Relation> {
+        let blocks = crate::markdown::parse(text, None);
+        let rows = (0..blocks.len())
+            .map(|index| Placement {
+                metrics: Default::default(),
+                quality: Default::default(),
+                index,
+                page: 1,
+                width: 200.,
+                lines: 1,
+                last: 75.,
+                hyphens: 0,
+                split: false,
+                column_split: false,
+                gap: None,
+                shortfall: None,
+            })
+            .collect::<Vec<_>>();
+        classify(&blocks, &rows, balance)
+    }
+
+    #[test]
+    fn semantic_links_depend_on_structure_and_on_both_neighbours() {
+        let q = weights("Hvorfor?\n\nDerfor.\n\nNår?\n\nHvem?", 0);
+        assert_eq!((q[1].before, q[1].inside, q[3].before), (90, 75, 10));
+        for title in [
+            "Konklusjon",
+            "SUMMARY",
+            "Anbefalinger",
+            "Conclusion",
+            "4.2 Konklusjon:",
+        ] {
+            let v = weights(&format!("## {title}\n\nA.\n\nB.\n\nC."), 0);
+            assert_eq!(
+                (v[1].before, v[2].before, v[2].inside, v[3].inside),
+                (100, 65, 75, 35)
+            );
+        }
+        let ordinary = weights("## Other\n\nA.\n\nB.\n\nC.", 0);
+        assert_eq!(ordinary[2].inside, 35);
+        let code = weights("Example:\n\n~~~\nx = 1\n~~~\n\nExplanation.", 0);
+        assert_eq!((code[1].before, code[2].before), (85, 70));
+        let table = weights("Resultat\n\n| Måling | Tid |\n| --- | --- |\n| A | B |", 0);
+        assert_eq!(table[1].before, 85);
+    }
+
+    #[test]
+    fn list_length_and_filling_control_only_interior_edges() {
+        let items = |n, balance| weights(&format!("Intro\n\n{}", "- Entry\n".repeat(n)), balance);
+        let four = items(4, 2);
+        assert_eq!(
+            four.iter().map(|r| r.before).collect::<Vec<_>>(),
+            [0, 85, 100, 65, 100]
+        );
+        assert_eq!(items(4, 0)[3].before, 100);
+        let twenty = items(20, 0);
+        assert_eq!(
+            (twenty[2].before, twenty[11].before, twenty[20].before),
+            (100, 20, 100)
+        );
+    }
+}

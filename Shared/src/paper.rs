@@ -535,6 +535,7 @@ struct Prose {
     tracking: i16,
     keep_short: bool,
     column_edges: bool,
+    break_line: Option<usize>,
 }
 
 // Reserve the same lines in heading lookahead and actual placement.
@@ -866,6 +867,7 @@ pub struct Paper {
     /// Paragraphs with automatic tracking in this finished layout.
     pub adjusted_paragraphs: usize,
     short_line_cost: f64,
+    separation_cost: f64,
     notes: Rc<notes::Plan>,
     #[cfg(feature = "pdf-covers")]
     sheets: crate::cover::Sheets,
@@ -2069,6 +2071,15 @@ impl<'a> Composer<'a> {
                 self.start_section();
                 flow.lead = 0.;
             }
+            // Optional page turns may move ordinary content forward. They
+            // never override a reserved opening or manufacture a blank page.
+            if self.tuning.turn_before(block)
+                && flow.lead == 0.
+                && self.y > self.flow_top()
+                && self.pages.last().is_some_and(|p| !p.0.is_empty())
+            {
+                self.advance_flow();
+            }
             // Resolve chapter boundaries again on every balancing pass. Leading
             // breaks and note definitions do not own a page.
             if !matches!(block.kind, BlockKind::PageBreak | BlockKind::Footnote(_)) {
@@ -2115,8 +2126,9 @@ impl<'a> Composer<'a> {
                 self.start_wide_band();
                 wide_end = Some(end);
             }
-            let before = (!self.notebook && !self.settings.layout.disable_fine_tuning)
-                .then(|| fine::Start::capture(&self));
+            let before = (!self.notebook
+                && (!self.settings.layout.disable_fine_tuning || self.columns.width.is_none()))
+            .then(|| fine::Start::capture(&self));
             self.shortfall = None;
             self.columns.resume_after_heading = self.columns.refine
                 && wide_end == Some(index + 1)
@@ -2311,7 +2323,7 @@ impl<'a> Composer<'a> {
         (
             self.body_face.with_emphasis(false, quoted && quote.italic),
             self.body_size * scale,
-            self.body_line * scale,
+            self.body_line * scale * self.tuning.leading_scale(block),
             if block.quote_depth > 0 {
                 quote.gap
             } else {
@@ -2553,6 +2565,7 @@ impl<'a> Composer<'a> {
 
     fn image_layout(
         &mut self,
+        block: &Block,
         span: &Span,
         image: &CGImage,
         width: f64,
@@ -2564,10 +2577,13 @@ impl<'a> Composer<'a> {
             width,
             self.geometry.bottom - self.geometry.top,
         );
+        let scale = self.tuning.image_scale(block);
+        let (w, h) = (w * scale, h * scale);
+        let pad = 5. * self.tuning.figure_gap(block);
         if explicit_caption {
             // The paragraph supplies the visible caption. The image mark
             // retains the original alternative text for PDF accessibility.
-            return (w, h, Vec::new(), h + 5.0);
+            return (w, h, Vec::new(), h + pad);
         }
         let caption = span.title.as_deref().unwrap_or(&span.text).trim();
         let graphics = self.style.graphics;
@@ -2592,7 +2608,7 @@ impl<'a> Composer<'a> {
             graphics.caption_line,
             if lines.len() <= 3 { 3 } else { 2 },
         );
-        (w, h, lines, h + 5.0 + caption_height)
+        (w, h, lines, h + pad + caption_height)
     }
 
     fn diagram_scale(&self, diagram: &diagram::Diagram, width: f64) -> f64 {
@@ -2767,7 +2783,7 @@ impl<'a> Composer<'a> {
             .and_then(|span| self.image(span).map(|image| (span, image)))
         {
             let explicit = Block::has_figure_text(block, None);
-            let mut height = self.image_layout(span, &image, width, explicit).3;
+            let mut height = self.image_layout(block, span, &image, width, explicit).3;
             if explicit {
                 let (face, size, line, gap) = self.prose_metrics(block);
                 let lines = self.typesetter.prose_lines(
@@ -3240,9 +3256,16 @@ impl<'a> Composer<'a> {
         {
             let width = self.flow_width() - self.inset(block);
             let explicit = Block::has_figure_text(block, Some(next));
-            let (_, _, lines, height) = self.image_layout(&block.spans[0], &image, width, explicit);
+            let (_, _, lines, height) =
+                self.image_layout(block, &block.spans[0], &image, width, explicit);
             let (caption, count) = self.prose_opening(&blocks[..=index], next);
-            let combined = height + if explicit { 0.0 } else { 6.0 } + caption;
+            let combined = height
+                + if explicit {
+                    0.0
+                } else {
+                    6.0 * self.tuning.figure_gap(block)
+                }
+                + caption;
             if lines.len() <= 3 && (explicit || count <= 2) && combined <= space.capacity {
                 return Some(combined);
             }
@@ -3294,16 +3317,21 @@ impl<'a> Composer<'a> {
             && blocks.get(index + 2).is_some_and(|b| {
                 Self::list_item(b) || matches!(b.kind, BlockKind::TableRow { header: true, .. })
             });
+        // The column balancer owns the two-column path. Apply the same
+        // editorial relationships locally while it measures each opening.
+        let column_pair =
+            self.columns.width.is_some() && intro && fine::connection(block, next) >= 65;
         let related = match next.kind {
             BlockKind::Text => {
-                next.item
+                column_pair
+                    || next.item
                     || colon
                     || label
                     || leads_group
                     || next.spans.first().is_some_and(|s| s.image.is_some())
             }
             BlockKind::Math | BlockKind::TableRow { header: true, .. } => true,
-            BlockKind::Code => colon || label,
+            BlockKind::Code => colon || label || column_pair,
             _ => false,
         };
         if !(definition || intro && related) {
@@ -3327,7 +3355,11 @@ impl<'a> Composer<'a> {
         } else {
             self.opening_height(&blocks[index + 1..], space.after(before), gap)
         };
-        (before + opening <= self.geometry.bottom - self.geometry.top).then_some(before + opening)
+        let total = before + opening;
+        if column_pair && !label && !colon && !next.item && total > space.page * 0.3 {
+            return None;
+        }
+        (total <= self.geometry.bottom - self.geometry.top).then_some(total)
     }
 
     fn opening_height(&mut self, blocks: &'a [Block], space: Space, mut previous_gap: f64) -> f64 {
@@ -4007,7 +4039,7 @@ impl<'a> Composer<'a> {
         if !self.room(before + opening_height) {
             self.y += before;
         }
-        self.flow_lines(lines, height, x, ink, marker, edge);
+        self.flow_lines(lines, height, x, ink, marker, edge, prose.break_line);
         self.y += after;
     }
 
@@ -4019,9 +4051,10 @@ impl<'a> Composer<'a> {
         ink: Ink,
         marker: Option<&str>,
     ) {
-        self.flow_lines(lines, height, x, ink, marker, 2);
+        self.flow_lines(lines, height, x, ink, marker, 2, None);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn flow_lines(
         &mut self,
         lines: Vec<Line>,
@@ -4030,10 +4063,21 @@ impl<'a> Composer<'a> {
         ink: Ink,
         marker: Option<&str>,
         edge: usize,
+        break_line: Option<usize>,
     ) {
+        let count = lines.len();
+        let flow = self.flow_index();
         let mut lines = lines.into_iter();
         let mut first = true;
         while let Some(mut line) = lines.next() {
+            if let Some(at) = break_line
+                && at >= edge
+                && at + edge <= count
+                && count - lines.len() - 1 == at
+                && self.flow_index() == flow
+            {
+                self.advance_flow();
+            }
             line.tag.continued |= !first;
             let current = line_height(height, &line);
             let next = lines.as_slice().first();
@@ -4752,6 +4796,7 @@ impl<'a> Composer<'a> {
         Paper {
             adjusted_paragraphs: self.expanded_paragraphs,
             short_line_cost: 0.,
+            separation_cost: 0.,
             notes: self.notes,
             #[cfg(feature = "pdf-covers")]
             sheets: Default::default(),
