@@ -564,7 +564,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     };
     assert!(c.batch.validate(&app.target_entries(), c).is_ok());
     assert_eq!(app.edit_targets(c).len(), 1);
-    press(&mut app, "Done");
+    press(&mut app, "Apply");
     press(&mut app, "Review Changes");
     wait_for_job(&mut app);
     label(&mut app, "Update & Approve · 1");
@@ -578,7 +578,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
         vec![Event::Paste("Approved\tErik\t2026-12-14\nIn review".into())],
     );
     assert!(matches!(&app.panel,Some(Panel::Task(c,_)) if c.batch.rows.len()==2));
-    press(&mut app, "Done");
+    press(&mut app, "Apply");
     press(&mut app, "Review Changes");
     wait_for_job(&mut app);
     label(&mut app, "Approval selected for 1 of 2 ready files.");
@@ -669,8 +669,12 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     assert_eq!(row(1)[&batch::Field::Revision], "V2");
     assert_eq!(row(22)[&batch::Field::Number], "Ø-23");
     assert!(draft.is_file());
-    click(&mut app, egui::pos2(4., 4.));
+    press(&mut app, "Apply");
     assert!(matches!(app.panel, Some(Panel::Properties(_))));
+    press(&mut app, "Edit by file…");
+    press(&mut app, "Reset cells");
+    press(&mut app, "Cancel");
+    assert!(matches!(&app.panel,Some(Panel::Properties(c)) if c.batch.rows.len()==23));
     label(&mut app, "23 of 35 files edited");
     label(&mut app, "Review Changes");
     let mut close = egui::RawInput::default();
@@ -858,7 +862,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     );
     press(&mut app, "Add earlier revision");
     run(&mut app, vec![Event::Text("K-01".into())]);
-    press(&mut app, "Done");
+    press(&mut app, "Apply");
     let Some(Panel::Properties(changes)) = &app.panel else {
         panic!()
     };
@@ -954,19 +958,19 @@ fn temporary_properties_keep_mixed_values_and_confirm_before_changing_files() {
         app.panel,
         Some(Panel::Task(_, panels::Task::Table))
     ));
-    click(&mut app, "Done", 0.);
+    click(&mut app, "Apply", 0.);
     click(&mut app, "Document control  •", 0.);
     click(&mut app, "Page layout", 0.);
     click(&mut app, "Edit…", 0.);
     click(&mut app, "Update filled positions only", 0.);
     click(&mut app, "Replace all positions", 0.);
-    click(&mut app, "Done", 0.);
+    click(&mut app, "Apply", 0.);
     click(&mut app, "Find & replace…", 0.);
     click(&mut app, "Find", 24.);
     render(&mut app, vec![Event::Text("Start".into())]);
     click(&mut app, "Replace with", 24.);
     render(&mut app, vec![Event::Text("Slutt".into())]);
-    click(&mut app, "Done", 0.);
+    click(&mut app, "Apply", 0.);
     click(&mut app, "Review Changes", 0.);
     let deadline = Instant::now() + Duration::from_secs(5);
     while app.job.is_some() {

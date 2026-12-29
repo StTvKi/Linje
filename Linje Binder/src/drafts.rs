@@ -400,6 +400,7 @@ pub struct Session {
     directory: Option<PathBuf>,
     baseline: Option<Form>,
     history: FormHistory,
+    task: Option<(Box<update::Changes>, FormHistory)>,
     draft: Option<Draft>,
     pub prompt: Option<Prompt>,
     pub error: String,
@@ -448,6 +449,29 @@ impl Session {
         session
     }
 
+    // The running form is still checkpointed for recovery. Only Apply merges
+    // this dialog's edits into its parent's undo history.
+    pub fn enter_task(&mut self, changes: &update::Changes) {
+        if self.task.is_none() {
+            self.task = Some((Box::new(changes.clone()), std::mem::take(&mut self.history)));
+        }
+    }
+    pub fn leave_task(&mut self, changes: &mut update::Changes, apply: bool) {
+        if let Some((mut original, mut parent)) = self.task.take() {
+            if !apply {
+                *changes = *original;
+            } else if *original != *changes {
+                *original.batch = original.batch.draft();
+                parent.input = None;
+                parent.typing = None;
+                parent.replay = false;
+                parent.record(&Form::Edit(original));
+            }
+            // finish_dialog checkpoints the result after this frame.
+            parent.replay = true;
+            self.history = parent;
+        }
+    }
     pub fn dirty(&self) -> bool {
         self.draft.is_some()
     }
@@ -480,6 +504,7 @@ impl Session {
         }
         self.baseline = None;
         self.history = FormHistory::default();
+        self.task = None;
         self.prompt = None;
         self.error.clear();
     }
@@ -1541,5 +1566,18 @@ mod tests {
             fs::read_to_string(file.with_extension("damaged-0.json")).unwrap(),
             "broken"
         );
+    }
+}
+
+#[test]
+fn task_history_is_private_until_apply() {
+    let mut session = Session::default();
+    let mut c = update::Changes::default();
+    for apply in [false, true] {
+        session.enter_task(&c);
+        c.header = Some(Default::default());
+        session.leave_task(&mut c, apply);
+        assert_eq!(c.header.is_some(), apply);
+        assert_eq!(session.history.undo.len(), usize::from(apply));
     }
 }

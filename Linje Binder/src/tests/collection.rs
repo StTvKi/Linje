@@ -1065,7 +1065,7 @@ fn label_reset_repaints_visible_values_and_survives_return_to_properties() {
     };
     assert!(!shown("Custom title") && !shown("Author name"));
     assert!(shown("Written by") && shown("Document control"));
-    click(&mut app, "Done");
+    click(&mut app, "Apply");
     let Some(Panel::Properties(c)) = &app.panel else {
         panic!()
     };
@@ -1169,7 +1169,7 @@ fn project_fields_can_be_filled_from_review_without_losing_properties() {
     assert!(matches!(&app.panel, Some(Panel::Task(c, panels::Task::Footer)) if **c == changes));
     assert!(app.drafts.dirty());
     assert!(!root.0.join(project::FILE).exists());
-    press(&mut app, "Done");
+    press(&mut app, "Apply");
     // The toolbar gear must be usable with an open Properties draft too.
     let gear = draw_workspace(&ctx, &mut app, vec![])
         .shapes

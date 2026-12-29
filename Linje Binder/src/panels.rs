@@ -697,6 +697,10 @@ impl Studio {
         task: &mut Task,
         outcome: &mut DialogResult,
     ) {
+        if *task != Task::Search || changes.batch.scope != batch::Scope::Search {
+            self.drafts.enter_task(changes);
+        }
+        let mut discard = false;
         let entries = self.edit_entries(changes.batch.scope);
         let can_edit_project = matches!(task, Task::Header | Task::Footer)
             && self.can_edit_project_fields(changes.batch.scope);
@@ -809,7 +813,8 @@ impl Studio {
                     outcome.cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
                     return review;
                 }
-                let back = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
+                let back = ui.add(chrome::primary(tr("Apply", "Bruk"))).clicked();
+                discard = ui.button(tr("Cancel", "Avbryt")).clicked();
                 if can_edit_project {
                     outcome.project_settings = project_fields_button(ui);
                 }
@@ -842,7 +847,8 @@ impl Studio {
             outcome.cancel |= response.should_close();
             return;
         }
-        if response.inner || response.should_close() {
+        if response.inner || discard || response.should_close() {
+            self.drafts.leave_task(changes, response.inner);
             self.panel = Some(Panel::Properties(Box::new(changes.clone())));
             outcome.done = true;
         }
