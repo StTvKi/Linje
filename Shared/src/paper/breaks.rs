@@ -43,18 +43,21 @@ pub(super) fn tail(fraction: f64) -> f64 {
 
 // A gentle slope through common right edges, steep below 80%. The last
 // line has no right-edge target. Scores are expressed in body-line units.
-fn body(fill: f64, previous: Option<f64>) -> f64 {
-    6. * (0.96 - fill).max(0.).powi(2)
+fn body(fill: f64, previous: Option<f64>, indent: f64) -> f64 {
+    // An opening with white space at both margins looks shorter. Increase
+    // the right-edge cost in proportion to the actual first-line indent.
+    (6. + 128. * indent) * (0.96 - fill).max(0.).powi(2)
         + 42. * (0.80 - fill).max(0.).powi(2)
         + previous.map_or(0., |p| 4. * ((fill - p).abs() - 0.06).max(0.).powi(2))
 }
 
 fn isolated(word: &str, fill: f64) -> f64 {
-    if word.chars().count() <= 8 && !word.contains(char::is_whitespace) {
-        2.5 * (1. - fill / 0.34).max(0.)
-    } else {
-        0.
+    if fill >= 0.34 || word.contains(char::is_whitespace) {
+        return 0.;
     }
+    // A ninth letter does not suddenly make a very short ending natural.
+    let target = 0.34 * 8. / word.graphemes(true).count().max(8) as f64;
+    2.5 * (1. - fill / target).max(0.)
 }
 
 fn address_or_identifier(token: &str) -> bool {
@@ -111,7 +114,7 @@ impl Quality {
                 q.penalty += if hyphen { 3. } else { 0.15 };
             }
             q.conflict |= hyphen && divided || fill < 0.78;
-            q.penalty += body(fill, previous);
+            q.penalty += body(fill, previous, line.inset / width);
             if let Some(old) = last_tracking {
                 let change: f64 = f64::from(line.tracking) - old;
                 q.penalty += 0.002 * (change.abs() - 4.).max(0.).powi(2);
@@ -293,7 +296,7 @@ fn solve(words: &[Word<'_>], width: f64, indent: f64, count: usize) -> Option<Ve
                                 0.
                             }
                     } else {
-                        body(fill, (row > 0).then_some(prefix.fill))
+                        body(fill, (row > 0).then_some(prefix.fill), inset / width)
                             + if words[end].tied { 5. } else { 0. }
                     };
                 let node = &mut states[(row + 1) * size + end + 1];
@@ -482,6 +485,29 @@ mod tests {
         for token in ["and/or", "km/t", "v1.2"] {
             assert!(!address_or_identifier(token));
         }
+    }
+
+    #[test]
+    fn short_indented_openings_and_single_words_have_gradual_costs() {
+        // Two four-line arrangements with the same final line. The first
+        // fills are measured to the right edge, including the indentation.
+        let score = |first, second, indent| {
+            body(first, None, indent)
+                + body(second, Some(first), 0.)
+                + body(0.933, Some(second), 0.)
+        };
+        let early = |indent| score(0.783, 0.918, indent);
+        let late = |indent| score(0.928, 0.772, indent);
+        assert!(early(0.) < late(0.));
+        assert!(early(0.03) > late(0.03));
+        assert!(early(0.01) > early(0.));
+        let cost = |word| isolated(word, 0.13);
+        assert_eq!(cost("blåbæret"), cost("bla\u{30a}bæret"));
+        assert!(cost("blåbæret") > cost("blåbæret."));
+        assert!(cost("blåbæret.") > cost("måleperiode."));
+        assert!(cost("måleperiode.") > 0.35);
+        assert_eq!(cost("to ord"), 0.);
+        assert_eq!(isolated("måleperiode.", 0.3), 0.);
     }
 
     #[test]
