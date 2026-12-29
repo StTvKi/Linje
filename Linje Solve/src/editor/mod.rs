@@ -82,6 +82,8 @@ pub(crate) struct Workspace {
     conversion: [String; 3],
     headings: notebook::Fields,
     local: bool,
+    other_names: notebook::Fields,
+    reset_names: [bool; 2],
     errors: ark_desktop::diagnostics::Panel,
 }
 
@@ -172,6 +174,8 @@ impl Workspace {
             conversion: ["10", "km", "mi"].map(String::from),
             headings: notebook::default_columns(),
             local: false,
+            other_names: notebook::default_columns(),
+            reset_names: [false; 2],
             errors: Default::default(),
         }
     }

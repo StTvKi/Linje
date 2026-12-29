@@ -473,6 +473,15 @@ impl Workspace {
                 Tool::Columns => {
                     self.local = false;
                     self.headings = self.column_names(ctx);
+                    self.local = true;
+                    self.other_names = self.column_names(ctx);
+                    self.reset_names = [false; 2];
+                    self.local = self
+                        .table_start(ctx)
+                        .is_some_and(|i| i > 0 && self.rows[i - 1].kind == "columns");
+                    if self.local {
+                        std::mem::swap(&mut self.headings, &mut self.other_names);
+                    }
                     self.dialog = Some(Dialog::Columns);
                 }
                 Tool::Convert => {
@@ -1094,11 +1103,15 @@ impl Workspace {
                     });
                 });
                 if old != self.local {
-                    self.headings = self.column_names(ctx)
+                    std::mem::swap(&mut self.headings, &mut self.other_names);
                 }
                 ui.add_space(8.);
                 for (name, value) in notebook::default_columns().iter().zip(&mut self.headings) {
+                    let before = value.clone();
                     ui.horizontal(|ui| tool_field(ui, name, value, 0.));
+                    if *value != before {
+                        self.reset_names[self.local as usize] = false;
+                    }
                 }
             }
             ui.add_space((ui.available_height() - 42.).max(8.));
@@ -1113,8 +1126,12 @@ impl Workspace {
                         })
                         .clicked()
                 {
-                    self.set_columns(ctx, true);
-                    close = true;
+                    self.reset_names[self.local as usize] = true;
+                    self.headings = if self.local {
+                        notebook::columns(&self.rows, &self.note.layout)
+                    } else {
+                        notebook::default_columns()
+                    };
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if ui
@@ -1131,7 +1148,10 @@ impl Workspace {
                         if convert {
                             self.insert(ctx, Tool::Reference, &formula)
                         } else {
-                            self.set_columns(ctx, false)
+                            let reset = self.reset_names[self.local as usize];
+                            if reset || self.headings != self.column_names(ctx) {
+                                self.set_columns(ctx, reset);
+                            }
                         }
                         close = true;
                     }

@@ -253,10 +253,10 @@ pub fn edit(text: &mut String, range: CCursorRange, tool: Tool, reference: &str)
         }
         Tool::Total => {
             start = line_start;
-            let old = ["## ", "# ", "! "]
-                .into_iter()
-                .find(|p| line.starts_with(p))
-                .unwrap_or("");
+            if line.trim_start().starts_with('#') {
+                return range;
+            }
+            let old = if line.starts_with("! ") { "! " } else { "" };
             let new = if old == "! " { "" } else { "! " };
             end = start + old.len();
             let shift = |n: usize| n.saturating_sub(text[..end].chars().count()) + new.len();
@@ -448,5 +448,14 @@ mod tests {
         assert_eq!(s, "💡\n(2 + 3)²");
         edit(&mut s, pos, Tool::Footnote, "");
         assert_eq!(s, "💡\n(2 + 3)²[^1]\n\n[^1]: ");
+    }
+}
+
+#[test]
+fn emphasis_preserves_heading_markers() {
+    for line in ["# Overskrift", "## Gruppe", "  # Kapittel"] {
+        let mut text = line.to_owned();
+        edit(&mut text, cursors(1..1), Tool::Total, "");
+        assert_eq!(text, line);
     }
 }
