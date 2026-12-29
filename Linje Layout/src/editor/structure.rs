@@ -482,17 +482,21 @@ impl Editor {
                 ui.spacing_mut().indent = 13.;
                 ui.spacing_mut().button_padding = vec2(5., 3.);
                 let title = if self.values_open {
-                    tr("Shared Values", "Delte verdier")
+                    tr("Styles & Values", "Stiler og verdier")
                 } else {
-                    tr("Document Outline", "Dokumentoversikt")
+                    tr("Navigator", "Navigator")
                 };
                 ui.label(RichText::new(title).strong().size(13.));
+                if !self.values_open {
+                    self.navigator.controls(ui);
+                }
                 ui.separator();
                 egui::ScrollArea::vertical()
                     .id_salt((
                         "sidebar",
                         self.generation,
                         self.values_open,
+                        self.navigator,
                         self.value_form.as_ref().map(|form| form.id),
                     ))
                     .auto_shrink([false, false])
@@ -501,14 +505,36 @@ impl Editor {
                             if self.values_open {
                                 value_action = self.values_panel(ui);
                             } else {
-                                outline_items(
-                                    ui,
-                                    &self.outline,
-                                    &self.doc.text.lines().collect::<Vec<_>>(),
-                                    0..self.outline.len(),
-                                    active,
-                                    &mut jump,
-                                );
+                                let lines: Vec<_> = self.doc.text.lines().collect();
+                                if self.navigator.filter == Filter::Tree {
+                                    outline_items(
+                                        ui,
+                                        &self.outline,
+                                        &lines,
+                                        0..self.outline.len(),
+                                        active,
+                                        &mut jump,
+                                    );
+                                } else {
+                                    let rows =
+                                        self.navigator.rows(&self.outline, &lines, &self.paper);
+                                    if rows.is_empty() {
+                                        ui.weak(tr("No matches", "Ingen treff"));
+                                    }
+                                    for (line, title) in rows {
+                                        let label = format!("{line}   {title}");
+                                        if ui
+                                            .selectable_label(
+                                                line == active || line == self.line,
+                                                RichText::new(&label).size(12.),
+                                            )
+                                            .on_hover_text(label)
+                                            .clicked()
+                                        {
+                                            jump = Some(line);
+                                        }
+                                    }
+                                }
                             }
                         });
                     });
@@ -529,6 +555,192 @@ impl Editor {
         if let Some(action) = value_action {
             Self::report(self.edit_value(ctx, action));
         }
+    }
+}
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Filter {
+    #[default]
+    Tree,
+    Boxes,
+    Headings,
+    Shapes,
+    Images,
+    Groups,
+    Columns,
+    Lines,
+    Styles,
+}
+
+#[derive(Default, Debug, Clone, Copy, Hash)]
+pub(super) struct Navigator {
+    filter: Filter,
+    alphabetical: bool,
+}
+
+impl Navigator {
+    fn controls(&mut self, ui: &mut Ui) {
+        let choices = [
+            (Filter::Tree, tr("Document", "Dokument")),
+            (Filter::Boxes, tr("Boxes", "Bokser")),
+            (Filter::Headings, tr("Headings", "Overskrifter")),
+            (Filter::Shapes, tr("Shapes", "Figurer")),
+            (Filter::Images, tr("Images", "Bilder")),
+            (Filter::Groups, tr("Rows & layers", "Rader og lag")),
+            (Filter::Columns, tr("Columns", "Spalter")),
+            (Filter::Lines, tr("Lines", "Linjer")),
+            (Filter::Styles, tr("Box styles", "Boksstiler")),
+        ];
+        egui::ComboBox::from_id_salt("navigation-filter")
+            .width(ui.available_width())
+            .selected_text(choices.iter().find(|c| c.0 == self.filter).unwrap().1)
+            .show_ui(ui, |ui| {
+                for (filter, label) in choices {
+                    ui.selectable_value(&mut self.filter, filter, label);
+                }
+            });
+        if self.filter != Filter::Tree {
+            ui.horizontal(|ui| {
+                ui.selectable_value(
+                    &mut self.alphabetical,
+                    false,
+                    tr("Source order", "Kilderekkefølge"),
+                );
+                ui.selectable_value(&mut self.alphabetical, true, "A–Z");
+            });
+        }
+    }
+
+    fn rows(&self, entries: &[Entry], lines: &[&str], paper: &Paper) -> Vec<(usize, String)> {
+        // Include properties inherited from a style. A continued story has just one entry.
+        let mut frames = std::collections::HashMap::new();
+        for block in &paper.blocks {
+            frames.entry(block.frame.line).or_insert(&block.frame);
+        }
+        let mut rows = Vec::new();
+        for (i, e) in entries.iter().enumerate() {
+            let line = i + 1;
+            let raw = lines[i].trim().trim_start_matches('\u{feff}');
+            let mut end = i + 1;
+            match e.kind {
+                Markdown if self.filter == Filter::Headings => {
+                    let level = raw.bytes().take_while(|&b| b == b'#').count();
+                    if (1..=6).contains(&level) && raw[level..].starts_with(char::is_whitespace) {
+                        rows.push((line, raw[level..].trim().into()));
+                    }
+                    continue;
+                }
+                Style if self.filter == Filter::Styles => {}
+                Row | Layers if self.filter == Filter::Groups => {
+                    while end < entries.len() && entries[end].group == Some(line) {
+                        end += 1;
+                    }
+                }
+                Box | Legacy
+                    if !matches!(
+                        self.filter,
+                        Filter::Styles | Filter::Groups | Filter::Headings
+                    ) =>
+                {
+                    let mut shape = false;
+                    let mut image = false;
+                    while end < entries.len() && entries[end].owner == line {
+                        if entries[end].kind == Property
+                            && let Some((key, _)) = lines[end].split_once(':')
+                        {
+                            shape |= key.trim().eq_ignore_ascii_case("shape");
+                            image |= key.trim().eq_ignore_ascii_case("image");
+                        }
+                        end += 1;
+                    }
+                    let frame = frames.get(&line);
+                    let matched = match self.filter {
+                        Filter::Boxes => true,
+                        Filter::Images => image || frame.is_some_and(|f| f.image.file.is_some()),
+                        Filter::Shapes => {
+                            shape
+                                || frame.is_some_and(|f| {
+                                    f.shape != source::Shape::Rectangle || f.art.active()
+                                })
+                        }
+                        Filter::Columns => frame.is_some_and(|f| f.columns > 1),
+                        Filter::Lines => frame.is_some_and(|f| f.line_style.is_some()),
+                        _ => false,
+                    };
+                    if !matched {
+                        continue;
+                    }
+                }
+                _ => continue,
+            }
+            let title = item_title(entries, lines, i, end);
+            let name = title
+                .split_once(" · ")
+                .filter(|_| matches!(e.kind, Box | Legacy))
+                .map_or(title.as_str(), |(_, t)| t);
+            rows.push((line, name.to_owned()));
+        }
+        if self.alphabetical {
+            rows.sort_by_cached_key(|(_, name)| name.to_lowercase());
+        }
+        rows
+    }
+}
+
+fn item_title(entries: &[Entry], lines: &[&str], start: usize, end: usize) -> String {
+    let header = lines[start].trim().trim_start_matches('\u{feff}');
+    match entries[start].kind {
+        Box | Legacy => {
+            let title = (start + 1..end)
+                .find(|&n| entries[n].kind == Markdown && !lines[n].trim().is_empty())
+                .map(|n| lines[n].trim().trim_matches(['#', '*', ' ']))
+                .or_else(|| {
+                    (start + 1..end)
+                        .take_while(|&n| entries[n].kind == Property)
+                        .find_map(|n| {
+                            let (key, value) = lines[n].split_once(':')?;
+                            matches!(key.trim().to_ascii_lowercase().as_str(), "image" | "shape")
+                                .then(|| value.trim())
+                        })
+                });
+            let columns = (start + 1..end)
+                .take_while(|&n| entries[n].kind == Property)
+                .any(|n| {
+                    lines[n].split_once(':').is_some_and(|(k, v)| {
+                        k.trim().eq_ignore_ascii_case("columns") && v.trim() != "1"
+                    })
+                });
+            let divider = (start + 1..end)
+                .take_while(|&n| entries[n].kind == Property)
+                .any(|n| {
+                    lines[n]
+                        .split_once(':')
+                        .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("line style"))
+                });
+            let name = if divider {
+                tr("Line", "Linje")
+            } else if columns {
+                tr("Columns", "Spalter")
+            } else {
+                header
+            };
+            title.map_or_else(|| name.to_owned(), |t| format!("{name} · {t}"))
+        }
+        Row | Layers => {
+            let count = entries[start + 1..end]
+                .iter()
+                .filter(|e| e.kind == Box)
+                .count();
+            format!(
+                "{header} · {count} {}",
+                if count == 1 {
+                    tr("box", "boks")
+                } else {
+                    tr("boxes", "bokser")
+                }
+            )
+        }
+        _ => header.to_owned(),
     }
 }
 
@@ -559,63 +771,7 @@ fn outline_items(
                 end += 1;
             }
         }
-        let header = lines[start].trim().trim_start_matches('\u{feff}');
-        let title = match l.kind {
-            Box | Legacy => {
-                let title = (start + 1..end)
-                    .find(|&n| entries[n].kind == Markdown && !lines[n].trim().is_empty())
-                    .map(|n| lines[n].trim().trim_matches(['#', '*', ' ']))
-                    .or_else(|| {
-                        (start + 1..end)
-                            .take_while(|&n| entries[n].kind == Property)
-                            .find_map(|n| {
-                                let (key, value) = lines[n].split_once(':')?;
-                                matches!(
-                                    key.trim().to_ascii_lowercase().as_str(),
-                                    "image" | "shape"
-                                )
-                                .then(|| value.trim())
-                            })
-                    });
-                let columns = (start + 1..end)
-                    .take_while(|&n| entries[n].kind == Property)
-                    .any(|n| {
-                        lines[n].split_once(':').is_some_and(|(k, v)| {
-                            k.trim().eq_ignore_ascii_case("columns") && v.trim() != "1"
-                        })
-                    });
-                let divider = (start + 1..end)
-                    .take_while(|&n| entries[n].kind == Property)
-                    .any(|n| {
-                        lines[n]
-                            .split_once(':')
-                            .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case("line style"))
-                    });
-                let name = if divider {
-                    tr("Line", "Linje")
-                } else if columns {
-                    tr("Columns", "Spalter")
-                } else {
-                    header
-                };
-                title.map_or_else(|| name.to_owned(), |t| format!("{name} · {t}"))
-            }
-            Row | Layers => {
-                let count = entries[start + 1..end]
-                    .iter()
-                    .filter(|e| e.kind == Box)
-                    .count();
-                format!(
-                    "{header} · {count} {}",
-                    if count == 1 {
-                        tr("box", "boks")
-                    } else {
-                        tr("boxes", "bokser")
-                    }
-                )
-            }
-            _ => header.to_owned(),
-        };
+        let title = item_title(entries, lines, start, end);
         let label = format!("{line}   {title}");
         let label = RichText::new(label).size(12.);
         let label = if matches!(l.kind, Property | Markdown | Fenced) {

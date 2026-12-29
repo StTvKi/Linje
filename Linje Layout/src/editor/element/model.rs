@@ -3,6 +3,8 @@ use super::*;
 pub(super) struct Part {
     pub(super) line: usize,
     pub(super) nested: bool,
+    pub(super) group: Option<Kind>,
+    pub(super) style: String,
     pub(super) props: BTreeMap<String, String>,
     pub(super) story: String,
     body: std::ops::Range<usize>,
@@ -55,12 +57,34 @@ impl Part {
         Ok(Self {
             line,
             nested,
+            group: if header.kind == Kind::Box {
+                header
+                    .group
+                    .and_then(|g| rows.get(g.wrapping_sub(1)))
+                    .map(|g| g.kind)
+            } else {
+                None
+            },
+            style: if header.kind == Kind::Box {
+                header
+                    .content
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .into()
+            } else {
+                String::new()
+            },
             props,
             story,
             body: i..end,
         })
     }
     fn patch(&self, base: &Part, lines: &mut Vec<String>) -> Result<(), String> {
+        if self.style != base.style {
+            let header = &mut lines[self.line - 1];
+            *header = values::named_header(header, &self.style);
+        }
         if self.story != base.story {
             let pad = if self.nested { "    " } else { "" };
             let mut text = String::new();
@@ -134,11 +158,20 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
         return (s, 1);
     }
     let mut s = text.to_owned();
-    if a == Action::Add
-        && let Some((end, widths, _)) = group_insertion(text, caret)
+    if matches!(
+        a,
+        Action::Add | Action::Shape | Action::Appearance | Action::Geometry
+    ) && let Some((end, widths, _)) = group_insertion(text, caret)
     {
         let line = text[..end].lines().count() + 2;
-        s.insert_str(end, "\n  Box\n\n\n");
+        s.insert_str(
+            end,
+            if a == Action::Shape {
+                "\n  Box\n    shape: circle\n    width: 30\n    fill: teal\n\n"
+            } else {
+                "\n  Box\n\n\n"
+            },
+        );
         if let Some(offset) = widths {
             s.insert_str(offset, ", auto");
         }
@@ -169,6 +202,9 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
         Action::Divider => s.push_str(
             "Box\n  line style: solid\n  width: auto\n  fill: black\n  height: 0.5\n\nEnd Box\n",
         ),
+        Action::Shape => {
+            s.push_str("Box\n  shape: circle\n  width: 36\n  height: 36\n  fill: teal\n\nEnd Box\n")
+        }
         Action::Columns => s.push_str("Box\n  columns: 2\n\nEnd Box\n"),
         _ => s.push_str("Box\n\nEnd Box\n"),
     }
@@ -206,7 +242,8 @@ pub(super) fn render(
         let after = parts(&s, base[0].line, a)?;
         if after.len() != current.len()
             || current.iter().zip(&after).any(|(c, n)| {
-                c.story.trim_end() != n.story.trim_end()
+                c.style != n.style
+                    || c.story.trim_end() != n.story.trim_end()
                     || c.props.iter().any(|(k, v)| v.trim() != n.get(k))
             })
         {

@@ -4,6 +4,7 @@ use ark_desktop::{dialog, tr_format};
 use source::{Kind, structure::scan};
 use std::collections::BTreeMap;
 
+mod controls;
 mod model;
 pub(super) use model::image_size;
 use model::{Part, parts, render, seed};
@@ -13,6 +14,7 @@ struct Preview {
     error: Option<String>,
     number: usize,
     count: usize,
+    focus: Option<(source::Rect, source::Page, source::Shape)>,
 }
 pub(super) struct Draft {
     source: String,
@@ -27,6 +29,7 @@ pub(super) struct Draft {
     tab: usize,
     count: usize,
     edit_part: usize,
+    styles: Vec<String>,
 }
 impl Draft {
     fn new(text: &str, a: Action, target: Option<usize>, caret: usize) -> Result<Self, String> {
@@ -43,7 +46,15 @@ impl Draft {
             base,
             preview: None,
             pending: None,
-            tab: 0,
+            tab: match a {
+                Action::Shape | Action::Appearance => 2,
+                Action::Geometry => 1,
+                _ => 0,
+            },
+            styles: scan(text)
+                .filter(|e| e.kind == Kind::Style)
+                .filter_map(|e| e.content.split_whitespace().nth(1).map(String::from))
+                .collect(),
             count: 2,
             edit_part: 0,
         })
@@ -53,7 +64,7 @@ impl Draft {
         let result =
             render(&self.seed, &self.base, &self.parts, self.action).and_then(|source| {
                 let page = editor.layout(&source);
-                let line = self.parts[0].line;
+                let line = self.parts[self.edit_part].line;
                 let block = page
                     .blocks
                     .iter()
@@ -78,6 +89,17 @@ impl Draft {
                     )
                 });
                 Ok(Preview {
+                    focus: block.map(|b| {
+                        (
+                            if b.group_line == line && b.frame.line != line {
+                                b.group_rect
+                            } else {
+                                b.frame.rect
+                            },
+                            page.sheet,
+                            b.frame.shape,
+                        )
+                    }),
                     source,
                     texture,
                     number,
@@ -88,6 +110,7 @@ impl Draft {
         self.preview = Some(result.unwrap_or_else(|err| Preview {
             source: String::new(),
             texture: None,
+            focus: None,
             number: 0,
             count: 0,
             error: Some(err),
@@ -95,6 +118,7 @@ impl Draft {
     }
     fn form(&mut self, ui: &mut Ui) -> bool {
         let mut changed = false;
+        let previous_part = self.edit_part;
         let a = self.action;
         let group = matches!(a, Action::Layers | Action::Row);
         if group {
@@ -161,6 +185,8 @@ impl Draft {
                             self.parts[i].props.insert(k.clone(), y);
                             self.parts[j].props.insert(k, x);
                         }
+                        let style = std::mem::take(&mut self.parts[i].style);
+                        self.parts[i].style = std::mem::replace(&mut self.parts[j].style, style);
                         let story = std::mem::take(&mut self.parts[i].story);
                         self.parts[i].story = std::mem::replace(&mut self.parts[j].story, story);
                         self.edit_part = j;
@@ -170,6 +196,13 @@ impl Draft {
             });
         }
         let idx = self.edit_part;
+        changed |= idx != previous_part;
+        let resolved = self
+            .preview
+            .as_ref()
+            .and_then(|p| p.focus)
+            .map(|(_, _, s)| s)
+            .unwrap_or_default();
         let block = &mut self.parts[idx];
         let doc = a == Action::Defaults;
         let fields = if doc {
@@ -182,7 +215,11 @@ impl Draft {
             vec![tr("Layout", "Oppsett")]
         } else {
             vec![
-                tr("Content", "Innhold"),
+                if a == Action::Shape {
+                    tr("Label", "Tekst")
+                } else {
+                    tr("Content", "Innhold")
+                },
                 tr("Size & position", "Størrelse og plassering"),
                 tr("Appearance", "Utseende"),
             ]
@@ -199,51 +236,29 @@ impl Draft {
         ui.push_id((idx, self.tab), |ui| {
             let original = &self.base[idx];
             let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
-                let val = block.props.entry(k.into()).or_default();
-                ui.label(name);
-                ui.horizontal(|ui| {
-                    let w = (ui.available_width() - if options.is_empty() { 40. } else { 78. })
-                        .clamp(72., 260.);
-                    changed |= ui
-                        .add(
-                            egui::TextEdit::singleline(val)
-                                .desired_width(w)
-                                .hint_text(tr("Inherit", "Arv")),
-                        )
-                        .changed();
-                    if !options.is_empty() {
-                        let menu = egui::ComboBox::from_id_salt(k)
-                            .width(26.)
-                            .selected_text("")
-                            .show_ui(ui, |ui| {
-                                for &s in options {
-                                    if ui.selectable_label(val == s, s).clicked() {
-                                        *val = s.into();
-                                        changed = true;
-                                        ui.close();
-                                    }
-                                }
-                            });
-                        menu.response.on_hover_text(name);
-                    }
-                    if ui
-                        .add_enabled(!val.is_empty(), egui::Button::new("×"))
-                        .on_hover_text(tr("Remove local value", "Fjern lokal verdi"))
-                        .clicked()
-                    {
-                        val.clear();
-                        changed = true;
-                    }
-                });
+                changed |= controls::input(
+                    ui,
+                    k,
+                    name,
+                    block.props.entry(k.into()).or_default(),
+                    options,
+                );
             };
-            let colors = [
-                "navy", "white", "black", "teal", "mint", "gold", "coral", "mist", "blue", "none",
-            ];
-            let widths = ["auto", "25%", "50%", "75%", "100%"];
+            let colors: [&str; 0] = [];
+            let widths: &[&str] = if original.group.is_some() {
+                &["auto", "25%", "50%", "75%", "100%"]
+            } else {
+                &["auto"]
+            };
             if doc {
                 match self.tab {
                     0 => {
-                        field(ui, "paper", tr("Paper", "Papir"), &["A4", "A5", "Letter"]);
+                        field(
+                            ui,
+                            "paper",
+                            tr("Paper", "Papir"),
+                            &source::PAPERS.iter().map(|s| s.name).collect::<Vec<_>>(),
+                        );
                         field(
                             ui,
                             "orientation",
@@ -296,8 +311,7 @@ impl Draft {
                     );
                     field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
                 }
-                field(ui, "height", tr("Height (mm)", "Høyde (mm)"), &["auto"]);
-                field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
+                changed |= controls::geometry(ui, block, original, true);
             } else if a == Action::Divider {
                 field(
                     ui,
@@ -314,8 +328,12 @@ impl Draft {
                 field(
                     ui,
                     "width",
-                    tr("Width (mm or %)", "Bredde (mm eller %)"),
-                    &widths,
+                    if original.group.is_some() {
+                        tr("Width (mm or %)", "Bredde (mm eller %)")
+                    } else {
+                        tr("Width (mm)", "Bredde (mm)")
+                    },
+                    widths,
                 );
                 field(ui, "fill", tr("Colour", "Farge"), &colors);
                 if !block.nested {
@@ -332,65 +350,98 @@ impl Draft {
                     );
                     field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
                 }
+                field(
+                    ui,
+                    "align",
+                    tr("Text alignment", "Tekstjustering"),
+                    &["left", "center", "right"],
+                );
+                field(
+                    ui,
+                    "valign",
+                    tr("Vertical alignment", "Loddrett justering"),
+                    &["top", "middle", "bottom"],
+                );
                 changed |= story(ui, &mut block.story);
             } else if self.tab == 1 {
-                if original.get("size").is_empty() {
-                    field(
-                        ui,
-                        "width",
-                        tr("Width (mm or %)", "Bredde (mm eller %)"),
-                        &widths,
-                    );
-                    field(ui, "height", tr("Height (mm)", "Høyde (mm)"), &["auto"]);
-                } else {
-                    field(
-                        ui,
-                        "size",
-                        tr("Width, height (mm)", "Bredde, høyde (mm)"),
-                        &[],
-                    );
+                changed |= controls::geometry(ui, block, original, false);
+            } else {
+                changed |= controls::shapes(ui, block, resolved);
+                let rectangle = match block.get("shape") {
+                    "" => resolved == source::Shape::Rectangle,
+                    s if s.starts_with('$') => resolved == source::Shape::Rectangle,
+                    s => s == "rectangle",
+                };
+                if !self.styles.is_empty() || !block.style.is_empty() {
+                    let none = tr("No style", "Ingen stil");
+                    ui.label(tr("Box style", "Boksstil"));
+                    egui::ComboBox::from_id_salt("style")
+                        .selected_text(if block.style.is_empty() {
+                            none
+                        } else {
+                            &block.style
+                        })
+                        .show_ui(ui, |ui| {
+                            changed |= ui
+                                .selectable_value(&mut block.style, String::new(), none)
+                                .changed();
+                            for name in &self.styles {
+                                changed |= ui
+                                    .selectable_value(&mut block.style, name.clone(), name)
+                                    .changed();
+                            }
+                        });
                 }
-                field(ui, "pad", tr("Padding (mm)", "Innvendig avstand (mm)"), &[]);
-                if !block.nested {
-                    field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
-                    field(
+                let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
+                    changed |= controls::input(
                         ui,
-                        "at",
-                        tr("Position x, y (mm)", "Posisjon x, y (mm)"),
-                        &[],
+                        k,
+                        name,
+                        block.props.entry(k.into()).or_default(),
+                        options,
                     );
-                } else if a == Action::Layers {
+                };
+                field(ui, "fill", tr("Fill", "Fyllfarge"), &colors);
+                if rectangle {
                     field(
                         ui,
-                        "anchor",
-                        tr("Anchor", "Forankring"),
-                        &["top left", "middle right", "center", "bottom right"],
+                        "radius",
+                        tr("Corner radius (mm)", "Hjørneradius (mm)"),
+                        &["0", "1", "2", "4", "8"],
                     );
                 }
                 field(
                     ui,
-                    "align",
-                    tr("Align", "Justering"),
-                    &["left", "center", "right"],
+                    "rotation",
+                    tr("Rotation (°)", "Rotasjon (°)"),
+                    actions::ROTATIONS,
                 );
-            } else {
-                field(ui, "style", tr("Named style", "Navngitt stil"), &[]);
-                field(ui, "font", tr("Size (pt)", "Størrelse (pt)"), &[]);
-                field(ui, "ink", tr("Text colour", "Tekstfarge"), &colors);
-                field(ui, "fill", tr("Fill", "Fyllfarge"), &colors);
+                field(ui, "opacity", tr("Opacity", "Dekkevne"), actions::OPACITIES);
                 field(ui, "border", tr("Border", "Kantlinje"), &colors);
                 field(
                     ui,
                     "border width",
                     tr("Border width (mm)", "Kantbredde (mm)"),
-                    &[],
+                    actions::THICKNESSES,
                 );
-                field(ui, "radius", tr("Corners (mm)", "Hjørner (mm)"), &[]);
                 field(
                     ui,
-                    "opacity",
-                    tr("Opacity", "Dekkevne"),
-                    &["25%", "50%", "75%", "100%"],
+                    "border style",
+                    tr("Border style", "Kantlinjetype"),
+                    actions::STROKES,
+                );
+                field(ui, "ink", tr("Text color", "Tekstfarge"), &colors);
+                field(
+                    ui,
+                    "font",
+                    tr("Font size (pt)", "Skriftstørrelse (pt)"),
+                    &[],
+                );
+                field(
+                    ui,
+                    "text rotation",
+                    tr("Label rotation (°)", "Tekstrotasjon (°)"),
+                    &["upright", "0", "45", "90", "-90", "180"],
                 );
             }
         });
@@ -479,6 +530,8 @@ impl Editor {
                 }
                 if b.frame.line_style.is_some() {
                     Action::Divider
+                } else if b.frame.shape != source::Shape::Rectangle {
+                    Action::Shape
                 } else if b.frame.columns > 1 {
                     Action::Columns
                 } else {
@@ -489,93 +542,15 @@ impl Editor {
         };
         self.open_element(action, Some(line));
     }
-    pub(super) fn page_setup_open(&self) -> bool {
-        self.element
-            .as_ref()
-            .is_some_and(|d| d.action == Action::Defaults)
-    }
-    pub(super) fn show_page_setup(&mut self, root: &mut Ui) {
-        if !self.page_setup_open() {
-            return;
-        }
-        let ctx = root.ctx().clone();
-        let mut d = self.element.take().unwrap();
-        let mut close = false;
-        let mut apply = false;
-        let mut export = false;
-        if d.preview.is_none() || d.pending.is_some_and(|t| std::time::Instant::now() >= t) {
-            d.refresh(self, &ctx);
-        }
-        egui::Panel::right("page-setup")
-            .default_size(304.)
-            .size_range(260. ..=390.)
-            .resizable(true)
-            .show(root, |ui| {
-                ui.heading(ark_desktop::page_layout::title());
-                let stale = self.doc.text != d.source;
-                if stale {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        tr(
-                            "The source changed. Reopen settings.",
-                            "Kilden er endret. Åpne oppsettet på nytt.",
-                        ),
-                    );
-                }
-                if let Some(e) = d.preview.as_ref().and_then(|p| p.error.as_ref()) {
-                    ui.add(egui::Label::new(e).truncate()).on_hover_text(e);
-                }
-                let valid = !stale
-                    && d.pending.is_none()
-                    && d.preview.as_ref().is_some_and(|p| p.error.is_none());
-                ui.horizontal_wrapped(|ui| {
-                    apply = ui
-                        .add_enabled(valid, ark_desktop::chrome::primary(tr("Apply", "Bruk")))
-                        .clicked();
-                    export = ui
-                        .add_enabled(
-                            valid,
-                            egui::Button::new(tr("Apply & Export PDF", "Bruk og eksporter PDF")),
-                        )
-                        .clicked();
-                    close = ui.button(tr("Cancel", "Avbryt")).clicked();
-                });
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    if d.form(ui) {
-                        let delay = std::time::Duration::from_millis(100);
-                        d.pending = Some(std::time::Instant::now() + delay);
-                        ctx.request_repaint_after(delay);
-                    }
-                    if let Some(t) = d.preview.as_ref().and_then(|p| p.texture.as_ref()) {
-                        let size = t.resolution_vec2();
-                        ui.image((t.id(), size * (ui.available_width() / size.x)));
-                    }
-                });
-            });
-        if apply || export {
-            let next = d.preview.unwrap().source;
-            if next != self.doc.text {
-                let page = self.layout(&next);
-                self.transaction(&ctx, next, page, None);
-            }
-            if export {
-                Self::report(self.perform(&ctx, Action::Export));
-            }
-        } else if !close
-            && !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
-            self.element = Some(d);
-        }
-    }
     pub(super) fn show_element(&mut self, ctx: &Context) {
-        if self.page_setup_open() {
-            return;
-        }
         let Some(mut d) = self.element.take() else {
             return;
         };
         let title = match d.action {
-            Action::Defaults => ark_desktop::page_layout::title(),
+            Action::Defaults => tr("Document defaults", "Standardinnstillinger"),
+            Action::Shape => tr("Shape", "Figur"),
+            Action::Appearance => tr("Box appearance", "Boksens utseende"),
+            Action::Geometry => tr("Size & position", "Størrelse og plassering"),
             Action::Columns => tr("Columns", "Spalter"),
             Action::Row => tr("Row", "Rad"),
             Action::Divider => tr("Line", "Linje"),
@@ -584,6 +559,8 @@ impl Editor {
         };
         let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut apply = false;
+        let mut export = false;
+        let defaults = d.action == Action::Defaults;
 
         if d.preview.is_none() || d.pending.is_some_and(|t| std::time::Instant::now() >= t) {
             d.refresh(self, ctx);
@@ -626,10 +603,32 @@ impl Editor {
                         let (n, total) = (p.number + 1, p.count);
                         ui.weak(tr_format!("Page {n} of {total}", "Side {n} av {total}"));
                         let size = t.resolution_vec2();
-                        ui.image((
+                        let response = ui.image((
                             t.id(),
-                            size * (ui.available_width() / size.x).min((h - 30.) / size.y),
+                            size * (ui.available_width() / size.x).min((h - 58.).max(1.) / size.y),
                         ));
+                        if let Some((r, sheet, _)) = p.focus {
+                            let scale = response.rect.width() / sheet.width as f32;
+                            let top = response.rect.min + vec2(r.x as f32, r.y as f32) * scale;
+                            let rect = egui::Rect::from_min_size(
+                                top,
+                                vec2(r.w as f32, r.h as f32) * scale,
+                            );
+                            ui.painter().rect_stroke(
+                                rect.expand(2.),
+                                1,
+                                (1.5, Color32::from_rgb(59, 136, 210)),
+                                StrokeKind::Outside,
+                            );
+                            let mm = source::MM;
+                            ui.weak(format!(
+                                "{:.1} × {:.1} mm   ·   X {:.1}   Y {:.1}",
+                                r.w / mm,
+                                r.h / mm,
+                                r.x / mm,
+                                r.y / mm
+                            ));
+                        }
                     });
                 }
             });
@@ -653,7 +652,9 @@ impl Editor {
             ui.separator();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let valid = error.is_none() && d.pending.is_none();
-                let name = if edit {
+                let name = if defaults {
+                    tr("Apply", "Bruk")
+                } else if edit {
                     tr("Update", "Oppdater")
                 } else {
                     tr("Insert", "Sett inn")
@@ -661,13 +662,21 @@ impl Editor {
                 apply = ui
                     .add_enabled(valid, ark_desktop::chrome::primary(name))
                     .clicked();
+                if defaults {
+                    export = ui
+                        .add_enabled(
+                            valid,
+                            egui::Button::new(tr("Apply & Export PDF", "Bruk og eksporter PDF")),
+                        )
+                        .clicked();
+                }
                 cancel |= ui.button(tr("Cancel", "Avbryt")).clicked();
             });
         });
         if cancel {
             return;
         }
-        if apply {
+        if apply || export {
             let next = d.preview.unwrap().source;
             if next != self.doc.text {
                 let page = self.layout(&next);
@@ -677,6 +686,9 @@ impl Editor {
                     page,
                     if edit { None } else { Some(d.base[0].line) },
                 );
+            }
+            if export {
+                Self::report(self.perform(ctx, Action::Export));
             }
         } else {
             self.element = Some(d);
@@ -721,4 +733,25 @@ mod tests {
             assert!(!paper.blocks.is_empty() && paper.issues.is_empty(), "{s}");
         }
     }
+}
+
+#[test]
+fn styles_measurements_and_layer_anchors_preserve_other_properties() {
+    let text = "Style Card\n  ink: teal\n\nLayers\n  height: 70\n\n  Box\n    anchor: center\n    size: 40, 26\n\n    Æ  \nEnd Layers";
+    let mut draft = Draft::new(text, Action::Geometry, Some(7), 7).unwrap();
+    let p = &mut draft.parts[0];
+    assert_eq!(p.group, Some(Kind::Layers));
+    p.style = "Card".into();
+    p.props.insert("size".into(), "50, 26".into());
+    let result = render(text, &draft.base, &draft.parts, draft.action).unwrap();
+    assert_eq!(
+        result,
+        text.replace("  Box\n", "  Box Card\n")
+            .replace("40, 26", "50, 26")
+    );
+    assert!(Paper::layout(&result).issues.is_empty());
+    assert_eq!(
+        Paper::layout(&result).blocks[0].frame.ink,
+        source::values::swatch("teal")
+    );
 }

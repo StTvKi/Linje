@@ -441,6 +441,17 @@ fn entry(ui: &mut Ui, name: &str, line: usize, uses: &[usize], text: &str) -> Op
 }
 
 impl Editor {
+    fn style_target(&self, owner: usize) -> String {
+        let name = match self.outline.get(owner.wrapping_sub(1)).map(|e| e.kind) {
+            Some(Kind::Box) => tr("Box", "Boks"),
+            Some(Kind::Row) => tr("Row", "Rad"),
+            Some(Kind::Layers) => tr("Layers", "Lag"),
+            Some(Kind::Style) => tr("Style", "Stil"),
+            _ => return tr("Document defaults", "Standardinnstillinger").to_owned(),
+        };
+        ark_desktop::tr_format!("{name} · line {owner}", "{name} · linje {owner}")
+    }
+
     fn use_menu(
         &self,
         ui: &mut Ui,
@@ -465,12 +476,7 @@ impl Editor {
                 i + 1
             };
             let target = &self.outline[owner - 1];
-            let title = if target.kind == Kind::Defaults {
-                tr("Document defaults", "Standardinnstillinger").to_owned()
-            } else {
-                format!("{:?} · line {owner}", target.kind)
-            };
-            ui.strong(title);
+            ui.strong(self.style_target(owner));
             let scope = completion::Scope::for_header(self, owner);
             let member = target.kind == Kind::Box && target.group.is_some();
             let mut any = false;
@@ -526,116 +532,50 @@ impl Editor {
                     "Fullfør oppsettet eller rett feil før du gjør endringer.",
                 ),
             );
-        } else if catalog.values.iter().next().is_none() {
-            note(
-                ui,
-                tr(
-                    "Give a color, size or font a name. Change it here to update every use.",
-                    "Gi en farge, størrelse eller skrift et navn. Endre den her for å oppdatere alle forekomster.",
-                ),
-            );
-        } else {
-            note(
-                ui,
-                tr(
-                    "Click a value to edit it everywhere. Choose Use to set a property on the selected box or in Defaults.",
-                    "Klikk på en verdi for å endre alle forekomster. Velg Bruk for å angi en egenskap i valgt boks eller i Defaults.",
-                ),
-            );
         }
-        if ui
-            .add_enabled(
-                ready,
-                Button::new(accent(ui, tr("+ New value", "+ Ny verdi"))),
-            )
-            .clicked()
-        {
-            command = Some(Form::open(None, &[], "", Content::Value(String::new())));
-        }
-        for def in catalog.values.iter() {
-            ui.push_id(def.line, |ui| {
-                let uses = catalog.uses(&def.name);
-                if let Some(action) = entry(ui, &def.name, def.line, uses, text) {
-                    command = Some(action);
-                }
-                ui.add_enabled_ui(ready, |ui| {
-                    ui.horizontal(|ui| {
-                        if let Some(color) = color_button(ui, &def.value) {
-                            command = Some(Command::Color(def.line, color));
-                        }
-                        let width = (ui.available_width() - 58.).max(36.);
-                        if ui
-                            .add_sized([width, 24.], Button::new(&def.value).truncate())
-                            .on_hover_text(ark_desktop::tr_format!(
-                                "Edit {} · {}",
-                                "Rediger {} · {}",
-                                def.name,
-                                def.value
-                            ))
-                            .clicked()
-                        {
-                            command = Some(Form::open(
-                                Some(def.line),
-                                uses,
-                                &def.name,
-                                Content::Value(def.value.clone()),
-                            ));
-                        }
-                        if let Some(action) = self.use_menu(ui, def, is_box) {
-                            command = Some(action);
-                        }
-                    });
-                });
-            });
-        }
-
-        ui.add_space(7.);
-        ui.separator();
-        ui.strong(tr("Box Styles", "Boksstiler"));
-        if catalog.styles.is_empty() {
-            note(
-                ui,
-                tr(
-                    "Select a box to save its settings as a style, or start with a new style.",
-                    "Velg en boks for å lagre innstillingene som en stil, eller start med en ny stil.",
-                ),
-            );
-        } else if !is_box {
-            note(
-                ui,
-                tr(
-                    "Select a box in Preview to apply a style.",
-                    "Velg en boks i forhåndsvisningen for å bruke en stil.",
-                ),
-            );
-        }
-        if ui
-            .add_enabled(
-                ready,
-                Button::new(accent(ui, tr("+ New style", "+ Ny stil"))),
-            )
-            .clicked()
-        {
-            let fields = if is_box {
-                style_fields(text, owner)
-            } else {
-                vec![]
-            };
-            let apply = is_box
-                && !catalog
-                    .styles
-                    .iter()
-                    .any(|(_, name, _)| catalog.uses(name).contains(&owner));
-            command = Some(Form::open(
-                None,
-                &[],
-                "",
-                Content::Style {
-                    fields,
-                    target: is_box.then_some(owner),
-                    apply,
-                },
-            ));
+        ui.weak(self.style_target(owner));
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    ready,
+                    Button::new(accent(ui, tr("+ New style", "+ Ny stil"))),
+                )
+                .clicked()
+            {
+                let fields = if is_box {
+                    style_fields(text, owner)
+                } else {
+                    vec![]
+                };
+                let apply = is_box
+                    && !catalog
+                        .styles
+                        .iter()
+                        .any(|(_, name, _)| catalog.uses(name).contains(&owner));
+                command = Some(Form::open(
+                    None,
+                    &[],
+                    "",
+                    Content::Style {
+                        fields,
+                        target: is_box.then_some(owner),
+                        apply,
+                    },
+                ));
+            }
+            if ui
+                .add_enabled(
+                    ready,
+                    Button::new(accent(ui, tr("+ New value", "+ Ny verdi"))),
+                )
+                .clicked()
+            {
+                command = Some(Form::open(None, &[], "", Content::Value(String::new())));
+            }
+        });
+        if !catalog.styles.is_empty() {
+            ui.separator();
+            ui.strong(tr("Box styles", "Boksstiler"));
         }
         for (line, name, fields) in &catalog.styles {
             ui.push_id(*line, |ui| {
@@ -709,6 +649,47 @@ impl Editor {
                 });
             });
         }
+        if catalog.values.iter().next().is_some() {
+            ui.separator();
+            ui.strong(tr("Shared values", "Delte verdier"));
+        }
+        for def in catalog.values.iter() {
+            ui.push_id(def.line, |ui| {
+                let uses = catalog.uses(&def.name);
+                if let Some(action) = entry(ui, &def.name, def.line, uses, text) {
+                    command = Some(action);
+                }
+                ui.add_enabled_ui(ready, |ui| {
+                    ui.horizontal(|ui| {
+                        if let Some(color) = color_button(ui, &def.value) {
+                            command = Some(Command::Color(def.line, color));
+                        }
+                        let width = (ui.available_width() - 58.).max(36.);
+                        if ui
+                            .add_sized([width, 24.], Button::new(&def.value).truncate())
+                            .on_hover_text(ark_desktop::tr_format!(
+                                "Edit {} · {}",
+                                "Rediger {} · {}",
+                                def.name,
+                                def.value
+                            ))
+                            .clicked()
+                        {
+                            command = Some(Form::open(
+                                Some(def.line),
+                                uses,
+                                &def.name,
+                                Content::Value(def.value.clone()),
+                            ));
+                        }
+                        if let Some(action) = self.use_menu(ui, def, is_box) {
+                            command = Some(action);
+                        }
+                    });
+                });
+            });
+        }
+
         if !catalog.repeats.is_empty() {
             ui.add_space(7.);
             ui.separator();

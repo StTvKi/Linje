@@ -224,6 +224,7 @@ pub fn actions(root: &mut egui::Ui, modal: bool) -> Vec<Action> {
             &[
                 ("Document Defaults", Defaults),
                 ("Text Box", Add),
+                ("Shape…", Shape),
                 ("Row of Boxes", Row),
                 ("Layers", Layers),
                 ("Two Columns", Columns),
@@ -236,9 +237,9 @@ pub fn actions(root: &mut egui::Ui, modal: bool) -> Vec<Action> {
             &[
                 ("Source Only", Source),
                 ("Split View", Split),
-                ("Document Outline", Outline),
+                ("Navigator", Outline),
                 ("Document Errors", Errors),
-                ("Shared Values", Values),
+                ("Styles & Values", Values),
                 ("Box Guides", Guides),
                 ("Zoom In", Larger),
                 ("Zoom Out", Smaller),

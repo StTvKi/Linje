@@ -252,11 +252,12 @@ fn matching_keys(text: &str, target: usize, fields: &Fields) -> Vec<String> {
         .collect()
 }
 
-fn named_header(raw: &str, name: &str) -> String {
+pub(super) fn named_header(raw: &str, name: &str) -> String {
     let header = raw.trim_end();
     let word = header.split_whitespace().next().unwrap();
     let end = header.find(word).unwrap() + word.len();
-    format!("{} {name}{}", &raw[..end], &raw[header.len()..])
+    let separator = if name.is_empty() { "" } else { " " };
+    format!("{}{separator}{name}{}", &raw[..end], &raw[header.len()..])
 }
 
 fn apply_style(text: &str, target: usize, name: &str, replace: &[String]) -> String {

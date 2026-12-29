@@ -76,6 +76,7 @@ pub struct Editor {
     outline: Vec<structure::Entry>,
     sync: ark_desktop::preview::ScrollSync,
     outline_open: bool,
+    navigator: structure::Navigator,
     values_open: bool,
     value_form: Option<values::Form>,
     value_catalog: std::cell::OnceCell<values::Catalog>,
@@ -143,6 +144,7 @@ impl Editor {
             outline: structure::outline(&doc.text, None),
             sync: ark_desktop::preview::ScrollSync::new(prefs.sync_paused),
             outline_open: false,
+            navigator: Default::default(),
             values_open: false,
             value_form: None,
             value_catalog: Default::default(),
@@ -241,6 +243,7 @@ impl Editor {
         self.live = Default::default();
         self.pictures = None;
         self.element = None;
+        self.navigator = Default::default();
         self.close_type();
         if doc.path.is_none() || doc.text.trim().is_empty() {
             self.pdf_only = false;
@@ -266,24 +269,6 @@ impl Editor {
             self.replace(ctx, Document::read(path)?)
         }
         Ok(())
-    }
-    fn insert_defaults(&mut self, ctx: &Context) {
-        if let Some(idx) =
-            source::lines(&self.doc.text).position(|(kind, _)| kind == source::Kind::Defaults)
-        {
-            self.jump = Some(idx + 1);
-        } else {
-            let offset = if self.doc.text.starts_with('\u{feff}') {
-                '\u{feff}'.len_utf8()
-            } else {
-                0
-            };
-            let mut next = self.doc.text.clone();
-            next.insert_str(offset, "Defaults\n  margin: 18\n  space: 6\n  font: 11\n\n");
-            let page = self.layout(&next);
-            self.transaction(ctx, next, page, Some(2));
-            self.select_inserted = Some(2);
-        }
     }
     fn insert(&mut self, ctx: &Context, action: Action) -> io::Result<()> {
         let mut next = self.doc.text.clone();
@@ -514,7 +499,11 @@ impl Editor {
             }
             FullScreen => ark_desktop::window::toggle_full_screen(ctx),
             Settings => self.settings_open = true,
-            Defaults => self.insert_defaults(ctx),
+            Defaults | Shape => self.open_element(a, None),
+            Geometry | Appearance => {
+                let owner = self.owner();
+                self.open_element(a, self.explicit(owner).then_some(owner));
+            }
             Typography => self.type_at_caret(),
             Syntax => {
                 if let Some(menu) = &self.menu {
@@ -583,21 +572,19 @@ impl Editor {
                 });
         }
         self.status(root);
+        // Give tools their full height even when Find and Errors are open together.
+        if self.tools_open && !self.pdf_only {
+            self.tools(root);
+        } else {
+            self.tool_hint = None;
+        }
         if self.errors.open {
             self.show_errors(root);
         }
-        self.show_page_setup(root);
         if self.pdf_only {
             ark_desktop::preview::full_page(root, |ui| self.preview(ui));
         } else {
-            if self.tools_open {
-                self.tools(root);
-            } else {
-                self.tool_hint = None;
-            }
-            // Preserve the sidebar preference while the document settings need its space.
-            let sidebar = (self.outline_open || self.values_open)
-                && (!self.page_setup_open() || root.available_width() >= 540.);
+            let sidebar = self.outline_open || self.values_open;
             if sidebar {
                 self.show_sidebar(root);
             }
@@ -1573,9 +1560,11 @@ mod tests {
         assert!(e.texture.is_some());
         assert!(e.extra_pages.contains_key(&1));
         assert!(!e.extra_pages.contains_key(&2));
-        assert!(out.shapes.iter().any(
-            |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Document Outline")
-        ));
+        assert!(
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Navigator"))
+        );
     }
 
     #[test]
@@ -1712,9 +1701,10 @@ mod tests {
         let ctx = Context::default();
         let mut e = Editor::new(&ctx, None, None);
         e.replace(&ctx, Document::default());
-        e.insert_defaults(&ctx);
-        e.doc.text.insert_str("Defaults\n".len(), "  fill: navy\n");
-        e.insert_defaults(&ctx);
+        e.doc.text = "Defaults\n  fill: navy\n\n".into();
+        e.refresh(&ctx);
+        e.perform(&ctx, Action::Defaults).unwrap();
+        assert!(e.element.take().is_some());
         e.insert(&ctx, Action::Add).unwrap();
         e.insert(&ctx, Action::Columns).unwrap();
         assert_eq!(e.doc.text.matches("End Box").count(), 2);
@@ -2380,7 +2370,7 @@ mod tests {
                 vec![egui::Event::PointerMoved(defaults)],
             );
             let hints = labels(frame(&ctx, &mut e, size, vec![]));
-            let hint = "Insert or go to document defaults";
+            let hint = "Edit document settings";
             assert!(
                 hints
                     .iter()

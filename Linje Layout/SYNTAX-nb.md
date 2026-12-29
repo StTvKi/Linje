@@ -201,7 +201,7 @@ Delte verdier kan brukes for Style-egenskaper og for margin, space, gap, columns
 
 ## Navngitte stiler
 
-Velg en boks og trykk på + Ny stil i Verdier for å gjenbruke utseendet. Velg Bruk for å gi en annen boks samme stil.
+Velg en boks og trykk på + Ny stil i Stiler for å gjenbruke utseendet. Velg Bruk for å gi en annen boks samme stil.
 
 Definer stilene før første tekst eller gruppe. Start navnet med en stor bokstav og bruk bokstaver, sifre eller bindestreker. Skriv ett stilnavn etter Box. Innstillingene brukes i rekkefølgen Defaults, Row eller Layers, Style og til slutt Box.
 

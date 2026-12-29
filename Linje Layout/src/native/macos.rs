@@ -205,6 +205,7 @@ impl Menu {
             command,
         );
         item(&insert, &handler, "Text Box", Add, "B", shift);
+        item(&insert, &handler, "Shape…", Shape, "", command);
         item(&insert, &handler, "Row of Boxes", Row, "R", shift);
         item(&insert, &handler, "Layers", Layers, "L", shift);
         item(&insert, &handler, "Two Columns", Columns, "K", shift);
@@ -213,9 +214,9 @@ impl Menu {
         let view = submenu(mtm, &bar, "View");
         item(&view, &handler, "Source Only", Source, "1", command);
         item(&view, &handler, "Split View", Split, "2", command);
-        item(&view, &handler, "Document Outline", Outline, "3", command);
+        item(&view, &handler, "Navigator", Outline, "3", command);
         item(&view, &handler, "Document Errors", Errors, "4", command);
-        item(&view, &handler, "Shared Values", Values, "5", command);
+        item(&view, &handler, "Styles & Values", Values, "5", command);
         item(
             &view,
             &handler,

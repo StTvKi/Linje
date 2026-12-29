@@ -11,6 +11,9 @@ const WEIGHT: f32 = 1.5;
 pub enum Icon {
     Defaults,
     TextBox,
+    Shapes,
+    Geometry,
+    Paint,
     Row,
     Layers,
     Columns,
@@ -231,6 +234,30 @@ impl Icon {
                 line(-5., -4., 5., -4.);
                 line(0., -4., 0., 5.);
                 line(-2., 5., 2., 5.);
+            }
+            Self::Shapes => {
+                pen.ring(-5., -4., 5.5);
+                line(-1., 7., 5., -5.);
+                line(5., -5., 11., 7.);
+                line(11., 7., -1., 7.);
+            }
+            Self::Geometry => {
+                frame(-6., -3., 10., 9.);
+                line(-6., -8., 10., -8.);
+                for x in [-6., 10.] {
+                    line(x, -10., x, -6.);
+                }
+                line(-11., -3., -11., 9.);
+                for y in [-3., 9.] {
+                    line(-13., y, -9., y);
+                }
+            }
+            Self::Paint => {
+                pen.ring(0., 0., 10.);
+                for (x, y) in [(-5., -1.), (-2., -5.), (3., -4.), (5., 1.)] {
+                    pen.ring(x, y, 1.);
+                }
+                pen.ring(-2., 4., 2.);
             }
             Self::Layers => {
                 for y in [-5., 0., 5.] {

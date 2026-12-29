@@ -4,7 +4,7 @@ Lag en side i Markdown, kontroller forhåndsvisningen og eksporter en søkbar PD
 
 Nye dokumenter får endelsen `.layout`. Du kan åpne en eksisterende `.folio`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.layout`-kopi.
 
-Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Oversikt** og **Verdier** ved siden av åpner hver sin liste. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
+Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. **Navigator** og **Stiler** ved siden av åpner hver sin liste. Åpner du verktøyene i PDF-visning, kommer du tilbake til delt visning.
 
 Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
 
@@ -25,7 +25,7 @@ Vil du flytte en boks, markerer du Box-linjen, innstillingene med innrykk og tek
 
 Velg **Arkiv → Åpne eksempel**. Klikk på en boks i forhåndsvisningen for å finne teksten i kilden. Endre en overskrift og se hvordan teksten flytter seg. Velg **Lagre som…** for å beholde din egen kopi.
 
-Åpne Oversikt for å finne en bestemt boks, også når den er skjult av et annet lag. Dra i skillet mellom kilden og forhåndsvisningen for å gi den ene mer plass. Velg Vis → Tilpass til side for å tilbakestille zoom.
+Åpne Navigator for å finne en bestemt boks, også når den er skjult av et annet lag. Dra i skillet mellom kilden og forhåndsvisningen for å gi den ene mer plass. Velg Vis → Tilpass til side for å tilbakestille zoom.
 
 Velg **Rediger → Finn** med Command-F. Enter eller Command-G går til neste treff. Shift-Enter går til forrige treff. Esc lukker søket. Velg Formater dokument eller Formater markering for å rydde innrykk. Command-Z angrer en endring.
 
@@ -41,7 +41,15 @@ På Mac kan du åpne Tastatursnarveier under Redigering i innstillingene. Søk e
 
 ## Skriv og plasser tekst
 
-Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller siden før du velger **Sett inn**. Dobbeltklikk på en boks i forhåndsvisningen eller i Oversikt for å endre den. Tøm et lokalt felt for å arve verdien. I en rad eller laggruppe velger du nummeret til boksen du vil redigere. Velg **Standard** for papir, avstander, skrift og PDF-metadata. I **Bilde** kan du sammenligne Tilpass og Fyll med fast høyde.
+Velg **Figur** for å sette inn et rektangel, en sirkel, en ellipse, en trekant, en rombe, en pil eller en stjerne. Legg til tekst under **Tekst**. Velg **Utseende** for å endre en boks. Hjørneradius angir avrundingen av et rektangel i millimeter. Bruk 0 for rette hjørner.
+
+**Mål og plass** viser rammen på siden. Bredde og høyde oppgis i millimeter. I rader og lag kan du også velge bredde i prosent. X måles fra venstre papirkant og Y fra toppen. La feltene stå tomme for automatisk flyt. I en laggruppe velger du festepunkt og forskyvning vannrett og loddrett.
+
+**Standard** åpner et eget vindu med forhåndsvisning. **Bruk** endrer kilden i ett angretrinn. **Avbryt** lar kilden være i fred.
+
+Velg **Dokument** i **Navigator** for å vise treet, eller vis bare overskrifter, bokser, figurer, bilder, rader og lag, spalter, linjer eller stiler. **A–Z** sorterer bare listen. Klikk for å gå til kildelinjen.
+
+Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller siden før du velger **Sett inn**. Dobbeltklikk på en boks i forhåndsvisningen eller i Navigator for å endre den. Tøm et lokalt felt for å arve verdien. I en rad eller laggruppe velger du nummeret til boksen du vil redigere. Velg **Standard** for papir, avstander, skrift og PDF-metadata. I **Bilde** kan du sammenligne Tilpass og Fyll med fast høyde.
 
 Du kan også skrive direkte i kilden. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
 
@@ -67,7 +75,7 @@ Velg et bilde i listen for å endre beskrivelsen senere. Trykk på **Bruk** når
 
 ## Delte verdier og boksstiler
 
-Åpne Verdier og velg + Ny verdi. Gi en farge, skrift eller størrelse et kort navn. Velg Bruk ved verdien for å knytte den til en egenskap på valgt boks eller i Defaults. Klikk på navnet for å endre alle forekomstene. Under Gjentatte innstillinger kan du samle like valg med Del.
+Åpne Stiler og velg + Ny verdi. Gi en farge, skrift eller størrelse et kort navn. Velg Bruk ved verdien for å knytte den til en egenskap på valgt boks eller i Defaults. Klikk på navnet for å endre alle forekomstene. Under Gjentatte innstillinger kan du samle like valg med Del.
 
 Velg en boks og klikk på + Ny stil. Gi stilen et navn med stor forbokstav. Legg til egenskaper og velg om stilen skal brukes på boksen med en gang. Velg en annen boks og klikk på Bruk ved stilen. Velg om lokale innstillinger skal beholdes eller erstattes. En boks kan ha én navngitt stil.
 

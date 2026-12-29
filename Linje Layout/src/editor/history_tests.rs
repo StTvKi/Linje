@@ -282,7 +282,6 @@ fn inserting_selects_the_first_placeholder_and_preserves_markup() {
         (Action::Add, "## Øya\nChange this text."),
         (Action::Columns, "Box\n  columns: 2\n\nØya\n\nEnd Box"),
         (Action::Row, "    **Øya**"),
-        (Action::Defaults, "  margin: Øya"),
     ] {
         e.replace(
             &ctx,

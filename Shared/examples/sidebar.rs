@@ -11,8 +11,11 @@ use eframe::egui;
 
 const COLUMNS: usize = 8;
 const CELL: f32 = 64.;
-const GRID: [(Icon, Mark); 40] = [
+const GRID: [(Icon, Mark); 43] = [
     (TextBox, Add),
+    (Shapes, Add),
+    (Geometry, Plain),
+    (Paint, Plain),
     (Sum, Plain),
     (Search, Plain),
     (Diagram, Edit),

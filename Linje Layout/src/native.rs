@@ -69,7 +69,10 @@ commands!(
     Syntax,
     Image,
     ExportArchive,
-    ExportPress
+    ExportPress,
+    Shape,
+    Geometry,
+    Appearance
 );
 
 pub fn dispatch_edit(ctx: &eframe::egui::Context, action: Action) {

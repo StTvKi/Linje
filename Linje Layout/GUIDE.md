@@ -4,7 +4,7 @@ Design a page in Markdown, check the preview and export a searchable PDF.
 
 New designs use `.layout`. You can open an existing `.folio` file and save it in place. Use **Save As** for a separate `.layout` copy.
 
-Use **Tools** at the top left to hide or show the tools. **Outline** and **Values** beside it open the corresponding lists. In PDF view, opening the tools returns you to Split.
+Use **Tools** at the top left to hide or show the tools. **Navigator** and **Styles** beside it open the corresponding lists. In PDF view, opening the tools returns you to Split.
 
 Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** follows the window. Zooming in or out locks the displayed percentage, even when you resize the window or toggle a panel. Click the zoom label for a fixed 100% scale with one screen point per PDF point. Use the fit button to return.
 
@@ -27,7 +27,7 @@ To move a box, select its Box line, indented settings and text. Cut with Command
 
 Choose File → Open Example for an editable copy. Click “Dawn walk” in Preview. In the editor, replace the title with “Sunrise on the ridge”. The title wraps and the date moves down. Press Command-Z to undo.
 
-Open Values and click the swatch beside $accent. Choose blue to change the mountain and footer together. Right-click the gold sun and choose Fill → coral to change just the sun.
+Open Styles and click the swatch beside $accent. Choose blue to change the mountain and footer together. Right-click the gold sun and choose Fill → coral to change just the sun.
 
 Click the introduction beside “Linje Layout”. In the editor, replace “Avenir Next” on the body line with “Gill” and press Tab to try Gill Sans. The title keeps its separate heading font.
 
@@ -43,7 +43,7 @@ Choose Edit → Find (Command-F) to search the source, including layout settings
 
 ## Share a value or a box style
 
-Open **Values** in the toolbar or choose View → Shared Values (Command-5).
+Open **Styles** in the toolbar or choose View → Styles & Values (Command-5).
 
 Choose **+ New value**, name it “brand” and pick a color. Click **Create**. Select a box in Preview and choose **Use → Fill** beside $brand. Select another box and choose **Use → Text color**. Now click the swatch and pick a different color. Both boxes change.
 
@@ -81,7 +81,7 @@ Reset restores one command. Restore All Defaults resets the whole list. Changes 
 
 ## Write inside a box
 
-Choose **Box**, enter the text, adjust size or colour and check the page before choosing **Insert**. Double-click an explicit box on the page or in Outline to reopen it. Clear a local setting to inherit it. Right-click the tool for quick actions. For a row or layers, select each numbered box to edit it. Use **Defaults** to set paper, spacing, fonts and PDF metadata. In **Image**, try Fit and Fill at a fixed height to compare the crop.
+Choose **Box**, enter the text, adjust size or colour and check the page before choosing **Insert**. Double-click an explicit box on the page or in Navigator to reopen it. Clear a local setting to inherit it. Right-click the tool for quick actions. For a row or layers, select each numbered box to edit it. Use **Defaults** to set paper, spacing, fonts and PDF metadata. In **Image**, try Fit and Fill at a fixed height to compare the crop.
 
 When writing in Source, start a box with Box. Press Return after a layout header for an indented property. Leave a blank line before the text.
 
@@ -105,7 +105,7 @@ Choose Layers on the left or press Shift-Command-L to insert a group. To add a l
 
 Click a layer and choose Edit Box. Use Anchor to pin it to a corner, edge or the center. Offset moves it from there in millimeters. For example, “offset: -4, 2” moves it left 4 mm and down 2 mm. Set Layer width to 30% so the label follows the group width.
 
-Choose Send backward or Bring forward to change the order. Open Outline with Command-3 to find a covered box. Use Edit Layers to add another layer, duplicate the group or change shared settings.
+Choose Send backward or Bring forward to change the order. Open Navigator with Command-3 to find a covered box. Use Edit Layers to add another layer, duplicate the group or change shared settings.
 
 Opacity affects the entire box, including pictures and text. The default is 100%. For solid type on a translucent panel, put the lettering in its own box on top. Check legibility in Preview. Text hidden behind a layer may still be searchable in the PDF.
 
@@ -127,7 +127,11 @@ In the editor, type part of a font name after “body:” or “headings:”. Us
 
 Linje Layout uses fonts available on your Mac. Restart Linje Layout after activating a font. If a document uses a missing font, activate it or choose another before exporting.
 
-Use Edit Box to change the shape, rotation, colors or padding. Keep labels short. Define a named style above the first story to reuse a look.
+Choose **Shape** for a new figure. Select a rectangle, circle, ellipse, triangle, diamond, arrow or star. Add a caption under **Label**. To change a selected box, open **Appearance**. Corner radius rounds a rectangle in millimeters. Set it to 0 for square corners.
+
+**Size & Position** shows the selected frame on the page. Width and height are in millimeters. Inside a row or layer group you can also choose a percentage width. A fixed X or Y is measured from the left or top edge of the sheet. Leave the position empty for automatic flow. Inside a layer group, choose the anchor and adjust the horizontal and vertical offsets.
+
+Use **Defaults** to preview document settings in a separate window. **Apply** updates the source in one undo step. **Cancel** leaves it alone. Keep labels short. Define a named style above the first story to reuse a look.
 
 For a local picture, save the document first. Keep the PNG, JPEG or WebP in the same folder or a subfolder and move them together.
 
@@ -143,7 +147,7 @@ To edit a description later, select the linked image and choose **Apply** after 
 
 Click **Preview sync on** or **Preview sync off** in the status bar to switch between synchronized and independent scrolling. Linje Layout remembers the setting. Scrolling leaves the selection in place. With sync off, click in the source to reveal the corresponding box once, or click a box in Preview to edit its source. For a story spanning several pages, Linje Layout estimates the corresponding position within the story.
 
-Click an Outline entry to jump to its source. Drag a divider to resize a pane. Choose Fit Page in View to reset zoom. Box Guides shows the edges and columns.
+In **Navigator**, choose **Document** for the tree or filter by headings, boxes, shapes, images, rows and layers, columns, lines or styles. **A–Z** sorts only the list. Click a Navigator entry to jump to its source. Drag a divider to resize a pane. Choose Fit Page in View to reset zoom. Box Guides shows the edges and columns.
 
 Use Format Document or Format Selection in Edit to tidy indentation. Press Command-Z to undo or Shift-Command-Z to redo.
 

@@ -127,9 +127,9 @@ fn outline_and_preview_toggle_independently_and_navigation_stays_open() {
                 ..Default::default()
             },
         );
-        click(&ctx, &mut e, size, "Outline");
+        click(&ctx, &mut e, size, "Navigator");
         assert!(e.split && e.outline_open);
-        let x = label(&ctx, &mut e, size, "Document Outline").x;
+        let x = label(&ctx, &mut e, size, "Navigator").x;
         assert!(x > 72. && x < size.x * 0.4);
         click(&ctx, &mut e, size, "Source");
         assert!(!e.split && e.outline_open);
@@ -138,12 +138,12 @@ fn outline_and_preview_toggle_independently_and_navigation_stays_open() {
         assert!(e.outline_open);
         click(&ctx, &mut e, size, "PDF");
         assert!(e.split && e.pdf_only);
-        click(&ctx, &mut e, size, "Outline");
+        click(&ctx, &mut e, size, "Navigator");
         assert!(!e.pdf_only && e.outline_open);
         click(&ctx, &mut e, size, "PDF");
         click(&ctx, &mut e, size, "Split");
         assert!(!e.pdf_only);
-        click(&ctx, &mut e, size, "Outline");
+        click(&ctx, &mut e, size, "Navigator");
         assert!(e.split && !e.outline_open);
         assert!(!e.doc.dirty());
     }
@@ -1100,7 +1100,7 @@ fn preview_picks_the_front_box_and_outline_can_reach_the_back() {
     }
     frame(&ctx, &mut e, size, vec![]);
     assert_eq!(e.line, 6);
-    click(&ctx, &mut e, size, "Outline");
+    click(&ctx, &mut e, size, "Navigator");
     click(&ctx, &mut e, size, "2   Box · Back");
     assert_eq!(e.line, 2);
     quick(&ctx, &mut e, size, "Edit Box");
@@ -1114,7 +1114,7 @@ fn values_sidebar_edits_a_definition_and_reviews_repeated_colors() {
         let ctx = Context::default();
         let mut e = Editor::new(&ctx, None, None);
         e.perform(&ctx, Action::Example).unwrap();
-        click(&ctx, &mut e, size, "Values");
+        click(&ctx, &mut e, size, "Styles");
         assert!(e.values_open && !e.outline_open);
         click(&ctx, &mut e, size, "teal");
         label(&ctx, &mut e, size, "Edit value");
@@ -1131,7 +1131,7 @@ fn values_sidebar_edits_a_definition_and_reviews_repeated_colors() {
         click(&ctx, &mut e, size, "Share");
         assert!(e.doc.text.contains("$color: navy"));
         assert_eq!(e.paper.preview(400).pixels(), before.pixels());
-        click(&ctx, &mut e, size, "Outline");
+        click(&ctx, &mut e, size, "Navigator");
         assert!(e.outline_open && !e.values_open);
         e.perform(&ctx, Action::Values).unwrap();
         assert!(e.values_open && !e.outline_open);
@@ -1144,7 +1144,7 @@ fn tour_swatch_changes_both_references_in_one_step() {
     let mut e = Editor::new(&ctx, None, None);
     e.perform(&ctx, Action::Example).unwrap();
     let size = vec2(1180., 820.);
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     let y = label(&ctx, &mut e, size, "teal").y;
     click_at(&ctx, &mut e, size, egui::pos2(171., y));
     click(&ctx, &mut e, size, "  blue  ");
@@ -1189,7 +1189,7 @@ fn values_create_use_edit_and_cancel_without_typing_in_source() {
         },
     );
     e.jump = Some(4);
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     click(&ctx, &mut e, size, "+ New value");
     label(&ctx, &mut e, size, "Name");
     frame(&ctx, &mut e, size, vec![Event::Text("brand".into())]);
@@ -1238,7 +1238,7 @@ fn values_create_style_from_box_and_apply_with_local_overrides() {
             ..Default::default()
         },
     );
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     click(&ctx, &mut e, size, "+ New style");
     label(&ctx, &mut e, size, "New box style");
     frame(&ctx, &mut e, size, vec![Event::Text("Card".into())]);
@@ -1283,7 +1283,7 @@ fn values_create_a_style_from_scratch_using_a_shared_color() {
             ..Default::default()
         },
     );
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     click(&ctx, &mut e, size, "+ New style");
     label(&ctx, &mut e, size, "New box style");
     frame(&ctx, &mut e, size, vec![Event::Text("Card".into())]);
@@ -1309,7 +1309,7 @@ fn values_keyboard_input_and_history_stay_in_the_active_field() {
     let mut e = Editor::new(&ctx, None, None);
     e.perform(&ctx, Action::Example).unwrap();
     let size = vec2(960., 720.);
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     click(&ctx, &mut e, size, "teal");
     label(&ctx, &mut e, size, "Edit value");
     frame(&ctx, &mut e, size, vec![Event::Text("blue".into())]);
@@ -1348,7 +1348,7 @@ fn values_file_save_keeps_unconfirmed_edits_separate_and_reopens_committed_ones(
     ));
     file_io::write_checked(&path, EXAMPLE.as_bytes(), None).unwrap();
     e.replace(&ctx, Document::read(path.clone()).unwrap());
-    click(&ctx, &mut e, size, "Values");
+    click(&ctx, &mut e, size, "Styles");
     click(&ctx, &mut e, size, "teal");
     label(&ctx, &mut e, size, "Edit value");
     frame(&ctx, &mut e, size, vec![Event::Text("navy".into())]);
@@ -1400,7 +1400,7 @@ Blå"
 }
 
 #[test]
-fn page_setup_preserves_the_status_bar_and_restores_compact_sidebars() {
+fn defaults_dialog_preserves_the_status_bar_and_compact_sidebar() {
     for dark in [true, false] {
         let ctx = Context::default();
         let mut e = Editor::new(&ctx, None, None);
@@ -1417,7 +1417,7 @@ fn page_setup_preserves_the_status_bar_and_restores_compact_sidebars() {
         assert!(sync.x > 20. && sync.y < size.y && sync.y > size.y - 80.);
         assert!(label(&ctx, &mut e, size, "Apply").x > size.x / 2.);
         click(&ctx, &mut e, size, "Cancel");
-        assert!(!e.page_setup_open() && e.outline_open);
+        assert!(e.element.is_none() && e.outline_open);
         assert_eq!(source, e.doc.text);
     }
 }
@@ -1729,7 +1729,7 @@ fn picture_links_panel_lists_missing_images_and_cancels_cleanly() {
         let columns = label(&ctx, &mut e, size, "Columns");
         let image = label(&ctx, &mut e, size, "Image");
         let line = label(&ctx, &mut e, size, "Line");
-        assert!(image.x < 72. && columns.y < image.y && image.y < line.y);
+        assert!(image.x < 72. && image.y < line.y && line.y < columns.y);
         click_at(&ctx, &mut e, size, image);
         click(&ctx, &mut e, size, "Check image · 2 · missing.png");
         label(&ctx, &mut e, size, "Alternative text");
@@ -1767,7 +1767,7 @@ fn picture_description_edits_are_one_undo_step() {
 }
 
 #[test]
-fn all_tools_remain_reachable_above_errors_with_find_open() {
+fn all_tools_remain_reachable_beside_errors_with_find_open() {
     let ctx = Context::default();
     let mut e = Editor::new(&ctx, None, None);
     e.replace(
@@ -1780,7 +1780,9 @@ fn all_tools_remain_reachable_above_errors_with_find_open() {
     e.errors.open = true;
     e.find.open = true;
     let size = vec2(690., 460.);
-    let bottom = label(&ctx, &mut e, size, "Document Errors").y;
+    let errors = label(&ctx, &mut e, size, "Document Errors");
+    let bottom = size.y - 28.;
+    assert!(errors.x > 62. && errors.y < bottom);
     let mut tools = Vec::new();
     for y in (0..bottom as usize).step_by(10) {
         let pos = egui::pos2(36., y as f32);
@@ -1791,9 +1793,72 @@ fn all_tools_remain_reachable_above_errors_with_find_open() {
             tools.push((hint.clone(), pos));
         }
     }
-    assert_eq!(tools.len(), 8, "{tools:?}");
-    assert!(tools[7].0.contains("fonts"));
-    click_at(&ctx, &mut e, size, tools[5].1);
+    assert_eq!(tools.len(), 11, "{tools:?}");
+    assert!(tools[10].0.contains("fonts"));
+    click_at(&ctx, &mut e, size, tools[3].1);
     assert!(e.pictures.is_some());
     label(&ctx, &mut e, size, "New image box");
+}
+
+#[test]
+fn visual_tools_insert_and_edit_a_shape_in_one_undo_step() {
+    let ctx = Context::default();
+    let size = vec2(1020., 690.);
+    let mut editor = Editor::new(&ctx, None, None);
+    editor.replace(&ctx, Document::default());
+    click(&ctx, &mut editor, size, "Shape");
+    click(&ctx, &mut editor, size, "star");
+    assert!(editor.doc.text.is_empty());
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    click(&ctx, &mut editor, size, "Insert");
+    assert_eq!(editor.paper.blocks[0].frame.shape, source::Shape::Star);
+    assert!(editor.paper.issues.is_empty());
+    let first = editor.doc.text.clone();
+    click(&ctx, &mut editor, size, "Size & Position");
+    label(&ctx, &mut editor, size, "From left (mm)");
+    label(&ctx, &mut editor, size, "From top (mm)");
+    click(&ctx, &mut editor, size, "Cancel");
+    click(&ctx, &mut editor, size, "Appearance");
+    click(&ctx, &mut editor, size, "rectangle");
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    label(&ctx, &mut editor, size, "Corner radius (mm)");
+    click(&ctx, &mut editor, size, "Update");
+    assert_eq!(editor.paper.blocks[0].frame.shape, source::Shape::Rectangle);
+    history_tests::drive(&ctx, &mut editor, Action::Undo);
+    assert_eq!(editor.doc.text, first);
+    history_tests::drive(&ctx, &mut editor, Action::Undo);
+    assert_eq!(editor.doc.text, "");
+}
+
+#[test]
+fn menu_defaults_wait_for_apply_and_navigator_sorts_without_reordering_source() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(1050., 680.);
+    let text = "Box\n\n# Zulu\n\nBox\n\n# Alpha";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            ..Default::default()
+        },
+    );
+    e.perform(&ctx, Action::Defaults).unwrap();
+    label(&ctx, &mut e, size, "Paper");
+    assert_eq!(e.doc.text, text);
+    click(&ctx, &mut e, size, "Apply");
+    assert_eq!(e.doc.text, format!("Defaults\n\n{text}"));
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+    click(&ctx, &mut e, size, "Navigator");
+    click(&ctx, &mut e, size, "Document");
+    click(&ctx, &mut e, size, "Headings");
+    let y = label(&ctx, &mut e, size, "3   Zulu").y;
+    assert!(y < label(&ctx, &mut e, size, "7   Alpha").y);
+    click(&ctx, &mut e, size, "A–Z");
+    assert!(label(&ctx, &mut e, size, "3   Zulu").y > label(&ctx, &mut e, size, "7   Alpha").y);
+    click(&ctx, &mut e, size, "7   Alpha");
+    frame(&ctx, &mut e, size, vec![]);
+    assert_eq!(e.line, 7);
+    assert_eq!(e.doc.text, text);
 }

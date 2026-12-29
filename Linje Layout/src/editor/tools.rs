@@ -30,11 +30,11 @@ impl Editor {
                 };
                 for (label, open, action) in [
                     (
-                        tr("Outline", "Oversikt"),
+                        tr("Navigator", "Navigator"),
                         self.outline_open,
                         Action::Outline,
                     ),
-                    (tr("Values", "Verdier"), self.values_open, Action::Values),
+                    (tr("Styles", "Stiler"), self.values_open, Action::Values),
                 ] {
                     let active = open && !self.pdf_only;
                     let button = if matches!(action, Action::Values) {
@@ -127,14 +127,7 @@ impl Editor {
                     Action::Defaults,
                     defaults,
                     tr("Defaults", "Standard"),
-                    if defaults.is_some() {
-                        tr("Edit document settings", "Rediger dokumentinnstillinger")
-                    } else {
-                        tr(
-                            "Insert or go to document defaults",
-                            "Sett inn eller gå til standardinnstillingene",
-                        )
-                    },
+                    tr("Edit document settings", "Rediger dokumentinnstillinger"),
                 ),
                 (
                     Action::Add,
@@ -145,76 +138,22 @@ impl Editor {
                         tr("Box", "Boks")
                     },
                     if current_box.is_some() {
-                        if layers.is_some() {
-                            tr(
-                                "Edit this layer or add another",
-                                "Rediger laget eller legg til et nytt",
-                            )
-                        } else {
-                            tr(
-                                "Edit this box or add a neighbor",
-                                "Rediger boksen eller legg til en naboboks",
-                            )
-                        }
+                        tr(
+                            "Edit this box or add a neighbor",
+                            "Rediger boksen eller legg til en ny",
+                        )
                     } else {
                         tr("Insert a text box", "Sett inn en tekstboks")
                     },
                 ),
                 (
-                    Action::Row,
-                    row,
-                    if row.is_some() {
-                        tr("Edit Row", "Endre rad")
-                    } else {
-                        tr("Row", "Rad")
-                    },
-                    if row.is_some() {
-                        tr(
-                            "Edit the whole row or add a box",
-                            "Rediger hele raden eller legg til en boks",
-                        )
-                    } else {
-                        tr(
-                            "Insert a row of three boxes",
-                            "Sett inn en rad med tre bokser",
-                        )
-                    },
-                ),
-                (
-                    Action::Layers,
-                    layers,
-                    if layers.is_some() {
-                        tr("Edit Layers", "Endre lag")
-                    } else {
-                        tr("Layers", "Lag")
-                    },
-                    if layers.is_some() {
-                        tr(
-                            "Add a layer or edit the whole group",
-                            "Legg til et lag eller rediger hele gruppen",
-                        )
-                    } else {
-                        tr(
-                            "Insert a group of overlapping boxes",
-                            "Sett inn en gruppe overlappende bokser",
-                        )
-                    },
-                ),
-                (
-                    Action::Columns,
-                    current_box,
-                    tr("Columns", "Spalter"),
-                    if current_box.is_some() {
-                        tr(
-                            "Set text columns and spacing in this box",
-                            "Velg spalter og avstand i boksen",
-                        )
-                    } else {
-                        tr(
-                            "Insert a text box with two columns",
-                            "Sett inn tekst over to spalter",
-                        )
-                    },
+                    Action::Shape,
+                    None,
+                    tr("Shape", "Figur"),
+                    tr(
+                        "Insert a shape with an optional label",
+                        "Sett inn en figur med valgfri tekst",
+                    ),
                 ),
                 (
                     Action::Image,
@@ -246,6 +185,59 @@ impl Editor {
                     },
                 ),
                 (
+                    Action::Row,
+                    row,
+                    if row.is_some() {
+                        tr("Edit Row", "Endre rad")
+                    } else {
+                        tr("Row", "Rad")
+                    },
+                    tr(
+                        "Place independent boxes side by side",
+                        "Plasser selvstendige bokser ved siden av hverandre",
+                    ),
+                ),
+                (
+                    Action::Layers,
+                    layers,
+                    if layers.is_some() {
+                        tr("Edit Layers", "Endre lag")
+                    } else {
+                        tr("Layers", "Lag")
+                    },
+                    tr(
+                        "Stack boxes back to front",
+                        "Plasser bokser oppå hverandre, bakerst først",
+                    ),
+                ),
+                (
+                    Action::Columns,
+                    current_box,
+                    tr("Columns", "Spalter"),
+                    tr(
+                        "Flow one text through multiple columns",
+                        "La én tekst flyte gjennom flere spalter",
+                    ),
+                ),
+                (
+                    Action::Geometry,
+                    current_box,
+                    tr("Size & Position", "Mål og plass"),
+                    tr(
+                        "Set box size, position and spacing",
+                        "Velg størrelse, plassering og avstand for boksen",
+                    ),
+                ),
+                (
+                    Action::Appearance,
+                    current_box,
+                    tr("Appearance", "Utseende"),
+                    tr(
+                        "Change shape, fill, corners and border",
+                        "Endre figur, fyll, hjørner og kantlinje",
+                    ),
+                ),
+                (
                     Action::Typography,
                     None,
                     tr("Type", "Skrift"),
@@ -257,7 +249,7 @@ impl Editor {
             ];
             let size = ark_desktop::sidebar::rail_buttons(ui, tools.len());
             for (action, target, title, hint) in tools {
-                if matches!(action, Action::Add | Action::Image | Action::Typography) {
+                if matches!(action, Action::Add | Action::Row | Action::Geometry) {
                     ark_desktop::sidebar::group(ui);
                 }
                 let button = egui::Button::new("").frame(false).min_size(size);
@@ -290,6 +282,9 @@ impl Editor {
                 let icon = match action {
                     Action::Defaults => Icon::Defaults,
                     Action::Add => Icon::TextBox,
+                    Action::Shape => Icon::Shapes,
+                    Action::Geometry => Icon::Geometry,
+                    Action::Appearance => Icon::Paint,
                     Action::Row => Icon::Row,
                     Action::Layers => Icon::Layers,
                     Action::Columns => Icon::Columns,
@@ -358,7 +353,10 @@ fn tool_menu(
     group: Option<source::Kind>,
 ) -> Option<Command> {
     use actions::Edit;
-    if matches!(action, Action::Add | Action::Divider) {
+    if matches!(
+        action,
+        Action::Add | Action::Divider | Action::Geometry | Action::Appearance
+    ) {
         if action == Action::Add
             && ui
                 .button(tr("Choose or replace image…", "Velg eller bytt bilde…"))
@@ -514,7 +512,10 @@ fn tool_menu(
                 "space",
                 &gaps,
             );
-            if ui.button(tr("Shared values", "Delte verdier")).clicked() {
+            if ui
+                .button(tr("Shared values", "Stiler og verdier"))
+                .clicked()
+            {
                 chosen = Some(Command::Perform(Action::Values));
             }
         }

@@ -27,7 +27,7 @@ The shortcuts below use macOS names. On Windows use Ctrl in place of Command.
    [one-page tour](examples/Tour.layout).
 2. Click **Dawn walk** in Preview. In the editor, change the heading to
    **Sunrise on the ridge**. The title wraps and the date moves down.
-   Open **Values** and click the swatch beside `$accent`. Choose **blue**
+   Open **Styles** and click the swatch beside `$accent`. Choose **blue**
    to change the mountain and footer together. Press Command-Z to undo.
 3. Choose **File → Save As…** to keep an editable `.layout` file.
    **File → Export PDF…** (Command-E) creates a separate PDF. Click a
@@ -37,7 +37,7 @@ Use **File → New** for a blank page or **File → New from Template** for
 [Corporate](templates/Corporate.layout), [Editorial](templates/Editorial.layout)
 or [Minimal](templates/Minimal.layout).
 
-Open **Values** (Command-5) to create and edit reusable colors, sizes,
+Open **Styles** (Command-5) to create and edit reusable colors, sizes,
 fonts and box styles. Select a box and choose **Use** for one value or
 **Apply** for a style. **Share…** links repeated settings on existing pages. See [Shared values](SYNTAX.md#shared-values).
 
@@ -47,7 +47,9 @@ styles, rows, layers, columns and images. Both are in the **Help** menu.
 
 ## Choose a layout
 
-Choose **Box**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Outline to edit it. Use **Image** to check the crop. **Defaults** opens the page settings for this design.
+Choose **Box**, **Shape**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Navigator to edit it. Use **Image** to check the crop. **Defaults** opens a window for this design. **Apply** updates the source in one undo step.
+
+Use **Size & Position** for dimensions and distances from the page edges. **Appearance** changes the outline, fill and corner radius. **Navigator** can show a tree or just one kind of item, in source order or alphabetically.
 
 Use a **Row** for neighbouring boxes with independent content. Use columns inside one box when text should continue down the next column. Use **Layers** to overlap items in source order. Start with automatic sizes and set a fixed height only when the content has a fixed space. Click a box in Preview to find it in the source.
 

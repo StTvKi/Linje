@@ -163,7 +163,7 @@ One story flows from the left column into the right. Add another paragraph to se
 
 ## Shared values
 
-Define a value on an indented line in Defaults. Use its name as the entire value of a property. In Values (Command-5), choose **+ New value** to create a definition and **Use** to set a property. Linje Layout adds the $ prefix. Click the value to edit or rename it across the document.
+Define a value on an indented line in Defaults. Use its name as the entire value of a property. In Styles (Command-5), choose **+ New value** to create a definition and **Use** to set a property. Linje Layout adds the $ prefix. Click the value to edit or rename it across the document.
 
 ```folio
 Defaults
@@ -201,7 +201,7 @@ Use shared values for any property allowed in Style, plus margin, space, gap, co
 
 ## Named styles
 
-Select a box and choose **+ New style** in Values to reuse its local appearance settings. Choose **Apply** to use a style on another box.
+Select a box and choose **+ New style** in Styles to reuse its local appearance settings. Choose **Apply** to use a style on another box.
 
 Define styles before the first story or group. Start the name with a capital letter and use letters, digits or hyphens. Apply one style after Box. Settings apply in order from Defaults to Row or Layers to Style to Box.
 
