@@ -53,6 +53,9 @@ pub struct Changes {
     pub valid_from: Option<String>,
     pub style: Option<DocumentStyle>,
     pub measures: Option<PageLayout>,
+    // None leaves this chapter alone. Inherit removes only that local measurement.
+    #[serde(default)]
+    pub measure_edits: [Option<Setting<f64>>; 7],
     pub paper: Option<PaperSize>,
     pub name: Option<String>,
     pub number: Option<String>,
@@ -288,6 +291,27 @@ impl Changes {
         Ok(())
     }
 
+    pub fn apply_measure_edits(&self, m: &mut PageLayout) {
+        for (slot, edit) in [
+            &mut m.top,
+            &mut m.bottom,
+            &mut m.left,
+            &mut m.right,
+            &mut m.body_size,
+            &mut m.leading_percent,
+            &mut m.paragraph_gap,
+        ]
+        .into_iter()
+        .zip(self.measure_edits)
+        {
+            match edit {
+                Some(Setting::Inherit) => *slot = None,
+                Some(Setting::Value(v)) => *slot = Some(v),
+                None => {}
+            }
+        }
+    }
+
     pub fn layout(
         &self,
         settings: &mut Settings,
@@ -306,7 +330,12 @@ impl Changes {
             ));
             settings.document_style = Some(style)
         }
-        if let Some(measures) = &self.measures {
+        if self.measures.is_some() || self.measure_edits.iter().any(Option::is_some) {
+            let mut measures = self
+                .measures
+                .clone()
+                .unwrap_or_else(|| settings.layout.clone());
+            self.apply_measure_edits(&mut measures);
             let layout = PageLayout {
                 paper: settings.layout.paper,
                 landscape: settings.layout.landscape,
@@ -317,7 +346,7 @@ impl Changes {
                 fine_tuning_strength: settings.layout.fine_tuning_strength,
                 body_tracking: settings.layout.body_tracking,
                 heading_tracking: settings.layout.heading_tracking,
-                ..measures.clone()
+                ..measures
             };
             if settings.layout != layout {
                 details.push(
@@ -627,5 +656,27 @@ impl Receipt {
             Ok(())
         })?;
         Ok(())
+    }
+}
+
+#[test]
+fn partial_dimensions_keep_each_chapters_other_overrides() {
+    let mut c = Changes::default();
+    c.measure_edits[0] = Some(Setting::Value(60.));
+    c.measure_edits[2] = Some(Setting::Inherit);
+    for (bottom, gap) in [(None, Some(0.)), (Some(73.), Some(8.))] {
+        let mut before = PageLayout {
+            left: Some(51.),
+            bottom,
+            paragraph_gap: gap,
+            disable_fine_tuning: true,
+            heading_tracking: 7,
+            ..Default::default()
+        };
+        let mut expected = before.clone();
+        expected.top = Some(60.);
+        expected.left = None;
+        c.apply_measure_edits(&mut before);
+        assert_eq!(before, expected);
     }
 }

@@ -74,6 +74,9 @@ impl ReviewPages {
                 ui.colored_label(chrome::color("error", ui.visuals().dark_mode), message);
             }
             Ok(preview) => {
+                if let Some((_, summary)) = &preview.pagination_source {
+                    ui.label(summary);
+                }
                 let added = preview.generated_titles.len();
                 if added > 0 {
                     ui.collapsing(

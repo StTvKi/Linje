@@ -230,6 +230,12 @@ fn export_options(
             options.combined.then_some(first),
         );
     }
+    let display = if options.combined {
+        std::slice::from_ref(&first)
+    } else {
+        entries
+    };
+    options::filename_preview(ui, &mut options.pattern, display, extension, day, *beside);
 }
 
 impl Studio {
@@ -551,6 +557,12 @@ impl Studio {
             .map(|&i| &self.library.entries[i])
             .find(|e| e.fields.can_publish(e.changed, *drafts));
         options::filename(ui, pattern, first, "pdf", &self.day, false);
+        let included = indices
+            .iter()
+            .map(|&i| &self.library.entries[i])
+            .filter(|e| e.fields.can_publish(e.changed, *drafts))
+            .collect::<Vec<_>>();
+        options::filename_preview(ui, pattern, &included, "pdf", &self.day, false);
         if indices
             .iter()
             .any(|&i| self.library.entries[i].fields.managed())

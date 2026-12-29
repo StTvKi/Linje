@@ -242,6 +242,7 @@ impl Changes {
             self.follow_layout
                 || self.style.is_some()
                 || self.measures.is_some()
+                || self.measure_edits.iter().any(Option::is_some)
                 || self.paper.is_some()
                 || self.landscape.is_some(),
             self.follow_layout
@@ -436,6 +437,7 @@ fn properties(
             {
                 c.style = None;
                 c.measures = None;
+                c.measure_edits = Default::default();
                 c.paper = None;
                 c.landscape = None;
                 c.numbered = None;
@@ -474,45 +476,50 @@ fn properties(
                     |e| (e.layout.landscape, layout_source(e, 2)),
                 );
                 options::spacing(ui, &mut c.measures, entries);
+                options::adjust_measures(ui, c, entries);
             }
             ui.separator();
-            chrome::section(
-                ui,
-                &options::title(tr("Document structure", "Dokumentstruktur"), edited[1]),
-            );
-            document_cover(ui, entries, c);
-            if !c.follow_layout {
-                let previous = c.contents;
-                checkbox(
-                    ui,
-                    entries,
-                    tr("Contents", "Innholdsfortegnelse"),
-                    &mut c.contents,
-                    |e| (e.front.contents, layout_source(e, 4)),
-                );
-                if c.contents
-                    .unwrap_or_else(|| entries.iter().any(|e| e.front.contents))
-                {
-                    choice(
+            egui::CollapsingHeader::new(options::title(
+                tr("Document structure", "Dokumentstruktur"),
+                edited[1],
+            ))
+            .id_salt("document-structure")
+            .default_open(true)
+            .show(ui, |ui| {
+                document_cover(ui, entries, c);
+                if !c.follow_layout {
+                    let previous = c.contents;
+                    checkbox(
                         ui,
                         entries,
-                        tr("Include through", "Ta med til og med"),
-                        &mut c.contents_depth,
-                        &ContentsDepth::ALL,
-                        ContentsDepth::label,
-                        |e| (e.front.contents_depth, layout_source(e, 5)),
+                        tr("Contents", "Innholdsfortegnelse"),
+                        &mut c.contents,
+                        |e| (e.front.contents, layout_source(e, 4)),
                     );
-                } else if c.contents != previous {
-                    c.contents_depth = None;
+                    if c.contents
+                        .unwrap_or_else(|| entries.iter().any(|e| e.front.contents))
+                    {
+                        choice(
+                            ui,
+                            entries,
+                            tr("Include through", "Ta med til og med"),
+                            &mut c.contents_depth,
+                            &ContentsDepth::ALL,
+                            ContentsDepth::label,
+                            |e| (e.front.contents_depth, layout_source(e, 5)),
+                        );
+                    } else if c.contents != previous {
+                        c.contents_depth = None;
+                    }
+                    checkbox(
+                        ui,
+                        entries,
+                        tr("Number headings", "Nummerer overskrifter"),
+                        &mut c.numbered,
+                        |e| (e.numbered, layout_source(e, 3)),
+                    );
                 }
-                checkbox(
-                    ui,
-                    entries,
-                    tr("Number headings", "Nummerer overskrifter"),
-                    &mut c.numbered,
-                    |e| (e.numbered, layout_source(e, 3)),
-                );
-            }
+            });
             ui.separator();
             for (header, label, section) in [
                 (true, tr("Header", "Topptekst"), Task::Header),
@@ -549,37 +556,41 @@ fn properties(
                     })
                     .unwrap_or(tr("Mixed", "Blandet"))
                 };
-                ui.horizontal(|ui| {
-                    chrome::section(ui, &options::title(label, value.is_some() || follow));
-                    if project.is_some() || value.is_some() {
-                        ui.label(RichText::new(origin).small().color(secondary_ink(ui)));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button(tr("Edit…", "Rediger…")).clicked() {
-                            more = Some(section);
+                egui::CollapsingHeader::new(options::title(label, value.is_some() || follow))
+                    .id_salt(("page-margin", header))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if project.is_some() || value.is_some() {
+                                ui.label(RichText::new(origin).small().color(secondary_ink(ui)));
+                            }
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.button(tr("Edit…", "Rediger…")).clicked() {
+                                    more = Some(section);
+                                }
+                            });
+                        });
+                        // Take linked values from the same resolved output as the page, including unapproved edits.
+                        if let Some(p) = preview {
+                            let m = &p.margins[usize::from(!header)];
+                            let summary = m
+                                .evaluate(
+                                    tr("Date", "Dato"),
+                                    tr("Page number", "Sidetall"),
+                                    tr("Page count", "Antall sider"),
+                                    tr("Filename", "Filnavn"),
+                                )
+                                .into_iter()
+                                .filter(|t| !t.is_empty())
+                                .collect::<Vec<_>>()
+                                .join("   ·   ");
+                            if summary.is_empty() {
+                                ui.weak(tr("Empty", "Tom"));
+                            } else {
+                                line(ui, &summary).on_hover_text(&summary);
+                            }
                         }
                     });
-                });
-                // Take linked values from the same resolved output as the page, including unapproved edits.
-                if let Some(p) = preview {
-                    let m = &p.margins[usize::from(!header)];
-                    let summary = m
-                        .evaluate(
-                            tr("Date", "Dato"),
-                            tr("Page number", "Sidetall"),
-                            tr("Page count", "Antall sider"),
-                            tr("Filename", "Filnavn"),
-                        )
-                        .into_iter()
-                        .filter(|t| !t.is_empty())
-                        .collect::<Vec<_>>()
-                        .join("   ·   ");
-                    if summary.is_empty() {
-                        ui.weak(tr("Empty", "Tom"));
-                    } else {
-                        line(ui, &summary).on_hover_text(&summary);
-                    }
-                }
             }
         },
     );
@@ -888,18 +899,15 @@ impl Studio {
             _ => self.scope_caption(),
         };
         chrome::section(ui, tr("Properties", "Egenskaper"));
-        line(ui, RichText::new(&caption).color(secondary_ink(ui))).on_hover_ui(|ui| {
-            ui.strong(&caption);
-            for e in entries.iter().take(12) {
-                ui.label(e.source.relative.display().to_string());
-            }
-            if n > 12 {
-                ui.weak(crate::locale::tr_format!(
-                    "… and {} more",
-                    "… og {} til",
-                    n - 12
-                ));
-            }
+        ui.menu_button(RichText::new(&caption).color(secondary_ink(ui)), |ui| {
+            ui.set_max_width(370.);
+            egui::ScrollArea::vertical()
+                .max_height(245.)
+                .show(ui, |ui| {
+                    for entry in &entries {
+                        ui.label(entry.source.relative.display().to_string());
+                    }
+                });
         });
         if n > 1 && !pending {
             if temporary || self.group_active() || scope == batch::Scope::Visible {

@@ -225,7 +225,14 @@ fn choices(root: &Path) -> Vec<String> {
     paths.sort();
     paths
 }
-pub fn controls(ui: &mut egui::Ui, root: &Path, items: &mut Vec<Insert>, library: &Library) {
+fn controls(
+    ui: &mut egui::Ui,
+    root: &Path,
+    items: &mut Vec<Insert>,
+    library: &Library,
+    order: &[usize],
+    review: &mut Option<usize>,
+) {
     egui::CollapsingHeader::new(format!(
         "{} ({})",
         tr("Insert pages", "Sett inn sider"),
@@ -278,17 +285,21 @@ pub fn controls(ui: &mut egui::Ui, root: &Path, items: &mut Vec<Insert>, library
         }
         let mut remove = None;
         let mut swap = None;
-        let anchors: Vec<_> = library
-            .entries
+        let anchors: Vec<_> = order
             .iter()
+            .map(|&i| &library.entries[i])
             .map(|e| e.source.relative.to_string_lossy().replace('\\', "/"))
             .collect();
+        let count = items.len();
         for (i, item) in items.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(&item.path);
                     if i > 0 && ui.button("↑").clicked() {
                         swap = Some(i);
+                    }
+                    if i + 1 < count && ui.button("↓").clicked() {
+                        swap = Some(i + 1);
                     }
                     if ui.button(tr("Remove", "Fjern")).clicked() {
                         remove = Some(i);
@@ -307,6 +318,16 @@ pub fn controls(ui: &mut egui::Ui, root: &Path, items: &mut Vec<Insert>, library
                             ui.selectable_value(&mut item.before, a.clone(), a);
                         }
                     });
+                egui::ComboBox::from_id_salt("after")
+                    .selected_text(tr("After chapter…", "Etter kapittel…"))
+                    .show_ui(ui, |ui| {
+                        for (pos, a) in anchors.iter().enumerate() {
+                            if ui.button(a).clicked() {
+                                item.before = anchors.get(pos + 1).cloned().unwrap_or_default();
+                                ui.close();
+                            }
+                        }
+                    });
                 ui.add(
                     egui::TextEdit::singleline(&mut item.title)
                         .hint_text(tr("Optional chapter title", "Valgfri kapitteltittel")),
@@ -318,16 +339,10 @@ pub fn controls(ui: &mut egui::Ui, root: &Path, items: &mut Vec<Insert>, library
                     );
                 }
                 if ui
-                    .small_button(tr("Review latest file", "Bruk nyeste fil"))
+                    .button(tr("Preview latest file", "Vis nyeste fil"))
                     .clicked()
                 {
-                    match item.digest(root) {
-                        Ok(d) => {
-                            item.sha256 = d;
-                            error.clear();
-                        }
-                        Err(e) => error = e.to_string(),
-                    }
+                    *review = Some(i);
                 }
                 ui.separator();
             });
@@ -386,4 +401,222 @@ pub fn verify(sources: &[crate::library::Source]) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+struct Sample {
+    item: Insert,
+    digest: String,
+    pages: Vec<egui::TextureHandle>,
+    count: usize,
+}
+
+pub(crate) struct Organizer {
+    original: Vec<Insert>,
+    sample: Option<Sample>,
+    error: String,
+}
+
+impl Organizer {
+    pub fn new(project: &Project) -> Self {
+        Self {
+            original: project.rules.inserts.clone(),
+            sample: None,
+            error: String::new(),
+        }
+    }
+    // Use the book's real insert path, isolated from the reviewed project.
+    fn preview(
+        ctx: &egui::Context,
+        project: &Project,
+        index: usize,
+        date: &str,
+    ) -> io::Result<Sample> {
+        let item = project
+            .rules
+            .inserts
+            .get(index)
+            .ok_or_else(|| Error::other(tr("Select a file.", "Velg en fil.")))?
+            .clone();
+        let root = project.path.parent().unwrap();
+        let digest = item.digest(root)?;
+        let mut preview = project.clone();
+        preview.rules.inserts = vec![Insert {
+            sha256: digest.clone(),
+            before: String::new(),
+            ..item.clone()
+        }];
+        let mut doc = Document::from_markdown("");
+        if let Some(layout) = &project.rules.measures {
+            doc.settings.layout = layout.clone();
+        }
+        if let Some(size) = project.rules.paper {
+            doc.settings.layout.paper = size;
+        }
+        if let Some(direction) = project.rules.landscape {
+            doc.settings.layout.landscape = direction;
+        }
+        doc.settings.document_style = project.rules.style;
+        let mut batch = Batch {
+            layout: doc.settings.layout.clone(),
+            ..Default::default()
+        };
+        let mut blocks = vec![];
+        let mut chapters = vec![];
+        batch.append(&preview, None, &doc, &mut blocks, &mut chapters, &mut 0)?;
+        let mut paper = ark_desktop::paper::Paper::compose_with_chapters(
+            &doc, &blocks, date, None, None, &chapters,
+        );
+        paper.install_sheets(batch.sheets)?;
+        let count = paper.page_count();
+        let pages = (0..count.min(8))
+            .map(|n| {
+                ctx.load_texture(
+                    "insert-page",
+                    paper.preview(n, false, 300),
+                    Default::default(),
+                )
+            })
+            .collect();
+        Ok(Sample {
+            item,
+            digest,
+            pages,
+            count,
+        })
+    }
+
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        project: &mut Project,
+        library: &Library,
+        order: &[usize],
+        date: &str,
+    ) -> bool {
+        let mut review = None;
+        let root = project.path.parent().unwrap();
+        let mut latest = None;
+        let result = ark_desktop::dialog::show(
+            ctx,
+            ("insert-pages", tr("Insert pages", "Sett inn sider")),
+            [850., 610.],
+            |ui| {
+                ui.weak(tr("Check the placement and preview a linked file before using its latest version.","Kontroller plasseringen og se på en koblet fil før du bruker nyeste versjon."));
+            },
+            "book-inserts",
+            |ui| {
+                ui.columns(2, |columns| {
+                    controls(
+                        &mut columns[0],
+                        root,
+                        &mut project.rules.inserts,
+                        library,
+                        order,
+                        &mut review,
+                    );
+                    let ui = &mut columns[1];
+                    if let Some(sample) = &self.sample
+                        && let Some(i) =
+                            project.rules.inserts.iter().position(|a| a == &sample.item)
+                    {
+                        ui.strong(&sample.item.path);
+                        ui.label(ark_desktop::tr_format!(
+                            "Showing {} of {} pages",
+                            "Viser {} av {} sider",
+                            sample.pages.len(),
+                            sample.count
+                        ));
+                        if sample.digest != sample.item.sha256
+                            && ui
+                                .button(tr("Use latest file", "Bruk nyeste fil"))
+                                .clicked()
+                        {
+                            latest = Some(i);
+                        }
+                        for page in &sample.pages {
+                            let size = page.resolution_vec2();
+                            ui.image((page.id(), size * (ui.available_width() / size.x).min(1.)));
+                        }
+                    } else {
+                        ui.strong(tr("Reading order", "Leserekkefølge"));
+                        for &i in order {
+                            let path = &library.entries[i].source.relative;
+                            for item in project
+                                .rules
+                                .inserts
+                                .iter()
+                                .filter(|a| Path::new(&a.before) == path)
+                            {
+                                ui.label(format!("+ {}", item.path));
+                            }
+                            ui.label(path.display().to_string());
+                        }
+                        for item in project.rules.inserts.iter().filter(|a| a.before.is_empty()) {
+                            ui.label(format!("+ {}", item.path));
+                        }
+                    }
+                });
+                if !self.error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                }
+            },
+            |ui, ()| {
+                (
+                    ui.add(ark_desktop::chrome::primary(tr("Apply", "Bruk")))
+                        .clicked(),
+                    ui.button(tr("Cancel", "Avbryt")).clicked(),
+                )
+            },
+        );
+        if result.inner.1 || result.should_close() {
+            project.rules.inserts.clone_from(&self.original);
+            return true;
+        }
+        if let Some(i) = review {
+            self.sample = None;
+            self.error.clear();
+            match Self::preview(ctx, project, i, date) {
+                Ok(s) => self.sample = Some(s),
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+        if let Some(i) = latest
+            && let Some(sample) = &self.sample
+        {
+            let item = &mut project.rules.inserts[i];
+            if item.digest(root).is_ok_and(|v| v == sample.digest) {
+                item.sha256.clone_from(&sample.digest);
+                self.sample = None;
+                self.error.clear();
+            } else {
+                self.error = tr(
+                    "File changed. Preview it again.",
+                    "Filen er endret. Forhåndsvis den på nytt.",
+                )
+                .into();
+            }
+        }
+        result.inner.0
+    }
+}
+
+#[test]
+fn preview_insert_uses_current_bytes_without_replacing_the_reviewed_revision() {
+    let dir = std::env::temp_dir().join(format!("linje-insert-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("Prøve.solve");
+    std::fs::write(&path, "A = 2").unwrap();
+    let mut project = Project::open(&dir).unwrap();
+    let mut item = Insert {
+        path: "Prøve.solve".into(),
+        ..Default::default()
+    };
+    item.sha256 = item.digest(&dir).unwrap();
+    project.rules.inserts.push(item.clone());
+    std::fs::write(&path, "A = 7").unwrap();
+    let sample = Organizer::preview(&egui::Context::default(), &project, 0, "2026-12-29").unwrap();
+    assert_eq!(sample.pages.len(), 1);
+    assert_ne!(item.sha256, sample.digest);
+    assert!(project.rules.inserts[0].verify(&dir).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -19,6 +19,7 @@ use std::{
 };
 
 pub struct Preview {
+    pub pagination_source: Option<(PathBuf, String)>,
     pub margins: [ark_desktop::document::MarginFields; 2],
     pub combined_name: Option<String>,
     pub generated_titles: Vec<String>,
@@ -119,6 +120,7 @@ impl Preview {
         ark_desktop::export::margins(&paper, &mut issues);
         Ok(Self {
             margins: [doc.settings.header.clone(), doc.settings.footer.clone()],
+            pagination_source: None,
             combined_name: (!chapters.is_empty()).then(|| doc.title()),
             generated_titles: vec![],
             paper,
@@ -759,6 +761,16 @@ impl Export {
         book.path = Some(name.into());
         let mut preview = Preview::pages(&book, &blocks, date, issues, &first.images, &chapters)?;
         preview.paper.install_sheets(inserts.sheets)?;
+        let layout = &book.settings.layout;
+        let file = first.relative.display();
+        let heading = layout.heading1_break.label();
+        let fill = layout.pagination_balance.clamp(-2, 2);
+        let tuning = layout.fine_tuning_step();
+        let summary = tr_format!(
+            "Pagination from {file} · Heading 1: {heading} · Page fill {fill:+} · Fine-tuning {tuning:+}",
+            "Paginering fra {file} · Overskrift 1: {heading} · Sidefylling {fill:+} · Finjustering {tuning:+}"
+        );
+        preview.pagination_source = Some((first.path.clone(), summary));
         preview.generated_titles = generated_titles;
         Ok(preview)
     }

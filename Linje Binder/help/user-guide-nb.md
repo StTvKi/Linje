@@ -8,6 +8,12 @@ Nye dokumenter og tomme prosjekter starter med **Contemporary**, med blekkblå k
 
 Marker tekst i et felt og bruk ⌘C for å kopiere eller ⌘X for å klippe ut. Lim inn med ⌘V, også i andre programmer. Velg **Rediger i Linje Writer** for å endre selve kapittelteksten.
 
+## Kontroller endringer før lagring
+
+I Egenskaper kan du åpne dokumentstruktur, topptekst og bunntekst hver for seg. Velg **Juster enkeltverdier** for å endre for eksempel venstre marg i flere kapitler. Hvert kapittel beholder de øvrige målene. Bruk **Fra stil** for å fjerne en lokal verdi. **Bruk** i et verktøy oppdaterer utkastet. **Avbryt** går tilbake til de tidligere valgene. Se gjennom endringene før du skriver til kapitlene.
+
+Velg **Sett inn sider…** og **Vis nyeste fil** for å kontrollere innhold og plassering. Se de første åtte sidene og velg **Bruk nyeste fil** ved en endret kobling. Kontroller hele boka før eksport. I bokvisningen kan du åpne kapitlet som styrer pagineringen i Writer. I eksportvinduet kan du bygge navn og kontrollere manglende felt og like filnavn.
+
 ## Kontroller en bok før publisering
 
 1. Kontroller dokumentlisten i **Prosjektinnstillinger**. Filtre endrer hva du ser. En fast dokumentliste bestemmer hvilke filer som hører til prosjektet.

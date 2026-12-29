@@ -9,6 +9,7 @@ pub struct ProjectEditor {
     margins: [options::MarginEditor; 2],
     first: Option<usize>,
     book: Option<Box<ReviewPages>>,
+    pub(crate) organizer: Option<crate::inserts::Organizer>,
     pub(super) error: String,
     pub plan: Option<SavePlan>,
 }
@@ -342,7 +343,7 @@ impl SavePlan {
 
 impl ProjectEditor {
     pub fn previewing(&self) -> bool {
-        self.book.is_some()
+        self.book.is_some() || self.organizer.is_some()
     }
     pub fn reset_margin_editors(&mut self) {
         self.margins = Default::default();
@@ -356,6 +357,7 @@ impl ProjectEditor {
             margins: Default::default(),
             first: None,
             book: None,
+            organizer: None,
             plan: None,
             error: String::new(),
         }
@@ -492,6 +494,13 @@ impl ProjectEditor {
     }
 
     pub(super) fn show(&mut self, ctx: &Context, studio: &mut Studio) -> (bool, bool) {
+        if let Some(mut organizer) = self.organizer.take() {
+            let order = studio.reading_indices();
+            if !organizer.show(ctx, &mut self.data, &studio.library, &order, &studio.date) {
+                self.organizer = Some(organizer);
+            }
+            return (false, false);
+        }
         let active = self.tab;
         let mut tab = active;
         let summary = self.plan.is_some();
@@ -579,6 +588,7 @@ impl ProjectEditor {
                         let first = self.first.and_then(|i| entries.get(i));
                         tab.navigate(ui, |ui| {
                             ui.push_id(active, |ui| {
+                                if active==options::ProjectTab::Book && ui.button(tr("Insert pages…","Sett inn sider…")).clicked(){self.organizer=Some(crate::inserts::Organizer::new(&self.data));}
                                 active.show(
                                     ui,
                                     &mut self.data,

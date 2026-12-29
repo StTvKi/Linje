@@ -450,7 +450,9 @@ impl Changes {
             }
         }
         for (i, chosen) in [
-            self.style.is_some() || self.measures.is_some(),
+            self.style.is_some()
+                || self.measures.is_some()
+                || self.measure_edits.iter().any(Option::is_some),
             self.paper.is_some(),
             self.landscape.is_some(),
             self.numbered.is_some(),

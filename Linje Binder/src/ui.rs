@@ -821,7 +821,20 @@ impl Studio {
         if self.warnings.open {
             let preview = self.book_preview.as_ref().or(self.preview.as_ref());
             let pending = preview.is_none() && self.current.is_some();
-            let rows = preview_warnings(preview, book).collect::<Vec<_>>();
+            let rows = preview_warnings(preview, book)
+                .map(|mut row| {
+                    let index = if book {
+                        self.library.entries.iter().position(|e| {
+                            row.message
+                                .starts_with(&format!("{} · ", e.source.relative.display()))
+                        })
+                    } else {
+                        self.current
+                    };
+                    row.line = index;
+                    row
+                })
+                .collect::<Vec<_>>();
             let title = if book {
                 tr("Book", "Bok").into()
             } else {
@@ -831,13 +844,21 @@ impl Studio {
                     .map(|s| s.to_string_lossy())
                     .unwrap_or_else(|| tr("Preview", "Forhåndsvisning").into())
             };
-            if let Some(diagnostics::Action::Save(report)) = self.warnings.show(
+            let action = self.warnings.show(
                 root,
                 Kind::Preview,
                 (self.current, book),
                 &title,
                 (!pending).then_some(&rows),
-            ) {
+            );
+            if let Some(diagnostics::Action::Jump(i)) = action
+                && let Some(target) = rows
+                    .get(i)
+                    .and_then(|r| r.line)
+                    .and_then(|j| self.library.entries.get(j))
+            {
+                self.edit_path(target.source.path.clone());
+            } else if let Some(diagnostics::Action::Save(report)) = action {
                 self.warnings.save(
                     ctx,
                     Kind::Preview,
@@ -922,11 +943,20 @@ impl Studio {
                                 self.refresh_book();
                             }
                         });
-                        if self.book_preview.is_some() {
-                            ui.weak(tr(
-                                "Saved chapters in reading order",
-                                "Lagrede kapitler i leserekkefølge",
-                            ));
+                        if let Some(Ok(book)) = &self.book_preview
+                            && let Some((path, summary)) = &book.pagination_source
+                        {
+                            let file = path.clone();
+                            if ui
+                                .add(egui::Button::new(summary).small().truncate())
+                                .on_hover_text(format!(
+                                    "{summary}\n{}",
+                                    tr("Open in Linje Writer", "Åpne i Linje Writer")
+                                ))
+                                .clicked()
+                            {
+                                self.edit_path(file);
+                            }
                         }
                     });
                 }
@@ -1038,6 +1068,7 @@ impl Studio {
         self.edit_project(None);
         if let Some(Panel::Project(editor)) = &mut self.panel {
             editor.tab = options::ProjectTab::Book;
+            editor.organizer = Some(crate::inserts::Organizer::new(&editor.data));
         }
     }
     pub(crate) fn edit_project(&mut self, category_action: Option<categories::Action>) {

@@ -250,6 +250,7 @@ impl ProjectTab {
                         },
                     );
                 });
+                sections.allow_multiple();
                 sections.section(
                     ui,
                     1,
@@ -262,7 +263,9 @@ impl ProjectTab {
                 );
             }
             Self::Book => {
-                crate::inserts::controls(ui, data.path.parent().unwrap(), &mut r.inserts, library);
+                for item in &r.inserts {
+                    ui.label(&item.path);
+                }
                 chrome::section(ui, tr("Combined PDF", "Samlet PDF"));
                 ui.weak(if r.publication.is_some() {
                     tr(

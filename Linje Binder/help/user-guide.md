@@ -8,6 +8,12 @@ New documents and empty projects start in **Contemporary**, with ink-blue chapte
 
 In a text field, select text and press ⌘C to copy or ⌘X to cut. Press ⌘V to paste, including in another app. To change the chapter text itself, choose **Edit in Linje Writer**.
 
+## Review changes before saving
+
+In Properties, expand document structure, header and footer independently. Choose **Adjust individual values** to change just the left margin across chapters. Each chapter keeps its other measurements. Choose **Style default** to clear a local measurement. **Apply** updates the draft. **Cancel** returns to your previous choices. Review changes before writing to chapters.
+
+Choose **Insert pages…** and **Preview latest file** to check placement and the first eight pages. Choose **Use latest file** to accept a changed link. Review the full book before exporting. In Book, click the pagination summary to open the controlling chapter in Writer. In Export, build names and check for missing fields and duplicates.
+
 ## Create and find projects
 
 1. Choose **New Project…** (⌘N), enter a project name and choose the parent folder. Keep **Fixed document list** to track missing chapters after reopening, or choose **Follow folder** to include new files on refresh. Choose **Create Project**. Binder creates the named folder and saves **.linje-binder.md** immediately.

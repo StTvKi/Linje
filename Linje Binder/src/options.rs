@@ -620,6 +620,78 @@ pub fn layout(
     }
 }
 
+pub fn filename_preview(
+    ui: &mut Ui,
+    pattern: &mut String,
+    entries: &[&Entry],
+    ext: &str,
+    day: &str,
+    beside: bool,
+) {
+    let n = entries.len();
+    ui.collapsing(
+        tr_format!(
+            "Build names & check files · {n}",
+            "Bygg filnavn og sjekk filer · {n}"
+        ),
+        |ui| {
+            let date = crate::locale::dates().filename(day);
+            ui.horizontal_wrapped(|ui| {
+                for (title, field) in [
+                    (tr("Number", "Nummer"), "{document_number}"),
+                    (tr("Title", "Tittel"), "{title}"),
+                    (tr("Date", "Dato"), date.as_str()),
+                    (tr("Filename", "Filnavn"), "{filename}"),
+                    (" – ", " - "),
+                    ("_", "_"),
+                    (tr("Space", "Mellomrom"), " "),
+                ] {
+                    if ui.button(title).clicked() {
+                        pattern.push_str(field);
+                    }
+                }
+                if ui.button(tr("Clear", "Tøm")).clicked() {
+                    pattern.clear();
+                }
+            });
+            let mut seen = std::collections::HashSet::new();
+            egui::ScrollArea::vertical()
+                .max_height(140.)
+                .show(ui, |ui| {
+                    for e in entries {
+                        let path = &e.source.path;
+                        let src = e.source.relative.display();
+                        match template::filename(pattern, path, &e.fields, ext) {
+                            Ok(name) => {
+                                let key = (
+                                    if beside { path.parent() } else { None },
+                                    name.to_lowercase(),
+                                );
+                                if !seen.insert(key) {
+                                    ui.colored_label(
+                                        ui.visuals().error_fg_color,
+                                        tr_format!(
+                                            "Duplicate · {src} → {name}",
+                                            "Duplikat · {src} → {name}"
+                                        ),
+                                    );
+                                } else {
+                                    ui.label(format!("{src} → {name}"));
+                                }
+                            }
+                            Err(err) => {
+                                ui.colored_label(
+                                    ui.visuals().error_fg_color,
+                                    format!("{src} · {err}"),
+                                );
+                            }
+                        }
+                    }
+                });
+        },
+    );
+}
+
 pub fn filename(
     ui: &mut Ui,
     pattern: &mut String,
@@ -1058,4 +1130,82 @@ pub fn spacing(ui: &mut Ui, measures: &mut Option<PageLayout>, entries: &[&Entry
             }
         });
     }
+}
+
+pub fn adjust_measures(ui: &mut Ui, c: &mut Changes, entries: &[&Entry]) {
+    use crate::update::Setting;
+    egui::CollapsingHeader::new(tr("Adjust individual values", "Juster enkeltverdier")).show(
+        ui,
+        |ui| {
+            let defaults = ark_desktop::document::Settings {
+                document_style: c.style.or(Some(entries[0].style)),
+                ..Default::default()
+            }
+            .default_measures();
+            ui.weak(tr(
+                "Untouched fields keep their values in each file.",
+                "Urørte felt beholder verdiene i hver fil.",
+            ));
+            for (i, (name, range, suffix)) in [
+                (tr("Top", "Topp"), 24.0..=134.0, " pt"),
+                (tr("Bottom", "Bunn"), 24.0..=134.0, " pt"),
+                (tr("Left", "Venstre"), 24.0..=134.0, " pt"),
+                (tr("Right", "Høyre"), 24.0..=134.0, " pt"),
+                (tr("Body text", "Brødtekst"), 8.0..=28.0, " pt"),
+                (tr("Line spacing", "Linjeavstand"), 105.0..=220.0, " %"),
+                (
+                    tr("Paragraph spacing", "Avsnittsavstand"),
+                    0.0..=32.0,
+                    " pt",
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let previous = common(entries, |e| {
+                    let m = c.measures.as_ref().unwrap_or(&e.layout);
+                    [
+                        m.top,
+                        m.bottom,
+                        m.left,
+                        m.right,
+                        m.body_size,
+                        m.leading_percent,
+                        m.paragraph_gap,
+                    ][i]
+                });
+                ui.push_id(i, |ui| {
+                    let edit = &mut c.measure_edits[i];
+                    let mut value = match edit {
+                        Some(Setting::Value(n)) => Some(*n),
+                        Some(Setting::Inherit) => None,
+                        None => previous.flatten(),
+                    };
+                    if page_layout::layout_measure(ui, name, &mut value, defaults[i], range, suffix)
+                    {
+                        *edit = value.map(Setting::Value);
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if previous.is_none() && edit.is_none() {
+                            ui.weak(tr("Varies", "Varierer"));
+                        }
+                        if ui
+                            .selectable_label(
+                                matches!(edit, Some(Setting::Inherit)),
+                                tr("Style default", "Fra stil"),
+                            )
+                            .clicked()
+                        {
+                            *edit = Some(Setting::Inherit);
+                        }
+                        if edit.is_some()
+                            && ui.small_button(tr("Undo change", "Angre valg")).clicked()
+                        {
+                            *edit = None;
+                        }
+                    });
+                });
+            }
+        },
+    );
 }

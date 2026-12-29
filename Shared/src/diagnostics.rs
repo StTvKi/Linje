@@ -160,7 +160,17 @@ impl Panel {
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     if kind == Kind::Preview {
-                        ui.add(egui::Label::new(row.message).wrap());
+                        if row.line.is_some() {
+                            jump = ui
+                                .link(row.message)
+                                .on_hover_text(tr(
+                                    "Open chapter in Linje Writer",
+                                    "Åpne kapittel i Linje Writer",
+                                ))
+                                .clicked();
+                        } else {
+                            ui.add(egui::Label::new(row.message).wrap());
+                        }
                         return;
                     }
                     let ink = chrome::color("error", ui.visuals().dark_mode);
