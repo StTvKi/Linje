@@ -768,6 +768,26 @@ fn editor_performance() {
     }
 }
 
+fn preview_clip_contains_sheet(clip: egui::Rect, sheet: egui::Rect, scale: f32) -> bool {
+    use egui::emath::GuiRounding;
+
+    // ScrollArea snaps its content origin to pixels but leaves its clip in
+    // points. Compare the pixel edges used by the renderer's scissor test.
+    clip.round_to_pixels(scale)
+        .contains_rect(sheet.round_to_pixels(scale))
+}
+
+#[test]
+fn preview_clip_detects_a_missing_pixel_at_fractional_scale() {
+    let clip = egui::Rect::from_min_max(egui::pos2(805., 89.), egui::pos2(1262., 669.));
+    let sheet = egui::Rect::from_min_max(egui::pos2(835., 88.8), egui::pos2(1233.8, 652.8));
+    // At 125%, 89 points and 88.8 points share the same pixel edge (111).
+    assert!(!clip.contains_rect(sheet));
+    assert!(preview_clip_contains_sheet(clip, sheet, 1.25));
+    let cropped = sheet.translate(egui::vec2(0., -1. / 1.25));
+    assert!(!preview_clip_contains_sheet(clip, cropped, 1.25));
+}
+
 #[test]
 fn writer_dividers_drag_restore_and_reset_without_editing_the_document() {
     for scale in [1., 1.25, 1.5, 2.] {
@@ -831,9 +851,10 @@ fn check_writer_dividers(scale: f32) {
                 .find(|s| s.shape.texture_id() != egui::TextureId::default())
                 .expect("visible PDF page");
             let sheet = page.shape.visual_bounding_rect();
+            let clip = page.clip_rect;
             assert!(
-                bounds.contains_rect(sheet) && page.clip_rect.contains_rect(sheet),
-                "page {sheet:?} clipped in {bounds:?} at {scale}x"
+                bounds.contains_rect(sheet) && preview_clip_contains_sheet(clip, sheet, scale),
+                "page {sheet:?}, panel {bounds:?}, clip {clip:?} at {scale}x"
             );
             assert!((sheet.center().x - bounds.center().x).abs() < 2.);
         }
