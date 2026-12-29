@@ -222,7 +222,7 @@ impl Editor {
                 (
                     Action::Geometry,
                     current_box,
-                    tr("Size & Position", "Mål og plass"),
+                    tr("Size & Position", "Mål og posisjon"),
                     tr(
                         "Set box size, position and spacing",
                         "Velg størrelse, plassering og avstand for boksen",

@@ -52,7 +52,8 @@ static NSMenu *menu(void) {
     for (NSArray *row in @[@[@"New", @"n"], @[@"Open…", @"o"], @[@"Save", @"s"], @[@"Open Example", @""],
         @[@"Export PDF…", @"e"], @[@"Close", @"w"], @[@"New from Template", @""], @[@"Save As…", @"S"],
         @[@"Syntax Cheat Sheet", @""], @[@"Linje Layout User Guide", @""], @[@"Typography…", @""],
-        @[@"Document Outline", @"3"], @[@"Document Errors", @"4"], @[@"Format Selection", @""]]) {
+        @[@"Navigator", @"3"], @[@"Document Errors", @"4"], @[@"Format Selection", @""],
+        @[@"Styles & Values", @"5"], @[@"Shape…", @""]]) {
         NSMenuItem *item = [bar addItemWithTitle:row[0] action:nil keyEquivalent:row[1]];
         item.keyEquivalentModifierMask = NSEventModifierFlagCommand |
             ([row[1] isEqual:@"S"] ? NSEventModifierFlagShift : 0);
@@ -73,6 +74,8 @@ int main(void) {
         [settings setContentSize:NSMakeSize(600, 460)];
         capture(settings, @"Shortcuts");
         assert(controller.bindings.count == bar.numberOfItems);
+        assert([controller.bindings[11].identifier isEqual:@"File/Document Outline"]);
+        assert([controller.bindings[14].identifier isEqual:@"File/Shared Values"]);
         FolioBinding *b = controller.bindings[3];
         NSButton *button = [NSButton new];
         button.tag = 3;
@@ -133,7 +136,7 @@ int main(void) {
         [controller recordEvent:key(@"T", NSEventModifierFlagCommand | NSEventModifierFlagShift)];
         assert([controller.bindings[0].current isEqual:@"⇧⌘T"]);
         [controller resetAll:nil];
-        controller.search.stringValue = @"outline";
+        controller.search.stringValue = @"navigator";
         [controller controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:controller.search]];
         assert(controller.filtered.count == 1);
         controller.search.stringValue = @"Test with no results";

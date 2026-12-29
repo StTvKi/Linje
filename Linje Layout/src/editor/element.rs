@@ -203,6 +203,11 @@ impl Draft {
             .and_then(|p| p.focus)
             .map(|(_, _, s)| s)
             .unwrap_or_default();
+        let measured = self
+            .preview
+            .as_ref()
+            .and_then(|p| p.focus)
+            .map(|(rect, _, _)| rect);
         let block = &mut self.parts[idx];
         let doc = a == Action::Defaults;
         let fields = if doc {
@@ -244,7 +249,6 @@ impl Draft {
                     options,
                 );
             };
-            let colors: [&str; 0] = [];
             let widths: &[&str] = if original.group.is_some() {
                 &["auto", "25%", "50%", "75%", "100%"]
             } else {
@@ -279,8 +283,8 @@ impl Draft {
                         field(ui, "body", tr("Body font", "Brødtekst"), &[]);
                         field(ui, "headings", tr("Heading font", "Overskriftsskrift"), &[]);
                         field(ui, "font", tr("Size (pt)", "Størrelse (pt)"), &[]);
-                        field(ui, "ink", tr("Text colour", "Tekstfarge"), &colors);
-                        field(ui, "fill", tr("Fill", "Fyllfarge"), &colors);
+                        field(ui, "ink", tr("Text colour", "Tekstfarge"), &[]);
+                        field(ui, "fill", tr("Fill", "Fyllfarge"), &[]);
                     }
                     _ => {
                         for (k, n) in [
@@ -311,7 +315,7 @@ impl Draft {
                     );
                     field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
                 }
-                changed |= controls::geometry(ui, block, original, true);
+                changed |= controls::geometry(ui, block, original, true, measured);
             } else if a == Action::Divider {
                 field(
                     ui,
@@ -335,7 +339,7 @@ impl Draft {
                     },
                     widths,
                 );
-                field(ui, "fill", tr("Colour", "Farge"), &colors);
+                field(ui, "fill", tr("Colour", "Farge"), &[]);
                 if !block.nested {
                     field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
                 }
@@ -364,7 +368,7 @@ impl Draft {
                 );
                 changed |= story(ui, &mut block.story);
             } else if self.tab == 1 {
-                changed |= controls::geometry(ui, block, original, false);
+                changed |= controls::geometry(ui, block, original, false, measured);
             } else {
                 changed |= controls::shapes(ui, block, resolved);
                 let rectangle = match block.get("shape") {
@@ -401,7 +405,7 @@ impl Draft {
                         options,
                     );
                 };
-                field(ui, "fill", tr("Fill", "Fyllfarge"), &colors);
+                field(ui, "fill", tr("Fill", "Fyllfarge"), &[]);
                 if rectangle {
                     field(
                         ui,
@@ -417,7 +421,7 @@ impl Draft {
                     actions::ROTATIONS,
                 );
                 field(ui, "opacity", tr("Opacity", "Dekkevne"), actions::OPACITIES);
-                field(ui, "border", tr("Border", "Kantlinje"), &colors);
+                field(ui, "border", tr("Border", "Kantlinje"), &[]);
                 field(
                     ui,
                     "border width",
@@ -430,7 +434,7 @@ impl Draft {
                     tr("Border style", "Kantlinjetype"),
                     actions::STROKES,
                 );
-                field(ui, "ink", tr("Text color", "Tekstfarge"), &colors);
+                field(ui, "ink", tr("Text color", "Tekstfarge"), &[]);
                 field(
                     ui,
                     "font",
@@ -754,4 +758,23 @@ fn styles_measurements_and_layer_anchors_preserve_other_properties() {
         Paper::layout(&result).blocks[0].frame.ink,
         source::values::swatch("teal")
     );
+}
+
+#[test]
+fn shape_picker_preserves_natural_proportions_until_height_is_set() {
+    let mut draft = Draft::new("", Action::Shape, None, 1).unwrap();
+    for &(token, shape) in source::SHAPES {
+        draft.parts[0].props.insert("shape".into(), token.into());
+        let output = render(&draft.seed, &draft.base, &draft.parts, draft.action).unwrap();
+        let paper = Paper::layout(&output);
+        assert!(paper.issues.is_empty(), "{token}");
+        let f = &paper.blocks[0].frame;
+        assert_eq!(shape, f.shape);
+        let r = f.shape_rect();
+        match shape {
+            source::Shape::Ellipse | source::Shape::Arrow => assert!(r.w > r.h * 1.4),
+            source::Shape::Circle => assert_eq!(r.w, r.h),
+            _ => {}
+        }
+    }
 }

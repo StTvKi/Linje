@@ -369,13 +369,13 @@ fn property_label(key: &str) -> String {
         "path" => tr("Path", "Bane").into(),
         "gradient" => tr("Gradient", "Fargeovergang").into(),
         "repeat" => tr("Repeat", "Gjentakelser").into(),
-        "shape" => tr("Shape", "Form").into(),
+        "shape" => tr("Shape", "Figur").into(),
         "rotation" => tr("Rotation", "Rotasjon").into(),
         "text rotation" => tr("Text rotation", "Tekstrotasjon").into(),
         "text direction" => tr("Text direction", "Tekstretning").into(),
-        "radius" => tr("Radius", "Radius").into(),
+        "radius" => tr("Corner radius (mm)", "Hjørneradius (mm)").into(),
         "align" => tr("Align", "Justering").into(),
-        "valign" => tr("Valign", "Loddrett justering").into(),
+        "valign" => tr("Vertical alignment", "Loddrett justering").into(),
         "width" => tr("Width", "Bredde").into(),
         "height" => tr("Height", "Høyde").into(),
         "margin" => tr("Margin", "Marg").into(),
@@ -585,11 +585,36 @@ impl Editor {
                 }
                 let summary = fields
                     .iter()
-                    .map(|(k, v)| format!("{k} {v}"))
+                    .map(|(k, v)| format!("{} {}", property_label(k), actions::choice(v)))
                     .collect::<Vec<_>>()
                     .join(" · ");
-                ui.add(Label::new(chrome::status_text(ui, &summary)).truncate())
-                    .on_hover_text(summary);
+                ui.horizontal(|ui| {
+                    for (key, value) in fields
+                        .iter()
+                        .filter(|(k, _)| matches!(k.as_str(), "fill" | "ink" | "accent" | "border"))
+                    {
+                        if let Ok(value) = catalog.values.resolve(value)
+                            && let Some([r, g, b]) = swatch(value)
+                        {
+                            let (rect, response) =
+                                ui.allocate_exact_size(vec2(14., 14.), egui::Sense::hover());
+                            ui.painter().rect(
+                                rect,
+                                3,
+                                Color32::from_rgb(r, g, b),
+                                (1., chrome::secondary_ink(ui)),
+                                StrokeKind::Inside,
+                            );
+                            response.on_hover_text(format!(
+                                "{} · {}",
+                                property_label(key),
+                                actions::choice(value)
+                            ));
+                        }
+                    }
+                    ui.add(Label::new(chrome::status_text(ui, &summary)).truncate())
+                        .on_hover_text(summary);
+                });
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(ready, Button::new(tr("Edit", "Rediger")))
@@ -694,17 +719,10 @@ impl Editor {
             ui.add_space(7.);
             ui.separator();
             ui.strong(tr("Repeated Settings", "Gjentatte innstillinger"));
-            note(
-                ui,
-                tr(
-                    "Share matching settings to edit them together.",
-                    "Del like innstillinger for å redigere dem samlet.",
-                ),
-            );
             for ((key, value), lines) in &catalog.repeats {
                 ui.horizontal(|ui| {
                     let label = format!("{} · {value} × {}", property_label(key), lines.len());
-                    let width = ui.available_width() - 62.;
+                    let width = (ui.available_width() - 78.).max(40.);
                     ui.allocate_ui(vec2(width, 24.), |ui| {
                         ui.set_min_width(width);
                         ui.add(Label::new(&label).truncate()).on_hover_text(&label);

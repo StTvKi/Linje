@@ -129,7 +129,7 @@ Linje Layout uses fonts available on your Mac. Restart Linje Layout after activa
 
 Choose **Shape** for a new figure. Select a rectangle, circle, ellipse, triangle, diamond, arrow or star. Add a caption under **Label**. To change a selected box, open **Appearance**. Corner radius rounds a rectangle in millimeters. Set it to 0 for square corners.
 
-**Size & Position** shows the selected frame on the page. Width and height are in millimeters. Inside a row or layer group you can also choose a percentage width. A fixed X or Y is measured from the left or top edge of the sheet. Leave the position empty for automatic flow. Inside a layer group, choose the anchor and adjust the horizontal and vertical offsets.
+**Size & Position** shows the selected frame on the page. Width and height are in millimeters. Inside a row or layer group you can also choose a percentage width. A fixed X or Y is measured from the left or top edge of the sheet. Choose **Set position** to start from the measured coordinates. **Automatic flow** clears both coordinates. Inside a layer group, choose the anchor and adjust the horizontal and vertical offsets.
 
 Use **Defaults** to preview document settings in a separate window. **Apply** updates the source in one undo step. **Cancel** leaves it alone. Keep labels short. Define a named style above the first story to reuse a look.
 

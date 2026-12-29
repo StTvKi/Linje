@@ -96,8 +96,11 @@ static void collect(NSMenu *menu, NSMutableArray<FolioBinding *> *list) {
             collect(item.submenu, list);
         } else if (!item.separatorItem && item.title.length) {
             FolioBinding *binding = [FolioBinding new];
-            // Preserve the pre-workspace shortcut identifier.
-            NSString *title = [item.title isEqual:@"Close Window"] ? @"Close" : item.title;
+            // Preferences use the original English command names, before localization.
+            NSDictionary *savedNames = @{@"Close Window": @"Close",
+                                         @"Navigator": @"Document Outline",
+                                         @"Styles & Values": @"Shared Values"};
+            NSString *title = savedNames[item.title] ?: item.title;
             binding.identifier = [NSString stringWithFormat:@"%@/%@", menu.title, title];
             binding.item = item;
             binding.key = item.keyEquivalent;

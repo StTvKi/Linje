@@ -202,9 +202,7 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
         Action::Divider => s.push_str(
             "Box\n  line style: solid\n  width: auto\n  fill: black\n  height: 0.5\n\nEnd Box\n",
         ),
-        Action::Shape => {
-            s.push_str("Box\n  shape: circle\n  width: 36\n  height: 36\n  fill: teal\n\nEnd Box\n")
-        }
+        Action::Shape => s.push_str("Box\n  shape: circle\n  width: 36\n  fill: teal\n\nEnd Box\n"),
         Action::Columns => s.push_str("Box\n  columns: 2\n\nEnd Box\n"),
         _ => s.push_str("Box\n\nEnd Box\n"),
     }

@@ -43,7 +43,7 @@ På Mac kan du åpne Tastatursnarveier under Redigering i innstillingene. Søk e
 
 Velg **Figur** for å sette inn et rektangel, en sirkel, en ellipse, en trekant, en rombe, en pil eller en stjerne. Legg til tekst under **Tekst**. Velg **Utseende** for å endre en boks. Hjørneradius angir avrundingen av et rektangel i millimeter. Bruk 0 for rette hjørner.
 
-**Mål og plass** viser rammen på siden. Bredde og høyde oppgis i millimeter. I rader og lag kan du også velge bredde i prosent. X måles fra venstre papirkant og Y fra toppen. La feltene stå tomme for automatisk flyt. I en laggruppe velger du festepunkt og forskyvning vannrett og loddrett.
+**Mål og posisjon** viser rammen på siden. Bredde og høyde oppgis i millimeter. I rader og lag kan du også velge bredde i prosent. X måles fra venstre papirkant og Y fra toppen. Velg **Angi posisjon** for å starte med de målte koordinatene. **Automatisk flyt** fjerner begge koordinatene. I en laggruppe velger du festepunkt og forskyvning vannrett og loddrett.
 
 **Standard** åpner et eget vindu med forhåndsvisning. **Bruk** endrer kilden i ett angretrinn. **Avbryt** lar kilden være i fred.
 

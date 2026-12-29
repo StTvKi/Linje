@@ -111,13 +111,27 @@ fn pair(ui: &mut Ui, val: &mut String, key: &str, labels: [&str; 2]) -> bool {
         *val = if left.is_empty() && right.is_empty() {
             String::new()
         } else {
+            if key == "offset" {
+                if left.is_empty() {
+                    left.push('0');
+                }
+                if right.is_empty() {
+                    right.push('0');
+                }
+            }
             format!("{left}, {right}")
         };
     }
     changed
 }
 
-pub(super) fn geometry(ui: &mut Ui, part: &mut Part, original: &Part, group_header: bool) -> bool {
+pub(super) fn geometry(
+    ui: &mut Ui,
+    part: &mut Part,
+    original: &Part,
+    group_header: bool,
+    measured: Option<source::Rect>,
+) -> bool {
     let mut changed = false;
     let mut field = |ui: &mut Ui, k: &str, name: &str, opts: &[&str]| {
         input(ui, k, name, part.props.entry(k.into()).or_default(), opts)
@@ -179,6 +193,39 @@ pub(super) fn geometry(ui: &mut Ui, part: &mut Part, original: &Part, group_head
         );
     } else if original.group.is_none() {
         ui.separator();
+        let fixed =
+            !part.get("at").is_empty() || !part.get("x").is_empty() || !part.get("y").is_empty();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(!fixed, tr("Automatic flow", "Automatisk flyt"))
+                .clicked()
+                && fixed
+            {
+                for key in ["x", "y", "at"] {
+                    part.props.entry(key.into()).or_default().clear();
+                }
+                changed = true;
+            }
+            if ui
+                .add_enabled(
+                    measured.is_some(),
+                    egui::Button::selectable(fixed, tr("Set position", "Angi posisjon")),
+                )
+                .clicked()
+                && !fixed
+                && let Some(r) = measured
+            {
+                let mm = |v: f64| (v / source::MM * 10000.).round() / 10000.;
+                let (x, y) = (mm(r.x), mm(r.y));
+                if original.get("at").is_empty() {
+                    part.props.insert("x".into(), x.to_string());
+                    part.props.insert("y".into(), y.to_string());
+                } else {
+                    part.props.insert("at".into(), format!("{x}, {y}"));
+                }
+                changed = true;
+            }
+        });
         let labels = [
             tr("From left (mm)", "Fra venstre (mm)"),
             tr("From top (mm)", "Fra toppen (mm)"),
@@ -206,17 +253,6 @@ pub(super) fn geometry(ui: &mut Ui, part: &mut Part, original: &Part, group_head
                 part.props.entry("space".into()).or_default(),
                 &[],
             );
-        } else if ui
-            .button(tr(
-                "Return to automatic flow",
-                "Tilbake til automatisk flyt",
-            ))
-            .clicked()
-        {
-            for key in ["x", "y", "at"] {
-                part.props.entry(key.into()).or_default().clear();
-            }
-            changed = true;
         }
     }
     changed
@@ -244,7 +280,8 @@ pub(super) fn shapes(ui: &mut Ui, part: &mut Part, resolved: source::Shape) -> b
         - ui.spacing().item_spacing.x;
     ui.horizontal_wrapped(|ui| {
         for &(token, shape) in source::SHAPES {
-            let name = actions::choice(token);
+            let mut name = actions::choice(token).to_owned();
+            name[..1].make_ascii_uppercase();
             let selected = if value.is_empty() || value.starts_with('$') {
                 shape == resolved
             } else {
@@ -281,11 +318,13 @@ pub(super) fn shapes(ui: &mut Ui, part: &mut Part, resolved: source::Shape) -> b
             p.text(
                 button.rect.center_bottom() - vec2(0., 4.),
                 egui::Align2::CENTER_BOTTOM,
-                name,
+                &name,
                 FontId::proportional(11.),
                 color,
             );
-            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            button.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::Button, true, selected, &name)
+            });
             if button.clicked() {
                 *value = token.into();
                 changed = true;

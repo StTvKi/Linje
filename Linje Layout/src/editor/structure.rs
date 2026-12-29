@@ -612,6 +612,33 @@ impl Navigator {
     }
 
     fn rows(&self, entries: &[Entry], lines: &[&str], paper: &Paper) -> Vec<(usize, String)> {
+        if self.filter == Filter::Headings {
+            let mut rows = Vec::new();
+            let mut current = None;
+            let mut starts = Vec::new();
+            for (i, e) in entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.kind == Markdown)
+            {
+                if current != Some(e.owner) {
+                    current = Some(e.owner);
+                    starts.clear();
+                    if let Some(markup) = paper.markup.get(&e.owner) {
+                        starts.extend(markup.headings().map(|(_, range)| range.start));
+                    }
+                }
+                let start = starts.partition_point(|&n| n < e.story_offset);
+                let len = lines[i].len().saturating_sub(e.prefix);
+                if starts.get(start).is_some_and(|&n| n < e.story_offset + len) {
+                    rows.push((i + 1, lines[i].trim().trim_matches('#').trim().to_owned()));
+                }
+            }
+            if self.alphabetical {
+                rows.sort_by_cached_key(|(_, name)| name.to_lowercase());
+            }
+            return rows;
+        }
         // Include properties inherited from a style. A continued story has just one entry.
         let mut frames = std::collections::HashMap::new();
         for block in &paper.blocks {
@@ -620,16 +647,8 @@ impl Navigator {
         let mut rows = Vec::new();
         for (i, e) in entries.iter().enumerate() {
             let line = i + 1;
-            let raw = lines[i].trim().trim_start_matches('\u{feff}');
             let mut end = i + 1;
             match e.kind {
-                Markdown if self.filter == Filter::Headings => {
-                    let level = raw.bytes().take_while(|&b| b == b'#').count();
-                    if (1..=6).contains(&level) && raw[level..].starts_with(char::is_whitespace) {
-                        rows.push((line, raw[level..].trim().into()));
-                    }
-                    continue;
-                }
                 Style if self.filter == Filter::Styles => {}
                 Row | Layers if self.filter == Filter::Groups => {
                     while end < entries.len() && entries[end].group == Some(line) {
@@ -808,4 +827,24 @@ fn format_selection_never_changes_unselected_code() {
     assert!(formatted.starts_with("Row\nBox\n  pad: 1\n\n    literal\nEnd Row\n"));
     assert!(formatted.ends_with("Row\n  Box\n    After\nEnd Row"));
     assert_eq!(source::structure::format_range(src, 1..2), src);
+}
+
+#[test]
+fn navigator_recognizes_markdown_headings_and_resolved_shapes() {
+    let src = "Style Mark\n  shape: star\n\nBox Mark\n  width: 65\n\n# Øy\nEnd Box\n\nBox\n\nSetext\n------\n\n~~~\n# example\n~~~\n";
+    let paper = Paper::layout(src);
+    let entries = outline(src, None);
+    let lines = src.lines().collect::<Vec<_>>();
+    let view = |filter| {
+        Navigator {
+            filter,
+            alphabetical: false,
+        }
+        .rows(&entries, &lines, &paper)
+    };
+    assert_eq!(
+        view(Filter::Headings),
+        vec![(7, "Øy".into()), (12, "Setext".into())]
+    );
+    assert_eq!(view(Filter::Shapes), vec![(4, "Øy".into())]);
 }

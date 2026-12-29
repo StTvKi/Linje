@@ -1807,7 +1807,7 @@ fn visual_tools_insert_and_edit_a_shape_in_one_undo_step() {
     let mut editor = Editor::new(&ctx, None, None);
     editor.replace(&ctx, Document::default());
     click(&ctx, &mut editor, size, "Shape");
-    click(&ctx, &mut editor, size, "star");
+    click(&ctx, &mut editor, size, "Star");
     assert!(editor.doc.text.is_empty());
     std::thread::sleep(std::time::Duration::from_millis(110));
     click(&ctx, &mut editor, size, "Insert");
@@ -1817,9 +1817,16 @@ fn visual_tools_insert_and_edit_a_shape_in_one_undo_step() {
     click(&ctx, &mut editor, size, "Size & Position");
     label(&ctx, &mut editor, size, "From left (mm)");
     label(&ctx, &mut editor, size, "From top (mm)");
+    click(&ctx, &mut editor, size, "Set position");
+    std::thread::sleep(std::time::Duration::from_millis(105));
+    click(&ctx, &mut editor, size, "Update");
+    assert!(editor.doc.text.contains("  x: ") && editor.doc.text.contains("  y: "));
+    history_tests::drive(&ctx, &mut editor, Action::Undo);
+    assert_eq!(editor.doc.text, first);
+    click(&ctx, &mut editor, size, "Size & Position");
     click(&ctx, &mut editor, size, "Cancel");
     click(&ctx, &mut editor, size, "Appearance");
-    click(&ctx, &mut editor, size, "rectangle");
+    click(&ctx, &mut editor, size, "Rectangle");
     std::thread::sleep(std::time::Duration::from_millis(110));
     label(&ctx, &mut editor, size, "Corner radius (mm)");
     click(&ctx, &mut editor, size, "Update");
