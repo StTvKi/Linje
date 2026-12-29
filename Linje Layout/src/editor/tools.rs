@@ -263,24 +263,26 @@ impl Editor {
                 let button = egui::Button::new("").frame(false).min_size(size);
                 let response = ui.add(button);
                 if let Some(line) = target {
-                    // Anchor the menu at the side of the rail. Keep the button's
-                    // original hit area and accessibility information.
-                    let mut anchor = response.clone();
-                    anchor.rect = egui::Rect::from_min_size(
-                        response.rect.right_top() + vec2(12., 0.),
-                        egui::Vec2::ZERO,
-                    );
-                    if let Some(cmd) = egui::Popup::menu(&anchor)
-                        .id(response.id.with(self.generation))
-                        .show(|ui| tool_menu(ui, action, line, kind))
-                        .and_then(|r| r.inner)
-                    {
-                        command = Some(cmd);
-                    }
-                } else if response.clicked() {
-                    command = Some(Command::Perform(action));
+                    response.context_menu(|ui| {
+                        if let Some(cmd) = tool_menu(ui, action, line, kind) {
+                            command = Some(cmd);
+                        }
+                    });
                 }
-                let editing = target.is_some();
+                if response.clicked() {
+                    if matches!(action, Action::Image | Action::Typography) {
+                        command = Some(Command::Perform(action));
+                    } else {
+                        self.open_element(action, target);
+                    }
+                }
+                let editing = target.is_some()
+                    || (action == Action::Image
+                        && self
+                            .paper
+                            .blocks
+                            .iter()
+                            .any(|b| b.frame.line == owner && b.frame.image.file.is_some()));
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title}. {hint}"))
                 });
@@ -306,7 +308,11 @@ impl Editor {
                 ark_desktop::sidebar::paint_button(ui, &response, icon, mark, title);
                 // Insert shortcuts always insert, even over an Edit tool.
                 let help = if editing {
-                    hint.to_owned()
+                    format!(
+                        "{} · {}",
+                        hint,
+                        tr("Right-click for quick actions", "Høyreklikk for hurtigvalg")
+                    )
                 } else {
                     hint_with_shortcut(self.menu.as_ref(), action, hint)
                 };

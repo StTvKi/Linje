@@ -4,6 +4,11 @@ use std::fs;
 
 pub(super) struct Picker {
     target: usize,
+    source: String,
+    fit: String,
+    height: String,
+    preview: Option<egui::TextureHandle>,
+    sampled: Option<(String, String)>,
     selected: Option<Selection>,
     existing: Option<String>,
     alt: String,
@@ -11,9 +16,14 @@ pub(super) struct Picker {
     error: Option<String>,
 }
 impl Picker {
-    fn new(text: &str, target: usize) -> Self {
+    pub(super) fn new(text: &str, target: usize) -> Self {
         let mut picker = Self {
             target,
+            source: text.into(),
+            fit: String::new(),
+            height: String::new(),
+            preview: None,
+            sampled: None,
             selected: None,
             existing: None,
             alt: String::new(),
@@ -27,6 +37,8 @@ impl Picker {
                     && let Some((key, value)) = part.raw.split_once(':')
                 {
                     match key.trim().to_ascii_lowercase().as_str() {
+                        "fit" => picker.fit = value.trim().to_owned(),
+                        "image height" => picker.height = value.trim().to_owned(),
                         "image" => picker.existing = Some(value.trim().to_owned()),
                         "image alt" => picker.alt = value.trim().to_owned(),
                         "image decorative" => picker.decorative = value.trim() == "yes",
@@ -267,9 +279,15 @@ impl Editor {
         self.pictures = Some(Picker::new(&self.doc.text, target));
     }
     fn apply_picture(&mut self, ctx: &Context, p: &Picker, remove: bool) -> io::Result<()> {
+        if self.doc.text != p.source {
+            return Err(file_io::changed());
+        }
+        let old = Picker::new(&self.doc.text, p.target);
         if !remove
+            && old.fit == p.fit
+            && old.height == p.height
             && p.selected.is_none()
-            && p.alternative() == Picker::new(&self.doc.text, p.target).alternative()
+            && p.alternative() == old.alternative()
         {
             return Ok(());
         }
@@ -285,6 +303,22 @@ impl Editor {
             )
         };
         let (text, line) = rewrite(&self.doc.text, p.target, link, p.alternative())?;
+        let text = if !remove && (old.fit != p.fit || old.height != p.height) {
+            let t = element::image_size(&text, line, &p.fit, &p.height)?;
+            let page = self.layout(&t);
+            if let Some(issue) = page.issues.iter().find(|issue| {
+                t.lines()
+                    .nth(issue.line.saturating_sub(1))
+                    .is_some_and(|l| {
+                        l.trim().starts_with("image height:") || l.trim().starts_with("fit:")
+                    })
+            }) {
+                return Err(io::Error::other(issue.to_string()));
+            }
+            t
+        } else {
+            text
+        };
         if !remove && let Some(c) = &p.selected {
             c.install(self.doc.path.as_deref().ok_or_else(file_io::changed)?)?;
         }
@@ -321,6 +355,40 @@ impl Editor {
         let has_image = p.existing.is_some();
         let selected = p.selected.is_some();
         let copy = p.selected.as_ref().is_some_and(|s| s.copy);
+        let key = (p.fit.clone(), p.height.clone());
+        if p.sampled.as_ref() != Some(&key) {
+            p.sampled = Some(key);
+            p.preview = None;
+            let local = p
+                .selected
+                .as_ref()
+                .map(|s| s.link.as_str())
+                .or(p.existing.as_deref());
+            if let Some(file) = local
+                && let Ok((text, line)) = rewrite(&p.source, target, Some(file), p.alternative())
+                && let Ok(text) = element::image_size(&text, line, &p.fit, &p.height)
+            {
+                let page = if let Some(sel) = p.selected.as_ref().filter(|s| s.copy) {
+                    let name = sel.path.file_name().unwrap().to_string_lossy();
+                    let template = format!("Box\n  image: {name}\n\nEnd Box\n");
+                    let src =
+                        element::image_size(&template, 1, &p.fit, &p.height).unwrap_or(template);
+                    Paper::layout_at(&src, Some(&sel.path), None)
+                } else {
+                    self.layout(&text)
+                };
+                let target = if copy { 1 } else { line };
+                if page.issues.is_empty()
+                    && let Some(b) = page.blocks.iter().find(|b| b.frame.line == target)
+                {
+                    p.preview = Some(ctx.load_texture(
+                        "image-fit",
+                        page.preview_region(b.page, 620, b.frame.rect),
+                        Default::default(),
+                    ));
+                }
+            }
+        }
         let modal = dialog::show(
             ctx,
             ("folio-pictures", tr("Images", "Bilder")),
@@ -339,12 +407,14 @@ impl Editor {
             "pictures-list",
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
-                    if let Some(s) = &p.selected {
-                        let size = s.preview.resolution_vec2();
+                    if let Some(t)=p.preview.as_ref().or_else(||p.selected.as_ref().map(|s|&s.preview)){
+                        let size=t.resolution_vec2();
                         ui.image((
-                            s.preview.id(),
+                            t.id(),
                             size * (ui.available_width() / size.x).min(170. / size.y).min(1.),
                         ));
+                    }
+                    if let Some(s)=&p.selected{
                         ui.label(if s.copy {
                             tr_format!(
                                 "Copy to the document folder as {}",
@@ -370,6 +440,12 @@ impl Editor {
                             .labelled_by(label.id);
                         p.alt.retain(|c| !matches!(c, '\n' | '\r' | '\0'));
                         ui.checkbox(&mut p.decorative, tr("Decorative image", "Dekorativt bilde"));
+                        ui.horizontal_wrapped(|ui|{
+                            ui.selectable_value(&mut p.fit,"contain".into(),tr("Fit","Tilpass"));
+                            ui.selectable_value(&mut p.fit,"cover".into(),tr("Fill","Fyll"));
+                            ui.label(tr("Height (mm)","Høyde (mm)"));
+                            ui.add(egui::TextEdit::singleline(&mut p.height).desired_width(55.).hint_text("auto"));
+                        });
                         if p.alternative().is_none() {
                             ui.weak(tr(
                                 "Add a description for screen readers or mark the image as decorative. You can still export.",
@@ -435,7 +511,12 @@ impl Editor {
         } else if let Some(next) = switch {
             if next != target {
                 let old = Picker::new(&self.doc.text, target);
-                if !selected && old.alt == p.alt && old.decorative == p.decorative {
+                if !selected
+                    && old.alt == p.alt
+                    && old.decorative == p.decorative
+                    && old.fit == p.fit
+                    && old.height == p.height
+                {
                     p = Picker::new(&self.doc.text, next);
                 } else {
                     p.error = Some(
@@ -453,7 +534,10 @@ impl Editor {
             if let Some(path) = ark_desktop::native::image_panel() {
                 p.error = None;
                 match Selection::prepare(ctx, &doc, path) {
-                    Ok(s) => p.selected = Some(s),
+                    Ok(s) => {
+                        p.selected = Some(s);
+                        p.sampled = None;
+                    }
                     Err(e) => p.error = Some(e.to_string()),
                 }
             }
@@ -500,7 +584,9 @@ mod tests {
         let changed = Selection::prepare(&ctx, &file, copy.clone()).unwrap();
         fs::write(&copy, b"changed").unwrap();
         assert!(changed.install(&file).is_err());
-        editor.apply_picture(&ctx, &picker, true).unwrap();
+        assert!(editor.apply_picture(&ctx, &picker, true).is_err());
+        let current = Picker::new(&editor.doc.text, 1);
+        editor.apply_picture(&ctx, &current, true).unwrap();
         assert_eq!(editor.doc.text, "Box\n\nCaption\n");
         assert!(copy.exists());
         fs::remove_dir_all(root).unwrap();

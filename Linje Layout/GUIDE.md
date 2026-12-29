@@ -81,7 +81,9 @@ Reset restores one command. Restore All Defaults resets the whole list. Changes 
 
 ## Write inside a box
 
-Choose Box and start typing to replace the selected title. Press Return after a layout header for an indented property. Leave a blank line before the text.
+Choose **Box**, enter the text, adjust size or colour and check the page before choosing **Insert**. Double-click an explicit box on the page or in Outline to reopen it. Clear a local setting to inherit it. Right-click the tool for quick actions. For a row or layers, select each numbered box to edit it. Use **Defaults** to set paper, spacing, fonts and PDF metadata. In **Image**, try Fit and Fill at a fixed height to compare the crop.
+
+When writing in Source, start a box with Box. Press Return after a layout header for an indented property. Leave a blank line before the text.
 
 Linje Layout keeps a possible property name out of the preview while you type. Press Tab to see choices, use Up or Down and press Tab or Return to accept. Escape dismisses suggestions. Text below the blank line appears immediately.
 
@@ -91,7 +93,7 @@ Try typing “fill: bl” just below Box to compare black and blue swatches. Pre
 
 ## Arrange the page
 
-A plus adds a group. A pencil edits it. Click a box and choose Edit Box, or right-click it in the preview. Add beside creates a neighbor. Add below starts a box after the group.
+A plus adds a group. A pencil edits it. Right-click Edit Box or the box in the preview for quick actions. Add beside creates a neighbor. Add below starts a box after the group.
 
 Use Row for independent boxes and Edit Row to change shared spacing. Choose Columns to spread one continuous story across several columns.
 
@@ -111,7 +113,7 @@ Each box keeps its own height. Linje Layout leaves room below the whole group, i
 
 ## Add a horizontal line
 
-Choose Line on the left or Line in the Insert menu. Linje Layout adds a solid black line between the margins and selects its thickness. Type 1 for a 1 mm line or keep the initial 0.5 mm.
+Choose Line on the left or Line in the Insert menu. Set the thickness in millimetres in the tool window. The Insert menu also offers a shortcut that selects the thickness in Source.
 
 Click the line and choose Edit Line, or right-click it in the preview. Pick a color, thickness and solid, dashed or dotted style. Use Edit Layers and Add line layer to place a line over artwork. The line is an empty box. Keep text in the next box.
 
@@ -119,7 +121,7 @@ To give a regular box a fixed height and let its width follow the margins, use �
 
 ## Change the look
 
-Place the cursor in a paragraph or heading to see its font and size. Choose Type to compare the body and heading samples, choose fonts and adjust sizes. Clear a field to inherit its value. Click Apply to save these edits together. Editing the document closes Typography and discards unapplied values.
+Place the cursor in a paragraph or heading to see its font and size. Choose Type to compare the body and heading samples, choose fonts and adjust sizes. Clear a field to inherit its value. Click Apply to save these edits together. If the source changes, copy any pending values and reopen Type on the correct box.
 
 In the editor, type part of a font name after “body:” or “headings:”. Use the arrows and Tab or Return to accept a suggestion. Tab on a completed name opens the full list. A family can change weight and style with the text. A specific face such as Avenir Next Demi Bold stays the same throughout. Use “headings: auto” to follow the body.
 

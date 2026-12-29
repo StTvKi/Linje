@@ -2,6 +2,7 @@ use ark_desktop::locale::pick as tr;
 mod actions;
 mod completion;
 pub(crate) mod cover;
+mod element;
 mod errors;
 mod files;
 mod pictures;
@@ -78,6 +79,7 @@ pub struct Editor {
     values_open: bool,
     value_form: Option<values::Form>,
     value_catalog: std::cell::OnceCell<values::Catalog>,
+    element: Option<element::Draft>,
     pictures: Option<pictures::Picker>,
     errors: errors::Panel,
     saves: ark_desktop::autosave::Autosave<recovery::Recovery>,
@@ -144,6 +146,7 @@ impl Editor {
             values_open: false,
             value_form: None,
             value_catalog: Default::default(),
+            element: None,
             pictures: None,
             errors: Default::default(),
             saves: Default::default(),
@@ -237,6 +240,7 @@ impl Editor {
         self.watch.reset();
         self.live = Default::default();
         self.pictures = None;
+        self.element = None;
         self.close_type();
         if doc.path.is_none() || doc.text.trim().is_empty() {
             self.pdf_only = false;
@@ -558,6 +562,7 @@ impl Editor {
     fn workspace(&mut self, root: &mut eframe::egui::Ui) {
         let ctx = &root.ctx().clone();
         self.toolbar(root);
+        self.show_page_setup(root);
         if self.find.open {
             use ark_desktop::toolbar::{Navigation, find_controls};
             let id = egui::Id::unique(("source", self.generation));
@@ -602,6 +607,7 @@ impl Editor {
                 .show(root, |ui| self.edit(ui));
         }
         self.show_pictures(ctx);
+        self.show_element(ctx);
         #[cfg(target_os = "macos")]
         if let Some(menu) = &self.menu {
             menu.sync(
@@ -844,6 +850,7 @@ impl Editor {
         if let Some(offset) = follow {
             area_scroll = area_scroll.vertical_scroll_offset(offset);
         }
+        let mut open_element = None;
         let mut clicked = None;
         let scroll = area_scroll.show_viewport(ui, |ui, viewport| {
             let (space, _) =
@@ -949,6 +956,9 @@ impl Editor {
                             }
                         });
                     }
+                    if hit.double_clicked() && explicit {
+                        open_element = Some(f.line);
+                    }
                     if hit.clicked() || hit.secondary_clicked() {
                         clicked = Some(f.line);
                     }
@@ -1006,6 +1016,9 @@ impl Editor {
             }
             viewport.top()
         });
+        if let Some(line) = open_element {
+            self.visual_edit(line);
+        }
         if let Some(line) = clicked {
             self.completion = None;
             self.sync.preview_clicked(self.source_start(line));
@@ -1375,6 +1388,7 @@ impl eframe::App for Editor {
         }
         if !self.settings_open
             && self.pictures.is_none()
+            && self.element.is_none()
             && let Some(next) = self.live.editor(
                 ctx,
                 self.doc.path.as_deref(),
@@ -1422,7 +1436,10 @@ impl eframe::App for Editor {
         }
         for action in native::actions(
             root,
-            self.settings_open || self.about.is_some() || self.pictures.is_some(),
+            self.settings_open
+                || self.about.is_some()
+                || self.pictures.is_some()
+                || self.element.is_some(),
         ) {
             Self::report(self.perform(ctx, action));
             if self.closing {

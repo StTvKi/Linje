@@ -39,17 +39,19 @@ På Mac kan du åpne Tastatursnarveier under Redigering i innstillingene. Søk e
 
 ## Skriv og plasser tekst
 
-Velg Boks for å sette inn en tekstboks. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
+Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller siden før du velger **Sett inn**. Dobbeltklikk på en boks i forhåndsvisningen eller i Oversikt for å endre den. Tøm et lokalt felt for å arve verdien. I en rad eller laggruppe velger du nummeret til boksen du vil redigere. Velg **Standard** for papir, avstander, skrift og PDF-metadata. I **Bilde** kan du sammenligne Tilpass og Fyll med fast høyde.
+
+Du kan også skrive direkte i kilden. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
 
 Velg Rad for flere bokser ved siden av hverandre med uavhengig innhold. Bruk Spalter når én tekst skal fortsette fra venstre spalte til høyre. Automatisk høyde lar teksten vokse. Velg Flyt for lengre dokumenter. Del store grupper som ikke får plass på én side.
 
-Klikk på en boks og velg Endre boks for å duplisere, flytte eller endre den. Mange av de samme valgene finnes ved å høyreklikke på boksen. Med Lag kan du legge tekst over en figur eller et bilde. Første boks ligger bakerst. Dekkevnen gjelder hele boksen. Legg teksten i en egen boks over bakgrunnen hvis bare bakgrunnen skal være gjennomsiktig.
+Høyreklikk på Endre boks for å duplisere eller flytte boksen. Mange av de samme valgene finnes ved å høyreklikke på boksen. Med Lag kan du legge tekst over en figur eller et bilde. Første boks ligger bakerst. Dekkevnen gjelder hele boksen. Legg teksten i en egen boks over bakgrunnen hvis bare bakgrunnen skal være gjennomsiktig.
 
 Velg **Linje** for å sette inn en vannrett linje. Endre tykkelsen ved å skrive et mål i mm. Høyreklikk på linjen for å velge en annen farge eller linjestil.
 
 ## Skrift, farger og bilder
 
-Plasser markøren i en overskrift eller et avsnitt og velg Skrift. Sammenlign skriftene og juster størrelsene. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Redigering i kilden lukker typografivinduet og forkaster valg som ikke er tatt i bruk.
+Plasser markøren i en overskrift eller et avsnitt og velg Skrift. Sammenlign skriftene og juster størrelsene. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Hvis kilden endres, kan du kopiere uferdige valg før du åpner Skrift på riktig boks igjen.
 
 Skriv starten på et skriftnavn etter body eller headings. Velg et forslag med piltastene og trykk Tab eller Enter. Start Linje Layout på nytt etter at du har installert skrifter. Bruk Hjelp → Kort om syntaks for å finne eksempler på skrift, farger og figurer.
 

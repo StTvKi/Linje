@@ -517,6 +517,12 @@ impl Editor {
         }
         if let Some(line) = jump {
             self.jump = Some(line);
+            if ctx.input(|i| {
+                i.pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+            }) {
+                self.visual_edit(line);
+            }
         }
         if let Some(action) = value_action {
             Self::report(self.edit_value(ctx, action));

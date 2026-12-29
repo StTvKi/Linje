@@ -49,6 +49,25 @@ fn click(ctx: &Context, e: &mut Editor, size: egui::Vec2, title: &str) -> egui::
     click_at(ctx, e, size, pos)
 }
 
+fn quick(ctx: &Context, e: &mut Editor, size: egui::Vec2, title: &str) {
+    let pos = label(ctx, e, size, title);
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            e,
+            size,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+}
 fn click_at(ctx: &Context, e: &mut Editor, size: egui::Vec2, pos: Pos2) -> egui::PlatformOutput {
     let mut send = |pressed| {
         frame(
@@ -145,7 +164,7 @@ fn row_tools_act_on_the_parent_and_columns_act_on_only_one_box() {
     );
     e.jump = Some(5);
     label(&ctx, &mut e, size, "Edit Box");
-    click(&ctx, &mut e, size, "Columns");
+    quick(&ctx, &mut e, size, "Columns");
     click(&ctx, &mut e, size, "2 columns");
     assert_eq!(
         e.doc.text,
@@ -153,11 +172,11 @@ fn row_tools_act_on_the_parent_and_columns_act_on_only_one_box() {
     );
     assert_eq!(e.paper.blocks[0].frame.columns, 2);
     assert_eq!(e.paper.blocks[1].frame.columns, 1);
-    click(&ctx, &mut e, size, "Edit Row");
+    quick(&ctx, &mut e, size, "Edit Row");
     click(&ctx, &mut e, size, "Duplicate row");
     assert_eq!(e.paper.blocks.len(), 5);
     assert!(e.doc.text.ends_with("End Row\nOutside"));
-    click(&ctx, &mut e, size, "Edit Row");
+    quick(&ctx, &mut e, size, "Edit Row");
     click(&ctx, &mut e, size, "Add box to row");
     assert_eq!(e.paper.blocks.len(), 6);
     assert_eq!(e.paper.blocks[4].frame.text.trim(), "New box");
@@ -237,7 +256,7 @@ fn box_tool_uses_the_current_box_and_undo_restores_it() {
         },
     );
     e.jump = Some(3);
-    click(&ctx, &mut e, size, "Edit Box");
+    quick(&ctx, &mut e, size, "Edit Box");
     click(&ctx, &mut e, size, "Add beside");
     assert!(e.doc.text.starts_with("Row\n  Box"));
     assert!(e.doc.text.ends_with("End Row\n\nOutside"));
@@ -610,7 +629,7 @@ fn typography_dialog_can_cancel_or_reset_an_inherited_size_locally() {
     );
     e.jump = Some(6);
     for button in ["Cancel", "Apply"] {
-        click(&ctx, &mut e, size, "Edit Box");
+        quick(&ctx, &mut e, size, "Edit Box");
         click(&ctx, &mut e, size, "Typography…");
         let dialog = e.typography.as_ref().unwrap();
         assert_eq!(dialog.status().0[1], "33 pt");
@@ -776,18 +795,18 @@ fn first_line_number_stays_visible_when_typing_in_a_blank_document() {
 }
 
 #[test]
-fn clicking_insert_box_focuses_the_title_for_the_next_keystroke() {
+fn clicking_insert_box_stages_the_story_until_confirmed() {
     let ctx = Context::default();
     let mut e = Editor::new(&ctx, None, None);
     e.replace(&ctx, Document::default());
     let size = vec2(840., 600.);
     click(&ctx, &mut e, size, "Box");
+    label(&ctx, &mut e, size, "Insert");
     frame(&ctx, &mut e, size, vec![Event::Text("Title".into())]);
-    assert!(
-        e.doc.text.contains("## Title\nChange this text."),
-        "{}",
-        e.doc.text
-    );
+    assert!(e.doc.text.is_empty());
+    std::thread::sleep(std::time::Duration::from_millis(115));
+    click(&ctx, &mut e, size, "Insert");
+    assert!(e.doc.text.contains("Title"), "{}", e.doc.text);
     assert!(e.paper.issues.is_empty());
 }
 
@@ -956,7 +975,7 @@ fn line_tool_selects_thickness_and_edits_only_the_divider() {
             ..Default::default()
         },
     );
-    click(&ctx, &mut e, size, "Line");
+    e.perform(&ctx, Action::Divider).unwrap();
     frame(&ctx, &mut e, size, vec![]);
     let line = e.paper.blocks[0].frame.line;
     assert_eq!(e.paper.blocks[0].frame.fill, Some([0; 3]));
@@ -964,7 +983,7 @@ fn line_tool_selects_thickness_and_edits_only_the_divider() {
     assert!((e.paper.blocks[0].frame.rect.h / source::MM - 0.5).abs() < 1e-6);
     frame(&ctx, &mut e, size, vec![Event::Text("1.25".into())]);
     assert!(e.doc.text.contains("height: 1.25"), "{}", e.doc.text);
-    click(&ctx, &mut e, size, "Edit Line");
+    quick(&ctx, &mut e, size, "Edit Line");
     label(&ctx, &mut e, size, "Thickness (mm)");
     label(&ctx, &mut e, size, "Color");
     let before = e.doc.text.clone();
@@ -995,15 +1014,15 @@ fn layers_tool_selects_adds_reorders_and_undoes() {
     let mut e = Editor::new(&ctx, None, None);
     let size = vec2(730., 490.);
     e.replace(&ctx, Document::default());
-    click(&ctx, &mut e, size, "Layers");
+    e.perform(&ctx, Action::Layers).unwrap();
     let inserted = e.doc.text.clone();
     assert_eq!(e.paper.blocks.len(), 2);
-    click(&ctx, &mut e, size, "Edit Layers");
+    quick(&ctx, &mut e, size, "Edit Layers");
     click(&ctx, &mut e, size, "Add layer");
     assert_eq!(e.paper.blocks.len(), 3);
     assert_eq!(e.paper.blocks[2].frame.text.trim(), "New layer");
     let added = e.doc.text.clone();
-    click(&ctx, &mut e, size, "Edit Box");
+    quick(&ctx, &mut e, size, "Edit Box");
     click(&ctx, &mut e, size, "Send backward");
     assert_eq!(e.paper.blocks[1].frame.text.trim(), "New layer");
     history_tests::drive(&ctx, &mut e, Action::Undo);
@@ -1011,7 +1030,7 @@ fn layers_tool_selects_adds_reorders_and_undoes() {
     history_tests::drive(&ctx, &mut e, Action::Undo);
     assert_eq!(e.doc.text, inserted);
     e.jump = Some(1);
-    click(&ctx, &mut e, size, "Edit Layers");
+    quick(&ctx, &mut e, size, "Edit Layers");
     click(&ctx, &mut e, size, "Add line layer");
     label(&ctx, &mut e, size, "Edit Line");
     assert!(e.paper.blocks[2].frame.line_style.is_some());
@@ -1064,7 +1083,7 @@ fn preview_picks_the_front_box_and_outline_can_reach_the_back() {
     click(&ctx, &mut e, size, "Outline");
     click(&ctx, &mut e, size, "2   Box · Back");
     assert_eq!(e.line, 2);
-    click(&ctx, &mut e, size, "Edit Box");
+    quick(&ctx, &mut e, size, "Edit Box");
     click(&ctx, &mut e, size, "Bring forward");
     assert_eq!(e.paper.blocks[1].frame.text.trim(), "Back");
 }
