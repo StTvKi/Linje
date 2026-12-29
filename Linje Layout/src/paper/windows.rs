@@ -445,6 +445,24 @@ impl Paper {
             },
         )
     }
+    pub(super) fn raster_page(&self, page: usize, width: u32, height: u32) -> io::Result<Vec<u8>> {
+        let area = Rect {
+            x: 0.,
+            y: 0.,
+            w: self.sheet.width,
+            h: self.sheet.height,
+        };
+        let (pdf, _) = self.render("Export", page..page + 1, &[], area)?;
+        let image = ark_desktop::pdf_preview::raster(&pdf, (width, height))?;
+        if (image.width(), image.height()) != (width, height) {
+            return Err(io::Error::other(ark_desktop::locale::pick(
+                "Unexpected image size.",
+                "Uventet bildestørrelse.",
+            )));
+        }
+        Ok(image.into_rgb8().into_raw())
+    }
+
     pub fn preview_region(&self, page: usize, pixels: usize, area: Rect) -> ColorImage {
         let w = pixels.min(((4096. * area.w / area.h).floor() as usize).max(1));
         let h = (area.h * (w as f64 / area.w) - 1e-9)

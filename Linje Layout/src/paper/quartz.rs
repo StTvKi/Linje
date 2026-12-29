@@ -268,12 +268,40 @@ impl Paper {
         let h = (area.h * (w as f64 / area.w) - 1e-9)
             .ceil()
             .clamp(1., 4096.) as usize;
+        let mut canvas = self.bitmap(page, area, w, h);
+        ColorImage::from_rgba_premultiplied([w, h], canvas.data())
+    }
+
+    pub(super) fn raster_page(
+        &self,
+        page: usize,
+        width: u32,
+        height: u32,
+    ) -> std::io::Result<Vec<u8>> {
+        let area = Rect {
+            x: 0.,
+            y: 0.,
+            w: self.sheet.width,
+            h: self.sheet.height,
+        };
+        let mut canvas = self.bitmap(page, area, width as usize, height as usize);
+        // The page is painted on opaque paper. Drop the alpha channel for all file encoders.
+        Ok(canvas
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2]])
+            .collect())
+    }
+
+    fn bitmap(&self, page: usize, area: Rect, w: usize, h: usize) -> CGContext {
         let space = CGColorSpace::create_device_rgb();
-        let mut canvas = CGContext::create_bitmap_context(None, w, h, 8, w * 4, &space, RGBA);
+        let canvas = CGContext::create_bitmap_context(None, w, h, 8, w * 4, &space, RGBA);
         canvas.scale(w as f64 / area.w, h as f64 / area.h);
         canvas.translate(-area.x, area.y + area.h - self.sheet.height);
         self.draw(&canvas, page, false, &mut Default::default());
-        ColorImage::from_rgba_premultiplied([w, h], canvas.data())
+        canvas
     }
 
     pub(super) fn render_pdf(

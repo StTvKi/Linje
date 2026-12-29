@@ -1869,3 +1869,48 @@ fn menu_defaults_wait_for_apply_and_navigator_sorts_without_reordering_source() 
     assert_eq!(e.line, 7);
     assert_eq!(e.doc.text, text);
 }
+
+#[test]
+fn split_export_opens_image_preview_and_cancels_without_touching_source() {
+    for size in [vec2(690., 460.), vec2(1160., 760.)] {
+        let ctx = Context::default();
+        let mut e = Editor::new(&ctx, None, None);
+        e.perform(&ctx, Action::Example).unwrap();
+        let primary = label(&ctx, &mut e, size, "Export PDF");
+        click_at(&ctx, &mut e, size, egui::pos2(size.x - 26., primary.y));
+        let svg = label(&ctx, &mut e, size, "SVG\nScalable graphics");
+        assert!(svg.x < size.x && svg.y < size.y && svg.y > primary.y);
+        click_at(&ctx, &mut e, size, svg);
+        assert!(e.image_export.is_some());
+        label(&ctx, &mut e, size, "Scalable graphics");
+        click(&ctx, &mut e, size, "WebP");
+        label(&ctx, &mut e, size, "Width");
+        click(&ctx, &mut e, size, "Cancel");
+        assert!(e.image_export.is_none());
+        assert_eq!(e.doc.text, EXAMPLE);
+    }
+}
+
+#[test]
+fn native_menu_actions_cannot_change_the_document_behind_a_modal_editor() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    e.perform(&ctx, Action::Example).unwrap();
+    for action in [Action::Defaults, Action::Shape, Action::ExportPng] {
+        e.perform(&ctx, action).unwrap();
+        frame(&ctx, &mut e, vec2(950., 640.), vec![]);
+        for blocked in [
+            Action::Add,
+            Action::New,
+            Action::Export,
+            Action::Format,
+            Action::Undo,
+        ] {
+            e.perform(&ctx, blocked).unwrap();
+        }
+        assert_eq!(e.doc.text, EXAMPLE);
+        assert!(!e.after_panel);
+        e.perform(&ctx, Action::Close).unwrap();
+        assert!(!e.closing && e.element.is_none() && e.image_export.is_none());
+    }
+}

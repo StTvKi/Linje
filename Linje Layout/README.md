@@ -73,6 +73,10 @@ Start a cover with **Design in Linje Layout…** in Linje Writer or Linje Binder
 
 Check the style and paper in the cover bar before editing. The [seven templates](templates/covers) correspond to current document styles. If a chapter uses an older style, check the [style mapping](../README.md#files-and-compatibility). Replacing a linked PDF can affect several documents. Review the cover in each one.
 
+## Export a page as an image
+
+Use the arrow beside **Export PDF** in the desktop app. Choose PNG, JPEG or lossless WebP, check the page and select the output width. SVG retains vector artwork and text, embeds pictures as PNG and uses the reader's installed fonts. The main action exports all pages to PDF. Only **Save & Insert** hands a cover back to Writer or Binder.
+
 ## Check and export a design
 
 Open **Document Errors** from the status bar to locate a problem, copy a message or save a report. For a long story, check the pages following an edit as well as the page you changed.

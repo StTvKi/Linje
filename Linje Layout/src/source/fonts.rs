@@ -90,6 +90,16 @@ static CATALOG: LazyLock<BTreeMap<String, Family>> = LazyLock::new(|| {
     catalog
 });
 
+#[cfg(windows)]
+pub(crate) fn svg_face(name: &str) -> (&str, bool, bool) {
+    FACES
+        .iter()
+        .find(|f| f.postscript == name)
+        .map_or((name, false, false), |f| {
+            (f.family.as_str(), f.bold, f.italic)
+        })
+}
+
 pub fn entries() -> impl ExactSizeIterator<Item = (&'static str, &'static str)> {
     CATALOG
         .iter()

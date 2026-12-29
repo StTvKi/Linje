@@ -171,6 +171,11 @@ impl Menu {
         );
         item(&file, &handler, "Export PDF/X-4…", ExportPress, "", command);
         separator(&file);
+        item(&file, &handler, "Export PNG…", ExportPng, "", command);
+        item(&file, &handler, "Export JPEG…", ExportJpeg, "", command);
+        item(&file, &handler, "Export WebP…", ExportWebp, "", command);
+        item(&file, &handler, "Export SVG…", ExportSvg, "", command);
+        separator(&file);
         item(&file, &handler, "Close Window", Close, "w", command);
         let edit = submenu(mtm, &bar, "Edit");
         item(&edit, &handler, "Undo", Undo, "z", command);
@@ -388,11 +393,14 @@ pub(crate) fn save_panel_in(
         SaveKind::Pdf | SaveKind::Cover => &["pdf"],
         SaveKind::Document => SOURCE_TYPES,
         SaveKind::Report => &["txt"],
+        SaveKind::Image(ref ext) => std::slice::from_ref(ext),
     };
     ark_desktop::native::save_typed_file(
         title,
         match kind {
-            SaveKind::Pdf => Some(ark_desktop::locale::pick("Export", "Eksporter")),
+            SaveKind::Pdf | SaveKind::Image(_) => {
+                Some(ark_desktop::locale::pick("Export", "Eksporter"))
+            }
             SaveKind::Cover => Some(ark_desktop::locale::pick(
                 "Save & Insert",
                 "Lagre og sett inn",

@@ -1,6 +1,6 @@
 # Brukerveiledning for Linje Layout
 
-Lag en side i Markdown, kontroller forhåndsvisningen og eksporter en søkbar PDF.
+Lag en side i Markdown, kontroller forhåndsvisningen og eksporter en søkbar PDF eller et bilde.
 
 Nye dokumenter får endelsen `.layout`. Du kan åpne en eksisterende `.folio`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.layout`-kopi.
 
@@ -122,6 +122,14 @@ Bakgrunner, skillelinjer og dekorative bilder holdes utenfor leserekkefølgen. E
 Linje legger til Unicode-tabeller for MacRoman og støttede asiatiske tegnsett når skriften mangler en slik tabell. På macOS bruker Linje også teksten bak enkelttegn til å fylle hull i Unicode-tabellene for enkelte TrueType-skrifter. Linje hopper over tvetydige tilfeller. Dette hjelper PDF-lesere med søk og kopiering. I **inspect_pdf** viser **fonts_without_to_unicode** hvilke skrifter som mangler en eksplisitt tabell.
 
 Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under **pdf_details.headings** viser **by_level** antall overskrifter på hvert nivå fra H1 til H6 i hele filen. **level_jumps** teller sprang over nivåer. **first_jump** viser hvor det første spranget er. Er **headings** null, mangler strukturen eller kan ikke leses. Kontroller leserekkefølgen med en skjermleser før deling.
+
+## Eksporter én side som bilde
+
+Klikk på **Eksporter PDF** for å lagre hele dokumentet som PDF. Pilen på samme knapp åpner en meny med PDF/A-2b, PDF/X-4 og bildeformater. Du finner de samme valgene i **Arkiv**.
+
+Velg **PNG** for tekst og grafikk, **JPEG** for foto eller **WebP** for et tapsfritt bilde til nett. Kontroller sidetallet og forhåndsvisningen. Angi bredden i piksler eller velg en ppi-verdi for å regne den ut fra papirbredden. Høyden følger sideforholdet. **Maks** gir opptil 16 megapiksler og 8192 piksler per sidekant.
+
+**SVG** beholder figurer, linjer, fargeoverganger og tekst som skalerbare elementer. Bilder bygges inn som PNG. Visningen bruker skrifter på mottakerens maskin. Skrifterstatning kan endre utseendet. Velg PDF for trykk eller PNG for et bilde med fast utseende. Bare **Lagre og sett inn** sender en forside tilbake til programmet som ba om den.
 
 ## Lagre og eksporter
 

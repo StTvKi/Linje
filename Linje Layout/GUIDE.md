@@ -1,6 +1,6 @@
 # Linje Layout User Guide
 
-Design a page in Markdown, check the preview and export a searchable PDF.
+Design a page in Markdown, check the preview and export a searchable PDF or an image.
 
 New designs use `.layout`. You can open an existing `.folio` file and save it in place. Use **Save As** for a separate `.layout` copy.
 
@@ -198,6 +198,14 @@ Backgrounds, dividers and decorative images stay outside the reading order. A de
 Linje adds Unicode maps for MacRoman and supported East Asian character collections when the font has no map. On macOS, Linje also uses the text behind individual characters to fill gaps in some TrueType fonts. It skips ambiguous matches. This helps PDF readers search and copy text. In **inspect_pdf**, **fonts_without_to_unicode** lists fonts without an explicit map.
 
 In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under **pdf_details.headings**, **by_level** counts H1 through H6 across the whole file. **level_jumps** counts times the structure skips a level. **first_jump** locates the first such heading. If **headings** is null, the structure is unavailable or unreadable. Check the reading order with a screen reader before sharing.
+
+## Export one page as an image
+
+Click **Export PDF** to save the full document as a PDF. The arrow on the same button offers PDF/A-2b, PDF/X-4 and image formats. These choices are also in **File**.
+
+Choose **PNG** for lettering and graphics, **JPEG** for photos or **WebP** for a lossless web image. Check the page number and preview. Enter the pixel width or use a ppi preset to calculate it from the paper width. Height follows the page proportions. **Max** uses up to 16 megapixels and 8192 pixels per side.
+
+**SVG** keeps shapes, strokes, gradients and text scalable. Pictures are embedded as PNG. The viewer supplies fonts, so a different font can change the appearance. Choose PDF for print or PNG for a fixed page image. Only **Save & Insert** returns a cover to the requesting app.
 
 ## Save and export
 

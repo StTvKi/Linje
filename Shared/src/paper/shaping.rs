@@ -523,6 +523,19 @@ pub fn print_fonts() -> Vec<String> {
 }
 pub struct PrintLine(pub(super) Line);
 impl PrintLine {
+    /// Text, PostScript face, point size, horizontal origin and advance of each painted run.
+    pub fn positioned_runs(&self) -> impl Iterator<Item = (&str, &str, f64, f64, f64)> {
+        self.0.runs.iter().map(|r| {
+            (
+                r.text.as_str(),
+                r.font.name.as_str(),
+                r.size,
+                r.x,
+                r.glyphs.iter().map(|g| g.advance).sum(),
+            )
+        })
+    }
+
     pub fn metrics(&self) -> (f64, f64, f64) {
         (self.0.width, self.0.ascent, self.0.descent)
     }

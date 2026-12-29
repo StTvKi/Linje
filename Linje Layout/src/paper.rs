@@ -2,6 +2,9 @@
 #[cfg(target_os = "macos")]
 mod bindings;
 mod flow;
+mod graphics;
+mod svg;
+pub(crate) use graphics::ImageFormat;
 mod photos;
 #[cfg(target_os = "macos")]
 mod quartz;
@@ -39,6 +42,8 @@ use windows::Typesetter;
 
 #[derive(Clone)]
 struct Line {
+    #[cfg(target_os = "macos")]
+    paragraph: usize,
     native: std::rc::Rc<TextObject>,
     width: f64,
     height: f64,
@@ -186,6 +191,7 @@ impl Typesetter {
             let spacing = if frame.vertical { size * 1.12 } else { leading };
             let height = spacing.max(ascent + descent);
             lines.push(Line {
+                paragraph: 0,
                 native: std::rc::Rc::new(native),
                 width: advance,
                 height,
@@ -652,9 +658,15 @@ impl Paper {
                     let paragraphs = markdown::paragraphs(&frame.text, &mut marks);
                     words += marks.words;
                     markup.insert(frame.line, std::rc::Rc::new(marks));
-                    paragraphs.iter().try_for_each(|p| {
+                    paragraphs.iter().enumerate().try_for_each(|(_index, p)| {
                         let start = lines.len();
                         typesetter.shape(p, &frame, &mut lines)?;
+                        // SVG reconstructs the styled text ranges only on export. Keep
+                        // the index when a paragraph continues in another column or page.
+                        #[cfg(target_os = "macos")]
+                        for line in &mut lines[start..] {
+                            line.paragraph = _index;
+                        }
                         // Keep the complete visible title with the first line. Both
                         // travel with the story when columns or pages are repacked.
                         if p.heading != 0

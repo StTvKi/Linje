@@ -14,6 +14,7 @@ pub enum SaveKind {
     Document,
     Pdf,
     Report,
+    Image(&'static str),
 }
 macro_rules! commands {
     ($($name:ident),*) => {
@@ -72,7 +73,11 @@ commands!(
     ExportPress,
     Shape,
     Geometry,
-    Appearance
+    Appearance,
+    ExportPng,
+    ExportJpeg,
+    ExportWebp,
+    ExportSvg
 );
 
 pub fn dispatch_edit(ctx: &eframe::egui::Context, action: Action) {

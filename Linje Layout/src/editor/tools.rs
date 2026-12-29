@@ -50,25 +50,89 @@ impl Editor {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add_enabled(
-                            self.paper.issues.is_empty()
-                                && self.paper.pending.is_none()
-                                && (!self.paper.blocks.is_empty() || self.paper.pages > 1),
-                            if self.design.is_some() {
-                                egui::Button::new(tr("Export PDF Only", "Bare eksporter PDF"))
-                            } else {
-                                ark_desktop::chrome::primary(tr("Export PDF", "Eksporter PDF"))
-                            }
-                            .min_size(vec2(0., toolbar::BUTTON_HEIGHT)),
+                    let ready = self.paper.issues.is_empty()
+                        && self.paper.pending.is_none()
+                        && (!self.paper.blocks.is_empty() || self.paper.pages > 1);
+                    let cover = self.design.is_some();
+                    let label = if cover {
+                        tr("Export PDF Only", "Bare eksporter PDF")
+                    } else {
+                        tr("Export PDF", "Eksporter PDF")
+                    };
+                    let width = ui
+                        .painter()
+                        .layout_no_wrap(
+                            label.into(),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            ui.visuals().text_color(),
                         )
-                        .on_disabled_hover_text(tr(
+                        .size()
+                        .x
+                        + 76.;
+                    let (_, rect) = ui.allocate_space(vec2(width, toolbar::BUTTON_HEIGHT));
+                    let menu = ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(rect)
+                            .layout(Layout::top_down(Align::Min)),
+                        |ui| {
+                            if !ready {
+                                ui.disable();
+                            }
+                            ark_desktop::page_layout::split_export(
+                                ui,
+                                rect,
+                                label,
+                                egui::RectAlign::BOTTOM_END,
+                                &[
+                                    (None, "PDF", "", Action::Export),
+                                    (
+                                        None,
+                                        "PDF/A-2b",
+                                        tr("Long-term archiving", "Langtidsarkivering"),
+                                        Action::ExportArchive,
+                                    ),
+                                    (
+                                        None,
+                                        "PDF/X-4",
+                                        tr("Professional printing", "Profesjonelt trykk"),
+                                        Action::ExportPress,
+                                    ),
+                                    (
+                                        Some(tr("One page", "Én side")),
+                                        "PNG",
+                                        tr("Text and graphics", "Tekst og grafikk"),
+                                        Action::ExportPng,
+                                    ),
+                                    (
+                                        None,
+                                        "JPEG",
+                                        tr("Photos", "Fotografier"),
+                                        Action::ExportJpeg,
+                                    ),
+                                    (
+                                        None,
+                                        "WebP",
+                                        tr("Lossless web image", "Tapsfritt nettbilde"),
+                                        Action::ExportWebp,
+                                    ),
+                                    (
+                                        None,
+                                        "SVG",
+                                        tr("Scalable graphics", "Skalerbar grafikk"),
+                                        Action::ExportSvg,
+                                    ),
+                                ],
+                            )
+                        },
+                    );
+                    if !ready {
+                        menu.response.on_hover_text(tr(
                             "Finish the property or fix any layout errors before exporting.",
                             "Fullfør egenskapen eller rett feil i oppsettet før du eksporterer.",
-                        ))
-                        .clicked()
-                    {
-                        Self::report(self.perform(ctx, Action::Export))
+                        ));
+                    }
+                    if let Some(action) = menu.inner {
+                        Self::report(self.perform(ctx, action));
                     }
                     ui.separator();
                     if Button::Find(self.find.open)

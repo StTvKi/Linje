@@ -25,6 +25,12 @@ unsafe extern "C" {
         descent: *mut f64,
         leading: *mut f64,
     ) -> f64;
+    pub(super) fn CTLineGetStringRange(line: Native) -> CFRange;
+    pub(super) fn CTLineGetOffsetForStringIndex(
+        line: Native,
+        index: isize,
+        secondary: *mut f64,
+    ) -> f64;
     pub(super) fn CTLineGetTrailingWhitespaceWidth(line: Native) -> f64;
     pub(super) fn CTLineDraw(line: Native, canvas: Native);
 }

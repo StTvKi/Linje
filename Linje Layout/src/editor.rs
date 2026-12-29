@@ -4,6 +4,7 @@ mod completion;
 pub(crate) mod cover;
 mod element;
 mod errors;
+mod export;
 mod files;
 mod pictures;
 mod recovery;
@@ -81,6 +82,7 @@ pub struct Editor {
     value_form: Option<values::Form>,
     value_catalog: std::cell::OnceCell<values::Catalog>,
     element: Option<element::Draft>,
+    image_export: Option<export::ImageExport>,
     pictures: Option<pictures::Picker>,
     errors: errors::Panel,
     saves: ark_desktop::autosave::Autosave<recovery::Recovery>,
@@ -149,6 +151,7 @@ impl Editor {
             value_form: None,
             value_catalog: Default::default(),
             element: None,
+            image_export: None,
             pictures: None,
             errors: Default::default(),
             saves: Default::default(),
@@ -243,6 +246,7 @@ impl Editor {
         self.live = Default::default();
         self.pictures = None;
         self.element = None;
+        self.image_export = None;
         self.navigator = Default::default();
         self.close_type();
         if doc.path.is_none() || doc.text.trim().is_empty() {
@@ -365,6 +369,27 @@ impl Editor {
             }
             return Ok(());
         }
+        // AppKit can dispatch native menu items while an egui editor is modal.
+        // Keep editing in its focused field and leave the source untouched.
+        if self.element.is_some() || self.image_export.is_some() || self.pictures.is_some() {
+            match a {
+                Close => {
+                    self.element = None;
+                    self.image_export = None;
+                    self.pictures = None;
+                }
+                Cut | Copy | Paste | Undo | Redo | SelectAll
+                    if ctx
+                        .memory(|m| m.focused())
+                        .and_then(|id| ctx.read_response(id))
+                        .is_some_and(|r| r.layer_id.order == egui::Order::Foreground) =>
+                {
+                    native::dispatch_edit(ctx, a)
+                }
+                _ => {}
+            }
+            return Ok(());
+        }
         if matches!(a, Export | ExportArchive | ExportPress | Open | SaveAs)
             || (a == Save && self.doc.path.is_none())
             || (matches!(a, Close | New | Example | Corporate | Editorial | Minimal)
@@ -409,6 +434,16 @@ impl Editor {
                 if self.save_document(a == SaveAs)? {
                     self.refresh(ctx);
                 }
+            }
+            ExportPng | ExportJpeg | ExportWebp | ExportSvg => {
+                use crate::paper::ImageFormat;
+                let format = match a {
+                    ExportPng => ImageFormat::Png,
+                    ExportJpeg => ImageFormat::Jpeg,
+                    ExportWebp => ImageFormat::Webp,
+                    _ => ImageFormat::Svg,
+                };
+                self.start_image_export(ctx, format)?;
             }
             Export | ExportArchive | ExportPress => {
                 if self.paper.blocks.is_empty() && self.paper.pages == 1 {
@@ -597,6 +632,7 @@ impl Editor {
         }
         self.show_pictures(ctx);
         self.show_element(ctx);
+        self.show_image_export(ctx);
         #[cfg(target_os = "macos")]
         if let Some(menu) = &self.menu {
             menu.sync(
@@ -1378,6 +1414,7 @@ impl eframe::App for Editor {
         if !self.settings_open
             && self.pictures.is_none()
             && self.element.is_none()
+            && self.image_export.is_none()
             && let Some(next) = self.live.editor(
                 ctx,
                 self.doc.path.as_deref(),
@@ -1428,7 +1465,8 @@ impl eframe::App for Editor {
             self.settings_open
                 || self.about.is_some()
                 || self.pictures.is_some()
-                || self.element.is_some(),
+                || self.element.is_some()
+                || self.image_export.is_some(),
         ) {
             Self::report(self.perform(ctx, action));
             if self.closing {

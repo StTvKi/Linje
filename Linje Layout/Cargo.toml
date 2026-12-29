@@ -8,7 +8,8 @@ description = "Design covers, posters and page layouts."
 [dependencies]
 ark-desktop.workspace = true
 eframe.workspace = true
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+base64 = "0.22.1"
 serde_json.workspace = true
 unicode-segmentation = "1.13.3"
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -20,7 +21,6 @@ rfd.workspace = true
 
 [dev-dependencies]
 ark-desktop = { workspace = true, features = ["pdf-tests"] }
-base64 = "0.22.1"
 lopdf.workspace = true
 
 [build-dependencies]

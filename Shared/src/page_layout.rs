@@ -577,10 +577,55 @@ pub fn show_panel(
 }
 
 fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
-    let (main, arrow) = rect.split_left_right_at_x(rect.right() - 36.);
+    split_export(
+        ui,
+        rect,
+        tr("Export PDF", "Eksporter PDF"),
+        egui::RectAlign::TOP_END,
+        &[
+            (None, "PDF", "", Action::Export),
+            (
+                Some(tr("Specialized PDF formats", "Spesialformater for PDF")),
+                "PDF/A-2b",
+                tr("Long-term archiving", "Langtidsarkivering"),
+                Action::ExportArchive,
+            ),
+            (
+                None,
+                "PDF/X-4",
+                tr("Professional printing", "Profesjonelt trykk"),
+                Action::ExportPress,
+            ),
+            (
+                Some(tr("Other formats", "Andre formater")),
+                tr("Word Document", "Word-dokument"),
+                tr("Editable DOCX file", "Redigerbar DOCX-fil"),
+                Action::ExportDocx,
+            ),
+            (
+                None,
+                "Markdown",
+                tr("MD file with fixed values", "MD-fil med faste verdier"),
+                Action::ExportMarkdown,
+            ),
+        ],
+    )
+}
+
+/// A main PDF action and a separate format menu. Each product owns its actions.
+pub fn split_export<T: Copy>(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    label: &str,
+    alignment: egui::RectAlign,
+    choices: &[(Option<&str>, &str, &str, T)],
+) -> Option<T> {
+    let primary = choices.first()?.3;
+    let width = rect.width().max(218.);
+    let (main, arrow) = rect.split_left_right_at_x(rect.right() - rect.height().clamp(28., 36.));
     let pdf = ui.put(
         main,
-        egui::Button::new((ActionIcon::Export.atom(), tr("Export PDF", "Eksporter PDF")))
+        egui::Button::new((ActionIcon::Export.atom(), label))
             .selected(true)
             .corner_radius(egui::CornerRadius {
                 nw: 4,
@@ -605,7 +650,7 @@ fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
         .accessible_name(hint)
         .on_hover_text(hint);
     if pdf.clicked() {
-        return Some(Action::Export);
+        return Some(primary);
     }
     if !ui.is_enabled() {
         return None;
@@ -617,43 +662,17 @@ fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
     frame.shadow.blur = 6;
     egui::Popup::menu(&toggle)
         .accessible_name(hint)
-        .align(egui::RectAlign::TOP_END)
+        .align(alignment)
         .gap(5.)
         .frame(frame)
-        .width(rect.width())
+        .width(width)
         .show(|ui| {
-            ui.set_width(rect.width() - frame.total_margin().sum().x);
+            ui.set_width(width - frame.total_margin().sum().x);
             ui.spacing_mut().button_padding = egui::vec2(7., 6.);
             ui.spacing_mut().item_spacing.y = 3.;
             let muted = chrome::color("muted", ui.visuals().dark_mode);
             let mut choice = None;
-            for (group, title, detail, action) in [
-                (None, "PDF", "", Action::Export),
-                (
-                    Some(tr("Specialized PDF formats", "Spesialformater for PDF")),
-                    "PDF/A-2b",
-                    tr("Long-term archiving", "Langtidsarkivering"),
-                    Action::ExportArchive,
-                ),
-                (
-                    None,
-                    "PDF/X-4",
-                    tr("Professional printing", "Profesjonelt trykk"),
-                    Action::ExportPress,
-                ),
-                (
-                    Some(tr("Other formats", "Andre formater")),
-                    tr("Word Document", "Word-dokument"),
-                    tr("Editable DOCX file", "Redigerbar DOCX-fil"),
-                    Action::ExportDocx,
-                ),
-                (
-                    None,
-                    "Markdown",
-                    tr("MD file with fixed values", "MD-fil med faste verdier"),
-                    Action::ExportMarkdown,
-                ),
-            ] {
+            for &(group, title, detail, action) in choices {
                 if let Some(group) = group {
                     ui.separator();
                     ui.horizontal(|ui| {

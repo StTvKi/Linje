@@ -66,6 +66,7 @@ pub fn save_panel_in(title: &str, kind: SaveKind, directory: Option<&Path>) -> O
     let (label, ext) = match kind {
         SaveKind::Pdf | SaveKind::Cover => ("PDF", "pdf"),
         SaveKind::Document => ("Linje Layout", "layout"),
+        SaveKind::Image(ext) => (ark_desktop::locale::pick("Image", "Bilde"), ext),
         SaveKind::Report => (ark_desktop::locale::pick("Text", "Tekst"), "txt"),
     };
     let mut dialog = rfd::FileDialog::new()
@@ -198,6 +199,10 @@ pub fn actions(root: &mut egui::Ui, modal: bool) -> Vec<Action> {
                 ("Export PDF…", Export),
                 ("Export PDF/A-2b…", ExportArchive),
                 ("Export PDF/X-4…", ExportPress),
+                ("Export PNG…", ExportPng),
+                ("Export JPEG…", ExportJpeg),
+                ("Export WebP…", ExportWebp),
+                ("Export SVG…", ExportSvg),
                 ("Settings…", Settings),
                 ("Close Window", Close),
             ],

@@ -75,6 +75,7 @@ impl Editor {
         self.invalidate_type();
         self.find.revision = None;
         self.search_selection = None;
+        self.image_export = None;
         self.paper = page;
         self.value_catalog.take();
         self.value_form = None;
