@@ -47,6 +47,8 @@ styles, rows, layers, columns and images. Both are in the **Help** menu.
 
 ## Choose a layout
 
+Choose **Box**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Outline to edit it. Use **Image** to check the crop. **Defaults** opens the page settings for this design.
+
 Use a **Row** for neighbouring boxes with independent content. Use columns inside one box when text should continue down the next column. Use **Layers** to overlap items in source order. Start with automatic sizes and set a fixed height only when the content has a fixed space. Click a box in Preview to find it in the source.
 
 Use **Source**, **Split** or **PDF** to change the view. **Fit** follows the available space, while a percentage preserves the chosen scale. Set the starting paper and page mode in Settings for new designs. Edit **Defaults** to change the current file.

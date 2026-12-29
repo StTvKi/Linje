@@ -45,6 +45,10 @@ On macOS, open the app in `dist/macos`. On Windows, extract the ZIP in `dist/win
 
 Keep the apps beside each other for direct handoffs. Binder reads Solve notebooks directly. Rendering an editable Layout insert requires Layout. A finished PDF can be included as fixed pages.
 
+## Work with the tools
+
+Drag the edge of the tool panel to make room for labels in Writer, Layout and Solve. Select a tool to work on an element. A pencil means you can edit the current one. Try a callout in Writer, a row of boxes in Layout or a chart in Solve. Check the draft and confirm it, or cancel to leave the document unchanged. In Binder, check the affected files before applying changes to a draft and review the proposed chapter edits before saving.
+
 ## Files and compatibility
 
 | Keep for editing | What to check when sharing |

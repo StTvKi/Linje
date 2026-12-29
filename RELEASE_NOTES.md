@@ -6,6 +6,7 @@ These source versions are in development. The changes below cover work since the
 
 ## Writer 1.15.0
 
+- Edit links, code blocks and callouts in separate tools. Double-click an editable block in Split view to open its editor.
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.
 - Resize the side panels and the split between source and preview. Use Navigator to find headings, explicit page breaks, notes and paragraphs with local letter spacing.
 - Edit formulas visually, build four kinds of Mermaid diagrams and preview images with captions and alternative text. Rename notes or change their placement from the Notes tool.
@@ -14,13 +15,19 @@ These source versions are in development. The changes below cover work since the
 
 ## Binder 0.42.0
 
+Check the scope of a change, adjust individual margins and preview inserted pages and export names. Cancel a task independently of earlier property edits.
+
 Review warnings for a chapter or the complete book. Combined PDFs recalculate spacing across the book using the first chapter’s settings and retain local adjustments. Individual PDFs use each document’s settings. The document bar reserves space for actions beside long titles.
 
 ## Solve 0.20.0
 
+Choose results and chart types visually. Check conversions and function arguments before applying them. Search the Navigator and edit notes in context.
+
 Open **Document Errors** from the status bar, select a calculation to correct it, or copy and save a report. If you continue an export with errors, affected results appear as dashes. Keep the notebook to recalculate after sharing fixed Markdown results.
 
 ## Layout 0.16.2
+
+Compose boxes and groups in tool windows with page previews. Adjust image fitting and edit the design defaults from a side panel.
 
 Cover requests from older documents use the corresponding current style. The document error panel shares the same review controls as the other apps. Check text flow and linked images before returning a cover or exporting a design.
 

@@ -66,6 +66,8 @@ Writer recalculates automatic adjustments for preview, PDF and print. Manual cho
 
 ## Edit content visually
 
+Choose **Link**, **Code block** or **Callouts** on the left to work with a selection. Enter the details and choose **Insert**. Place the caret inside an existing element to reopen it with the pencil. **Cancel** leaves the source unchanged. You can also double-click an editable block in Split view.
+
 - **Tables.** Use the [Table Editor](help/user-guide.md#table-editor) for rows, columns and formulas. Check results before sharing a fixed copy.
 - **Formulas.** Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. The [math editor](help/user-guide.md#insert-a-formula) keeps the formula in Markdown.
 - **Diagrams.** Try **Diagrams → Pie chart**. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
