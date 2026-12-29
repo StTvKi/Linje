@@ -285,13 +285,31 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
             })
         };
         assert_eq!(editor.tab.paper.page_count(), 3);
-        for (step, count) in [(1, 1), (2, 0), (0, 1)] {
+        // The last heading follows a forced break. Only the list can move.
+        // Count its rows independently of the feedback in the panel.
+        let first_page_rows = |editor: &Editor| {
+            source
+                .match_indices("Material")
+                .filter(|(at, _)| editor.tab.paper.position_for_source(*at).unwrap().page == 0)
+                .count()
+        };
+        let mut previous = first_page_rows(&editor);
+        assert_eq!(previous, 0);
+        for step in [-1, 1, 2, 0] {
             accessible_frame(&mut editor, &ctx, vec![slide(f64::from(step))]);
             assert_eq!(editor.tab.document.settings.layout.pagination_balance, step);
             assert_eq!(editor.tab.layout_panel.page_fill, Pending);
             editor.tab.next_layout = Some(Instant::now());
             accessible_frame(&mut editor, &ctx, vec![]);
+            let current = first_page_rows(&editor);
+            match step {
+                1 => assert!(current > 0 && current < 18),
+                2 => assert!(current >= previous && current < 18),
+                _ => assert_eq!(current, 0),
+            }
+            let count = usize::from(previous != current);
             assert_eq!(editor.tab.layout_panel.page_fill, Changed(count));
+            previous = current;
             assert_eq!(editor.tab.paper.page_count(), 3);
             assert_eq!(editor.tab.document.text, source);
         }

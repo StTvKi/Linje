@@ -4390,8 +4390,12 @@ fn fine_tuning_keeps_previous_fixes_when_another_paragraph_becomes_eligible() {
         assert_eq!([at, paper.source_positions.len() - at], expected);
     }
     let text = format!("Opening.\n\n<!-- linje:pagebreak -->\n\n{ending}");
-    let original = render(&text, 0);
+    let original = render(&text, -2);
+    let normal = render(&text, 0);
     let strong = render(&text, 2);
+    // Standard can now repair this ending without changing the line count.
+    assert_eq!(normal.first_rewrapped_page(&original), Some(2));
+    assert_eq!(normal.first_rewrapped_page(&strong), None);
     assert_eq!(strong.changed_page_breaks(&original), 0);
     assert_eq!(strong.first_rewrapped_page(&original), Some(2));
     assert_eq!(
@@ -4404,7 +4408,7 @@ fn fine_tuning_keeps_previous_fixes_when_another_paragraph_becomes_eligible() {
             .collect::<String>()
     };
     assert_eq!(tail(&original), "soloppgangen.");
-    assert_eq!(tail(&strong), "god tid før soloppgangen.");
+    assert_eq!(tail(&strong), "bygda i god tid før soloppgangen.");
     let fixed = format!("<!-- linje:tracking 0% -->\n\n{ending}");
     assert_eq!(
         render(&fixed, 2).first_rewrapped_page(&render(&fixed, -2)),
@@ -5014,4 +5018,107 @@ fn writer_adjustments_change_soft_breaks_without_moving_forced_breaks() {
     };
     assert_eq!(on_first_page(-2), 0);
     assert!(on_first_page(2) >= 3);
+}
+
+// Fixed Core Text example from sections 23 and 24 of the pagination review.
+// Keep the first line close to the measure without stranding "brygga.".
+#[cfg(target_os = "macos")]
+#[test]
+fn fine_tuning_brygga_keeps_a_full_first_line_and_a_readable_tail() {
+    let paragraph = ["Når vinden snur, legger båtene til ved den andre brygga."; 5].join(" ");
+    let mut doc = Document::from_markdown(&paragraph);
+    doc.settings.document_style = Some(DocumentStyle::Contemporary);
+    let blocks = crate::markdown::parse_shared(&doc.text, None);
+    let mut cache = PreviewLayout::default();
+    for step in [-2, 0, 2, 0] {
+        doc.settings.layout.disable_fine_tuning = step == -2;
+        doc.settings.layout.fine_tuning_strength = step.max(-1);
+        let paper = cache.compose(&doc, &blocks, DATE, None, None);
+        let fresh = Paper::compose(&doc, &blocks, DATE, None, None);
+        assert_eq!(
+            paper.inspect_layout(1).unwrap(),
+            fresh.inspect_layout(1).unwrap()
+        );
+        let widths: Vec<_> = paper.pages[0]
+            .0
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Text { line, .. } if line.source.is_some() => {
+                    Some(line.width / paper.geometry.content())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(widths.len(), if step == 2 { 3 } else { 4 });
+        assert!(widths[0] > 0.92, "{widths:?}");
+        assert!(widths.iter().all(|&x| x <= 1.001));
+        match step {
+            -2 => assert!(widths[3] < 0.10),
+            0 => assert!((0.30..0.40).contains(&widths[3])),
+            _ => assert!(widths[2] > 0.95),
+        }
+    }
+
+    let mut doc = Document::from_markdown(&vec![paragraph; 20].join("\n\n"));
+    doc.settings.document_style = Some(DocumentStyle::Contemporary);
+    let blocks = crate::markdown::parse_shared(&doc.text, None);
+    for balance in -2..=2 {
+        doc.settings.layout.pagination_balance = balance;
+        for step in -2..=2 {
+            doc.settings.layout.disable_fine_tuning = step == -2;
+            doc.settings.layout.fine_tuning_strength = step.max(-1);
+            let paper = cache.compose(&doc, &blocks, DATE, None, None);
+            assert_eq!(paper.page_count(), if step == 2 { 2 } else { 3 });
+            assert_eq!(
+                paper.source_positions.len(),
+                if step == 2 { 60 } else { 80 }
+            );
+            assert_eq!(
+                paper
+                    .source_positions
+                    .iter()
+                    .filter(|p| p.position.page == paper.source_positions[0].position.page)
+                    .count(),
+                if step == 2 || balance < 0 { 36 } else { 38 }
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn editorial_keeps_short_expressions_and_survives_an_edit_before_them() {
+    let mut cache = PreviewLayout::default();
+    for (prefix, phrase) in [
+        ("Kontrolløren målte trykket i det siste", "10 kg"),
+        ("Kontrolløren målte trykket i det siste", "25 %"),
+        (
+            "Kontrolløren målte trykket i det siste røret langs sjøveggen og noterte verdien i den",
+            "§ 3",
+        ),
+        ("Kontrolløren målte trykket i det siste", "kl. 14.30"),
+    ] {
+        let text = format!(
+            "{prefix} {phrase} som del av denne kontrollen. I forrige uke fikk vi et noe annet svar fra prøvene som lå i hyllen."
+        );
+        for first in ["", "Et nytt avsnitt 👩🏽‍🔬.\n\n", ""] {
+            let mut doc = Document::from_markdown(&format!("{first}{text}"));
+            doc.settings.document_style = Some(DocumentStyle::Editorial);
+            let blocks = crate::markdown::parse_shared(&doc.text, None);
+            let paper = cache.compose(&doc, &blocks, DATE, None, None);
+            let fresh = Paper::compose(&doc, &blocks, DATE, None, None);
+            assert_eq!(
+                paper.inspect_layout(1).unwrap(),
+                fresh.inspect_layout(1).unwrap()
+            );
+            let start = first.chars().count() + prefix.chars().count() + 1;
+            assert!(
+                paper
+                    .source_positions
+                    .iter()
+                    .all(|p| p.offset <= start || p.offset >= start + phrase.chars().count()),
+                "{phrase}"
+            );
+        }
+    }
 }

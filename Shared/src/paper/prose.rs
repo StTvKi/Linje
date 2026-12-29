@@ -46,14 +46,16 @@ pub(super) struct Paragraphs {
     #[cfg(test)]
     hits: usize,
     line_count: usize,
+    optimized_lines: usize,
     bytes: usize,
 }
 
 struct Cached {
     lines: Vec<Line>,
-    // Keep only measurements for alternative spacing, never extra native
-    // lines or a pagination decision. Evict them with their base paragraph.
-    probes: Vec<(u64, i16, fine::Measure)>,
+    // Store scalar metrics for tracking probes and shaped lines for the
+    // dynamic breaks. Evict both with the base paragraph, never cache pages.
+    probes: Vec<(i16, fine::Measure)>,
+    optimized: Vec<(usize, Option<breaks::Variant>)>,
     used: bool,
 }
 
@@ -91,7 +93,7 @@ impl Paragraph {
         indent: f64,
         tracking: i16,
     ) -> Option<(Self, usize)> {
-        if spans.len() > 16 || spans.iter().map(|s| s.text.len()).sum::<usize>() > 8192 {
+        if spans.len() > 48 || spans.iter().map(|s| s.text.len()).sum::<usize>() > 16384 {
             return None;
         }
         let origin = spans.first()?.source.as_ref()?.start;
@@ -148,6 +150,11 @@ impl Paragraph {
 }
 
 impl Paragraphs {
+    // A large preview can hold both a paragraph and separately spaced
+    // lines. A second pool bounds the proposed paragraph shapes.
+    const BASE_LINES: usize = 6144;
+    const VARIANT_LINES: usize = 4096;
+
     // Bound retained native lines and input text per tab. Discard paragraphs
     // absent from the latest layout, including deleted and superseded text.
     fn finish(&mut self) {
@@ -156,6 +163,12 @@ impl Paragraphs {
                 return true;
             }
             self.line_count -= cached.lines.len();
+            self.optimized_lines -= cached
+                .optimized
+                .iter()
+                .filter_map(|(_, v)| v.as_ref())
+                .map(|v| v.lines.len())
+                .sum::<usize>();
             self.bytes -= key.bytes();
             false
         });
@@ -182,7 +195,7 @@ impl Paragraphs {
         let lines = shape();
         let bytes = key.bytes();
         if !lines.is_empty()
-            && self.line_count + lines.len() <= 4096
+            && self.line_count + lines.len() <= Self::BASE_LINES
             && self.bytes + bytes <= 512 * 1024
         {
             let mut relative = lines.clone();
@@ -196,6 +209,7 @@ impl Paragraphs {
                 Cached {
                     lines: relative,
                     probes: Vec::new(),
+                    optimized: Vec::new(),
                     used: true,
                 },
             );
@@ -205,46 +219,37 @@ impl Paragraphs {
 }
 
 impl Typesetter {
-    // Create and hash the paragraph key once for the whole search. A
-    // candidate changes only the line measure and the tracking, never
-    // the base paragraph or its source offsets.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn measure_variants<T>(
+    // Every tracking proposal uses the real measure. Only the spacing
+    // differs, so create and hash the paragraph key once per search.
+    pub(super) fn measure_variants(
         &mut self,
-        spans: &[Span],
-        face: Face,
-        size: f64,
-        width: f64,
-        indent: f64,
-        base: i16,
-        choose: impl FnOnce(&mut dyn FnMut(f64, i16) -> fine::Measure) -> T,
-    ) -> T {
+        req: breaks::Request<'_>,
+        choose: impl FnOnce(&mut dyn FnMut(i16) -> fine::Measure),
+    ) {
+        let breaks::Request {
+            spans,
+            face,
+            size,
+            width,
+            indent,
+            base,
+        } = req;
         let cache = self.paragraphs.clone();
         let mut cache = cache.as_ref().map(|c| c.borrow_mut());
         let mut entry = cache.as_mut().and_then(|c| {
             let (key, _) = Paragraph::new(spans, face, self.digits, size, width, indent, base)?;
             c.entries.get_mut(&key)
         });
-        choose(&mut |measure, tracking| {
+        choose(&mut |tracking| {
             if let Some(cached) = &entry
-                && let Some((_, _, result)) = cached
-                    .probes
-                    .iter()
-                    .find(|(w, v, _)| *w == measure.to_bits() && *v == tracking)
+                && let Some((_, result)) = cached.probes.iter().find(|(v, _)| *v == tracking)
             {
                 return *result;
             }
-            let lines = self.shape_prose(
-                spans,
-                face,
-                size,
-                measure,
-                indent.min(measure * 0.15),
-                tracking,
-            );
-            let result = fine::Measure::new(&lines, measure);
+            let lines = self.shape_prose(spans, face, size, width, indent, tracking);
+            let result = fine::Measure::new(&lines, width, spans);
             if let Some(cached) = &mut entry {
-                cached.probes.push((measure.to_bits(), tracking, result));
+                cached.probes.push((tracking, result));
             }
             result
         })
@@ -373,6 +378,54 @@ impl Typesetter {
     }
 }
 
+impl Typesetter {
+    // One memo per target line count. Only store relative source anchors
+    // and bound these lines separately. Storing early alternatives must
+    // never prevent later base paragraphs from caching their measurements.
+    pub(super) fn paragraph_variant(
+        &mut self,
+        req: breaks::Request<'_>,
+        count: usize,
+    ) -> Option<breaks::Variant> {
+        let Some(cache) = self.paragraphs.clone() else {
+            return req.optimize(self, count);
+        };
+        let Some((key, origin)) = Paragraph::new(
+            req.spans,
+            req.face,
+            self.digits,
+            req.size,
+            req.width,
+            req.indent,
+            req.base,
+        ) else {
+            return req.optimize(self, count);
+        };
+        let mut cache = cache.borrow_mut();
+        let space = cache.optimized_lines + count <= Paragraphs::VARIANT_LINES;
+        let Some(cached) = cache.entries.get_mut(&key) else {
+            return req.optimize(self, count);
+        };
+        if let Some((_, result)) = cached.optimized.iter().find(|(n, _)| *n == count) {
+            let mut result = result.clone()?;
+            result.rebase(0, origin);
+            return Some(result);
+        }
+        let result = req.optimize(self, count);
+        if space || result.is_none() {
+            let mut relative = result.clone();
+            if let Some(v) = &mut relative {
+                v.rebase(origin, 0);
+            }
+            cached.optimized.push((count, relative));
+            if result.is_some() {
+                cache.optimized_lines += count;
+            }
+        }
+        result
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,13 +443,22 @@ mod tests {
             .typesetter
             .prose_lines(spans, c.body_face, 11., 100., 0., 0);
         for _ in 0..2 {
-            c.typesetter
-                .measure_variants(spans, c.body_face, 11., 100., 0., 0, |measure| {
+            c.typesetter.measure_variants(
+                breaks::Request {
+                    spans,
+                    face: c.body_face,
+                    size: 11.,
+                    width: 100.,
+                    indent: 0.,
+                    base: 0,
+                },
+                |measure| {
                     for value in [-1, -2, 1] {
-                        measure(100., value);
+                        measure(value);
                     }
-                    measure(95., 1);
-                });
+                    measure(2);
+                },
+            );
         }
         let mut cache = cache.borrow_mut();
         assert_eq!(cache.entries.len(), 1);
@@ -405,6 +467,46 @@ mod tests {
         cache.finish();
         cache.finish();
         assert!(cache.entries.is_empty());
+    }
+
+    #[test]
+    fn variants_do_not_crowd_out_base_measurements_or_change_uncached_output() {
+        let mut t = Typesetter::default();
+        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        t.paragraphs = Some(cache.clone());
+        let text = ["Den lille båten ligger ved brygga."; 8].join(" ");
+        let blocks = markdown::parse_shared(&text, None);
+        let req = breaks::Request {
+            spans: &blocks[0].spans,
+            face: t.style.body.regular(),
+            size: 11.,
+            width: 320.,
+            indent: 0.,
+            base: 0,
+        };
+        let original = t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
+        let n = original.len();
+        let compare = |v: breaks::Variant| {
+            v.lines
+                .iter()
+                .map(|l| (l.source, l.width))
+                .collect::<Vec<_>>()
+        };
+        let count = [n, n + 1]
+            .into_iter()
+            .find(|&n| req.optimize(&mut t, n).is_some())
+            .unwrap();
+        let result = compare(t.paragraph_variant(req, count).unwrap());
+        assert_eq!(cache.borrow().line_count, n);
+        assert_eq!(cache.borrow().optimized_lines, count);
+        cache.borrow_mut().finish();
+        cache.borrow_mut().finish();
+        assert_eq!(cache.borrow().optimized_lines, 0);
+        cache.borrow_mut().optimized_lines = Paragraphs::VARIANT_LINES;
+        t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
+        assert_eq!(compare(t.paragraph_variant(req, count).unwrap()), result);
+        assert_eq!(cache.borrow().line_count, n);
+        assert_eq!(cache.borrow().optimized_lines, Paragraphs::VARIANT_LINES);
     }
 
     #[test]
@@ -461,7 +563,10 @@ mod tests {
             }
             if step == 9 {
                 assert!(cache.entries.is_empty());
-                assert_eq!((cache.bytes, cache.line_count), (0, 0));
+                assert_eq!(
+                    (cache.bytes, cache.line_count, cache.optimized_lines),
+                    (0, 0, 0)
+                );
             }
         }
     }

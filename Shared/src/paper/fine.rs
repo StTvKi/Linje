@@ -4,6 +4,20 @@
 use super::*;
 use crate::document::DocumentStyle;
 
+// Opt-in stderr trace for offline comparisons. Never print source text or file paths.
+fn tracing() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var_os("LINJE_TRACE_BREAKS").as_deref() == Some(std::ffi::OsStr::new("1"))
+    })
+}
+
+macro_rules! decision {
+    ($($arg:tt)*) => {
+        if tracing() { eprintln!($($arg)*); }
+    };
+}
+
 // Compare finished documents, including generated pages, column balancing
 // and the final numbering of notes. A stronger preference for filling pages
 // can keep any weaker result. The default and Keep together take one pass.
@@ -21,10 +35,17 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
         }
         trial.layout.pagination_balance = step;
         let candidate = render(&trial, 1.);
-        if candidate.page_count() < best.page_count()
+        let accept = candidate.page_count() < best.page_count()
             || (candidate.page_count() == best.page_count()
-                && fill_cost(&candidate, settings) + 0.01 < fill_cost(&best, settings))
-        {
+                && fill_cost(&candidate, settings) + 0.01 < fill_cost(&best, settings));
+        decision!(
+            "fill step={step} pages={}->{} cost={:.2}->{:.2} accepted={accept}",
+            best.page_count(),
+            candidate.page_count(),
+            fill_cost(&best, settings),
+            fill_cost(&candidate, settings)
+        );
+        if accept {
             best = candidate;
         }
     }
@@ -50,11 +71,18 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
                 1.
             };
             let compact = render(&trial, scale);
-            if compact.page_count() < best.page_count()
+            let accept = compact.page_count() < best.page_count()
                 || (compact.page_count() == best.page_count()
                     && compact.changed_page_breaks(&best) > 0
-                    && fill_cost(&compact, settings) + line * line < fill_cost(&best, settings))
-            {
+                    && fill_cost(&compact, settings) + line * line < fill_cost(&best, settings));
+            decision!(
+                "compact fraction={fraction} pages={}->{} cost={:.2}->{:.2} accepted={accept}",
+                best.page_count(),
+                compact.page_count(),
+                fill_cost(&best, settings),
+                fill_cost(&compact, settings)
+            );
+            if accept {
                 best = compact;
             }
         }
@@ -220,7 +248,7 @@ pub(super) fn compose<'a>(
                 continue;
             }
             trial.short_line_cost = score(&result);
-            if trial.page_count() <= paper.page_count()
+            let accept = trial.page_count() <= paper.page_count()
                 && bands.len() == columns.len()
                 && bands
                     .iter()
@@ -236,8 +264,13 @@ pub(super) fn compose<'a>(
                 && (probe.settings.layout.balance() != 2
                     || trial.page_count() < paper.page_count()
                     || trial.changed_page_breaks(&paper) == 0
-                    || fill_cost(&trial, probe.settings) <= fill_cost(&paper, probe.settings) + 0.01)
-            {
+                    || fill_cost(&trial, probe.settings) <= fill_cost(&paper, probe.settings) + 0.01);
+            decision!(
+                "trial step={step:?} pages={}->{} accepted={accept}",
+                paper.page_count(),
+                trial.page_count()
+            );
+            if accept {
                 paper = trial;
                 columns = bands;
                 trace = result;
@@ -264,12 +297,12 @@ pub(super) struct Plan {
     tracking: HashMap<*const Block, i16>,
     shortened: HashSet<*const Block>,
     gaps: HashMap<*const Block, f64>,
-    widths: HashMap<*const Block, f64>,
+    variants: HashMap<*const Block, breaks::Variant>,
 }
 
 impl Plan {
     fn is_empty(&self) -> bool {
-        self.tracking.is_empty() && self.gaps.is_empty() && self.widths.is_empty()
+        self.tracking.is_empty() && self.gaps.is_empty() && self.variants.is_empty()
     }
 
     fn with_additions(&self, extra: &Self) -> Self {
@@ -277,19 +310,18 @@ impl Plan {
         // A saved line must use the full measure again, even if the
         // previous stop combined an earlier break with extra spacing.
         for key in &extra.shortened {
-            plan.widths.remove(key);
+            plan.variants.remove(key);
         }
         plan.shortened.extend(&extra.shortened);
         plan.tracking.extend(&extra.tracking);
         plan.gaps.extend(&extra.gaps);
-        plan.widths.extend(&extra.widths);
+        plan.variants
+            .extend(extra.variants.iter().map(|(&k, v)| (k, v.clone())));
         plan
     }
 
-    pub(super) fn wrap_width(&self, block: &Block, width: f64) -> f64 {
-        self.widths
-            .get(&std::ptr::from_ref(block))
-            .map_or(width, |w| width.min(*w))
+    pub(super) fn variant(&self, block: &Block) -> Option<&breaks::Variant> {
+        self.variants.get(&std::ptr::from_ref(block))
     }
     pub(super) fn tracking(&self, block: &Block) -> Option<i16> {
         self.tracking.get(&std::ptr::from_ref(block)).copied()
@@ -326,37 +358,25 @@ pub(super) struct Measure {
     last: f64,
     hyphens: usize,
     fits: bool,
-    shortest: f64,
-    mean: f64,
-    hyphen_before_last: bool,
+    quality: breaks::Quality,
 }
 
 impl Measure {
-    pub(super) fn new(lines: &[Line], width: f64) -> Self {
+    pub(super) fn new(lines: &[Line], width: f64, spans: &[Span]) -> Self {
+        let text = breaks::text_of(spans);
         Self {
             count: lines.len(),
             last: lines.last().map_or(0., |l| l.width),
             hyphens: lines.iter().filter(|l| l.ends_with_hyphen()).count(),
             fits: lines.iter().all(|l| l.width + l.inset <= width + 0.1),
-            shortest: lines
-                .iter()
-                .rev()
-                .skip(1)
-                .map(|l| l.width)
-                .fold(width, f64::min),
-            mean: lines.iter().rev().skip(1).map(|l| l.width).sum::<f64>()
-                / lines.len().saturating_sub(1).max(1) as f64,
-            hyphen_before_last: lines
-                .iter()
-                .rev()
-                .nth(1)
-                .is_some_and(Line::ends_with_hyphen),
+            quality: breaks::Quality::assess(lines.iter(), width, &text),
         }
     }
 }
 
 #[derive(Clone, Copy)]
 struct Placement {
+    quality: breaks::Quality,
     index: usize,
     page: usize,
     width: f64,
@@ -370,112 +390,145 @@ struct Placement {
 
 enum Spacing {
     Shorten(i16),
-    Rewrap { width: f64, value: i16 },
+    Rewrap(i16),
+    Breaks(breaks::Variant),
 }
 
 impl Placement {
-    // Increasing the search range must never raise the bar for success.
-    fn better_end(&self, last: f64) -> bool {
-        last >= 0.25 * self.width && last >= self.last + 0.10 * self.width
-    }
-
-    // Compare earlier breaks in the original text column. Reward a fuller
-    // last line up to one third of the measure, then prefer even right edges.
-    // Expansion has to earn its cost by filling the preceding lines.
-    fn wrap_cost(&self, result: Measure, expansion: i16) -> Option<f64> {
-        if result.count != self.lines
-            || !self.better_end(result.last)
-            || !result.fits
-            || result.hyphens > self.hyphens
-            || result.hyphen_before_last
-            || result.shortest < self.width * 0.80
-        {
-            return None;
-        }
-        let tail = (1. / 3. - result.last / self.width).max(0.);
-        let ragged = (0.96 - result.mean / self.width).max(0.);
-        let uneven = (0.94 - result.shortest / self.width).max(0.);
-        Some(
-            tail.powi(2) + ragged.powi(2) + uneven.powi(2) + (f64::from(expansion) * 0.008).powi(2),
-        )
-    }
-
-    fn choose_spacing(
-        &self,
-        limits: &Limits,
-        base: i16,
-        max: i16,
-        rebalance: bool,
-        measure: &mut dyn FnMut(f64, i16) -> Measure,
-    ) -> Option<Spacing> {
-        use crate::document::PageLayout;
-        let mut reflow = None;
-        // Prefer the smallest reduction that removes a line. Shaping
-        // isn't monotonic, so check each tenth of a percent in order.
-        for amount in 1..=max.min(base - PageLayout::BODY_TRACKING.start()) {
-            let value = base - amount;
-            let result = measure(self.width, value);
-            if !result.fits || result.hyphens > self.hyphens {
-                continue;
-            }
-            if result.count + 1 == self.lines && result.last >= 0.35 * self.width {
-                return Some(Spacing::Shorten(value));
-            }
-            if rebalance && amount <= limits.tracking && self.wrap_cost(result, 0).is_some() {
-                reflow.get_or_insert(value);
-            }
-        }
-        if !rebalance {
-            return None;
-        }
-        let expansion = limits.expansion.min(PageLayout::BODY_TRACKING.end() - base);
-        for delta in 1..=expansion {
-            if reflow.is_some_and(|value| base - value <= delta) {
-                break;
-            }
-            if self
-                .wrap_cost(measure(self.width, base + delta), delta)
-                .is_some()
-            {
-                reflow = Some(base + delta);
-                break;
-            }
-        }
-        if let Some(value) = reflow {
-            return Some(Spacing::Rewrap {
-                width: self.width,
-                value,
-            });
-        }
-        // Last resort. Try an earlier break, then a small expansion to
-        // recover lost width. Measure both before accepting either one.
-        let mut best = None;
-        for &fraction in limits.wrap_fractions {
-            let width = self.width * fraction;
-            for delta in (0..=expansion.min(4)).step_by(2) {
-                let result = measure(width, base + delta);
-                if let Some(cost) = self.wrap_cost(result, delta)
-                    && best.as_ref().is_none_or(|(score, _)| cost < *score)
-                {
-                    best = Some((
-                        cost,
-                        Spacing::Rewrap {
-                            width,
-                            value: base + delta,
-                        },
-                    ));
-                }
-            }
-        }
-        best.map(|(_, choice)| choice)
+    // One natural division can solve a stronger conflict. Confirm again
+    // after composition, where a division may land at a page boundary.
+    fn permits_hyphens(&self, count: usize, quality: breaks::Quality) -> bool {
+        count <= self.hyphens || count == 1 && self.quality.conflict && !quality.conflict
     }
 
     fn tail_cost(&self) -> f64 {
         if self.lines < 2 {
             0.
         } else {
-            ((0.35 - self.last / self.width).max(0.) / 0.15).powi(2)
+            breaks::tail(self.last / self.width) + self.quality.penalty
         }
+    }
+
+    fn choose_spacing(
+        &self,
+        setter: &mut Typesetter,
+        req: breaks::Request<'_>,
+        limits: &Limits,
+        max: i16,
+        rebalance: bool,
+        near: bool,
+    ) -> Option<Spacing> {
+        use crate::document::PageLayout;
+        let breaks::Request {
+            spans, width, base, ..
+        } = req;
+        let mut best = self.tail_cost();
+        // Fade out the benefit of correcting an ordinary short ending across
+        // four percentage points. A nearby page break or a separate conflict
+        // warrants its own comparison, irrespective of this threshold.
+        let fade = if !rebalance || near || self.quality.conflict {
+            0.
+        } else {
+            ((self.last / width - limits.short_line) / TAIL_BAND).clamp(0., 1.)
+        };
+        let margin = 0.035 + (best + 1.) * fade.powi(2);
+        decision!(
+            "block={} lines={} tail={:.3} cost={best:.3} margin={margin:.3} near_break={near}",
+            self.index,
+            self.lines,
+            self.last / width
+        );
+        let mut choice = None;
+        // Keep the unmodified paragraph in the competition. A line saved
+        // carries a modest credit here, then has to survive page composition.
+        let mut consider = |result: Measure, delta: i16, variant: Option<breaks::Variant>| {
+            let method = if variant.is_some() {
+                "dynamic"
+            } else {
+                "tracking"
+            };
+            let shorter = result.count < self.lines;
+            let longer = result.count > self.lines;
+            let reason = if !result.fits {
+                "overflow"
+            } else if !self.permits_hyphens(result.hyphens, result.quality) {
+                "extra-hyphen"
+            } else if result.count.abs_diff(self.lines) > 1 {
+                "line-count"
+            } else if shorter
+                && self.quality.conflict
+                && !self.split
+                && !self.short_end(limits.short_line)
+            {
+                "preserve-height"
+            } else if shorter && result.last < 0.35 * width {
+                "compact-tail"
+            } else if !shorter && !rebalance {
+                "compact-only"
+            } else if !shorter && delta < -limits.tracking {
+                "spacing-limit"
+            } else if longer && (!self.quality.conflict || near) {
+                "extra-line"
+            } else if result.quality.conflict && !self.quality.conflict {
+                "new-conflict"
+            } else {
+                ""
+            };
+            if !reason.is_empty() {
+                decision!("  {method} delta={delta} rejected={reason}");
+                return;
+            }
+            let tail = if result.count == 1 {
+                0.
+            } else {
+                breaks::tail(result.last / width)
+            };
+            let cost = result.quality.penalty
+                + tail
+                + f64::from(delta).powi(2) * 0.006
+                + if shorter {
+                    if near { -1. } else { -0.55 }
+                } else if longer {
+                    1.5
+                } else {
+                    0.
+                };
+            // Hysteresis depends on the natural layout, never edit history.
+            let improves = cost < best && cost + margin < self.tail_cost();
+            decision!(
+                "  {method} delta={delta} lines={} tail={:.3} cost={cost:.3} new_best={improves}",
+                result.count,
+                result.last / width
+            );
+            if improves {
+                best = cost;
+                choice = Some(if let Some(value) = variant {
+                    Spacing::Breaks(value)
+                } else if shorter {
+                    Spacing::Shorten(base + delta)
+                } else {
+                    Spacing::Rewrap(base + delta)
+                });
+            }
+        };
+        if rebalance {
+            for n in self.lines..=self.lines + usize::from(self.quality.conflict && !near) {
+                if let Some(variant) = setter.paragraph_variant(req, n) {
+                    consider(Measure::new(&variant.lines, width, spans), 0, Some(variant));
+                }
+            }
+        }
+        setter.measure_variants(req, |measure| {
+            for amount in 1..=max.min(base - PageLayout::BODY_TRACKING.start()) {
+                consider(measure(base - amount), -amount, None);
+            }
+            if rebalance {
+                for amount in 1..=limits.expansion.min(PageLayout::BODY_TRACKING.end() - base) {
+                    consider(measure(base + amount), amount, None);
+                }
+            }
+        });
+        choice
     }
 
     fn short_end(&self, fraction: f64) -> bool {
@@ -489,15 +542,15 @@ pub(super) struct Trace(Vec<Placement>);
 fn adjustable(block: &Block) -> bool {
     block.tracking.is_some_and(|t| t.value.is_none())
         && matches!(block.kind, BlockKind::Text)
-        && block.spans.len() <= 16
-        && block.spans.iter().map(|s| s.text.len()).sum::<usize>() <= 8192
+        && block.spans.len() <= 48
+        && block.spans.iter().map(|s| s.text.len()).sum::<usize>() <= 16384
         && block.spans.iter().all(|s| {
             s.footnote.is_none()
                 && s.math.is_none()
                 && !s.code
                 && s.image.is_none()
                 && s.script == 0
-                && !s.text.contains(['\r', '\n'])
+                && !s.text.contains(['\r', '\n', '\t'])
         })
 }
 
@@ -521,7 +574,7 @@ impl LineFill {
             || block
                 .spans
                 .iter()
-                .any(|s| s.link.is_some() || !s.tokens.is_empty() || s.text.contains('\t'))
+                .any(|s| s.link.is_some() || !s.tokens.is_empty())
         {
             return None;
         }
@@ -533,6 +586,8 @@ impl LineFill {
     }
 }
 
+const TAIL_BAND: f64 = 0.04;
+
 // Higher levels can also rescue longer tails. Keep the checks for regressions.
 // Tracking is relative to the document value in 1/1000 em.
 struct Limits {
@@ -541,7 +596,6 @@ struct Limits {
     expansion: i16,
     factor: f64,
     short_line: f64,
-    wrap_fractions: &'static [f64],
 }
 
 impl Limits {
@@ -559,12 +613,12 @@ impl Limits {
             DocumentStyle::Technical | DocumentStyle::Corporate => (4, 4),
             _ => (3, 4),
         };
-        let (extra, factor, short_line, wrap_fractions): (_, _, _, &[f64]) = match step {
-            -2 => (0, 0., 0., &[]),
-            -1 => (-1, 0.5, 0.15, &[]),
-            0 => (2, 1., 0.20, &[0.98, 0.96, 0.94]),
-            1 => (4, 2., 0.25, &[0.98, 0.96, 0.94, 0.92]),
-            _ => (7, 3., 0.30, &[0.98, 0.96, 0.94, 0.92, 0.90, 0.88]),
+        let (extra, factor, short_line) = match step {
+            -2 => (0, 0., 0.),
+            -1 => (-1, 0.5, 0.15),
+            0 => (2, 1., 0.20),
+            1 => (4, 2., 0.25),
+            _ => (7, 3., 0.30),
         };
         Self {
             tracking: base + extra,
@@ -572,7 +626,6 @@ impl Limits {
             expansion: 2 + extra,
             factor,
             short_line,
-            wrap_fractions,
         }
     }
 }
@@ -582,6 +635,7 @@ impl Trace {
         let end = c.flow_index();
         let moved = end != start.flow && !matches!(block.kind, BlockKind::PageBreak);
         let mut placement = Placement {
+            quality: Default::default(),
             index,
             page: end.0,
             width: start.width,
@@ -593,6 +647,9 @@ impl Trace {
             shortfall: c.shortfall,
         };
         let measure = adjustable(block);
+        let mut measured: Vec<&Line> = Vec::new();
+        let mut prior_flow = None;
+        let mut divided_at_break = false;
         if measure || moved {
             for (n, page) in c.pages[start.flow.0 - 1..].iter().enumerate() {
                 for mark in page.0.iter().skip(if n == 0 { start.marks } else { 0 }) {
@@ -604,6 +661,12 @@ impl Trace {
                     } = mark
                     {
                         if measure {
+                            let flow =
+                                (n, c.columns.width.is_some() && *x > c.geometry.width * 0.5);
+                            divided_at_break |= prior_flow != Some(flow)
+                                && measured.last().is_some_and(|l| l.ends_with_hyphen());
+                            prior_flow = Some(flow);
+                            measured.push(line);
                             placement.lines += 1;
                             placement.last = line.width;
                             placement.hyphens += usize::from(line.ends_with_hyphen());
@@ -627,6 +690,14 @@ impl Trace {
                 {
                     placement.shortfall = None;
                 }
+            }
+        }
+        if measured.len() >= 2 {
+            let text = breaks::text_of(&block.spans);
+            placement.quality = breaks::Quality::assess(measured.into_iter(), start.width, &text);
+            if divided_at_break {
+                placement.quality.penalty += 2.;
+                placement.quality.conflict = true;
             }
         }
         self.0.push(placement);
@@ -665,8 +736,8 @@ impl Trace {
             if c.tuning.shortened.contains(&key)
                 || initial.index != row.index
                 || initial.lines != row.lines
-                || !(2..=24).contains(&row.lines)
-                || initial.last > row.width * 0.30
+                || !(2..=48).contains(&row.lines)
+                || initial.last > row.width * 0.38 && !initial.quality.conflict
             {
                 continue;
             }
@@ -680,8 +751,8 @@ impl Trace {
                             && !c.forced_chapter(&blocks[r.index])
                     })
                     .any(|r| r.gap.is_some() || r.split);
-            let short = initial.short_end(limits.short_line);
-            if !short && !near_break {
+            let short = initial.short_end(limits.short_line + TAIL_BAND);
+            if !short && !near_break && !initial.quality.conflict {
                 continue;
             }
             let indent = paragraph_indent(c.style, c.body_size, &blocks[..row.index], b)
@@ -692,17 +763,30 @@ impl Trace {
             } else {
                 limits.tracking
             };
-            let rebalance =
-                short && c.tuning.tracking(b).is_none() && !c.tuning.widths.contains_key(&key);
-            let choice = c.typesetter.measure_variants(
-                &b.spans,
-                c.body_face,
-                c.body_size,
-                row.width,
+            // As paragraphs grow, narrow the tracking search before falling
+            // back to native shaping. DP still considers the whole paragraph.
+            let budget = (row.lines / 8)
+                .max(b.spans.len() / 12)
+                .max(b.spans.iter().map(|s| s.text.len()).sum::<usize>() / 4096);
+            let max = max.min(match budget {
+                0..=2 => max,
+                3 => 4,
+                4 => 2,
+                _ => 1,
+            });
+            let rebalance = (short || row.quality.conflict)
+                && c.tuning.tracking(b).is_none()
+                && !c.tuning.variants.contains_key(&key);
+            let req = breaks::Request {
+                spans: &b.spans,
+                face: c.body_face,
+                size: c.body_size,
+                width: row.width,
                 indent,
                 base,
-                |measure| row.choose_spacing(limits, base, max, rebalance, measure),
-            );
+            };
+            let choice =
+                row.choose_spacing(&mut c.typesetter, req, limits, max, rebalance, near_break);
             match choice {
                 Some(Spacing::Shorten(value)) => {
                     if let Some((heading, missing)) = joint
@@ -716,13 +800,11 @@ impl Trace {
                     plan.shortened.insert(key);
                     plan.tracking.insert(key, value);
                 }
-                Some(Spacing::Rewrap { width, value }) => {
-                    if width < row.width {
-                        plan.widths.insert(key, width);
-                    }
-                    if value != base {
-                        plan.tracking.insert(key, value);
-                    }
+                Some(Spacing::Rewrap(value)) => {
+                    plan.tracking.insert(key, value);
+                }
+                Some(Spacing::Breaks(v)) => {
+                    plan.variants.insert(key, v);
                 }
                 None => {}
             }
@@ -942,7 +1024,7 @@ impl Trace {
                     let key = std::ptr::from_ref(&blocks[row.index]);
                     changed |= plan.tracking.remove(&key).is_some();
                     plan.shortened.remove(&key);
-                    changed |= plan.widths.remove(&key).is_some();
+                    changed |= plan.variants.remove(&key).is_some();
                     changed |= plan.gaps.remove(&key).is_some();
                 }
             }
@@ -991,9 +1073,21 @@ impl Trace {
             if a.index != b.index
                 || b.page - previous.1 > a.page - previous.0
                 || (balance < 0 && b.split && !a.split)
-                || (b.short_end(0.30) && (!a.short_end(0.30) || b.last + 0.01 < a.last))
-                || b.hyphens > a.hyphens
+                || (b.short_end(0.30) && b.tail_cost() > a.tail_cost() + 0.01)
+                || !a.permits_hyphens(b.hyphens, b.quality)
             {
+                decision!(
+                    "  rejected block={} page={}->{} split={}->{} quality={:.3}->{:.3} hyphens={}->{}",
+                    b.index,
+                    a.page,
+                    b.page,
+                    a.split,
+                    b.split,
+                    a.tail_cost(),
+                    b.tail_cost(),
+                    a.hyphens,
+                    b.hyphens
+                );
                 return false;
             }
             gain += a.tail_cost() - b.tail_cost();
@@ -1011,10 +1105,14 @@ impl Trace {
             old_worst = old_worst.max(before);
             new_worst = new_worst.max(after);
         }
-        new_worst <= (old_worst + line).max(free_lines * line)
+        let accept = new_worst <= (old_worst + line).max(free_lines * line)
             && new_gaps <= old_gaps + 1.
             && (gain > 0.01 || old_gaps - new_gaps > 4.)
-            && gain + (old_gaps - new_gaps) * 0.1 > 0.01
+            && gain + (old_gaps - new_gaps) * 0.1 > 0.01;
+        decision!(
+            "  accepted={accept} gain={gain:.3} gaps={old_gaps:.3}->{new_gaps:.3} worst={old_worst:.2}->{new_worst:.2}"
+        );
+        accept
     }
 }
 
@@ -1163,6 +1261,7 @@ mod tests {
                         .into_iter()
                         .enumerate()
                         .map(|(index, page)| Placement {
+                            quality: Default::default(),
                             index,
                             page,
                             width: 300.,
@@ -1199,6 +1298,7 @@ mod tests {
         let pair = |split, gap| {
             Trace(vec![
                 Placement {
+                    quality: Default::default(),
                     index: 0,
                     page: 1,
                     width: 300.,
@@ -1210,6 +1310,7 @@ mod tests {
                     shortfall: None,
                 },
                 Placement {
+                    quality: Default::default(),
                     index: 1,
                     page: 2,
                     width: 300.,

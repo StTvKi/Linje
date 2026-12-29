@@ -76,6 +76,7 @@ impl Paper {
                         json!({
                             "kind":"text","text":text,"source_offset":line.source,
                             "base_font":line.base_face.font_names()[0],"base_size_pt":line.base_size,
+                            "tracking":line.tracking,"automatic_hyphen":line.ends_with_hyphen(),
                             "formulas":line.formulas.len(),"baseline":mm(*baseline)
                         }),
                         *x,

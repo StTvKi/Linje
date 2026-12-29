@@ -291,6 +291,7 @@ impl<'a> Composer<'a> {
         }
         // A lead-in may already have reserved just the opening lines.
         let prose = Prose {
+            variant: self.tuning.variant(block).cloned(),
             fill: fine::LineFill::new(self.settings, block, self.reading_width(width)),
             tracking: self.tracking(&blocks[..index], block),
             column_edges: self.column_edges(block) && keep.is_none(),
@@ -375,7 +376,7 @@ impl<'a> Composer<'a> {
                         ink,
                         marker.take(),
                         first_indent,
-                        prose,
+                        prose.clone(),
                     );
                     segment.clear();
                     first_indent = 0.0;
@@ -418,7 +419,7 @@ impl<'a> Composer<'a> {
             before,
             after,
             x,
-            self.tuning.wrap_width(block, self.reading_width(width)),
+            self.reading_width(width),
             ink,
             marker,
             first_indent,

@@ -259,7 +259,17 @@ impl Typesetter {
                 unbreakable.push(start..start + text.char_len());
             }
             if let Some(source) = &span.source {
-                source_runs.push((start..start + text.char_len(), source));
+                // Markdown anchors are scalar offsets. Record only the extra
+                // UTF-16 units, avoiding a scan from run start on every line.
+                let mut pairs = Vec::new();
+                if text.char_len() as usize != display.len() {
+                    for (index, ch) in display.chars().enumerate() {
+                        if ch.len_utf16() == 2 {
+                            pairs.push(index + pairs.len());
+                        }
+                    }
+                }
+                source_runs.push((start..start + text.char_len(), source, pairs));
             }
         }
 
@@ -463,17 +473,18 @@ impl Typesetter {
                 .collect();
             while source_runs
                 .peek()
-                .is_some_and(|(rendered, _)| rendered.end <= start)
+                .is_some_and(|(rendered, _, _)| rendered.end <= start)
             {
                 source_runs.next();
             }
             let source = source_runs
                 .peek()
-                .filter(|(rendered, _)| rendered.start < end)
-                .map(|(rendered, source)| {
+                .filter(|(rendered, _, _)| rendered.start < end)
+                .map(|(rendered, source, pairs)| {
                     // Interpolate within a run when Markdown and Core Text measure it differently.
                     let offset = start.saturating_sub(rendered.start).max(0) as usize;
-                    source.start + offset * source.len() / rendered.len()
+                    let chars = offset - pairs.partition_point(|&at| at < offset);
+                    source.start + chars * source.len() / (rendered.len() - pairs.len())
                 });
             let mut formulas = Vec::new();
             while formula_runs
@@ -525,6 +536,7 @@ impl Typesetter {
                 String::from_utf16_lossy(&units).into_boxed_str()
             });
             lines.push(Line {
+                tracking: (tracking.unwrap_or_default() * 1000. / size).round() as i16,
                 tag: Default::default(),
                 base_face: face,
                 base_size: size,

@@ -18,6 +18,10 @@ serde.workspace = true
 serde_json.workspace = true
 skrifa = "0.49"
 sha2 = "0.10"
+# Share the Windows shaper’s legal break and direction checks with macOS.
+unicode-segmentation = "1"
+unicode-linebreak = "0.1"
+unicode-bidi = "0.3"
 hayro-syntax = { version = "0.4", optional = true }
 lopdf.workspace = true
 
@@ -50,9 +54,6 @@ pulldown-cmark = { version = "0.13", default-features = false }
 harfrust = "0.15"
 tiny-skia = "0.11"
 krilla = { version = "0.5", default-features = false, features = ["raster-images"] }
-unicode-segmentation = "1"
-unicode-linebreak = "0.1"
-unicode-bidi = "0.3"
 url = "2.5.9"
 ureq = { optional = true, version = "3", default-features = false, features=["native-tls"] }
 rfd.workspace = true

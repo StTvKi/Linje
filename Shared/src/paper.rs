@@ -1,4 +1,5 @@
 mod blocks;
+mod breaks;
 mod diagram;
 pub mod directory;
 mod fine;
@@ -392,6 +393,7 @@ mod bindings;
 use bindings::*;
 #[derive(Clone)]
 struct Line {
+    tracking: i16,
     tag: crate::pdf::TextTag,
     base_face: Face,
     base_size: f64,
@@ -526,8 +528,9 @@ impl Default for Typesetter {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Prose {
+    variant: Option<breaks::Variant>,
     fill: Option<fine::LineFill>,
     tracking: i16,
     keep_short: bool,
@@ -2755,17 +2758,23 @@ impl<'a> Composer<'a> {
             return (height, 1);
         }
         let (face, size, line, quote_gap) = self.prose_metrics(block);
-        let width = self.tuning.wrap_width(block, self.reading_width(width));
+        let width = self.reading_width(width);
         let indent =
             paragraph_indent(self.style, self.body_size, preceding, block).min(width * 0.15);
-        let lines = self.typesetter.prose_lines(
-            &block.spans,
-            face,
-            size,
-            width,
-            indent,
-            self.tracking(preceding, block),
-        );
+        let lines = self
+            .tuning
+            .variant(block)
+            .and_then(|v| v.at(width))
+            .unwrap_or_else(|| {
+                self.typesetter.prose_lines(
+                    &block.spans,
+                    face,
+                    size,
+                    width,
+                    indent,
+                    self.tracking(preceding, block),
+                )
+            });
         let before = quote_gap;
         let alert = if block.alert.is_some() {
             self.alert_line() + 3.0
@@ -3918,14 +3927,20 @@ impl<'a> Composer<'a> {
         first_indent: f64,
         prose: Prose,
     ) {
-        let mut lines = self.typesetter.prose_lines(
-            spans,
-            face,
-            size,
-            width,
-            first_indent.min(width * 0.15),
-            prose.tracking,
-        );
+        let mut lines = prose
+            .variant
+            .as_ref()
+            .and_then(|v| v.at(width))
+            .unwrap_or_else(|| {
+                self.typesetter.prose_lines(
+                    spans,
+                    face,
+                    size,
+                    width,
+                    first_indent.min(width * 0.15),
+                    prose.tracking,
+                )
+            });
         if lines.is_empty() {
             return;
         }

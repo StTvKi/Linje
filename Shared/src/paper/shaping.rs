@@ -425,6 +425,7 @@ impl Typesetter {
                 })
                 .collect();
             let mut line = Line {
+                tracking: (options.tracking.unwrap_or_default() * 1000. / size).round() as i16,
                 tag: Default::default(),
                 base_face: face,
                 base_size: size,
