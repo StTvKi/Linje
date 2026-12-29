@@ -605,7 +605,7 @@ impl Editor {
                 chrome::page_panel(root, sidebar, |ui| self.preview(ui));
             }
             egui::CentralPanel::default()
-                .frame(egui::Frame::central_panel(&ctx.global_style()).inner_margin(14))
+                .frame(ark_desktop::preview::source_frame(root, 14))
                 .show(root, |ui| self.edit(ui));
         }
         self.show_pictures(ctx);

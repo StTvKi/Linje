@@ -169,19 +169,35 @@ fn source_layout(
             add(line, "text");
             continue;
         };
+        let note = if row.problem.is_empty() {
+            "reference"
+        } else {
+            "error"
+        };
+        let mut label = |mut text: &str, key: &str| {
+            while let Some(start) = text.find("[^")
+                && let Some(end) = text[start..].find(']')
+            {
+                add(&text[..start], key);
+                add(&text[start..=start + end], note);
+                text = &text[start + end + 1..];
+            }
+            add(text, key);
+        };
         if !row.calculation() {
-            add(
-                line,
-                match row.kind {
-                    "title" | "section" => "focus",
-                    _ => "muted",
-                },
-            );
+            match row.kind {
+                "title" | "section" => add(line, "definition"),
+                "columns" | "document-columns" => add(line, "directive"),
+                "text" if line.trim_start().starts_with("//") && row.label.starts_with('@') => {
+                    add(line, "directive")
+                }
+                _ => label(line, "text"),
+            }
             continue;
         }
         let mut rest = line;
         if let Some(eq) = line.find('=') {
-            add(
+            label(
                 &line[..eq],
                 if row.kind == "total" { "focus" } else { "text" },
             );
@@ -191,14 +207,7 @@ fn source_layout(
             let (end, key) = if rest.starts_with("[^")
                 && let Some(end) = rest.find(']')
             {
-                (
-                    end + 1,
-                    if row.problem.is_empty() {
-                        "accent"
-                    } else {
-                        "error"
-                    },
-                )
+                (end + 1, note)
             } else if c.is_alphabetic() || c == '_' {
                 let end = rest
                     .find(|ch: char| !ch.is_alphanumeric() && ch != '_')
@@ -206,12 +215,12 @@ fn source_layout(
                 (
                     end,
                     if rest[end..].starts_with('(') {
-                        "accent"
+                        "keyword"
                     } else if crate::editor::units::UNITS.contains(&&rest[..end])
                         || crate::editor::units::CODES.contains(&&rest[..end])
                         || &rest[..end] == "kr"
                     {
-                        "muted"
+                        "property"
                     } else {
                         "reference"
                     },
@@ -1109,6 +1118,32 @@ mod tests {
         let app = Workspace::new(None);
         assert!(app.note.text.is_empty() && !app.dirty());
         assert_eq!(app.note.layout.digits, Some(2));
+    }
+
+    #[test]
+    fn source_colors_separate_instructions_formulas_and_prose() {
+        let text = "# Pris\nVanlig tekst\n// @columns [\"A\",\"B\",\"C\"]\nA = 2 kr\nB = A * 3\n! Sum = sum()\n// @chart A, B";
+        let rows = notebook::calculate(text, None);
+        for dark in [false, true] {
+            let job = source_layout(text, &rows, dark, 200., 14.);
+            assert_eq!(job.text, text);
+            for (fragment, key) in [
+                ("# Pris", "definition"),
+                ("Vanlig tekst", "text"),
+                ("// @columns", "directive"),
+                ("kr", "property"),
+                ("sum", "keyword"),
+                ("// @chart A, B", "directive"),
+            ] {
+                let at = text.find(fragment).unwrap();
+                let section = job
+                    .sections
+                    .iter()
+                    .find(|s| s.byte_range.contains(&at.into()))
+                    .unwrap();
+                assert_eq!(section.format.color, chrome::color(key, dark), "{fragment}");
+            }
+        }
     }
 
     #[test]

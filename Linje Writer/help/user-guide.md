@@ -27,6 +27,8 @@ Choose **File → New Document** (⌘N), write a heading and a paragraph, then o
 
 Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
 
+In **Source** and **Split**, blue-green lines such as `<!-- linje:pagebreak -->` control the layout. The same line inside a code block is an example and uses the code colour. The editor colours stay out of the PDF.
+
 In **Settings** (⌘,), choose English or Norwegian Bokmål as the **Display language**. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 
 To write in Norwegian with English menus, select **Layout & Export → Advanced Settings → Document language → Norsk bokmål** and save. This sets the spelling language and the callout titles in Preview and PDF. For example, `[!WARNING]` appears as **Advarsel**. The Markdown tag stays in English.

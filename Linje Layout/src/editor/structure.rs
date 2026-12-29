@@ -278,9 +278,8 @@ pub(super) fn highlight(
             });
         };
         match l.kind {
-            Box | EndBox | Legacy => add(line, "keyword"),
+            Box | EndBox | Legacy | Row | EndRow | Layers | EndLayers => add(line, "directive"),
             Defaults | Style => add(line, "definition"),
-            Row | EndRow | Layers | EndLayers => add(line, "reference"),
             Property => {
                 if let Some((key, value)) = line.split_once(':') {
                     add(
@@ -288,10 +287,10 @@ pub(super) fn highlight(
                         if key.trim_start().starts_with('$') {
                             "definition"
                         } else {
-                            "property"
+                            "muted"
                         },
                     );
-                    add(":", "text");
+                    add(":", "muted");
                     let paint = matches!(
                         key.trim().to_ascii_lowercase().as_str(),
                         "ink" | "fill" | "border" | "accent"
@@ -321,9 +320,9 @@ pub(super) fn highlight(
                     )
                 }
             }
-            Fenced => add(line, "muted"),
-            Markdown if l.content.starts_with("    ") => add(line, "text"),
-            Markdown if l.content.trim_start().starts_with('#') => add(line, "reference"),
+            Fenced => add(line, "property"),
+            Markdown if l.content.starts_with("    ") => add(line, "property"),
+            Markdown if l.content.trim_start().starts_with('#') => add(line, "definition"),
             Markdown => {
                 // Keep prose neutral. Tint only paired emphasis and inline code.
                 let mut rest = line;
@@ -344,7 +343,10 @@ pub(super) fn highlight(
                     };
                     let stop = start + end + marker.len();
                     add(&rest[..i], "text");
-                    add(&rest[i..stop], "definition");
+                    add(
+                        &rest[i..stop],
+                        if marker == "`" { "property" } else { "keyword" },
+                    );
                     rest = &rest[stop..];
                 }
                 add(rest, "text");

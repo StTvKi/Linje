@@ -123,7 +123,7 @@ impl ParsedDocument {
         // Prepare Unicode positions and syntax spans on the parser thread.
         // The actual glyph layout still belongs to egui on the UI thread.
         let mut wrapped_text = writing::WrappedText::default();
-        wrapped_text.markdown(source, &blocks);
+        wrapped_text.markdown(source, &blocks, &content.targets);
         let remote_urls = blocks
             .iter()
             .flat_map(|block| {

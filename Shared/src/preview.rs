@@ -60,15 +60,20 @@ pub fn full_page(root: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
         .show(root, draw);
 }
 
+pub fn source_frame(root: &egui::Ui, margin: i8) -> egui::Frame {
+    egui::Frame::central_panel(&root.ctx().global_style())
+        .fill(crate::chrome::color("source", root.visuals().dark_mode))
+        .inner_margin(margin)
+}
+
 pub fn editor_panel<T>(
     root: &mut egui::Ui,
     editor: &mut T,
     tools: impl FnOnce(&mut T, &mut egui::Ui),
     edit: impl FnOnce(&mut T, &mut egui::Ui),
 ) {
-    let ctx = &root.ctx().clone();
     egui::CentralPanel::default()
-        .frame(egui::Frame::central_panel(&ctx.global_style()).inner_margin(0))
+        .frame(source_frame(root, 0))
         .show(root, |ui| {
             let spacing = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 0.;

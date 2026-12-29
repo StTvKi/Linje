@@ -33,6 +33,8 @@ Velg **Rediger → Finn** med Command-F. Enter eller Command-G går til neste tr
 
 I Innstillinger kan du følge systemets utseende eller velge lys eller mørk visning. Under Redigering kan du endre tekststørrelsen i kildefeltet og vise ordtelling, linjenumre og innrykkslinjer. Ordtellingen for kilden tar med oppsettet. Visning teller teksten i det ferdige dokumentet.
 
+I kilden viser blågrønne kommandoer som `Box` og `End Box` hvor et element begynner og slutter. Fargene i redigeringsfeltet er uavhengige av fargene du velger for siden.
+
 Velg English eller Norsk bokmål under Språk. Menyer og hjelp følger valget. Koden, eksemplene og teksten i dokumentet beholder språket sitt. Under Nye dokumenter velger du papirformat, retning og om teksten skal flyte over flere sider. Bruk Standard for å endre det åpne dokumentet.
 
 På Mac kan du åpne Tastatursnarveier under Redigering i innstillingene. Søk etter en kommando og klikk på snarveien. Trykk ønsket tastekombinasjon. Delete fjerner snarveien og Esc avbryter. Nullstill gjenoppretter standarden for én kommando.

@@ -220,3 +220,38 @@ pub fn setting_row(
     )
     .inner
 }
+
+#[test]
+fn source_colors_remain_readable_on_plain_and_selected_text() {
+    fn luminance(c: Color32) -> f32 {
+        let [r, g, b, _] = egui::Rgba::from(c).to_array();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for dark in [false, true] {
+        assert_ne!(color("source", dark), color("panel", dark));
+        assert_ne!(color("directive", dark), color("text", dark));
+        for background in ["source", "selected"] {
+            let bg = luminance(color(background, dark));
+            for key in [
+                "text",
+                "directive",
+                "definition",
+                "keyword",
+                "property",
+                "number",
+                "reference",
+                "muted",
+                "error",
+                "value",
+                "focus",
+            ] {
+                let fg = luminance(color(key, dark));
+                let ratio = (bg.max(fg) + 0.05) / (bg.min(fg) + 0.05);
+                assert!(
+                    ratio >= 4.5,
+                    "{key} on {background}, dark={dark}, contrast={ratio}"
+                );
+            }
+        }
+    }
+}

@@ -913,6 +913,26 @@ fn wrapped_rows_keep_real_indentation_styles_and_source_offsets() {
         egui::CentralPanel::default().show(root, |ui| {
             let font = FontId::monospace(14.);
             let galley = structure::highlight(ui, src, 140., &font, None);
+            for (fragment, key) in [
+                ("Row", "directive"),
+                ("Box", "directive"),
+                ("**Words**", "keyword"),
+                ("`inline code`", "property"),
+                ("Plain prose", "text"),
+            ] {
+                let at = src.find(fragment).unwrap();
+                let section = galley
+                    .job
+                    .sections
+                    .iter()
+                    .find(|s| s.byte_range.contains(&at.into()))
+                    .unwrap();
+                assert_eq!(
+                    section.format.color,
+                    chrome::color(key, ui.visuals().dark_mode),
+                    "{fragment}"
+                );
+            }
             let groups: Vec<_> = galley
                 .rows
                 .split_inclusive(|r| r.ends_with_newline)

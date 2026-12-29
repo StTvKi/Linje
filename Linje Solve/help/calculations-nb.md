@@ -42,6 +42,8 @@ Endre `7,5` til `8`. Totalen øker fra **9 250,00 kr** til **9 762,50 kr**. Klik
 
 Velg **System**, **Lys** eller **Mørk**. Endret tekststørrelse i redigeringsfeltet påvirker ikke PDF-en.
 
+Se etter blågrønne linjer for å finne innstillinger for diagrammer og kolonner. I en formel viser blått en referanse til et annet resultat, grønt en funksjon og brunt en enhet.
+
 ## Kombiner notater og beregninger
 
 Skriv vanlig tekst direkte. Bruk `=` når Linje Solve skal varsle om en ufullstendig beregning. Med `// 2 + 2` vises uttrykket som tekst uten at prefikset følger med på utskriften. Både norsk og engelsk kan brukes i notatboken.

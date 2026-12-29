@@ -1,3 +1,4 @@
+mod syntax;
 pub use crate::footnotes::reserved_note_labels;
 use crate::locale::pick as tr;
 use std::ops::Range;
@@ -30,89 +31,10 @@ pub struct WrappedText {
     syntax: Vec<(Range<usize>, &'static str)>,
     syntax_source: String,
     atlas: Weak<egui::Galley>,
+    cached_style: Option<(egui::Color32, bool)>,
 }
 
 impl WrappedText {
-    /// Parser locations count Unicode characters, but layout sections index UTF-8.
-    pub fn markdown(&mut self, text: &str, blocks: &[crate::markdown::Block]) {
-        use crate::markdown::BlockKind;
-        self.cached = None;
-        self.syntax.clear();
-        self.syntax_source.clear();
-        // Most spans need no colour. Avoid allocating a full character index
-        // for plain text, and use character positions directly for ASCII.
-        let ascii = text.is_ascii();
-        let mut offsets = None;
-        for block in blocks {
-            let cells = match &block.kind {
-                BlockKind::TableRow { cells, .. } => cells.as_slice(),
-                _ => &[],
-            };
-            for span in block.spans.iter().chain(cells.iter().flatten()) {
-                let Some(range) = &span.source else {
-                    continue;
-                };
-                let key = match block.kind {
-                    BlockKind::Code => "property",
-                    BlockKind::Heading(_) => "definition",
-                    _ if span.code || span.math.is_some() => "property",
-                    _ if span.link.is_some() || span.image.is_some() || span.footnote.is_some() => {
-                        "reference"
-                    }
-                    _ if span.bold || span.italic => "keyword",
-                    _ => continue,
-                };
-                if range.is_empty() {
-                    continue;
-                }
-                if ascii {
-                    if range.end <= text.len() {
-                        self.syntax.push((range.clone(), key));
-                    }
-                } else {
-                    let bytes = offsets.get_or_insert_with(|| {
-                        let mut bytes = crate::markdown::character_offsets(text);
-                        bytes.push(text.len());
-                        bytes
-                    });
-                    if let Some(&end) = bytes.get(range.end) {
-                        self.syntax.push((bytes[range.start]..end, key));
-                    }
-                }
-            }
-        }
-        if !self.syntax.is_empty() {
-            self.syntax_source.push_str(text);
-            self.syntax.sort_by_key(|(range, _)| range.start);
-        }
-    }
-    fn color_sections(&self, job: &mut LayoutJob, dark: bool) {
-        if job.text != self.syntax_source || self.syntax.is_empty() {
-            return;
-        }
-        let mut base = job.sections[0].clone();
-        job.sections.clear();
-        let mut at = 0;
-        for (range, key) in &self.syntax {
-            if range.start < at {
-                continue;
-            }
-            if range.start > at {
-                base.byte_range = at.into()..range.start.into();
-                job.sections.push(base.clone());
-            }
-            let mut item = base.clone();
-            item.byte_range = range.start.into()..range.end.into();
-            item.format.color = crate::chrome::color(key, dark);
-            job.sections.push(item);
-            at = range.end;
-        }
-        if at < job.text.len() {
-            base.byte_range = at.into()..job.text.len().into();
-            job.sections.push(base);
-        }
-    }
-
     pub fn layout(
         &mut self,
         ui: &egui::Ui,
@@ -124,6 +46,8 @@ impl WrappedText {
             .visuals()
             .override_text_color
             .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color());
+        // The first section may be a heading or directive rather than body text.
+        let style = (color, ui.visuals().dark_mode);
         // Match egui's wrap-width rounding. A new atlas invalidates glyph
         // coordinates even if the text, font, scale and color are unchanged.
         let width = (width - CONTINUATION_INDENT).max(12.0).round();
@@ -135,7 +59,7 @@ impl WrappedText {
                 self.atlas.ptr_eq(&atlas)
                     && cached.job.wrap.max_width == width
                     && cached.job.sections[0].format.font_id == *font
-                    && cached.job.sections[0].format.color == color
+                    && self.cached_style == Some(style)
             });
             if previous
                 .as_ref()
@@ -144,16 +68,34 @@ impl WrappedText {
                 self.cached = previous;
                 return self.cached.as_ref().unwrap().clone();
             }
+            let mut job = LayoutJob::simple(text.to_owned(), font.clone(), color, width);
+            self.color_sections(&mut job, ui.visuals().dark_mode);
             let mut prefix = Vec::new();
             let mut start = 0;
             let mut keep = 0usize;
-            if let Some(old) =
-                previous.filter(|g| g.job.sections.len() == 1 && text != self.syntax_source)
-            {
+            if let Some(old) = previous.filter(|_| !self.batches.is_empty()) {
+                // A change near the end of a long code block can affect the
+                // colour of earlier rows even if their bytes are unchanged.
+                let styled_until = old
+                    .job
+                    .sections
+                    .iter()
+                    .zip(&job.sections)
+                    .find_map(|(a, b)| {
+                        if a.format.color != b.format.color {
+                            Some(a.byte_range.start.0)
+                        } else if a.byte_range.end != b.byte_range.end {
+                            Some(a.byte_range.end.0.min(b.byte_range.end.0))
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(text.len());
                 let mut inspected = 0;
                 for end in &self.batches {
                     let next = inspected.max(end.inspected);
                     if next >= text.len()
+                        || next > styled_until
                         || text.as_bytes()[inspected..next]
                             != old.text().as_bytes()[inspected..next]
                     {
@@ -174,8 +116,6 @@ impl WrappedText {
                 }
             }
             self.batches.truncate(keep);
-            let mut job = LayoutJob::simple(text.to_owned(), font.clone(), color, width);
-            self.color_sections(&mut job, ui.visuals().dark_mode);
             let galley = Arc::new(if text.len() > LAYOUT_BYTES {
                 layout_in_parts(
                     fonts,
@@ -189,6 +129,7 @@ impl WrappedText {
                 wrapped_layout(fonts, job)
             });
             self.atlas = atlas;
+            self.cached_style = Some(style);
             self.cached = Some(galley.clone());
             galley
         })
@@ -587,11 +528,7 @@ pub fn highlight(
     };
     let first = matches.partition_point(|found| found.chars.end < viewport(clip.top() - 25.0));
     let visible_end = viewport(clip.bottom() + 25.0);
-    let color = if ui.visuals().dark_mode {
-        egui::Color32::from_rgb(220, 179, 88)
-    } else {
-        egui::Color32::from_rgb(165, 115, 19)
-    };
+    let color = crate::chrome::color("match", ui.visuals().dark_mode);
     for (index, found) in matches
         .iter()
         .enumerate()
@@ -825,7 +762,12 @@ mod tests {
     fn styled_markdown_preserves_text_over_unicode_batch_boundaries() {
         let text = format!("# Æøå\n\n{}\n\n## End", "**Blå** with text. ".repeat(1200));
         let mut wrapped = WrappedText::default();
-        wrapped.markdown(&text, &crate::markdown::parse(&text, None));
+        let blocks = crate::markdown::parse(&text, None);
+        wrapped.markdown(
+            &text,
+            &blocks,
+            &crate::markdown::editor_targets(&text, &blocks),
+        );
         let ctx = egui::Context::default();
         let _ = crate::desktop::test_frame(&ctx, Default::default(), |ui| {
             let galley = wrapped.layout(ui, &text, 430., &egui::FontId::monospace(14.));

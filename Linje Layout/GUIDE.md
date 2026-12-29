@@ -149,6 +149,8 @@ Use Format Document or Format Selection in Edit to tidy indentation. Press Comma
 
 In **Linje Layout Settings**, choose **System**, **Light** or **Dark**. System follows the computer’s theme. Change text size, word counts, line numbers and indent guides under **Editor**. Choose English or Norwegian Bokmål under **Language**. The interface, menus and help follow this setting. The document and its layout commands stay the same. Paper, orientation and flow under **New Documents** apply only to new files.
 
+In the source, blue-green commands such as `Box` and `End Box` mark the boundaries of a layout element. The editor colours are independent of the colours you choose for your page.
+
 ## PDF metadata and checks
 
 In **Defaults**, add one indented line per field, for example **pdf author: Liv Berg**. The syntax guide includes a complete example under **PDF metadata**. Older versions may report these new properties as unknown. These fields are visible in the PDF properties and XMP.
