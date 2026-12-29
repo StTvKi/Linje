@@ -4845,8 +4845,9 @@ fn page_fill_only_tries_tighter_default_gaps_within_the_selected_budget() {
         let smallest = std::cell::Cell::new(gap);
         let heading = std::cell::Cell::new(1_f64);
         fine::select_fill(&settings, |trial, scale| {
-            heading.set(heading.get().min(scale));
-            smallest.set(smallest.get().min(trial.body_metrics().2));
+            heading.set(heading.get().min(scale.heading));
+            assert_eq!(trial.layout.paragraph_gap, settings.layout.paragraph_gap);
+            smallest.set(smallest.get().min(trial.body_metrics().2 * scale.paragraph));
             compose(&source, Settings::default())
         });
         near(smallest.get(), gap * (1. - reduction));
@@ -4856,6 +4857,55 @@ fn page_fill_only_tries_tighter_default_gaps_within_the_selected_budget() {
         );
         assert_eq!(settings.layout.paragraph_gap, fixed.then_some(gap));
     }
+}
+
+#[test]
+fn global_compaction_respects_manual_gaps_and_local_zero_at_every_stop() {
+    let mut settings = Settings::default();
+    let g = Geometry::new(&settings);
+    let (_, line, gap) = settings.body_metrics();
+    settings.layout.bottom = Some(g.height - g.top - (27. * line + 26. * gap) + 1.5);
+    let locked = "<!-- linje:tracking 0% -->\n\nOne line.\n\n";
+    let body = "One line.\n\n";
+    let all_locked = locked.repeat(27);
+    let mixed = format!("{}{}", locked.repeat(25), body.repeat(2));
+    for fill in -2..=2 {
+        settings.layout.pagination_balance = fill;
+        for step in -2..=2 {
+            settings.layout.disable_fine_tuning = step == -2;
+            settings.layout.fine_tuning_strength = step.max(-1);
+            for text in [&all_locked, &mixed] {
+                let p = compose(text, settings.clone());
+                assert_eq!(p.page_count(), 2, "fill={fill} tune={step}");
+                assert_eq!(p.source_positions.len(), 27);
+                for pair in p.source_positions[..26].windows(2) {
+                    let (a, b) = (pair[0].position, pair[1].position);
+                    if a.page == b.page {
+                        near(b.y - a.y, line + gap);
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(compose(&body.repeat(27), settings.clone()).page_count(), 1);
+    settings.layout.paragraph_gap = Some(gap);
+    assert_eq!(compose(&body.repeat(27), settings).page_count(), 2);
+}
+
+#[test]
+fn column_feedback_tracks_right_column_starts_separately_from_line_changes() {
+    let text = "One line.\n\n".repeat(24);
+    let settings = Settings {
+        document_style: Some(DocumentStyle::Editorial),
+        ..Default::default()
+    };
+    let two = compose(&text, settings);
+    let one = compose(&text, Settings::default());
+    assert_eq!(one.changed_page_breaks(&two), 0);
+    assert_eq!(one.first_rewrapped_page(&two), None);
+    assert_eq!(one.first_changed_column_break(&two), Some(1));
+    assert_eq!(two.first_changed_column_break(&one), Some(1));
+    assert_eq!(two.first_changed_column_break(&two), None);
 }
 
 #[test]

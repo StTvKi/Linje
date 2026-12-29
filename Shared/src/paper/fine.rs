@@ -18,23 +18,41 @@ macro_rules! decision {
     };
 }
 
+// Keep the saved gap (including an explicit default value) separate from
+// a temporary reduction. Local spacing locks apply during whole-book trials.
+#[derive(Clone, Copy)]
+pub(super) struct GapScale {
+    pub(super) paragraph: f64,
+    pub(super) heading: f64,
+}
+
+impl GapScale {
+    pub(super) const NORMAL: Self = Self {
+        paragraph: 1.,
+        heading: 1.,
+    };
+}
+
 // Compare finished documents, including generated pages, column balancing
 // and the final numbering of notes. A stronger preference for filling pages
 // can keep any weaker result. The default and Keep together take one pass.
-pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -> Paper) -> Paper {
+pub(super) fn select_fill(
+    settings: &Settings,
+    render: impl Fn(&Settings, GapScale) -> Paper,
+) -> Paper {
     let target = settings.layout.balance();
     if target <= 0 {
-        return render(settings, 1.);
+        return render(settings, GapScale::NORMAL);
     }
     let mut trial = settings.clone();
     trial.layout.pagination_balance = 0;
-    let mut best = render(&trial, 1.);
+    let mut best = render(&trial, GapScale::NORMAL);
     for step in 1..=target {
         if best.page_count() <= 1 {
             break;
         }
         trial.layout.pagination_balance = step;
-        let candidate = render(&trial, 1.);
+        let candidate = render(&trial, GapScale::NORMAL);
         let accept = candidate.page_count() < best.page_count()
             || (candidate.page_count() == best.page_count()
                 && fill_cost(&candidate, settings) + 0.01 < fill_cost(&best, settings));
@@ -61,16 +79,14 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -
             if best.page_count() == 1 || !(paragraphs || headings) {
                 break;
             }
+            let mut gaps = GapScale::NORMAL;
             if paragraphs {
-                trial.layout.paragraph_gap =
-                    Some(gap * (1. - fraction * limits.paragraph_reduction()));
+                gaps.paragraph -= fraction * limits.paragraph_reduction();
             }
-            let scale = if headings {
-                1. - 0.04 * limits.factor * fraction
-            } else {
-                1.
-            };
-            let compact = render(&trial, scale);
+            if headings {
+                gaps.heading -= 0.04 * limits.factor * fraction;
+            }
+            let compact = render(&trial, gaps);
             let accept = compact.page_count() < best.page_count()
                 || (compact.page_count() == best.page_count()
                     && compact.changed_page_breaks(&best) > 0
@@ -859,7 +875,7 @@ impl Trace {
             return false;
         };
         if row.split
-            || c.heading_gap_scale != 1.
+            || c.gaps.heading != 1.
             || c.tuning.gap_scale(block) != 1.
             || plan.gap_scale(block) != 1.
             || missing > 2. * limits.factor
@@ -879,6 +895,7 @@ impl Trace {
         let mut first = last;
         if c.settings.layout.balance() > 0
             && c.settings.layout.paragraph_gap.is_none()
+            && c.gaps.paragraph == 1.
             && c.columns.width.is_none()
         {
             while first > 0 {
@@ -928,7 +945,8 @@ impl Trace {
         if matches!(block.kind, BlockKind::Heading(_)) {
             return self.fit_heading(i, c, blocks, missing, plan, limits);
         }
-        if c.settings.layout.paragraph_gap.is_some() || !adjustable(block) {
+        if c.settings.layout.paragraph_gap.is_some() || c.gaps.paragraph != 1. || !adjustable(block)
+        {
             return false;
         }
         let mut first = i;

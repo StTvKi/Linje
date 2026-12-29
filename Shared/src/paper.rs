@@ -1066,12 +1066,12 @@ impl Paper {
                 || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
-            fine::select_fill(settings, |settings, heading_gap_scale| {
+            fine::select_fill(settings, |settings, gaps| {
                 let render = |refine| {
                     notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
                         let composer = || {
                             let mut composer = Composer::new(settings, remote_images, language);
-                            composer.heading_gap_scale = heading_gap_scale;
+                            composer.gaps = gaps;
                             composer.columns.refine &= refine;
                             composer.alert_language = document.callout_language(language);
                             composer.chapters = chapters;
@@ -1204,6 +1204,30 @@ impl Paper {
         let moved = old.len().max(new.len()) - old.intersection(&new).count();
         // Generated pages may have no source position.
         moved.max(self.page_count().abs_diff(previous.page_count()))
+    }
+
+    /// First page with a different start of a right column. A full-width
+    /// figure or heading can separate several column pairs on one page.
+    pub fn first_changed_column_break(&self, previous: &Self) -> Option<usize> {
+        fn starts(paper: &Paper) -> impl Iterator<Item = (usize, usize)> + '_ {
+            let mut previous_band = None;
+            paper.source_positions.iter().filter_map(move |anchor| {
+                let band = (anchor.position.page, anchor.band_top);
+                let start = anchor.right_column && previous_band != Some(band);
+                previous_band = anchor.right_column.then_some(band);
+                start.then_some((anchor.position.page, anchor.offset))
+            })
+        }
+        let mut old = starts(previous);
+        let mut new = starts(self);
+        loop {
+            match (old.next(), new.next()) {
+                (Some(a), Some(b)) if a == b => continue,
+                (Some(a), Some(b)) => return Some(a.0.min(b.0) + 1),
+                (Some(a), None) | (None, Some(a)) => return Some(a.0 + 1),
+                (None, None) => return None,
+            }
+        }
     }
 
     /// The first different line start in two previews of the same source.
@@ -1599,7 +1623,7 @@ type LocalImages = std::cell::RefCell<HashMap<std::path::PathBuf, Option<CGImage
 
 struct Composer<'a> {
     tuning: Rc<fine::Plan>,
-    heading_gap_scale: f64,
+    gaps: fine::GapScale,
     expanded_paragraphs: usize,
     shortfall: Option<f64>,
     table_index: usize,
@@ -1664,7 +1688,7 @@ impl<'a> Composer<'a> {
         typesetter.formula_height = Some((geometry.bottom - geometry.top) * 0.70);
         Self {
             tuning: Rc::default(),
-            heading_gap_scale: 1.,
+            gaps: fine::GapScale::NORMAL,
             expanded_paragraphs: 0,
             shortfall: None,
             geometry,
@@ -2673,8 +2697,10 @@ impl<'a> Composer<'a> {
             self.style.list_gap
         } else if block.quote_depth > 0 {
             self.paragraph_gap + self.style.quote_after
+        } else if block.tracking.is_some_and(|t| t.value.is_none()) {
+            self.paragraph_gap * self.gaps.paragraph * self.tuning.gap_scale(block)
         } else {
-            self.paragraph_gap * self.tuning.gap_scale(block)
+            self.paragraph_gap
         }
     }
 
@@ -2685,7 +2711,7 @@ impl<'a> Composer<'a> {
             metrics.before *= 0.85;
         }
         let scale = if block.tracking.is_some_and(|t| t.value.is_none()) {
-            self.heading_gap_scale * self.tuning.gap_scale(block)
+            self.gaps.heading * self.tuning.gap_scale(block)
         } else {
             1.
         };
