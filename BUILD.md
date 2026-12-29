@@ -234,17 +234,31 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
-On 29 December 2026, `./test.sh` at `f7abd57` passed on Apple silicon with macOS 27.3. The six workspace packages passed 1,009 tests, with 13 set aside in the main run. Formatting, Clippy, the separate Binder language check and 28 DOCX package checks passed.
+On 29 December 2026, `./test.sh` at `97dfa6a` passed on Apple silicon with macOS 27.3. The six workspace packages passed 1,049 tests. The 13 set aside in the main run passed separately in release mode from the extracted source transfer. Formatting, Clippy, the separate Binder language check and 28 DOCX package checks passed.
 
-The preceding revision `5396411` had the same application code and one fewer test. All 13 set-aside tests passed separately in release mode from the extracted source transfer. The four macOS ZIPs passed signing and extraction checks. The packaged apps passed the MCP suite, and Layout passed its PDF and panel checks. The font inventory covered 16 PDFs. The Corporate sample passed PDFKit checks for 38 headings, 50 link names and five formulas. See the [manual screen reader tests](#manual-screen-reader-tests) for the remaining checks.
+All four macOS ZIPs passed extraction, signature and startup checks on copies of example documents. Their executables matched the installed apps. The packaged apps passed the MCP suite and Layout passed the PDF and AppKit panel checks. Font inspection covered 69 sample PDFs. The Corporate sample passed PDFKit checks for 38 headings, 50 link names and five formulas. See the [manual screen reader tests](#manual-screen-reader-tests) for the remaining checks.
+
+A temporary UI harness opened and cancelled 150 tool drafts per app. In 600 cycles the tested source or insert list stayed unchanged. The checks used simulated egui frames. Screenshots were also inspected for compact Layout settings and Solve charts with negative values.
 
 ## macOS window lifetime
 
-On 29 December 2026, a 60-minute test at `f6b90ff` used optimized, instrumented builds of all four apps on an Apple silicon Mac with 16 GiB of memory and macOS 27.3. The driver isolated app data, suppressed foreground activation, sent files through the open queue and closed AppKit windows with `performClose:`. It used example and synthetic documents. The run covered window lifetime and idle resource use. Editing, save dialogs and the distribution binaries were outside its scope.
+On 29 December 2026, a 60-minute test at `97dfa6a` used optimized, instrumented builds of all four apps on an Apple silicon Mac with 16 GiB of memory and macOS 27.3. The driver isolated app data, suppressed foreground activation, sent files through the open queue and closed AppKit windows with `performClose:`. It used example and synthetic documents. The run covered window lifetime and idle resource use. Editing, save dialogs and the distribution binaries were outside its scope.
 
 Keep one document open in each app plus a second Writer process as an idle control. After two minutes, repeat 54 one-minute rounds. In each round open 12 more documents in the first Writer process and two additional instances of each other app. Reopen a Writer file already on screen, verify that the count stays at 23, close the 18 added windows and verify that five remain. Alternate the closing order. Finish with four minutes of idle time.
 
-The driver sampled process footprint, CPU time, threads and file descriptors once per second. All 225 window checks matched and all 329 processes exited normally. Summed physical footprint peaked at 3.07 GiB. The active Writer process went from 186.0 MiB in the second minute to 214.6 MiB in the final minute (medians). Its post-close footprint was 261.2 MiB after round 1, 266.7 MiB after round 53 and 214.8 MiB after round 54. Writer averaged 6.63% of one CPU core during the 54 rounds and 0.19% in the final minute. File descriptor counts stayed constant for all five long-lived processes. The run does not identify the retained allocations. For a follow-up, profile repeated opens with larger images and compare allocations after closing.
+Two earlier attempts ended early. One stopped after a Layout window was absent from the visible window count. In the other, a Layout instance marked as edited timed out on close. Recovery drafts from that attempt contained two or three additional characters at the start of the sample. The source on disk was unchanged. The origin of the input and the reason for the first visibility change were not established. For unattended tests, filter desktop input and file drops in the test harness and log AppKit visibility separately. Keep the application’s save prompts intact.
+
+The isolated run from 20:23 to 21:23 local time matched all 225 window checks. All 329 processes exited normally. The driver sampled physical footprint and CPU time about once a second. Summed process footprint peaked at 3.33 GiB. These figures exclude WindowServer and the driver.
+
+| Process | Second minute, median MiB | Peak MiB | Final minute, median MiB |
+| --- | ---: | ---: | ---: |
+| Writer | 187.0 | 997.7 | 219.1 |
+| Writer idle control | 186.9 | 246.2 | 178.9 |
+| Solve | 186.8 | 246.0 | 178.8 |
+| Layout | 194.0 | 261.4 | 182.1 |
+| Binder | 184.6 | 243.9 | 176.8 |
+
+The active Writer process used 0.24% of one CPU core in the final minute. Its single-window footprint remained 32.1 MiB above the starting measurement. This test does not identify retained allocations or rule out a slow leak. In a separate trial that alternated a one-MiB paragraph and a blank document 300 times, Writer ended at 63.8 MiB at `f4d6f55` and 66.9 MiB at `97dfa6a`.
 
 ## Windows 11 x64
 
@@ -297,6 +311,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 29 December 2026, the UI changes at `97dfa6a` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. All changed files were compared with the source ZIP. Windows builds, installation and desktop interaction for this revision remain unverified. Test dialog focus, keyboard navigation, scaling and preview dividers on Windows.
 
 On 29 December 2026, [GitHub Actions run 52514473398](https://github.com/StTvKi/Linje/actions/runs/52514473398) passed at `f7abd57` on `windows-2025` x64. Counting each shared package once, 978 tests passed and 12 were ignored in the main runs (349 shared, 178 Writer, 36 Solve, 188 Binder and 227 Layout passed). The workflow built and verified all four ZIPs, checked 28 DOCX files and ran the MCP suite from the extracted packages. All eight PDF preview processes returned the requested image widths and exited normally.
 
