@@ -71,6 +71,21 @@ impl Editor {
         else {
             return;
         };
+        if apply
+            && let Some(element_editor::Editor::Simple(draft)) = &self.tool_editor
+            && draft.origin != (self.tab.serial, self.tab.source_revision)
+        {
+            self.error = Some(
+                tr(
+                    "The document changed. Select the element again.",
+                    "Dokumentet er endret. Velg elementet på nytt.",
+                )
+                .into(),
+            );
+            self.tool_editor = None;
+            ctx.memory_mut(|m| m.request_focus(Self::text_id()));
+            return;
+        }
         if apply && let Some(element_editor::Editor::Note(draft)) = &mut self.tool_editor {
             if !draft.is_current(self.tab.source_revision, &self.tab.document.settings.notes) {
                 self.error = Some(
@@ -101,6 +116,18 @@ impl Editor {
         cover::folio::disconnect_linje(ctx);
         let id = Self::text_id();
         ctx.memory_mut(|m| m.request_focus(id));
+        if let element_editor::Editor::Simple(draft) = &editor
+            && draft.origin == (self.tab.serial, self.tab.source_revision)
+        {
+            let mut state = TextEditState::load(ctx, id).unwrap_or_default();
+            state.cursor.set_char_range(Some(draft.selection));
+            state.store(ctx, id);
+            if !apply {
+                let [start, end] = draft.selection.sorted_cursors();
+                self.select_in_document(ctx, start.index.0..end.index.0, true);
+                self.window.focus_editor = true;
+            }
+        }
         if !apply {
             return;
         }
@@ -158,6 +185,33 @@ impl Editor {
     pub(super) fn insert_markdown(&mut self, ctx: &egui::Context, action: toolbar::InsertAction) {
         let id = Self::text_id();
         let editor = match action {
+            toolbar::InsertAction::Editor(
+                kind @ (markdown::Element::Code
+                | markdown::Element::Callout
+                | markdown::Element::Link),
+                _,
+            ) => {
+                self.parse_document();
+                let selection = TextEditState::load(ctx, id)
+                    .and_then(|s| s.cursor.char_range())
+                    .unwrap_or_else(|| writing::cursors(0..0));
+                let target = self
+                    .tab
+                    .editor_content
+                    .targets
+                    .iter()
+                    .find(|t| t.kind == kind && t.contains(selection.primary.index.0));
+                Some(
+                    element_editor::simple::Draft::new(
+                        kind,
+                        &self.tab.document.text,
+                        selection,
+                        target,
+                        (self.tab.serial, self.tab.source_revision),
+                    )
+                    .map(|d| element_editor::Editor::Simple(Box::new(d))),
+                )
+            }
             toolbar::InsertAction::Editor(kind, template) => {
                 self.parse_document();
                 Some(element_editor::Editor::open(
@@ -221,7 +275,6 @@ impl Editor {
             toolbar::InsertAction::Markdown(insertion) => {
                 edit(&|text, before| insertion.apply(text, before))
             }
-            toolbar::InsertAction::Link => edit(&link),
             toolbar::InsertAction::List(task) => edit(&|text, before| list(text, before, task)),
             toolbar::InsertAction::Note(placement) => {
                 selection = writing::insert_note(ctx, id, &mut self.tab.document, placement);
@@ -231,58 +284,6 @@ impl Editor {
         self.document_changed(true);
         self.select_in_document(ctx, selection, true);
     }
-}
-
-fn link(text: &mut String, before: CCursorRange) -> CCursorRange {
-    const ADDRESS: &str = "https://example.com";
-    let [a, b] = before.sorted_cursors();
-    let byte = |c: CCursor| {
-        text.char_indices()
-            .nth(c.index.0)
-            .map_or(text.len(), |p| p.0)
-    };
-    let (start, end) = (byte(a), byte(b));
-    let selected = &text[start..end];
-    if selected.trim().is_empty() || selected.contains('\n') {
-        return writing::Insertion::Inline(
-            "[",
-            tr("Link text", "Lenketekst"),
-            "](https://example.com)",
-        )
-        .apply(text, before);
-    }
-    let label = selected
-        .replace('\\', "\\\\")
-        .replace('[', "\\[")
-        .replace(']', "\\]");
-    let address = a.index.0 + label.chars().count() + 3;
-    text.replace_range(start..end, &format!("[{label}]({ADDRESS})"));
-    writing::cursors(address..address + ADDRESS.len())
-}
-
-#[test]
-fn link_wraps_unicode_and_selects_the_address_or_the_placeholder() {
-    let mut text = "Å se [ø] her".to_string();
-    let range = link(&mut text, writing::cursors(2..8));
-    assert_eq!(text, r"Å [se \[ø\]](https://example.com) her");
-    let [a, b] = range.sorted_cursors();
-    assert_eq!(
-        text.chars()
-            .skip(a.index.0)
-            .take(b.index.0 - a.index.0)
-            .collect::<String>(),
-        "https://example.com"
-    );
-    assert!(
-        markdown::parse(&text, None)[0]
-            .spans
-            .iter()
-            .any(|s| s.link.as_deref() == Some("https://example.com"))
-    );
-    let mut text = String::new();
-    let after = link(&mut text, writing::cursors(0..0));
-    assert_eq!(text, "[Link text](https://example.com)");
-    assert_eq!(after, writing::cursors(1..10));
 }
 
 fn list(text: &mut String, before: CCursorRange, task: bool) -> CCursorRange {

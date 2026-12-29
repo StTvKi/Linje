@@ -1575,6 +1575,24 @@ impl Editor {
             interactive,
             self.tab.next_layout.is_none(),
         );
+        if let Some(at) = self.tab.scroll_sync.edit_source.take()
+            && interactive
+            && self.tab.next_layout.is_none()
+            && self.tab.source_revision == self.tab.parsed_revision
+            && let Some(kind) = self
+                .tab
+                .editor_content
+                .targets
+                .iter()
+                .find(|t| t.contains(at))
+                .map(|t| t.kind)
+        {
+            let id = Self::text_id();
+            let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+            writing::set_selection(&mut state, at..at);
+            state.store(ui.ctx(), id);
+            self.insert_markdown(ui.ctx(), toolbar::InsertAction::Editor(kind, None));
+        }
     }
 
     fn show_page_layout(&mut self, ctx: &egui::Context, open: bool) {
@@ -2065,8 +2083,13 @@ impl eframe::App for Editor {
                 .saturating_duration_since(Instant::now()),
         );
         let dialog_open = self.modal();
-        if !dialog_open {
-            self.window.focus(ctx, Self::text_id());
+        if !dialog_open && self.window.focus_editor {
+            // The previous frame's modal layer still blocks focus for one pass.
+            if ctx.memory(|m| m.top_modal_layer().is_some()) {
+                ctx.request_repaint();
+            } else {
+                self.window.focus(ctx, Self::text_id());
+            }
         }
         if !dialog_open
             && let Some((settings, language)) =

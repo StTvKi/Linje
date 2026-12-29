@@ -10,7 +10,6 @@ use eframe::egui;
 pub enum InsertAction {
     Editor(Element, Option<Insertion>),
     Markdown(Insertion),
-    Link,
     Note(NotePlacement),
     EditNote,
     NoteSettings,
@@ -67,31 +66,6 @@ pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
     ]
 }
 
-fn callouts() -> [(&'static str, Insertion); 5] {
-    [
-        (
-            tr("Note", "Merknad"),
-            Block("> [!NOTE]\n> ", tr("Note text", "Merknad"), ""),
-        ),
-        (
-            tr("Tip", "Tips"),
-            Block("> [!TIP]\n> ", tr("Tip text", "Tips"), ""),
-        ),
-        (
-            tr("Important", "Viktig"),
-            Block("> [!IMPORTANT]\n> ", tr("Important text", "Viktig"), ""),
-        ),
-        (
-            tr("Warning", "Advarsel"),
-            Block("> [!WARNING]\n> ", tr("Warning text", "Advarsel"), ""),
-        ),
-        (
-            tr("Caution", "Forsiktig"),
-            Block("> [!CAUTION]\n> ", tr("Caution text", "Forsiktig"), ""),
-        ),
-    ]
-}
-
 pub fn insert_panel(
     root: &mut eframe::egui::Ui,
     active: Option<Element>,
@@ -115,14 +89,12 @@ pub fn insert_panel(
                         "Sett inn en fotnote eller sluttnote, eller åpne noteinnstillingene",
                     ),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Code,
                     tr("Code block", "Kodeblokk"),
                     tr("Insert a code block", "Sett inn en kodeblokk"),
-                    Some(Block("```\n", "", "\n```")),
-                    &[][..],
+                    None,
                 ),
                 (
                     Icon::Task,
@@ -132,7 +104,6 @@ pub fn insert_panel(
                         "Sett inn en punktliste eller oppgaveliste, eller gjør merkede linjer om til en liste",
                     ),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Callout,
@@ -142,28 +113,24 @@ pub fn insert_panel(
                         "Sett inn en merknad, for eksempel et tips eller en advarsel",
                     ),
                     None,
-                    &callouts()[..],
                 ),
                 (
                     Icon::Table,
                     tr("Table", "Tabell"),
                     tr("Insert a table", "Sett inn en tabell"),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Math,
                     tr("Math", "Matematikk"),
                     tr("Insert a formula", "Sett inn en formel"),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Diagram,
                     tr("Diagrams", "Diagrammer"),
                     tr("Insert a diagram", "Sett inn et diagram"),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Image,
@@ -173,24 +140,21 @@ pub fn insert_panel(
                         "Sett inn et bilde fra en fil eller en HTTPS-adresse",
                     ),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Link,
                     tr("Link", "Lenke"),
                     tr(
-                        "Insert a link using the selected text or a placeholder",
-                        "Sett inn en lenke med merket tekst eller en plassholder",
+                        "Insert a link with text and an address",
+                        "Sett inn en lenke med tekst og adresse",
                     ),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::TitlePage,
                     tr("Title page", "Tittelside"),
                     tr("Insert a title page", "Sett inn en tittelside"),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::Contents,
@@ -200,18 +164,16 @@ pub fn insert_panel(
                         "Sett inn en innholdsfortegnelse her",
                     ),
                     None,
-                    &[][..],
                 ),
                 (
                     Icon::PageBreak,
                     tr("Page break", "Sideskift"),
                     tr("Insert a page break", "Sett inn et sideskift"),
                     Some(PAGE_BREAK),
-                    &[][..],
                 ),
             ];
             let size = sidebar::rail_buttons(ui, tools.len());
-            for (tool, caption, hint, insertion, menu) in tools {
+            for (tool, caption, hint, insertion) in tools {
                 if matches!(tool, Icon::Table | Icon::TitlePage) {
                     sidebar::group(ui);
                 }
@@ -222,6 +184,13 @@ pub fn insert_panel(
                     }
                     (Icon::Contents, Some(Element::Contents)) => {
                         Some(tr("Edit Table of Contents", "Rediger innholdsfortegnelse"))
+                    }
+                    (Icon::Link, Some(Element::Link)) => Some(tr("Edit Link", "Rediger lenke")),
+                    (Icon::Callout, Some(Element::Callout)) => {
+                        Some(tr("Edit Callout", "Rediger merknad"))
+                    }
+                    (Icon::Code, Some(Element::Code)) => {
+                        Some(tr("Edit Code Block", "Rediger kodeblokk"))
                     }
                     (Icon::Image, Some(Element::Image)) => Some(tr("Edit Image", "Rediger bilde")),
                     (Icon::Table, Some(Element::Table)) => Some(tr("Edit Table", "Rediger tabell")),
@@ -237,7 +206,9 @@ pub fn insert_panel(
                 let button = egui::Button::new("").frame(false).min_size(size);
                 let direct = match tool {
                     Icon::Footnote if on_note => Some(InsertAction::EditNote),
-                    Icon::Link => Some(InsertAction::Link),
+                    Icon::Link => Some(InsertAction::Editor(Element::Link, None)),
+                    Icon::Code => Some(InsertAction::Editor(Element::Code, None)),
+                    Icon::Callout => Some(InsertAction::Editor(Element::Callout, None)),
                     Icon::Image => Some(InsertAction::Editor(Element::Image, None)),
                     Icon::TitlePage => Some(InsertAction::Editor(Element::TitlePage, None)),
                     Icon::Contents => Some(InsertAction::Editor(Element::Contents, None)),
@@ -296,13 +267,6 @@ pub fn insert_panel(
                                 choice = Some(InsertAction::NoteSettings);
                                 ui.close();
                             }
-                        } else {
-                            for &(label, insertion) in menu {
-                                if ui.button(label).clicked() {
-                                    choice = Some(InsertAction::Markdown(insertion));
-                                    ui.close();
-                                }
-                            }
                         }
                     })
                     .response
@@ -322,6 +286,7 @@ pub fn insert_panel(
                         | Icon::Link
                         | Icon::Diagram
                         | Icon::Task
+                        | Icon::Code
                         | Icon::Callout
                         | Icon::Footnote
                 ) {
@@ -374,9 +339,6 @@ mod tests {
         for &(name, insertion) in &diagrams()[..] {
             assert!(parse(insertion)[0].diagram().is_some(), "{name}");
         }
-        for &(name, insertion) in &callouts()[..] {
-            assert_eq!(parse(insertion)[0].alert, Some(name));
-        }
     }
 
     #[test]
@@ -413,6 +375,9 @@ mod tests {
     #[test]
     fn active_buttons_open_editors_directly() {
         for (row, kind) in [
+            (1, Element::Code),
+            (3, Element::Callout),
+            (8, Element::Link),
             (4, Element::Table),
             (5, Element::InlineMath),
             (5, Element::DisplayMath),

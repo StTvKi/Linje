@@ -1153,6 +1153,9 @@ pub enum Element {
     DisplayMath,
     Diagram,
     Image,
+    Link,
+    Code,
+    Callout,
 }
 
 pub struct EditTarget {
@@ -1173,7 +1176,7 @@ impl EditTarget {
 // Resolve boundaries once per parsed document, never from a pipe or dollar
 // sign alone. Preserve the original Markdown rather than recreating spans.
 pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
-    if !source.contains(['|', '$', '`', '~', '<', '!']) {
+    if !source.contains(['|', '$', '`', '~', '<', '!', '[']) {
         return vec![];
     }
     let positions = SourcePositions::new(source);
@@ -1204,19 +1207,23 @@ pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
         {
             add(Element::Table, range);
         }
-        if b.language
-            .as_deref()
-            .is_some_and(|lang| lang.eq_ignore_ascii_case("mermaid"))
+        if matches!(b.kind, BlockKind::Code)
             && b.indent == 0
             && b.quote_depth == 0
             && !b.item
-            && let Some(range) = diagram_bounds(&positions, b)
+            && let Some((kind, range)) = fence_bounds(&positions, b)
         {
-            add(Element::Diagram, range);
+            add(kind, range);
         }
         for span in &b.spans {
+            if span.link.is_some()
+                && span.image.is_none()
+                && let Some(range) = inline_bounds(&positions, span, "[")
+            {
+                add(Element::Link, range);
+            }
             if span.image.is_some()
-                && let Some(range) = image_bounds(&positions, span)
+                && let Some(range) = inline_bounds(&positions, span, "![")
             {
                 add(Element::Image, range);
             }
@@ -1243,26 +1250,67 @@ pub fn editor_targets(source: &str, blocks: &[Block]) -> Vec<EditTarget> {
                 }
             }
         }
+        // Nested elements take precedence over their containing callout.
+        if b.alert.is_some()
+            && b.quote_depth == 1
+            && !b.item
+            && let Some(range) = callout_bounds(&positions, b)
+        {
+            add(Element::Callout, range);
+        }
     }
     targets
 }
 
+fn callout_bounds(positions: &SourcePositions<'_>, block: &Block) -> Option<Range<usize>> {
+    let at = *positions
+        .characters
+        .get(block.spans.first()?.source.as_ref()?.start)?;
+    let start = positions.lines[positions.lines.partition_point(|&b| b <= at) - 1];
+    let mut lines = positions.text[start..].split_inclusive('\n');
+    let title = lines.next()?;
+    if title.trim_end() != format!("> [!{}]", block.alert?.to_ascii_uppercase()) {
+        return None;
+    }
+    let mut end = start + title.len();
+    for line in lines {
+        if !line.starts_with('>') {
+            break;
+        }
+        if !line.starts_with("> ") && line.trim_end() != ">" {
+            return None;
+        }
+        end += line.len();
+    }
+    Some(
+        start
+            ..start
+                + positions.text[start..end]
+                    .trim_end_matches(['\r', '\n'])
+                    .len(),
+    )
+}
+
 // Foundation can return just the label, pulldown-cmark the whole expression.
-// Only offer edits for a self-contained image, never a reference definition.
-fn image_bounds(positions: &SourcePositions<'_>, span: &Span) -> Option<Range<usize>> {
+// Only offer edits for self-contained links and images, never a reference definition.
+fn inline_bounds(
+    positions: &SourcePositions<'_>,
+    span: &Span,
+    prefix: &str,
+) -> Option<Range<usize>> {
     let at = *positions.characters.get(span.source.as_ref()?.start)?;
     let source = positions.text;
-    let start = if source[at..].starts_with("![") {
+    let start = if source[at..].starts_with(prefix) {
         at
     } else {
-        at.checked_sub(2)?
+        at.checked_sub(prefix.len())?
     };
     let line = source.get(start..)?.lines().next()?;
-    let label = line.strip_prefix("![")?;
+    let label = line.strip_prefix(prefix)?;
     let split = image_label_end(label)?;
     let target = label[split..].strip_prefix("](")?;
     let end = link_target_end(target)?;
-    Some(start..start + 2 + split + 2 + end + 1)
+    Some(start..start + prefix.len() + split + 2 + end + 1)
 }
 
 fn link_target_end(target: &str) -> Option<usize> {
@@ -1302,7 +1350,7 @@ pub fn image_label_end(text: &str) -> Option<usize> {
     None
 }
 
-fn diagram_bounds(positions: &SourcePositions<'_>, block: &Block) -> Option<Range<usize>> {
+fn fence_bounds(positions: &SourcePositions<'_>, block: &Block) -> Option<(Element, Range<usize>)> {
     let at = *positions.characters.get(block.source_start?)?;
     let line = positions.lines.partition_point(|&b| b <= at) - 1;
     // Foundation may position a code run on the fence or on its first body line.
@@ -1315,14 +1363,25 @@ fn diagram_bounds(positions: &SourcePositions<'_>, block: &Block) -> Option<Rang
             continue;
         };
         let count = trimmed.bytes().take_while(|&b| b == marker as u8).count();
-        if count < 3 || !trimmed[count..].trim().eq_ignore_ascii_case("mermaid") {
+        if count < 3
+            || (opening.starts_with(char::is_whitespace)
+                && !trimmed[count..].trim().eq_ignore_ascii_case("mermaid"))
+        {
             continue;
         }
+        let kind = if trimmed[count..].trim().eq_ignore_ascii_case("mermaid") {
+            Element::Diagram
+        } else {
+            Element::Code
+        };
         let mut offset = start + opening.len();
         for line in lines {
             let fence = line.trim();
             if fence.len() >= count && fence.bytes().all(|b| b == marker as u8) {
-                return Some(start..offset + line.trim_end_matches(['\n', '\r']).len());
+                return Some((
+                    kind,
+                    start..offset + line.trim_end_matches(['\n', '\r']).len(),
+                ));
             }
             offset += line.len();
         }
@@ -1455,9 +1514,13 @@ mod tests {
         let targets = editor_targets(text, &blocks);
         assert_eq!(
             targets.iter().map(|t| t.kind).collect::<Vec<_>>(),
-            [Element::TitlePage, Element::Contents]
+            [Element::TitlePage, Element::Contents, Element::Code]
         );
-        for t in targets {
+        assert_eq!(
+            &text[targets[2].bytes.clone()],
+            "~~~\n<!-- linje:title 2 -->\n~~~"
+        );
+        for t in &targets[..2] {
             let line = &text[t.bytes.clone()];
             assert!(line.starts_with("<!-- linje:") && line.ends_with("-->"));
             assert!(t.contains(t.start() + line.chars().count()));

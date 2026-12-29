@@ -539,6 +539,27 @@ fn link_tool_below_images_preserves_selected_text_and_undo() {
         data: None,
     });
     accessible_frame(&mut editor, &ctx, vec![click]);
+    assert_eq!(editor.tab.document.text, source);
+    click_tool(&mut editor, &ctx, "Cancel");
+    assert_eq!(editor.tab.document.text, source);
+    assert!(editor.tool_editor.is_none());
+    accessible_frame(&mut editor, &ctx, vec![]);
+    assert_eq!(
+        TextEditState::load(&ctx, Editor::text_id())
+            .unwrap()
+            .cursor
+            .char_range(),
+        Some(writing::cursors(3..9))
+    );
+    click_tool(&mut editor, &ctx, "Insert a link");
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Text("https://example.com".into())],
+    );
+    click_tool(&mut editor, &ctx, "Insert");
     assert_eq!(
         editor.tab.document.text,
         "Se [vår øy](https://example.com)."

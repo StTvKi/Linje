@@ -20,6 +20,7 @@ mod diagram;
 mod formula;
 mod image;
 pub mod note;
+pub mod simple;
 mod structure;
 #[cfg(test)]
 mod test_window;
@@ -30,6 +31,7 @@ pub enum Editor {
     Structure(Box<structure::Draft>),
     Table(Box<TableEditor>),
     Graphic(Draft),
+    Simple(Box<simple::Draft>),
 }
 pub struct Change {
     pub notes: Option<(crate::document::NoteSettings, usize)>,
@@ -123,6 +125,7 @@ impl Editor {
 
     pub fn show(&mut self, ctx: &egui::Context, settings: &Settings) -> Option<bool> {
         match self {
+            Self::Simple(d) => d.show(ctx),
             Self::Image(d) => d.show(ctx, settings),
             Self::Note(d) => d.show(ctx),
             Self::Structure(d) => d.show(ctx, settings),
@@ -132,6 +135,7 @@ impl Editor {
     }
     pub fn finish(self, text: &str) -> Option<Change> {
         let change = match self {
+            Self::Simple(d) => return d.finish(text),
             Self::Image(d) => return d.finish(text),
             Self::Note(d) => return d.finish(text),
             Self::Structure(d) => return d.finish(text),
@@ -238,7 +242,13 @@ impl Draft {
             }
             Element::DisplayMath => (2, raw.len().saturating_sub(2)),
             Element::InlineMath => (1, raw.len().saturating_sub(1)),
-            Element::Table | Element::Contents | Element::TitlePage | Element::Image => {
+            Element::Code
+            | Element::Link
+            | Element::Callout
+            | Element::Table
+            | Element::Contents
+            | Element::TitlePage
+            | Element::Image => {
                 return Err(invalid);
             }
         };
@@ -456,7 +466,8 @@ mod tests {
                 "$x+1$",
                 "$$\n\\sqrt{x}\n$$",
                 "~~~mermaid\nflowchart TD\nA --> B\n~~~",
-                "A|B\n---|---\n1|2"
+                "A|B\n---|---\n1|2",
+                "```text\n```mermaid\nA|B\n---|---\n```"
             ]
         );
         for target in &targets {
@@ -464,6 +475,18 @@ mod tests {
             assert!(target.contains(caret));
             assert!(target.contains(caret + text[target.bytes.clone()].chars().count()));
             assert!(!target.contains(caret - 1));
+            if target.kind == Element::Code {
+                let draft = simple::Draft::new(
+                    target.kind,
+                    text,
+                    writing::cursors(caret..caret),
+                    Some(target),
+                    (0, 0),
+                )
+                .unwrap();
+                assert!(draft.finish(text).is_none());
+                continue;
+            }
             let editor = Editor::open(
                 target.kind,
                 None,

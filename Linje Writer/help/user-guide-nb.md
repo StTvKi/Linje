@@ -201,9 +201,11 @@ Linje Writer lagrer en filsti og en kontrollsum. Ta med PDF-en når du flytter e
 
 Bruk verktøyene ved teksten for sideskift, tabeller, fotnoter, sluttnoter, formler, diagrammer, kode, oppgaver, merknader, bilder og lenker. Merk tekst først når verktøyet skal omslutte et uttrykk. Se **Hurtigguide for Markdown** for eksempler.
 
-Merk tekst på én linje og velg **Lenke** under **Bilder**. Skriv eller lim inn adressen over eksempelet som er merket. Uten markering skriver du først lenketeksten og bytter deretter ut eksempeladressen.
+Merk tekst på én linje og velg **Lenke** under **Bilder**. Kontroller lenketeksten, lim inn adressen og velg **Sett inn**. Lenker med en egen referansedefinisjon redigerer du i Markdown.
 
-Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det.
+Velg **Kodeblokk** og lim inn koden uten kodegjerder. Skriv eventuelt inn språket, for eksempel Python. For å fremheve et avsnitt kan du merke det, velge **Merknader** og velge **Tips** eller **Advarsel**. Kontroller teksten og velg **Sett inn**. **Avbryt** lar den opprinnelige teksten stå.
+
+Plasser markøren i et element og klikk på blyanten på det samme verktøyet for å redigere det. I delt visning kan du også dobbeltklikke på en linje i forhåndsvisningen som starter i et redigerbart element. Lenker i forhåndsvisningen går fortsatt til målet.
 
 ### Sett inn et bilde
 

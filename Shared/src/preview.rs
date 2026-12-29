@@ -92,6 +92,7 @@ pub fn text_margin(ui: &egui::Ui, font: &egui::FontId, lines: Option<usize>) -> 
 
 #[derive(Default)]
 pub struct ScrollSync {
+    pub edit_source: Option<usize>,
     pub caret: Option<usize>,
     pub line_column: (usize, usize),
     pub source: Option<usize>,
@@ -630,6 +631,9 @@ impl PageView {
                                         && let Some(source) = paper.source_at(page, x, y)
                                     {
                                         sync.preview_clicked(source);
+                                        if response.double_clicked() {
+                                            sync.edit_source = Some(source);
+                                        }
                                         ui.ctx().request_repaint();
                                     }
                                     return;
