@@ -1738,6 +1738,15 @@ pub(crate) fn stored_page(
     index: usize,
     width: Option<usize>,
 ) -> std::io::Result<crate::mcp::Proof> {
+    objc2::rc::autoreleasepool(|_| prepare_mcp_pdfkit())?;
+    read_pdf_page(bytes, index, width)
+}
+
+fn read_pdf_page(
+    bytes: &[u8],
+    index: usize,
+    width: Option<usize>,
+) -> std::io::Result<crate::mcp::Proof> {
     use core_graphics::{
         color_space::CGColorSpace,
         context::CGContext,
@@ -1761,7 +1770,6 @@ pub(crate) fn stored_page(
     let invalid =
         || std::io::Error::other("Expected a readable, unlocked PDF and a valid page number.");
     objc2::rc::autoreleasepool(|_| {
-        prepare_mcp_pdfkit()?;
         let data = NSData::with_bytes(bytes);
         // SAFETY: PDFKit retains the document and page for the duration of
         // the draw. Never dereference a missing or locked page.
@@ -1806,7 +1814,14 @@ pub(crate) fn stored_page(
                 );
                 canvas.set_rgb_fill_color(1., 1., 1., 1.);
                 canvas.fill_rect(bounds);
-                canvas.concat_ctm(CGPDFPageGetDrawingTransform(raw, 1, bounds, 0, true));
+                // The PDF transform centres a smaller page without enlarging
+                // it. Apply the requested resolution on the context and use
+                // the native crop box for the page rotation and origin.
+                let scale = w as f64 / size.width;
+                canvas.translate(0., (h as f64 - size.height * scale) * 0.5);
+                canvas.scale(scale, scale);
+                let crop = CGRect::new(&CGPoint::new(0., 0.), &size);
+                canvas.concat_ctm(CGPDFPageGetDrawingTransform(raw, 1, crop, 0, true));
                 CGContextDrawPDFPage(canvas.as_ptr().cast(), raw);
                 Some(eframe::egui::ColorImage::from_rgba_premultiplied(
                     [w, h],
@@ -1826,6 +1841,44 @@ pub(crate) fn stored_page(
         }
     })
 }
+
+#[test]
+fn pdf_proof_scales_the_cropped_page_and_its_margins_at_high_resolution() {
+    use lopdf::{Document, Stream, dictionary};
+    let mut doc = Document::new();
+    let pages = doc.new_object_id();
+    let contents = doc.add_object(Stream::new(
+        dictionary! {},
+        b"1 0 0 rg 5 10 50 50 re f".to_vec(),
+    ));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages, "Resources" => dictionary! {},
+        "MediaBox" => vec![0.into(),0.into(),110.into(),70.into()],
+        "CropBox" => vec![5.into(),10.into(),105.into(),60.into()],
+        "Contents" => contents
+    });
+    doc.objects.insert(
+        pages,
+        dictionary! {
+            "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1
+        }
+        .into(),
+    );
+    let root = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    doc.trailer.set("Root", root);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    for width in [50, 900] {
+        let proof = read_pdf_page(&bytes, 0, Some(width)).unwrap();
+        assert_eq!(proof.size, [100., 50.]);
+        let image = proof.image.unwrap();
+        assert_eq!(image.resolution(), [width, width / 2]);
+        // The left half touches the crop edge, even above one pixel per point.
+        assert_eq!(image[(width / 10, width / 4)], egui::Color32::RED);
+        assert_eq!(image[(width * 9 / 10, width / 4)], egui::Color32::WHITE);
+    }
+}
+
 #[cfg(any(test, feature = "pdf-tests"))]
 pub fn pdf_page_text(pdf: &[u8], page: usize) -> String {
     objc2::rc::autoreleasepool(|_| {
