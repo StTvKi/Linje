@@ -47,6 +47,11 @@ pub(super) fn scroll_id(name: &str, serial: u64) -> String {
 }
 
 impl Tab {
+    pub(super) fn schedule_layout(&mut self, deadline: Instant) {
+        self.layout_panel.clear_pagination_feedback();
+        self.next_layout = Some(deadline);
+    }
+
     pub(super) fn clear_draft(&mut self) -> Result<(), String> {
         self.autosave.clear().map_err(|error| {
             tr_format!(

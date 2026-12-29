@@ -347,7 +347,7 @@ impl Editor {
         ui.add_space(6.0);
         if load && native::confirm_external_images(missing.len()) {
             self.tab.remote_images.load(missing, ui.ctx());
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
     }
 
@@ -367,12 +367,14 @@ impl Editor {
         // Compare the two actual previews, without composing a second copy.
         if self.tab.layout_panel.page_fill == PageFillFeedback::Pending {
             let moved = paper.changed_page_breaks(&self.tab.paper);
-            self.tab.layout_panel.page_fill = if moved == 0
-                && let Some(page) = paper.first_rewrapped_page(&self.tab.paper)
-            {
+            self.tab.layout_panel.page_fill = if moved > 0 {
+                PageFillFeedback::Changed(moved)
+            } else if let Some(page) = paper.first_changed_column_break(&self.tab.paper) {
+                PageFillFeedback::ColumnChanged(page)
+            } else if let Some(page) = paper.first_rewrapped_page(&self.tab.paper) {
                 PageFillFeedback::Rewrapped(page)
             } else {
-                PageFillFeedback::Changed(moved)
+                PageFillFeedback::Changed(0)
             };
         }
         self.tab.paper = paper;
@@ -460,12 +462,11 @@ impl Editor {
         let date = paper::today();
         if self.tab.date != date {
             self.tab.date = date;
-            self.tab.next_layout = Some(now);
+            self.tab.schedule_layout(now);
         }
     }
 
     fn document_changed(&mut self, text_changed: bool) {
-        self.tab.layout_panel.page_fill = page_layout::PageFillFeedback::Idle;
         self.tab.history.command(
             &self.tab.document.text,
             (
@@ -482,7 +483,7 @@ impl Editor {
                 review.changed(now + LAYOUT_DELAY);
             }
         }
-        self.tab.next_layout = Some(now + LAYOUT_DELAY);
+        self.tab.schedule_layout(now + LAYOUT_DELAY);
         self.tab
             .autosave
             .schedule(self.preferences.auto_save, &self.tab.document);
@@ -752,7 +753,7 @@ impl Editor {
         self.recent.remember(self.tab.document.path.as_deref());
         if previous_path != self.tab.document.path {
             self.tab.source_revision = self.tab.source_revision.wrapping_add(1);
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
         self.tab.history.boundary();
         self.tab.autosave.saved();
@@ -807,6 +808,7 @@ impl Editor {
                     return Err(file_io::changed().to_string());
                 }
                 self.tab.document.path = Some(new);
+                self.tab.layout_panel.clear_pagination_feedback();
                 self.tab.source_revision = self.tab.source_revision.wrapping_add(1);
                 self.tab.remote_images = Default::default();
                 self.layout_document();
@@ -857,7 +859,7 @@ impl Editor {
         if replacement.path.is_none() || replacement.text.trim().is_empty() {
             self.tab.pdf_only = false;
         }
-        self.tab.layout_panel.page_fill = page_layout::PageFillFeedback::Idle;
+        self.tab.layout_panel.clear_pagination_feedback();
         self.tab.document = replacement;
         self.tab.preview_layout = Default::default();
         self.tab.parse_job = None;
@@ -883,7 +885,7 @@ impl Editor {
             // needs the outline and tools until preview, print or export.
             self.tab.paper = Paper::compose(&Document::default(), &[], &self.tab.date, None, None);
             self.parse_document();
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
         Ok(())
     }
@@ -1891,7 +1893,7 @@ impl Editor {
                 tab.parse_job = None;
                 tab.parsed_revision = tab.source_revision.wrapping_sub(1);
                 tab.next_date_check = Instant::now();
-                tab.next_layout = Some(Instant::now());
+                tab.schedule_layout(Instant::now());
             }
         }
         if self.preferences.auto_save != previous.auto_save {
@@ -1907,7 +1909,7 @@ impl Editor {
                 self.tab.parsed_revision = self.tab.source_revision.wrapping_sub(1);
             }
             self.tab.date = paper::today();
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
         if self.preferences.dark != previous.dark
             || self.preferences.system_theme != previous.system_theme
@@ -1916,7 +1918,7 @@ impl Editor {
             self.tab.view.clear();
         }
         if self.preferences.proofing_language != previous.proofing_language {
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
         ctx.request_repaint();
     }
@@ -2101,7 +2103,7 @@ impl eframe::App for Editor {
             }
         }
         if self.tab.remote_images.poll(ctx) {
-            self.tab.next_layout = Some(Instant::now());
+            self.tab.schedule_layout(Instant::now());
         }
         self.update_layout(ctx);
         if !self.tab.split {

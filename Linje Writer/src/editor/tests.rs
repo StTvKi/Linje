@@ -255,6 +255,112 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
 }
 
 #[test]
+fn pagination_feedback_reports_column_changes_and_expires_with_layout_inputs() {
+    use page_layout::PageFillFeedback::{Changed, ColumnChanged, Idle, Pending};
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Luft.\n\n".repeat(22);
+    editor
+        .replace_document(&ctx, Document::from_markdown(&source))
+        .unwrap();
+    // Use the same text and one physical page, with a newly introduced
+    // column break. Line starts alone do not capture this change.
+    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Editorial);
+    editor.tab.layout_panel.page_fill = Pending;
+    editor.apply_layout();
+    assert_eq!(editor.tab.paper.page_count(), 1);
+    assert_eq!(editor.tab.layout_panel.page_fill, ColumnChanged(1));
+    editor.tab.layout_panel.page_fill = Pending;
+    editor.apply_layout();
+    assert_eq!(editor.tab.layout_panel.page_fill, Changed(0));
+    editor.tab.document.settings.layout.top = Some(210.);
+    editor.tab.document.settings.layout.bottom = Some(210.);
+    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Contemporary);
+    editor.tab.layout_panel.page_fill = Pending;
+    editor.apply_layout();
+    assert!(matches!(editor.tab.layout_panel.page_fill, Changed(1..)));
+
+    editor.tab.layout_panel.adjusted_paragraphs = Some(8);
+    editor.tab.layout_panel.page_fill = Pending;
+    editor.tab.date.clear();
+    editor.refresh_date();
+    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
+    assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, None);
+    editor.apply_layout();
+    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
+}
+
+#[test]
+fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
+    use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
+    use page_layout::PageFillFeedback::{Idle, Pending};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = ["Når vinden snur, legger båtene til ved den andre brygga."; 5].join(" ");
+    editor
+        .replace_document(&ctx, Document::from_markdown(&source))
+        .unwrap();
+    editor.select_in_document(&ctx, 5..5, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    editor.show_page_layout(&ctx, true);
+    editor.tab.layout_panel.open_letter_spacing();
+    let slide = |editor: &mut Editor, name, value| {
+        let tree = accessible_frame(editor, &ctx, vec![]);
+        let id = slider_id(&tree, name);
+        accessible_frame(
+            editor,
+            &ctx,
+            vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::SetValue,
+                target_node: id,
+                target_tree: TreeId::ROOT,
+                data: Some(ActionData::NumericValue(value)),
+            })],
+        );
+    };
+    slide(&mut editor, "Spacing", 0.);
+    assert_eq!(editor.tab.index.spacing.len(), 1);
+    let marked = editor.tab.document.text.clone();
+    assert_eq!(marked, format!("<!-- linje:tracking 0.0% -->\n\n{source}"));
+    slide(&mut editor, "Body text", -0.5);
+    assert_eq!(editor.tab.document.settings.layout.body_tracking, -5);
+    editor.layout_document();
+    let fixed = editor.tab.paper.inspect_layout(1).unwrap();
+    click_tool(&mut editor, &ctx, "Pagination");
+    for (control, value) in [
+        ("Automatic fine-tuning", -2.),
+        ("Page fill", 2.),
+        ("Automatic fine-tuning", 2.),
+        ("Page fill", 0.),
+        ("Automatic fine-tuning", 0.),
+    ] {
+        slide(&mut editor, control, value);
+        assert_eq!(editor.tab.layout_panel.page_fill, Pending);
+        assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, None);
+        editor.apply_layout();
+        assert_eq!(editor.tab.paper.adjusted_paragraphs, 0);
+        assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+        assert_eq!(editor.tab.document.text, marked);
+    }
+    let saved = editor.tab.document.current_source().unwrap();
+    editor
+        .replace_document(&ctx, Document::from_markdown(&saved))
+        .unwrap();
+    assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+    assert_eq!(editor.tab.document.settings.layout.body_tracking, -5);
+    editor.apply_spacing(&ctx, page_layout::SpacingEdit::Inherit);
+    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
+    editor.layout_document();
+    assert_ne!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.current_source().unwrap(), saved);
+    editor.layout_document();
+    assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+}
+
+#[test]
 fn page_fill_reports_real_break_changes_in_split_and_source_view() {
     use egui::accesskit::{Action, ActionData, ActionRequest, TreeId};
     use page_layout::PageFillFeedback::{Changed, Idle, Pending};
@@ -295,6 +401,17 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
         };
         let mut previous = first_page_rows(&editor);
         assert_eq!(previous, 0);
+        // Several changes can arrive before the debounce deadline. Compare
+        // the last one to the preview that was actually visible.
+        for step in [1., 2., 0.] {
+            accessible_frame(&mut editor, &ctx, vec![slide(step)]);
+            assert_eq!(editor.tab.layout_panel.page_fill, Pending);
+            editor.tab.next_layout = Some(Instant::now() + Duration::from_secs(30));
+        }
+        editor.tab.next_layout = Some(Instant::now());
+        accessible_frame(&mut editor, &ctx, vec![]);
+        assert_eq!(editor.tab.layout_panel.page_fill, Changed(0));
+        assert_eq!(first_page_rows(&editor), previous);
         for step in [-1, 1, 2, 0] {
             accessible_frame(&mut editor, &ctx, vec![slide(f64::from(step))]);
             assert_eq!(editor.tab.document.settings.layout.pagination_balance, step);

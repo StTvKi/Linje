@@ -118,6 +118,7 @@ pub enum PageFillFeedback {
     #[default]
     Idle,
     Pending,
+    ColumnChanged(usize),
     Rewrapped(usize),
     Changed(usize),
 }
@@ -154,6 +155,12 @@ enum AdvancedSection {
 }
 
 impl PanelState {
+    /// Only compare consecutive slider settings on the same content.
+    pub fn clear_pagination_feedback(&mut self) {
+        self.page_fill = PageFillFeedback::Idle;
+        self.adjusted_paragraphs = None;
+    }
+
     pub fn typography_visible(&self) -> bool {
         self.advanced_open && self.advanced.open == Some(AdvancedSection::Typography)
     }
@@ -2218,7 +2225,7 @@ mod tests {
         for (step, fill, fine) in [
             (-2, "Keep together.", "Off."),
             (-1, "Fewer splits.", "Subtle."),
-            (0, "Standard. Balance", "Standard. Adjust"),
+            (0, "Standard. Balance", "Standard. Compare"),
             (1, "Fuller pages.", "Enhanced."),
             (2, "Fill pages.", "Strong."),
         ] {
@@ -2524,6 +2531,54 @@ mod tests {
     }
 
     #[test]
+    fn local_spacing_distinguishes_typing_the_inherited_value_from_focusing_it() {
+        for (body, overrides, input, key, expected) in [
+            (0, 0, None, egui::Key::Enter, None),
+            (0, 0, Some("0"), egui::Key::Escape, None),
+            (0, 0, Some("0.0"), egui::Key::Enter, Some(0)),
+            (0, 1, Some("0"), egui::Key::Enter, Some(0)),
+            (-5, 0, Some("-0,5"), egui::Key::Enter, Some(-5)),
+        ] {
+            let mut test = TestPanel::new(false, 690., 1100.);
+            test.options.layout.body_tracking = body;
+            test.panel.open_letter_spacing();
+            test.panel.local_spacing = Some(LocalSpacing {
+                first: 0,
+                count: 2,
+                headings: 0,
+                overrides,
+                value: Some(body),
+            });
+            test.render(vec![]);
+            let output = test.render(vec![]).0;
+            let row = label(&output, "Spacing").unwrap();
+            let column = label(&output, "0.0").unwrap();
+            test.click(egui::pos2(column.center().x, row.center().y));
+            if let Some(input) = input {
+                test.render(vec![egui::Event::Text(input.into())]);
+            } else {
+                test.render(vec![]);
+            }
+            assert_eq!(test.panel.spacing_edit, None);
+            test.render(vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            assert_eq!(
+                test.panel.spacing_edit,
+                expected.map(SpacingEdit::Override),
+                "{input:?}"
+            );
+            test.render(vec![]);
+            assert_eq!(test.panel.spacing_edit, None);
+            assert_eq!(test.options.layout.body_tracking, body);
+        }
+    }
+
+    #[test]
     fn compact_writer_reveals_the_selected_adjustments_above_export() {
         for (section, control) in [("Typography", "Headings"), ("Pagination", "Page fill")] {
             let mut test = TestPanel::new(false, 690., 510.);
@@ -2544,9 +2599,21 @@ mod tests {
             assert!(label(&output, section).is_some(), "{section}");
             assert!(label(&output, control).is_some(), "{control}");
             if section == "Pagination" {
-                assert!(label(&output, "Manual breaks and local spacing take priority.").is_some());
+                assert!(
+                    label(
+                        &output,
+                        "Manual breaks and local spacing take priority, including 0%."
+                    )
+                    .is_some()
+                );
                 assert!(label(&output, "4 page breaks changed.").is_some());
                 assert!(label(&output, "Automatic letter spacing in 12 paragraphs.").is_some());
+                test.panel.page_fill = PageFillFeedback::ColumnChanged(3);
+                let output = test.render(vec![]).0;
+                assert!(label(&output, "Column break moved on page 3.").is_some());
+                test.options.layout.disable_fine_tuning = true;
+                let output = test.render(vec![]).0;
+                assert!(label(&output, "Automatic letter spacing in 12 paragraphs.").is_none());
             }
             assert!(label(&output, "Export PDF").is_some());
         }

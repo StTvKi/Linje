@@ -5,7 +5,10 @@ use crate::document::PageLayout;
 // Keep intermediate drag positions out of undo, recovery and Auto Save.
 // Each tab owns its drafts. A key press or a typed value commits directly.
 #[derive(Default)]
-struct Adjustment(Option<i16>);
+struct Adjustment {
+    drag: Option<i16>,
+    typing: Option<egui::Id>,
+}
 
 impl Adjustment {
     fn slider(
@@ -16,7 +19,7 @@ impl Adjustment {
         left: &str,
         right: &str,
     ) -> (i16, bool) {
-        let mut step = self.0.unwrap_or((*value).clamp(-2, 2));
+        let mut step = self.drag.unwrap_or((*value).clamp(-2, 2));
         let label = ui.label(title);
         let (slider, reset) = slider_rail(
             ui,
@@ -33,7 +36,7 @@ impl Adjustment {
             step = 0;
         }
         let changed = if reset {
-            self.0 = None;
+            self.drag = None;
             std::mem::take(value) != 0
         } else {
             self.commit(&slider, step, value)
@@ -49,15 +52,47 @@ impl Adjustment {
 
     fn commit(&mut self, response: &egui::Response, shown: i16, value: &mut i16) -> bool {
         if response.dragged() {
-            self.0 = Some(shown);
+            self.drag = Some(shown);
             return false;
         }
-        let released = self.0.take().is_some() && response.drag_stopped();
+        let released = self.drag.take().is_some() && response.drag_stopped();
         if (released || response.changed()) && shown != *value {
             *value = shown;
             return true;
         }
         false
+    }
+
+    // DragValue parses its existing text on focus loss even when the user
+    // only inspected it. Explicitly entering the inherited value is different:
+    // that creates an override, including when the document is already at 0%.
+    fn entered_value(&mut self, number: &egui::Response, parsed: bool) -> bool {
+        if number.gained_focus() {
+            self.typing = None;
+        }
+        if (number.has_focus() || number.lost_focus())
+            && number.ctx.input(|i| {
+                i.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Text(_)
+                            | egui::Event::Paste(_)
+                            | egui::Event::Cut
+                            | egui::Event::Key {
+                                key: egui::Key::Backspace | egui::Key::Delete,
+                                pressed: true,
+                                ..
+                            }
+                    )
+                })
+            })
+        {
+            self.typing = Some(number.id);
+        }
+        if number.has_focus() {
+            return false;
+        }
+        self.typing.take() == Some(number.id) && parsed
     }
 }
 
@@ -228,8 +263,8 @@ impl Controls {
                     "Forsiktig. Prøv små endringer i bokstavavstand og luft for å bedre linje- og sideskift.",
                 ),
                 0 => tr(
-                    "Standard. Adjust letter spacing to fill lines and reduce short endings. Trim gaps near page breaks.",
-                    "Standard. Juster bokstavavstanden for å fylle linjene og unngå korte sluttlinjer. Reduser luft ved sideskift.",
+                    "Standard. Compare breaks and spacing to limit short endings and repeated hyphens.",
+                    "Standard. Unngå korte sluttlinjer og orddelinger på rad med nye linjeskift og små justeringer.",
                 ),
                 1 => tr(
                     "Enhanced. Stretch lines further or tighten paragraphs to save a line.",
@@ -244,12 +279,13 @@ impl Controls {
         help(
             ui,
             tr(
-                "Manual breaks and local spacing take priority.",
-                "Manuelle sideskift og lokale valg har forrang.",
+                "Manual breaks and local spacing take priority, including 0%.",
+                "Manuelle sideskift og lokal bokstavavstand har forrang, også 0 %.",
             ),
         );
-        if !changed && self.balance.0.is_none() && self.fine.0.is_none() {
+        if !changed && self.balance.drag.is_none() && self.fine.drag.is_none() {
             if let Some(count) = adjusted_paragraphs
+                && !layout.disable_fine_tuning
                 && feedback != PageFillFeedback::Pending
             {
                 if count == 1 {
@@ -273,6 +309,13 @@ impl Controls {
             match feedback {
                 PageFillFeedback::Idle => {}
                 PageFillFeedback::Pending => help(ui, tr("Updating pages…", "Oppdaterer sider…")),
+                PageFillFeedback::ColumnChanged(page) => help(
+                    ui,
+                    &tr_format!(
+                        "Column break moved on page {page}.",
+                        "Endret spalteskift på side {page}."
+                    ),
+                ),
                 PageFillFeedback::Rewrapped(page) => help(
                     ui,
                     &tr_format!(
@@ -323,6 +366,7 @@ impl Controls {
                 draft,
                 range,
                 SpacingEdit::Override(0),
+                false,
             ) && *field != value
             {
                 *field = value;
@@ -346,7 +390,7 @@ impl Controls {
     ) -> Option<SpacingEdit> {
         ui.separator();
         let Some(local) = local else {
-            self.local.0 = None;
+            self.local = Adjustment::default();
             help(
                 ui,
                 tr(
@@ -400,6 +444,7 @@ impl Controls {
                 &mut self.local,
                 range,
                 SpacingEdit::Inherit,
+                local.overrides < count,
             );
             if adjustment != Some(SpacingEdit::Inherit) || local.overrides > 0 {
                 edit = adjustment.or(edit);
@@ -441,10 +486,14 @@ fn percent_slider(
     draft: &mut Adjustment,
     range: std::ops::RangeInclusive<i16>,
     reset: SpacingEdit,
+    inherited: bool,
 ) -> Option<SpacingEdit> {
     let mixed = value.is_none();
     let mut field = value.unwrap_or_default();
-    let mut step = draft.0.unwrap_or(field).clamp(*range.start(), *range.end());
+    let mut step = draft
+        .drag
+        .unwrap_or(field)
+        .clamp(*range.start(), *range.end());
     let hint = if reset == SpacingEdit::Inherit {
         tr(
             "Double-click to follow the document.",
@@ -456,16 +505,15 @@ fn percent_slider(
             "Dobbeltklikk for å nullstille.",
         )
     };
-    let (label, number, typed, typed_zero) = ui
+    let (label, number, typed, parsed) = ui
         .horizontal(|ui| {
             let label = ui.label(label);
-            let (number, typed, typed_zero) = ui
+            let (number, typed, parsed) = ui
                 .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
                     let percent = |v: i16| f64::from(v) / 10.;
-                    let mut shown =
-                        percent(draft.0.unwrap_or(field).clamp(*range.start(), *range.end()));
-                    let typed_zero = std::cell::Cell::new(false);
+                    let mut shown = percent(step);
+                    let valid = std::cell::Cell::new(false);
                     let mut input = egui::DragValue::new(&mut shown)
                         .range(percent(*range.start())..=percent(*range.end()))
                         .speed(0.1)
@@ -481,25 +529,25 @@ fn percent_slider(
                                 .parse::<f64>()
                                 .ok()
                                 .filter(|v| v.is_finite());
-                            typed_zero.set(parsed == Some(0.));
+                            valid.set(parsed.is_some());
                             parsed
                         });
-                    if mixed && draft.0.is_none() {
+                    if mixed && draft.drag.is_none() {
                         input = input.custom_formatter(|_, _| "—".into());
                     } else {
                         input = input.suffix(" %");
                     }
                     let response = ui.add(input).labelled_by(label.id).on_hover_text(hint);
-                    (response, (shown * 10.).round() as i16, typed_zero.get())
+                    (response, (shown * 10.).round() as i16, valid.get())
                 })
                 .inner;
-            (label, number, typed, typed_zero)
+            (label, number, typed, parsed)
         })
         .inner;
     let (slider, double) = slider_rail(ui, label.id, &mut step, range, 0.1, hint);
     if double || number.double_clicked() {
         number.surrender_focus();
-        draft.0 = None;
+        *draft = Adjustment::default();
         return Some(reset);
     }
     let editing_number = number.changed() || number.dragged() || number.drag_stopped();
@@ -508,7 +556,14 @@ fn percent_slider(
     } else {
         (&slider, step)
     };
-    let apply_zero = mixed && (typed_zero || slider.drag_stopped());
-    (draft.commit(response, shown, &mut field) || apply_zero)
-        .then_some(SpacingEdit::Override(field))
+    let explicit = (mixed || inherited)
+        && (draft.entered_value(&number, parsed)
+            || mixed && slider.drag_stopped()
+            || ui.input(|i| {
+                [slider.id, number.id].into_iter().any(|id| {
+                    i.accesskit_action_requests(id, egui::accesskit::Action::SetValue)
+                        .any(|r| matches!(r.data, Some(egui::accesskit::ActionData::NumericValue(v)) if v.is_finite()))
+                })
+            }));
+    (draft.commit(response, shown, &mut field) || explicit).then_some(SpacingEdit::Override(field))
 }
