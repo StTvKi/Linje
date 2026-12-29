@@ -1,4 +1,4 @@
-//! Build on accepted adjustments one slider stop at a time.
+//! Compare complete layouts. A stronger stop can replace an earlier wrap.
 //! The plan belongs to one immutable slice in one note-numbering pass. Block
 //! addresses distinguish repeated text and identical offsets in Binder chapters.
 use super::*;
@@ -28,7 +28,7 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Pap
             best = candidate;
         }
     }
-    // At maximum fill also try one consistent, tighter paragraph rhythm.
+    // At maximum fill try two consistent, tighter paragraph rhythms.
     // Only use the chosen tuning budget on default gaps. Setting the trial
     // gap explicitly prevents the local pass from tightening it a second time.
     if target == 2
@@ -38,15 +38,20 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Pap
     {
         let (_, line, gap) = settings.body_metrics();
         if gap > 0. {
-            let reduction = Limits::new(settings).paragraph_reduction();
-            trial.layout.paragraph_gap = Some(gap * (1. - reduction));
-            let compact = render(&trial);
-            if compact.page_count() < best.page_count()
-                || (compact.page_count() == best.page_count()
-                    && compact.changed_page_breaks(&best) > 0
-                    && fill_cost(&compact) + line * line < fill_cost(&best))
-            {
-                best = compact;
+            let budget = Limits::new(settings).paragraph_reduction();
+            for reduction in [budget / 2., budget] {
+                if best.page_count() == 1 {
+                    break;
+                }
+                trial.layout.paragraph_gap = Some(gap * (1. - reduction));
+                let compact = render(&trial);
+                if compact.page_count() < best.page_count()
+                    || (compact.page_count() == best.page_count()
+                        && compact.changed_page_breaks(&best) > 0
+                        && fill_cost(&compact) + line * line < fill_cost(&best))
+                {
+                    best = compact;
+                }
             }
         }
     }
@@ -58,7 +63,9 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Pap
 // partial page. Penalize a very short tail, but allow short lists to split.
 fn fill_cost(paper: &Paper) -> f64 {
     let g = &paper.geometry;
-    let mut cost = 0.;
+    // A marginal reduction in white space should not sacrifice dozens of
+    // improved endings. Express each shortfall in squared body-line units.
+    let mut cost = paper.short_line_cost;
     for (index, page) in paper.pages.iter().enumerate() {
         let mut bottom = g.top;
         for mark in &page.0 {
@@ -99,19 +106,30 @@ pub(super) fn compose<'a>(
         return paper;
     }
     let mut probe = make();
-    // Each stop sees the actual breaks of the previous winner. A new
-    // candidate near the foot of the page cannot displace an earlier fix.
-    for step in -1..=probe.settings.layout.fine_tuning_step() {
-        let limits = Limits::for_step(probe.settings, step);
-        let mut extra = trace.propose(&mut probe, blocks, &limits);
-        // At most one retry per stop, regardless of document length.
+    // Keep the original line counts. After a successful rewrap the last line
+    // is no longer short, but tighter tracking may still save a whole line.
+    let original = trace.0.clone();
+    let scale = probe.body_line.powi(2);
+    let score = |trace: &Trace| trace.0.iter().map(Placement::tail_cost).sum::<f64>() * scale;
+    paper.short_line_cost = score(&trace);
+    let target = probe.settings.layout.fine_tuning_step();
+    // Settle text first, then measure vertical shortfalls on the resulting
+    // pages. Never shrink a gap for a page break that has already disappeared.
+    for step in (-1..=target).map(Some).chain([None]) {
+        let mut extra = if let Some(step) = step {
+            let limits = Limits::for_step(probe.settings, step);
+            trace.propose(&mut probe, blocks, &original, &limits)
+        } else {
+            trace.close_gaps(&probe, blocks, &Limits::new(probe.settings))
+        };
+        // At most two retries per stop, regardless of document length.
         // Prune only additions, never inherited decisions.
-        for attempt in 0..=1 {
+        for _ in 0..=2 {
             if extra.is_empty() {
                 break;
             }
             let plan = Rc::new(probe.tuning.with_additions(&extra));
-            let (trial, bands, result) = Composer::balanced(
+            let (mut trial, bands, result) = Composer::balanced(
                 || {
                     let mut c = make();
                     c.tuning = Rc::clone(&plan);
@@ -125,11 +143,9 @@ pub(super) fn compose<'a>(
                 break;
             }
             if trace.prune_sections(&result, &probe, blocks, &mut extra) {
-                if attempt == 0 {
-                    continue;
-                }
-                break;
+                continue;
             }
+            trial.short_line_cost = score(&result);
             if trial.page_count() <= paper.page_count()
                 && bands.len() == columns.len()
                 && bands
@@ -140,8 +156,9 @@ pub(super) fn compose<'a>(
                     &result,
                     trial.page_count() < paper.page_count(),
                     probe.body_line,
+                    probe.settings.layout.balance(),
                 )
-                // At maximum fill do not trade a short line for a larger hole.
+                // At maximum fill check the finished pages as well as the break trace.
                 && (probe.settings.layout.balance() != 2
                     || trial.page_count() < paper.page_count()
                     || trial.changed_page_breaks(&paper) == 0
@@ -153,20 +170,25 @@ pub(super) fn compose<'a>(
                 probe.tuning = plan;
                 break;
             }
-            // A failed page move need not veto independent line wrapping.
-            if extra.widths.is_empty() || (extra.tracking.is_empty() && extra.gaps.is_empty()) {
+            // Keep independent improvements to line endings even when
+            // shortening other paragraphs disturbed the following pages.
+            if extra.shortened.is_empty() {
                 break;
             }
-            extra.tracking.clear();
+            for key in extra.shortened.drain() {
+                extra.tracking.remove(&key);
+            }
             extra.gaps.clear();
         }
     }
+    paper.adjusted_paragraphs = probe.tuning.tracking.len();
     paper
 }
 
 #[derive(Default, Clone)]
 pub(super) struct Plan {
     tracking: HashMap<*const Block, i16>,
+    shortened: HashSet<*const Block>,
     gaps: HashMap<*const Block, f64>,
     widths: HashMap<*const Block, f64>,
 }
@@ -178,6 +200,12 @@ impl Plan {
 
     fn with_additions(&self, extra: &Self) -> Self {
         let mut plan = self.clone();
+        // A saved line must use the full measure again, even if the
+        // previous stop combined an earlier break with extra spacing.
+        for key in &extra.shortened {
+            plan.widths.remove(key);
+        }
+        plan.shortened.extend(&extra.shortened);
         plan.tracking.extend(&extra.tracking);
         plan.gaps.extend(&extra.gaps);
         plan.widths.extend(&extra.widths);
@@ -224,7 +252,9 @@ pub(super) struct Measure {
     last: f64,
     hyphens: usize,
     fits: bool,
-    even: bool,
+    shortest: f64,
+    mean: f64,
+    hyphen_before_last: bool,
 }
 
 impl Measure {
@@ -234,11 +264,24 @@ impl Measure {
             last: lines.last().map_or(0., |l| l.width),
             hyphens: lines.iter().filter(|l| l.ends_with_hyphen()).count(),
             fits: lines.iter().all(|l| l.width + l.inset <= width + 0.1),
-            even: lines.iter().rev().skip(1).all(|l| l.width >= width * 0.7),
+            shortest: lines
+                .iter()
+                .rev()
+                .skip(1)
+                .map(|l| l.width)
+                .fold(width, f64::min),
+            mean: lines.iter().rev().skip(1).map(|l| l.width).sum::<f64>()
+                / lines.len().saturating_sub(1).max(1) as f64,
+            hyphen_before_last: lines
+                .iter()
+                .rev()
+                .nth(1)
+                .is_some_and(Line::ends_with_hyphen),
         }
     }
 }
 
+#[derive(Clone, Copy)]
 struct Placement {
     index: usize,
     page: usize,
@@ -251,46 +294,114 @@ struct Placement {
     shortfall: Option<f64>,
 }
 
+enum Spacing {
+    Shorten(i16),
+    Rewrap { width: f64, value: i16 },
+}
+
 impl Placement {
     // Increasing the search range must never raise the bar for success.
     fn better_end(&self, last: f64) -> bool {
         last >= 0.25 * self.width && last >= self.last + 0.10 * self.width
     }
 
-    // A stranded word or fragment may be too long to pull up. Bring
-    // words down instead, keeping all preceding lines reasonably full.
-    fn earlier_wrap(
+    // Compare earlier breaks in the original text column. Reward a fuller
+    // last line up to one third of the measure, then prefer even right edges.
+    // Expansion has to earn its cost by filling the preceding lines.
+    fn wrap_cost(&self, result: Measure, expansion: i16) -> Option<f64> {
+        if result.count != self.lines
+            || !self.better_end(result.last)
+            || !result.fits
+            || result.hyphens > self.hyphens
+            || result.hyphen_before_last
+            || result.shortest < self.width * 0.80
+        {
+            return None;
+        }
+        let tail = (1. / 3. - result.last / self.width).max(0.);
+        let ragged = (0.96 - result.mean / self.width).max(0.);
+        let uneven = (0.94 - result.shortest / self.width).max(0.);
+        Some(
+            tail.powi(2) + ragged.powi(2) + uneven.powi(2) + (f64::from(expansion) * 0.008).powi(2),
+        )
+    }
+
+    fn choose_spacing(
         &self,
-        c: &mut Composer<'_>,
-        block: &Block,
-        indent: f64,
-        fractions: &[f64],
-    ) -> Option<f64> {
-        for fraction in fractions {
-            let width = self.width * fraction;
-            let lines = c.typesetter.prose_lines(
-                &block.spans,
-                c.body_face,
-                c.body_size,
-                width,
-                indent.min(width * 0.15),
-                c.settings.layout.body_spacing(),
-            );
-            if lines.len() != self.lines || !self.better_end(lines[self.lines - 1].width) {
+        limits: &Limits,
+        base: i16,
+        max: i16,
+        rebalance: bool,
+        measure: &mut dyn FnMut(f64, i16) -> Measure,
+    ) -> Option<Spacing> {
+        use crate::document::PageLayout;
+        let mut reflow = None;
+        // Prefer the smallest reduction that removes a line. Shaping
+        // isn't monotonic, so check each tenth of a percent in order.
+        for amount in 1..=max.min(base - PageLayout::BODY_TRACKING.start()) {
+            let value = base - amount;
+            let result = measure(self.width, value);
+            if !result.fits || result.hyphens > self.hyphens {
                 continue;
             }
-            let result = Measure::new(&lines, width);
-            if result.fits
-                && result.hyphens <= self.hyphens
-                && !lines[self.lines - 2].ends_with_hyphen()
-                && lines[..self.lines - 1]
-                    .iter()
-                    .all(|l| l.width >= 0.80 * self.width)
-            {
-                return Some(width);
+            if result.count + 1 == self.lines && result.last >= 0.35 * self.width {
+                return Some(Spacing::Shorten(value));
+            }
+            if rebalance && amount <= limits.tracking && self.wrap_cost(result, 0).is_some() {
+                reflow.get_or_insert(value);
             }
         }
-        None
+        if !rebalance {
+            return None;
+        }
+        let expansion = limits.expansion.min(PageLayout::BODY_TRACKING.end() - base);
+        for delta in 1..=expansion {
+            if reflow.is_some_and(|value| base - value <= delta) {
+                break;
+            }
+            if self
+                .wrap_cost(measure(self.width, base + delta), delta)
+                .is_some()
+            {
+                reflow = Some(base + delta);
+                break;
+            }
+        }
+        if let Some(value) = reflow {
+            return Some(Spacing::Rewrap {
+                width: self.width,
+                value,
+            });
+        }
+        // Last resort. Try an earlier break, then a small expansion to
+        // recover lost width. Measure both before accepting either one.
+        let mut best = None;
+        for &fraction in limits.wrap_fractions {
+            let width = self.width * fraction;
+            for delta in (0..=expansion.min(4)).step_by(2) {
+                let result = measure(width, base + delta);
+                if let Some(cost) = self.wrap_cost(result, delta)
+                    && best.as_ref().is_none_or(|(score, _)| cost < *score)
+                {
+                    best = Some((
+                        cost,
+                        Spacing::Rewrap {
+                            width,
+                            value: base + delta,
+                        },
+                    ));
+                }
+            }
+        }
+        best.map(|(_, choice)| choice)
+    }
+
+    fn tail_cost(&self) -> f64 {
+        if self.lines < 2 {
+            0.
+        } else {
+            ((0.35 - self.last / self.width).max(0.) / 0.15).powi(2)
+        }
     }
 
     fn short_end(&self, fraction: f64) -> bool {
@@ -317,14 +428,14 @@ fn adjustable(block: &Block) -> bool {
 }
 
 // Higher levels can also rescue longer tails. Keep the checks for regressions.
-// The middle stop keeps each style's original limits. Tracking is in 1/1000 em.
+// Tracking is relative to the document value in 1/1000 em.
 struct Limits {
     tracking: i16,
     joint_tracking: i16,
     expansion: i16,
     factor: f64,
     short_line: f64,
-    attempts: usize,
+
     wrap_fractions: &'static [f64],
 }
 
@@ -343,12 +454,12 @@ impl Limits {
             DocumentStyle::Technical | DocumentStyle::Corporate => (4, 4),
             _ => (3, 4),
         };
-        let (extra, factor, short_line, attempts) = match step {
-            -2 => (0, 0., 0., 0),
-            -1 => (-1, 0.5, 0.15, 3),
-            0 => (0, 1., 0.15, 3),
-            1 => (2, 2., 0.20, 4),
-            _ => (5, 3., 0.25, 6),
+        let (extra, factor, short_line, wrap_fractions): (_, _, _, &[f64]) = match step {
+            -2 => (0, 0., 0., &[]),
+            -1 => (-1, 0.5, 0.15, &[]),
+            0 => (2, 1., 0.20, &[0.98, 0.96, 0.94]),
+            1 => (4, 2., 0.25, &[0.98, 0.96, 0.94, 0.92]),
+            _ => (7, 3., 0.30, &[0.98, 0.96, 0.94, 0.92, 0.90, 0.88]),
         };
         Self {
             tracking: base + extra,
@@ -356,12 +467,7 @@ impl Limits {
             expansion: 2 + extra,
             factor,
             short_line,
-            attempts,
-            wrap_fractions: match step {
-                1 => &[0.96, 0.94],
-                2 => &[0.96, 0.94, 0.92, 0.90],
-                _ => &[],
-            },
+            wrap_fractions,
         }
     }
 }
@@ -421,38 +527,41 @@ impl Trace {
         self.0.push(placement);
     }
 
-    fn propose(&self, c: &mut Composer<'_>, blocks: &[Block], limits: &Limits) -> Plan {
+    fn close_gaps(&self, c: &Composer<'_>, blocks: &[Block], limits: &Limits) -> Plan {
         let mut plan = Plan::default();
-        let layout = &c.settings.layout;
-
-        let mut page = 0;
-        let mut tried = 0;
-        let mut chosen = false;
-        // Prefer the end of a page. Bound the number of native shaping calls
-        // independently of the number of short paragraphs on a page.
         for (i, row) in self.0.iter().enumerate().rev() {
-            if page != row.page {
-                page = row.page;
-                tried = 0;
-                chosen = false;
-            }
-            if chosen {
-                continue;
-            }
-            let b = &blocks[row.index];
             if let Some(missing) = row.shortfall
                 && missing <= (c.body_line * 0.25).min(4.) * limits.factor
                 && (row.gap.is_some() || row.split)
-                && self.tighten_gap(i, c, blocks, missing, &mut plan, limits)
             {
-                chosen = true;
-                continue;
+                self.tighten_gap(i, c, blocks, missing, &mut plan, limits);
             }
-            if c.tuning.tracking(b).is_some()
-                || c.tuning.widths.contains_key(&std::ptr::from_ref(b))
-                || tried >= limits.attempts
-                || !(2..=12).contains(&row.lines)
-                || row.last > row.width * 0.30
+        }
+        plan
+    }
+
+    fn propose(
+        &self,
+        c: &mut Composer<'_>,
+        blocks: &[Block],
+        original: &[Placement],
+        limits: &Limits,
+    ) -> Plan {
+        let mut plan = Plan::default();
+        let layout = &c.settings.layout;
+        let base = layout.body_spacing();
+        // One proposal per eligible paragraph, one shared pagination trial.
+        // Neither reading order nor the number of other candidates on the
+        // page should decide whether an isolated word receives attention.
+        for (i, row) in self.0.iter().enumerate() {
+            let b = &blocks[row.index];
+            let key = std::ptr::from_ref(b);
+            let initial = &original[i];
+            if c.tuning.shortened.contains(&key)
+                || initial.index != row.index
+                || initial.lines != row.lines
+                || !(2..=24).contains(&row.lines)
+                || initial.last > row.width * 0.30
             {
                 continue;
             }
@@ -466,83 +575,51 @@ impl Trace {
                             && !c.forced_chapter(&blocks[r.index])
                     })
                     .any(|r| r.gap.is_some() || r.split);
-            let short = row.short_end(limits.short_line);
+            let short = initial.short_end(limits.short_line);
             if !short && !near_break {
                 continue;
             }
-            tried += 1;
-            let base = layout.body_spacing();
             let indent = paragraph_indent(c.style, c.body_size, &blocks[..row.index], b)
                 .min(row.width * 0.15);
-            let mut wider = None;
-            // Compare actual wrapping. A tiny change can move a whole word,
-            // and different fonts do not respond monotonically to tracking.
             let joint = self.heading_after(i, c, blocks, limits);
             let max = if joint.is_some() {
                 limits.joint_tracking
             } else {
                 limits.tracking
             };
-            for amount in 1..=max {
-                for delta in [-amount, amount] {
-                    if delta > 0 && (amount > limits.expansion || !short) {
-                        continue;
-                    }
-                    let value = base + delta;
-                    if !crate::document::PageLayout::BODY_TRACKING.contains(&value) {
-                        continue;
-                    }
-                    let result = c.typesetter.measure_variant(
-                        &b.spans,
-                        c.body_face,
-                        c.body_size,
-                        row.width,
-                        indent,
-                        base,
-                        value,
-                    );
-                    if !result.fits || result.hyphens > row.hyphens {
-                        continue;
-                    }
-                    if result.count + 1 == row.lines && result.last >= 0.35 * row.width {
-                        if let Some((heading, missing)) = joint
-                            && missing > 0.
-                            && (layout.balance() <= 0
-                                || !self
-                                    .fit_heading(heading, c, blocks, missing, &mut plan, limits))
-                            && amount > limits.tracking
-                        {
-                            continue;
-                        }
-                        plan.tracking.insert(b, value);
-                        chosen = true;
-                        break;
-                    }
-                    if amount <= limits.tracking
-                        && result.count == row.lines
-                        && short
-                        && row.better_end(result.last)
-                        && result.even
+            let rebalance =
+                short && c.tuning.tracking(b).is_none() && !c.tuning.widths.contains_key(&key);
+            let choice = c.typesetter.measure_variants(
+                &b.spans,
+                c.body_face,
+                c.body_size,
+                row.width,
+                indent,
+                base,
+                |measure| row.choose_spacing(limits, base, max, rebalance, measure),
+            );
+            match choice {
+                Some(Spacing::Shorten(value)) => {
+                    if let Some((heading, missing)) = joint
+                        && missing > 0.
+                        && (layout.balance() <= 0
+                            || !self.fit_heading(heading, c, blocks, missing, &mut plan, limits))
+                        && base - value > limits.tracking
                     {
-                        wider.get_or_insert(value);
+                        continue;
+                    }
+                    plan.shortened.insert(key);
+                    plan.tracking.insert(key, value);
+                }
+                Some(Spacing::Rewrap { width, value }) => {
+                    if width < row.width {
+                        plan.widths.insert(key, width);
+                    }
+                    if value != base {
+                        plan.tracking.insert(key, value);
                     }
                 }
-                if chosen || (!near_break && wider.is_some()) {
-                    break;
-                }
-            }
-            if !chosen && let Some(value) = wider {
-                plan.tracking.insert(b, value);
-                chosen = true;
-            }
-            // Earlier wraps keep the same line count, so they do not
-            // consume the page's opportunity to fix a vertical break.
-            if !chosen
-                && short
-                && row.lines <= 5
-                && let Some(width) = row.earlier_wrap(c, b, indent, limits.wrap_fractions)
-            {
-                plan.widths.insert(b, width);
+                None => {}
             }
         }
         plan
@@ -747,10 +824,18 @@ impl Trace {
             let new = &trial.0[start..end];
             let last = (self.0[end - 1].page, trial.0[end - 1].page);
             let shorter = last.1 - previous.1 < last.0 - previous.0;
-            if !Self::improves(old, new, previous, shorter, c.body_line) {
+            if !Self::improves(
+                old,
+                new,
+                previous,
+                shorter,
+                c.body_line,
+                c.settings.layout.balance(),
+            ) {
                 for row in old {
                     let key = std::ptr::from_ref(&blocks[row.index]);
                     changed |= plan.tracking.remove(&key).is_some();
+                    plan.shortened.remove(&key);
                     changed |= plan.widths.remove(&key).is_some();
                     changed |= plan.gaps.remove(&key).is_some();
                 }
@@ -761,8 +846,8 @@ impl Trace {
         changed
     }
 
-    fn accepts(&self, trial: &Trace, fewer_pages: bool, line: f64) -> bool {
-        Self::improves(&self.0, &trial.0, (0, 0), fewer_pages, line)
+    fn accepts(&self, trial: &Trace, fewer_pages: bool, line: f64, balance: i16) -> bool {
+        Self::improves(&self.0, &trial.0, (0, 0), fewer_pages, line, balance)
     }
 
     fn improves(
@@ -771,12 +856,27 @@ impl Trace {
         previous: (usize, usize),
         fewer_pages: bool,
         line: f64,
+        balance: i16,
     ) -> bool {
-        let mut better = fewer_pages;
-        // Ignore small differences at otherwise full page bottoms. Penalize
-        // conspicuous holes in line units and veto a substantially worse break
-        // even if another chapter improves by a larger amount.
-        let penalty = |gap: Option<f64>| (gap.unwrap_or_default() / line - 3.).max(0.).powi(2);
+        // Compare all endings, continuations and page bottoms in line units.
+        // At the left stops an extra split is never a way to save space.
+        // Towards Fill pages it must earn back its cost across the document.
+        let split_cost = match balance {
+            -2 => 12.,
+            -1 => 8.,
+            0 => 4.,
+            1 => 2.,
+            _ => 1.,
+        };
+        // Moving an intact paragraph often leaves several unused lines.
+        // Respect the space requested by Keep together in the final check too.
+        let free_lines = match balance {
+            -2 => 6.,
+            -1 => 4.,
+            _ => 3.,
+        };
+        let gap_cost = |gap: f64| (gap / line - free_lines).max(0.).powi(2);
+        let mut gain = if fewer_pages { 16. } else { 0. };
         let mut old_gaps = 0.;
         let mut new_gaps = 0.;
         let mut old_worst: f64 = 0.;
@@ -784,25 +884,31 @@ impl Trace {
         for (a, b) in old.iter().zip(new) {
             if a.index != b.index
                 || b.page - previous.1 > a.page - previous.0
-                || (b.split && !a.split)
-                || (b.short_end(0.25) && (!a.short_end(0.25) || b.last + 0.01 < a.last))
+                || (balance < 0 && b.split && !a.split)
+                || (b.short_end(0.30) && (!a.short_end(0.30) || b.last + 0.01 < a.last))
                 || b.hyphens > a.hyphens
             {
                 return false;
             }
-            better |= a.short_end(0.25) && (b.lines < a.lines || a.better_end(b.last))
-                || a.split && !b.split
-                // A previous stop may already have saved a line. Credit
-                // the next stop for fitting the whole opening in that space.
-                || (b.page - previous.1 < a.page - previous.0 && a.gap.is_some_and(|g| g >= line));
-            old_gaps += penalty(a.gap);
-            new_gaps += penalty(b.gap);
-            old_worst = old_worst.max(a.gap.unwrap_or_default());
-            new_worst = new_worst.max(b.gap.unwrap_or_default());
+            gain += a.tail_cost() - b.tail_cost();
+            gain += a.lines as f64 - b.lines as f64;
+            if a.split != b.split {
+                gain += if b.split { -split_cost } else { split_cost };
+            }
+            if b.page - previous.1 < a.page - previous.0 && a.gap.is_some_and(|g| g >= line) {
+                gain += 1.;
+            }
+            let before = a.gap.unwrap_or_default();
+            let after = b.gap.unwrap_or_default();
+            old_gaps += gap_cost(before);
+            new_gaps += gap_cost(after);
+            old_worst = old_worst.max(before);
+            new_worst = new_worst.max(after);
         }
-        new_worst <= old_worst + line
+        new_worst <= (old_worst + line).max(free_lines * line)
             && new_gaps <= old_gaps + 1.
-            && (better || old_gaps - new_gaps > 4.)
+            && (gain > 0.01 || old_gaps - new_gaps > 4.)
+            && gain + (old_gaps - new_gaps) * 0.1 > 0.01
     }
 }
 
@@ -811,7 +917,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fine_tuning_preserves_style_limits_at_the_middle_stop() {
+    fn fine_tuning_scales_style_limits_at_every_stop() {
         for style in DocumentStyle::ALL {
             let mut settings = Settings {
                 document_style: Some(style),
@@ -823,16 +929,16 @@ mod tests {
                 DocumentStyle::Technical | DocumentStyle::Corporate => 4,
                 _ => 3,
             };
-            assert_eq!(original.tracking, base);
-            assert_eq!(original.expansion, 2);
+            assert_eq!(original.tracking, base + 2);
+            assert_eq!(original.expansion, 4);
             assert_eq!(original.factor, 1.);
             let mut last = 0.;
-            for (step, extra) in [(-1, -1), (0, 0), (1, 2), (2, 5)] {
+            for (step, extra) in [(-1, -1), (0, 2), (1, 4), (2, 7)] {
                 settings.layout.fine_tuning_strength = step;
                 let limits = Limits::new(&settings);
                 assert_eq!(limits.tracking, base + extra);
                 assert!(limits.factor > last);
-                assert!(limits.tracking <= limits.joint_tracking && limits.joint_tracking <= 9);
+                assert!(limits.tracking <= limits.joint_tracking && limits.joint_tracking <= 11);
                 last = limits.factor;
             }
         }
@@ -888,7 +994,7 @@ mod tests {
             assert_eq!(plan.tracking(&blocks[0]), Some(-2));
             let retry = placements([1, 2, 2, 3, 3]);
             assert!(!original.prune_sections(&retry, &c, &blocks, &mut plan));
-            assert!(original.accepts(&retry, true, c.body_line));
+            assert!(original.accepts(&retry, true, c.body_line, 0));
         }
     }
 
@@ -922,13 +1028,15 @@ mod tests {
         };
         let base = pair(false, 55.);
         let mut trial = pair(false, 54.);
-        assert!(!base.accepts(&trial, false, 15.));
+        assert!(!base.accepts(&trial, false, 15., 0));
         trial.0[0].last = 90.;
-        assert!(base.accepts(&trial, false, 15.));
+        assert!(base.accepts(&trial, false, 15., 0));
         trial.0[1].split = true;
-        assert!(!base.accepts(&trial, false, 15.));
+        assert!(!base.accepts(&trial, false, 15., 0));
+        assert!(base.accepts(&trial, false, 15., 2));
+        assert!(!base.accepts(&trial, true, 15., -2));
         trial.0[1].split = false;
         trial.0[1].gap = Some(120.);
-        assert!(!base.accepts(&trial, false, 15.));
+        assert!(!base.accepts(&trial, false, 15., 0));
     }
 }

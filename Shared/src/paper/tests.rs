@@ -4200,6 +4200,102 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn fine_tuning_reconsiders_a_balanced_ending_before_accepting_an_extra_line() {
+    // At -0.6% one word still spills. At -0.7% it fits. An earlier
+    // three-to-four-word last line must not lock the paragraph at four lines.
+    let paragraph = "På nordsiden av fjorden ligger det gamle naustet helt nede ved fjorden. Når vinden snur, trekker de små båtene inn mot land. Etter en lang dag på fjorden vender alle tilbake hit for å legge til ved brygga i kveldssola. Det er her vi møtes med de andre i stille bygda før soloppgang.";
+    let mut doc = Document::from_markdown(paragraph);
+    let mut cache = PreviewLayout::default();
+    let blocks = crate::markdown::parse_shared(&doc.text, None);
+    let manual = compose(
+        &format!("<!-- linje:tracking -0.7% -->\n\n{paragraph}"),
+        Settings::default(),
+    );
+    for fill in -2..=2 {
+        doc.settings.layout.pagination_balance = fill;
+        for step in [-2, 0, 1, 2, 0, -2] {
+            doc.settings.layout.disable_fine_tuning = step == -2;
+            doc.settings.layout.fine_tuning_strength = step.max(-1);
+            let source = doc.current_source().unwrap();
+            let paper = cache.compose(&doc, &blocks, DATE, None, Some("nb"));
+            let fresh = Paper::compose(&doc, &blocks, DATE, None, Some("nb"));
+            assert_eq!(
+                fresh.inspect_layout(1).unwrap(),
+                paper.inspect_layout(1).unwrap()
+            );
+            assert_eq!(paper.adjusted_paragraphs, fresh.adjusted_paragraphs);
+            assert_eq!(doc.current_source().unwrap(), source);
+            assert_eq!(paper.source_positions.len(), if step >= 1 { 3 } else { 4 });
+            if step >= 1 {
+                assert_eq!(paper.adjusted_paragraphs, 1);
+                assert!(
+                    paper.preview(0, false, 960).pixels() == manual.preview(0, false, 960).pixels()
+                );
+            } else if step == 0 {
+                let tail = paragraph
+                    .chars()
+                    .skip(paper.source_positions.last().unwrap().offset)
+                    .collect::<String>();
+                assert!(tail.split_whitespace().count() > 1, "{tail}");
+                assert_eq!(paper.adjusted_paragraphs, 1);
+            } else {
+                assert_eq!(paper.adjusted_paragraphs, 0);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn fine_tuning_considers_all_paragraphs_and_counts_only_automatic_tracking() {
+    let paragraph = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let text = format!(
+        "{}<!-- linje:tracking 0% -->\n\n{paragraph}",
+        format!("{paragraph}\n\n").repeat(6)
+    );
+    let mut settings = Settings::default();
+    for step in [-2, -1, 0, 1, 2] {
+        settings.layout.disable_fine_tuning = step == -2;
+        settings.layout.fine_tuning_strength = step.max(-1);
+        let paper = compose(&text, settings.clone());
+        assert_eq!(paper.adjusted_paragraphs, if step == -2 { 0 } else { 6 });
+        assert_eq!(
+            paper.source_positions.len(),
+            if step == -2 { 21 } else { 15 }
+        );
+        assert_eq!(paper.page_count(), 1);
+        let last = paper.source_positions.last().unwrap().offset;
+        assert_eq!(text.chars().skip(last).collect::<String>(), "soloppgang.");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn fine_tuning_compares_complete_multi_page_layouts() {
+    let a = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
+    let b = a
+        .replace("sjøen", "vannet")
+        .replace("soloppgang", "vårjevndøgn");
+    let text = format!("{a}\n\n{b}\n\n").repeat(30);
+    let mut settings = Settings::default();
+    for fill in -2..=2 {
+        settings.layout.pagination_balance = fill;
+        for (step, pages, adjusted) in [(-2, 5, 0), (-1, 5, 30), (0, 5, 30), (1, 4, 60), (2, 4, 60)]
+        {
+            settings.layout.disable_fine_tuning = step == -2;
+            settings.layout.fine_tuning_strength = step.max(-1);
+            let paper = compose(&text, settings.clone());
+            assert_eq!(
+                (paper.page_count(), paper.adjusted_paragraphs),
+                (pages, adjusted),
+                "fill={fill} tuning={step}"
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn fine_tuning_keeps_previous_fixes_when_another_paragraph_becomes_eligible() {
     let first = "På nordsiden av fjorden ligger det gamle naustet helt nede ved sjøen. Når vinden snur, trekker de små båtene inn mot land. Det er her vi møtes med de andre i bygda før soloppgang.";
     let second = first
@@ -4787,7 +4883,8 @@ fn page_fill_protects_longer_paragraph_fragments_only_when_requested() {
     let mut blocks = crate::markdown::parse("Paragraph", None);
     for (lines, step, expected) in [
         (14, -2, 0),
-        (18, -2, 14),
+        (18, -2, 0),
+        (22, -2, 18),
         (14, -1, 11),
         (14, 0, 12),
         (14, 1, 12),

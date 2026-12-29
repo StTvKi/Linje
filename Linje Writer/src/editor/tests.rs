@@ -208,6 +208,8 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
     click_tool(&mut editor, &ctx, "Pagination");
     assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
     let tree = accessible_frame(&mut editor, &ctx, vec![]);
+    #[cfg(target_os = "macos")]
+    assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, Some(1));
     let id = slider_id(&tree, "Automatic fine-tuning");
     let slide = |step| {
         egui::Event::AccessKitActionRequest(ActionRequest {
@@ -228,6 +230,8 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
     #[cfg(target_os = "macos")]
     {
         editor.layout_document();
+        accessible_frame(&mut editor, &ctx, vec![]);
+        assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, Some(0));
         assert_eq!(
             editor.tab.layout_panel.page_fill,
             page_layout::PageFillFeedback::Rewrapped(1)

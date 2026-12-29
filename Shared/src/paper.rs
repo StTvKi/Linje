@@ -857,6 +857,9 @@ pub struct ChapterMargins {
 }
 
 pub struct Paper {
+    /// Paragraphs with automatic tracking in this finished layout.
+    pub adjusted_paragraphs: usize,
+    short_line_cost: f64,
     notes: Rc<notes::Plan>,
     #[cfg(feature = "pdf-covers")]
     sheets: crate::cover::Sheets,
@@ -2762,7 +2765,7 @@ impl<'a> Composer<'a> {
         if let Some(space) = after_lead
             && self.settings.layout.balance() == -2
             && block.tracking.is_some()
-            && lines.len() <= 8
+            && lines.len() <= 12
             && lines.len() > count
             && block
                 .spans
@@ -2860,8 +2863,8 @@ impl<'a> Composer<'a> {
         // Keep short checklists and quotes intact. Larger groups can flow
         // earlier when filling the page is more important.
         let limit = match self.settings.layout.balance() {
-            -2 => 0.50,
-            2 => 0.12,
+            -2 => 0.64,
+            2 => 0.08,
             step => 0.32 - 0.06 * f64::from(step),
         };
         (height <= (self.geometry.bottom - self.geometry.top) * limit).then_some(height)
@@ -3914,7 +3917,7 @@ impl<'a> Composer<'a> {
             let (limit, preferred, fraction) = if self.settings.layout.balance() == -1 {
                 (6, 3, 0.35)
             } else {
-                (16, 4, 0.45)
+                (20, 4, 0.60)
             };
             let max_keep = (self.geometry.bottom - self.geometry.top) * fraction;
             if lines.len() <= limit {
@@ -4678,6 +4681,8 @@ impl<'a> Composer<'a> {
             }
         }
         Paper {
+            adjusted_paragraphs: 0,
+            short_line_cost: 0.,
             notes: self.notes,
             #[cfg(feature = "pdf-covers")]
             sheets: Default::default(),

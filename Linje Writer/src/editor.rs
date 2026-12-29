@@ -1795,6 +1795,9 @@ impl Editor {
             .layout_panel
             .sync_markers(self.tab.parsed_revision, &self.tab.blocks);
         self.tab.layout_panel.empty_source = self.tab.document.text.trim().is_empty();
+        self.tab.layout_panel.adjusted_paragraphs = (self.tab.next_layout.is_none()
+            && self.tab.parsed_revision == self.tab.source_revision)
+            .then_some(self.tab.paper.adjusted_paragraphs);
         self.tab.layout_panel.local_adjustments =
             if self.tab.parsed_revision == self.tab.source_revision {
                 self.tab.index.spacing.len()

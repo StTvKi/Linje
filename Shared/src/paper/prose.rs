@@ -53,7 +53,7 @@ struct Cached {
     lines: Vec<Line>,
     // Keep only measurements for alternative spacing, never extra native
     // lines or a pagination decision. Evict them with their base paragraph.
-    probes: Vec<(i16, fine::Measure)>,
+    probes: Vec<(u64, i16, fine::Measure)>,
     used: bool,
 }
 
@@ -205,8 +205,11 @@ impl Paragraphs {
 }
 
 impl Typesetter {
+    // Create and hash the paragraph key once for the whole search. A
+    // candidate changes only the line measure and the tracking, never
+    // the base paragraph or its source offsets.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn measure_variant(
+    pub(super) fn measure_variants<T>(
         &mut self,
         spans: &[Span],
         face: Face,
@@ -214,26 +217,37 @@ impl Typesetter {
         width: f64,
         indent: f64,
         base: i16,
-        tracking: i16,
-    ) -> fine::Measure {
+        choose: impl FnOnce(&mut dyn FnMut(f64, i16) -> fine::Measure) -> T,
+    ) -> T {
         let cache = self.paragraphs.clone();
-        let digits = self.digits;
-        let mut measure = || {
-            let lines = self.shape_prose(spans, face, size, width, indent, tracking);
-            fine::Measure::new(&lines, width)
-        };
-        if let Some(cache) = cache
-            && let Some((key, _)) = Paragraph::new(spans, face, digits, size, width, indent, base)
-            && let Some(entry) = cache.borrow_mut().entries.get_mut(&key)
-        {
-            if let Some((_, result)) = entry.probes.iter().find(|(v, _)| *v == tracking) {
+        let mut cache = cache.as_ref().map(|c| c.borrow_mut());
+        let mut entry = cache.as_mut().and_then(|c| {
+            let (key, _) = Paragraph::new(spans, face, self.digits, size, width, indent, base)?;
+            c.entries.get_mut(&key)
+        });
+        choose(&mut |measure, tracking| {
+            if let Some(cached) = &entry
+                && let Some((_, _, result)) = cached
+                    .probes
+                    .iter()
+                    .find(|(w, v, _)| *w == measure.to_bits() && *v == tracking)
+            {
                 return *result;
             }
-            let result = measure();
-            entry.probes.push((tracking, result));
-            return result;
-        }
-        measure()
+            let lines = self.shape_prose(
+                spans,
+                face,
+                size,
+                measure,
+                indent.min(measure * 0.15),
+                tracking,
+            );
+            let result = fine::Measure::new(&lines, measure);
+            if let Some(cached) = &mut entry {
+                cached.probes.push((measure.to_bits(), tracking, result));
+            }
+            result
+        })
     }
 
     pub(super) fn prose_lines(
@@ -281,15 +295,18 @@ mod tests {
             .typesetter
             .prose_lines(spans, c.body_face, 11., 100., 0., 0);
         for _ in 0..2 {
-            for value in [-1, -2, 1] {
-                c.typesetter
-                    .measure_variant(spans, c.body_face, 11., 100., 0., 0, value);
-            }
+            c.typesetter
+                .measure_variants(spans, c.body_face, 11., 100., 0., 0, |measure| {
+                    for value in [-1, -2, 1] {
+                        measure(100., value);
+                    }
+                    measure(95., 1);
+                });
         }
         let mut cache = cache.borrow_mut();
         assert_eq!(cache.entries.len(), 1);
         assert_eq!(cache.line_count, base.len());
-        assert_eq!(cache.entries.values().next().unwrap().probes.len(), 3);
+        assert_eq!(cache.entries.values().next().unwrap().probes.len(), 4);
         cache.finish();
         cache.finish();
         assert!(cache.entries.is_empty());

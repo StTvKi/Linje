@@ -139,6 +139,7 @@ impl Controls {
         ui: &mut egui::Ui,
         layout: &mut PageLayout,
         feedback: PageFillFeedback,
+        adjusted_paragraphs: Option<usize>,
     ) -> bool {
         let (step, mut changed) = self.balance.slider(
             ui,
@@ -151,24 +152,24 @@ impl Controls {
             ui,
             match step {
                 -2 => tr(
-                    "Keep together. Prefer whole paragraphs even with more blank space.",
-                    "Hold samlet. Prioriter hele avsnitt selv om det gir mer tomrom.",
+                    "Keep together. Move whole paragraphs to the next page even if large gaps remain.",
+                    "Hold samlet. Flytt hele avsnitt til neste side selv om det gir store tomrom.",
                 ),
                 -1 => tr(
-                    "Fewer splits. Keep short paragraphs, lists and tables together.",
-                    "Færre delinger. Hold korte avsnitt, lister og tabeller samlet.",
+                    "Fewer splits. Keep short paragraphs together and split fewer lists and tables.",
+                    "Færre delinger. Hold korte avsnitt samlet og del lister og tabeller sjeldnere.",
                 ),
                 0 => tr(
-                    "Standard. Balance page fill and readability for this style.",
-                    "Standard. Balanser sidefylling og lesbarhet ut fra stilen.",
+                    "Standard. Balance page fill against splitting text and tables.",
+                    "Standard. Vei tomrom mot deling av tekst og tabeller.",
                 ),
                 1 => tr(
-                    "Fuller pages. Split lists and tables to reduce blank space.",
-                    "Fyll mer. Del lister og tabeller oftere for å spare plass.",
+                    "Fuller pages. Split lists and tables more often to reduce blank space.",
+                    "Fyll mer. Del lister og tabeller oftere for å redusere tomrom.",
                 ),
                 _ => tr(
-                    "Fill pages. Allow as few as two items or rows on each side.",
-                    "Fyll siden. Tillat ned til to punkter eller rader på hver side.",
+                    "Fill pages. Allow splits with only two items or rows on each side.",
+                    "Fyll siden. Tillat deling med bare to punkter eller rader på hver side.",
                 ),
             },
         );
@@ -190,43 +191,64 @@ impl Controls {
             ui,
             match level {
                 -2 => tr(
-                    "Off. Keep the original letter spacing and vertical gaps.",
-                    "Av. Behold bokstavavstanden og luften mellom avsnittene.",
+                    "Off. Keep your spacing. Page fill still controls where content can split.",
+                    "Av. Behold valgte avstander. Sidefylling styrer fortsatt deling.",
                 ),
                 -1 => tr(
-                    "Subtle. Make minimal changes to letter spacing and gaps.",
-                    "Forsiktig. Juster bokstavavstand og luft minimalt.",
+                    "Subtle. Try tiny changes to letter spacing and gaps to improve breaks.",
+                    "Forsiktig. Prøv små endringer i bokstavavstand og luft for å bedre linje- og sideskift.",
                 ),
                 0 => tr(
-                    "Standard. Fine-tune spacing within the style’s usual limits.",
-                    "Standard. Finjuster avstanden innenfor stilens vanlige grenser.",
+                    "Standard. Adjust letter spacing and gaps for better line and page breaks.",
+                    "Standard. Juster bokstavavstand og luft for bedre linje- og sideskift.",
                 ),
                 1 => tr(
-                    "Enhanced. Allow larger changes to avoid short lines.",
-                    "Utvidet. Tillat større justeringer for å unngå korte linjer.",
+                    "Enhanced. Vary letter spacing and gaps more to save lines.",
+                    "Utvidet. Varier bokstavavstand og luft mer for å spare linjer.",
                 ),
                 _ => tr(
-                    "Strong. Allow visible changes for better line and page breaks.",
-                    "Kraftig. Tillat synlige justeringer for bedre linje- og sideskift.",
+                    "Strong. Allow visible changes to letter spacing and smaller paragraph gaps.",
+                    "Kraftig. Tillat synlige endringer i bokstavavstand og mindre luft mellom avsnitt.",
                 ),
             },
         );
         help(
             ui,
             tr(
-                "Manual page breaks and local adjustments always take priority.",
-                "Manuelle sideskift og lokale justeringer har alltid forrang.",
+                "Manual breaks and local spacing take priority.",
+                "Manuelle sideskift og lokale valg har forrang.",
             ),
         );
         if !changed && self.balance.0.is_none() && self.fine.0.is_none() {
+            if let Some(count) = adjusted_paragraphs
+                && feedback != PageFillFeedback::Pending
+            {
+                if count == 1 {
+                    help(
+                        ui,
+                        tr(
+                            "Automatic letter spacing in 1 paragraph.",
+                            "Automatisk bokstavavstand i 1 avsnitt.",
+                        ),
+                    );
+                } else {
+                    help(
+                        ui,
+                        &tr_format!(
+                            "Automatic letter spacing in {count} paragraphs.",
+                            "Automatisk bokstavavstand i {count} avsnitt."
+                        ),
+                    );
+                }
+            }
             match feedback {
                 PageFillFeedback::Idle => {}
                 PageFillFeedback::Pending => help(ui, tr("Updating pages…", "Oppdaterer sider…")),
                 PageFillFeedback::Rewrapped(page) => help(
                     ui,
                     &tr_format!(
-                        "First line break change on page {page}. Same page breaks.",
-                        "Første endrede linjeskift på side {page}. Samme sideskift."
+                        "First rewrap on page {page}. Same page breaks.",
+                        "Nytt linjeskift på side {page}. Samme sideskift."
                     ),
                 ),
                 PageFillFeedback::Changed(0) => help(

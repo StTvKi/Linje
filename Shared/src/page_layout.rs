@@ -125,6 +125,7 @@ pub enum PageFillFeedback {
 #[derive(Default)]
 pub struct PanelState {
     pub page_fill: PageFillFeedback,
+    pub adjusted_paragraphs: Option<usize>,
     pub empty_source: bool,
     marker_revision: Option<u64>,
     titles: Vec<u32>,
@@ -784,11 +785,14 @@ fn settings(
                     |ui| {
                         // Leave room for the shared note and the live break count.
                         if ui.clip_rect().height() < 450. {
-                            ui.spacing_mut().item_spacing.y = 4.;
+                            ui.spacing_mut().item_spacing.y = 2.;
                         }
-                        changed |= panel
-                            .flow
-                            .pagination(ui, &mut options.layout, panel.page_fill)
+                        changed |= panel.flow.pagination(
+                            ui,
+                            &mut options.layout,
+                            panel.page_fill,
+                            panel.adjusted_paragraphs,
+                        )
                     },
                 );
             }
@@ -2214,7 +2218,7 @@ mod tests {
         for (step, fill, fine) in [
             (-2, "Keep together.", "Off."),
             (-1, "Fewer splits.", "Subtle."),
-            (0, "Standard. Balance", "Standard. Fine-tune"),
+            (0, "Standard. Balance", "Standard. Adjust"),
             (1, "Fuller pages.", "Enhanced."),
             (2, "Fill pages.", "Strong."),
         ] {
@@ -2222,7 +2226,7 @@ mod tests {
             test.options.layout.disable_fine_tuning = step == -2;
             test.options.layout.fine_tuning_strength = step;
             let output = test.render(vec![]).0;
-            for prefix in [fill, fine, "Manual page breaks and"] {
+            for prefix in [fill, fine, "Manual breaks and"] {
                 assert!(output.shapes.iter().any(|item| matches!(&item.shape, egui::Shape::Text(text)
                     if text.galley.text().starts_with(prefix)
                         && item.clip_rect.contains_rect(text.galley.rect.translate(text.pos.to_vec2())))), "{prefix}");
@@ -2505,6 +2509,7 @@ mod tests {
         for (section, control) in [("Typography", "Headings"), ("Pagination", "Page fill")] {
             let mut test = TestPanel::new(false, 690., 510.);
             test.panel.page_fill = PageFillFeedback::Changed(4);
+            test.panel.adjusted_paragraphs = Some(12);
             test.render(vec![]);
             let output = test.render(vec![]).0;
             test.click(label(&output, "Advanced Settings").unwrap().center());
@@ -2520,14 +2525,9 @@ mod tests {
             assert!(label(&output, section).is_some(), "{section}");
             assert!(label(&output, control).is_some(), "{control}");
             if section == "Pagination" {
-                assert!(
-                    label(
-                        &output,
-                        "Manual page breaks and local adjustments always take priority."
-                    )
-                    .is_some()
-                );
+                assert!(label(&output, "Manual breaks and local spacing take priority.").is_some());
                 assert!(label(&output, "4 page breaks changed.").is_some());
+                assert!(label(&output, "Automatic letter spacing in 12 paragraphs.").is_some());
             }
             assert!(label(&output, "Export PDF").is_some());
         }
