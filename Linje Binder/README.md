@@ -23,9 +23,9 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 1. Choose **Open Project…** and select a folder of Markdown documents. To work with sample files, choose **Help → Create Example Folder…**.
 2. Select a chapter to preview it. Open **Properties** to review the page layout, structure, headers and footers together. Review the affected files before you confirm an update.
-3. Set the reading order and preview a combined PDF before exporting. In **Properties**, open the scope list to check which files are affected. Use **Adjust individual values** for a single margin across different chapters. Confirm the draft, then review the changes. In **Insert pages…**, inspect the file and its position before accepting an update. Check the output names in Export for missing values and collisions.
+3. Set the reading order and preview a combined PDF before exporting. Document control is optional.
 
-Document control is optional.
+In **Properties**, open the scope list to check which files are affected. Use **Adjust individual values** for a single margin across different chapters. Confirm the draft, then review the changes. In **Insert pages…**, inspect the file and its position before accepting an update. Check the output names in Export for missing values and collisions.
 
 ## Project library
 
