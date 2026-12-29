@@ -8,6 +8,7 @@ mod references;
 mod session;
 mod tools;
 mod ui;
+mod visual;
 
 use crate::preview::{PageView, PreviewMovement, ScrollSync};
 use crate::{Action, autosave::Autosave, chrome, native, writing};
@@ -24,7 +25,7 @@ use tools::Tool;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Dialog {
-    Convert,
+    Visual,
     Columns,
     Settings,
     Help,
@@ -55,7 +56,6 @@ pub(crate) struct Workspace {
     history: crate::history::History<notebook::Layout>,
     pub request: Option<Action>,
     layout_panel: crate::page_layout::PanelState,
-    conversion_cache: Option<(u64, usize, [String; 3], Line)>,
     pending_rename: Option<(u64, references::Edit)>,
     rows: Vec<Line>,
     summary: Summary,
@@ -78,6 +78,9 @@ pub(crate) struct Workspace {
     scroll_sync: ScrollSync,
     find: writing::Find,
     reveal: Option<usize>,
+    visual: Option<visual::Editor>,
+    navigator_open: bool,
+    search_names: String,
     dialog: Option<Dialog>,
     conversion: [String; 3],
     headings: notebook::Fields,
@@ -145,7 +148,6 @@ impl Workspace {
             live: Default::default(),
             request: None,
             layout_panel: Default::default(),
-            conversion_cache: None,
             history: crate::history::History::new(&note.text, note.layout.clone()),
             note,
             summary: Summary::from_rows(&rows),
@@ -170,6 +172,9 @@ impl Workspace {
             suggestions: false,
             find: Default::default(),
             reveal: None,
+            visual: None,
+            navigator_open: false,
+            search_names: String::new(),
             dialog: None,
             conversion: ["10", "km", "mi"].map(String::from),
             headings: notebook::default_columns(),

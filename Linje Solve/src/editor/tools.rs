@@ -17,7 +17,7 @@ pub enum Tool {
     Chart(&'static str),
     Reference,
 }
-pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
+pub fn rail(root: &mut eframe::egui::Ui, active: super::visual::Active) -> Option<Tool> {
     let mut choice = None;
     sidebar::resizable_rail(root, "tools", 275., |ui| {
         let calculations = [
@@ -46,6 +46,15 @@ pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
                 tr(
                     "Toggle emphasis on this result",
                     "Slå utheving av resultatet av eller på",
+                ),
+            ),
+            (
+                Tool::Function(""),
+                Icon::Function,
+                tr("Functions", "Funksjoner"),
+                tr(
+                    "Choose a function and its values",
+                    "Velg funksjon og verdier",
                 ),
             ),
         ];
@@ -83,14 +92,17 @@ pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
                 tr("Footnote", "Fotnote"),
                 tr("Insert a footnote", "Sett inn en fotnote"),
             ),
+            (
+                Tool::Chart("chart"),
+                Icon::Diagram,
+                tr("Charts", "Diagrammer"),
+                tr(
+                    "Choose results for a chart",
+                    "Velg resultater for diagrammet",
+                ),
+            ),
         ];
         let menus = [
-            (
-                Icon::Function,
-                tr("Functions", "Funksjoner"),
-                tr("Insert a function", "Sett inn en funksjon"),
-                &super::engine::functions().map(|(name, _)| name)[..],
-            ),
             (
                 Icon::Power,
                 tr("Symbols", "Symboler"),
@@ -98,7 +110,7 @@ pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
                     "Insert a power, symbol, constant or previous result",
                     "Sett inn en potens, et symbol, en konstant eller forrige resultat",
                 ),
-                &["^", "²", "³", "√", "π", "e", "ans", "×", "÷", "−", "%"],
+                &["^", "²", "³", "√", "π", "e", "ans", "×", "÷", "−", "%"][..],
             ),
             (
                 Icon::Unit,
@@ -119,9 +131,23 @@ pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
                       tools: &[(Tool, Icon, &str, &str)],
                       choice: &mut Option<Tool>| {
             for &(tool, icon, caption, help) in tools {
-                let response = ui.add(button());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, help));
-                let mark = if matches!(tool, Tool::Footnote) {
+                let enabled = !matches!(tool, Tool::Total) || active.result;
+                let response = ui.add_enabled(enabled, button());
+                response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, help));
+                let editing = match tool {
+                    Tool::Function(_) => active.function,
+                    Tool::Convert => active.convert,
+                    Tool::Footnote => active.note,
+                    Tool::Chart(_) => active.chart,
+                    _ => false,
+                };
+                let mark = if editing {
+                    Mark::Edit
+                } else if matches!(
+                    tool,
+                    Tool::Footnote | Tool::Function(_) | Tool::Convert | Tool::Chart(_)
+                ) {
                     Mark::Add
                 } else {
                     Mark::None
@@ -170,15 +196,8 @@ pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
                                 "m³" => tr("Cubic metres   m³", "Kubikkmeter   m³"),
                                 _ => entry,
                             };
-                            let mut response = ui.button(caption);
-                            let tool = if icon == Icon::Function {
-                                if let Some(hint) = super::engine::hint(entry) {
-                                    response = response.on_hover_text(hint);
-                                }
-                                Tool::Function(entry)
-                            } else {
-                                Tool::Insert(entry)
-                            };
+                            let response = ui.button(caption);
+                            let tool = Tool::Insert(entry);
                             if response.clicked() {
                                 choice = Some(tool);
                                 ui.close();
@@ -367,7 +386,7 @@ mod tests {
     #[test]
     fn sidebar_keeps_direct_actions_reachable_around_the_four_menus() {
         for (width, height, x, center, step) in
-            [(1100., 750., 24., 29., 42.), (690., 350., 19., 25., 30.)]
+            [(1100., 750., 24., 29., 42.), (690., 350., 19., 25., 27.)]
         {
             for (row, expected) in [
                 (0, Tool::Name),
@@ -377,6 +396,8 @@ mod tests {
                 (8, Tool::Text),
                 (9, Tool::Columns),
                 (10, Tool::Footnote),
+                (11, Tool::Chart("chart")),
+                (3, Tool::Function("")),
             ] {
                 let ctx = egui::Context::default();
                 let pos = egui::pos2(x, center + row as f32 * step);
@@ -398,8 +419,15 @@ mod tests {
                             modifiers: Default::default(),
                         });
                     }
-                    let _ =
-                        ark_desktop::desktop::test_frame(&ctx, input, |root| action = rail(root));
+                    let _ = ark_desktop::desktop::test_frame(&ctx, input, |root| {
+                        action = rail(
+                            root,
+                            super::super::visual::Active {
+                                result: true,
+                                ..Default::default()
+                            },
+                        )
+                    });
                 }
                 assert_eq!(
                     action.as_ref().map(std::mem::discriminant),

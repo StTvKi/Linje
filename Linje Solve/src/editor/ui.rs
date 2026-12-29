@@ -278,6 +278,17 @@ impl Workspace {
         toolbar::top_panel(ctx, "tools-top").show(root, |ui| {
             ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
                 toolbar::tools_button(ui, &mut self.tools_open, &mut self.pdf_only);
+                if Button::side_panel(
+                    ui,
+                    tr("Navigator", "Oversikt"),
+                    false,
+                    self.navigator_open && !self.pdf_only,
+                )
+                .clicked()
+                {
+                    self.navigator_open = self.pdf_only || !self.navigator_open;
+                    self.pdf_only = false;
+                }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if Button::Layout(self.panel).show(ui).clicked() {
                         self.panel = !self.panel;
@@ -393,7 +404,7 @@ impl Workspace {
                         ) {
                             jump = Some(i);
                         }
-                    } else {
+                    } else if self.summary.calculations > 0 {
                         calculation_hint(ui, &self.rows[row]);
                     }
                 },
@@ -467,7 +478,7 @@ impl Workspace {
             return;
         }
         if self.tools_open
-            && let Some(t) = tools::rail(root)
+            && let Some(t) = tools::rail(root, self.active_tools(ctx))
         {
             match t {
                 Tool::Columns => {
@@ -484,27 +495,12 @@ impl Workspace {
                     }
                     self.dialog = Some(Dialog::Columns);
                 }
-                Tool::Convert => {
-                    if let Some(range) =
-                        TextEditState::load(ctx, editor_id()).and_then(|s| s.cursor.char_range())
-                    {
-                        let [a, b] = range.sorted_cursors();
-                        let value = self
-                            .note
-                            .text
-                            .chars()
-                            .skip(a.index.0)
-                            .take(b.index.0 - a.index.0)
-                            .collect::<String>();
-                        if !value.is_empty() && !value.contains('\n') {
-                            self.conversion[0] = value
-                        }
-                    }
-                    self.dialog = Some(Dialog::Convert);
-                }
+                Tool::Function(_) | Tool::Footnote | Tool::Chart(_) => self.begin_visual(ctx, t),
+                Tool::Convert => self.begin_visual(ctx, t),
                 _ => self.insert(ctx, t, ""),
             }
         }
+        self.navigator(root);
         if self.split {
             crate::preview::page_panel(root, "tall-preview", false).show(root, |ui| self.page(ui));
         } else {
@@ -610,6 +606,7 @@ impl Workspace {
             let rename = self.prepare_reference_edit(&ctx);
             let output = egui::TextEdit::multiline(&mut self.note.text)
                 .id(editor_id())
+                .hint_text(tr("Try Hours = 7.5", "Prøv Timer = 7,5"))
                 .frame(egui::Frame::NONE.inner_margin(margin))
                 .font(font)
                 .layouter(&mut |ui, text, width| {
@@ -900,13 +897,14 @@ impl Workspace {
                 ));
             }
             Dialog::Help => show_guide(ui),
-            Dialog::Columns | Dialog::Convert => unreachable!(),
+            Dialog::Columns | Dialog::Visual => unreachable!(),
         }
     }
     fn show_dialog(&mut self, ctx: &Context, d: Dialog) {
         let title = match d {
-            Dialog::Columns | Dialog::Convert => {
-                self.tool_dialog(ctx, d);
+            Dialog::Visual => return self.show_visual(ctx),
+            Dialog::Columns => {
+                self.column_dialog(ctx);
                 return;
             }
             Dialog::Settings => tr("Linje Solve Settings", "Innstillinger for Linje Solve"),
@@ -1006,91 +1004,14 @@ impl Workspace {
             self.layout_changed(ctx);
         }
     }
-    fn tool_dialog(&mut self, ctx: &Context, d: Dialog) {
-        let convert = d == Dialog::Convert;
-        let title = if convert {
-            tr("Convert Units", "Regn om enheter")
-        } else {
-            tr("Column Names", "Kolonnenavn")
-        };
+    fn column_dialog(&mut self, ctx: &Context) {
+        let title = tr("Column Names", "Kolonnenavn");
         let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
-        let size = if convert {
-            vec2(560., 290.)
-        } else {
-            vec2(480., 254.)
-        };
+        let size = vec2(510., 284.);
         dialog::editor(ctx, title, size, |ui| {
             dialog::editor_title(ui, title, "Linje Solve");
             ui.add_space(8.);
-            let mut formula = String::new();
-            let mut valid = true;
-            if convert {
-                for (index, name) in [tr("Value", "Verdi"), tr("From", "Fra"), tr("To", "Til")]
-                    .into_iter()
-                    .enumerate()
-                {
-                    ui.horizontal(|ui| {
-                        tool_field(ui, name, &mut self.conversion[index], 110.);
-                        if index > 0 {
-                            ui.menu_button(tr("Units", "Enheter"), |ui| {
-                                egui::ScrollArea::vertical()
-                                    .max_height(240.)
-                                    .show(ui, |ui| {
-                                        for &unit in crate::editor::units::UNITS {
-                                            if ui.button(unit).clicked() {
-                                                self.conversion[index] = unit.into();
-                                                ui.close();
-                                            }
-                                        }
-                                    });
-                            });
-                        } else if ui.button(tr("Swap units", "Bytt enheter")).clicked() {
-                            self.conversion.swap(1, 2)
-                        }
-                    });
-                }
-                ui.add_space(6.);
-                ui.weak(tr(
-                    "For prices, try USD/galUS and USD/L. Use galUK for imperial gallons.",
-                    "Prøv USD/galUS og USD/L for priser. Bruk galUK for britiske gallon.",
-                ));
-                let [value, from, to] = &self.conversion;
-                formula = format!("convert({value}; {from}; {to})");
-                let row = self.current_row(ctx);
-                if self
-                    .conversion_cache
-                    .as_ref()
-                    .is_none_or(|(revision, line, values, _)| {
-                        *revision != self.revision || row != *line || values != &self.conversion
-                    })
-                {
-                    let prefix = self
-                        .note
-                        .text
-                        .split_inclusive('\n')
-                        .take(row)
-                        .map(str::len)
-                        .sum::<usize>();
-                    let mut rows = notebook::calculate(
-                        &format!("{}{formula}", &self.note.text[..prefix]),
-                        self.note.layout.digits,
-                    );
-                    self.conversion_cache = Some((
-                        self.revision,
-                        row,
-                        self.conversion.clone(),
-                        rows.pop().unwrap(),
-                    ));
-                }
-                let result = &self.conversion_cache.as_ref().unwrap().3;
-                ui.monospace(&formula);
-                valid = result.problem.is_empty() && result.calculation();
-                ui.label(if valid {
-                    &result.result
-                } else {
-                    &result.problem
-                });
-            } else {
+            {
                 let old = self.local;
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.local, false, tr("Document", "Dokument"));
@@ -1117,14 +1038,13 @@ impl Workspace {
             ui.add_space((ui.available_height() - 42.).max(8.));
             ui.separator();
             ui.horizontal(|ui| {
-                if !convert
-                    && ui
-                        .button(if self.local {
-                            tr("Use document names", "Bruk navn fra dokumentet")
-                        } else {
-                            tr("Reset names", "Tilbakestill navn")
-                        })
-                        .clicked()
+                if ui
+                    .button(if self.local {
+                        tr("Use document names", "Bruk navn fra dokumentet")
+                    } else {
+                        tr("Reset names", "Tilbakestill navn")
+                    })
+                    .clicked()
                 {
                     self.reset_names[self.local as usize] = true;
                     self.headings = if self.local {
@@ -1134,20 +1054,8 @@ impl Workspace {
                     };
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add_enabled(
-                            valid,
-                            chrome::primary(if convert {
-                                tr("Insert formula", "Sett inn formel")
-                            } else {
-                                tr("Apply", "Bruk")
-                            }),
-                        )
-                        .clicked()
-                    {
-                        if convert {
-                            self.insert(ctx, Tool::Reference, &formula)
-                        } else {
+                    if ui.add(chrome::primary(tr("Apply", "Bruk"))).clicked() {
+                        {
                             let reset = self.reset_names[self.local as usize];
                             if reset || self.headings != self.column_names(ctx) {
                                 self.set_columns(ctx, reset);
@@ -1258,9 +1166,13 @@ mod tests {
             app.headings = ["Material description", "Calculation", "Result"].map(String::from);
             for (dialog, title) in [
                 (Dialog::Columns, "Column Names"),
-                (Dialog::Convert, "Convert Units"),
+                (Dialog::Visual, "Convert Units"),
             ] {
-                app.dialog = Some(dialog);
+                if dialog == Dialog::Visual {
+                    app.begin_visual(&ctx, Tool::Convert);
+                } else {
+                    app.dialog = Some(dialog);
+                }
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(760., 450.));
                 for pass in 0..3 {
                     let output = ark_desktop::desktop::test_frame(

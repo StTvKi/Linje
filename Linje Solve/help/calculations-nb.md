@@ -82,7 +82,9 @@ Skriv enhetspriser uten mellomrom rundt skråstreken, som i `kr/m²`. Bruk samme
 
 Velg **Kolonnenavn** for hele dokumentet eller **Denne tabellen** for en enkelt gruppe. Kopier også linjen med `// @columns` for å beholde lokale overskrifter. Legg en fotnote ved navnet med `Rot[^1] = sqrt(9)` og skriv `[^1]: Kvadratrot.` på en egen linje.
 
-Høyreklikk på et navngitt resultat for å velge diagram. Verdiene må ha samme enhet. Prøv å endre en av verdiene i eksemplet.
+Velg **Diagrammer**, merk beregningene og bruk pilene for å endre rekkefølgen. Nye diagrammer legges til slutt slik at beregningsgruppene beholder resultatene. Plasser markøren på diagramlinjen og åpne verktøyet igjen for å oppdatere den. Høyreklikk på et navngitt resultat for å sette inn et diagram direkte.
+
+Bruk **Funksjoner** for å velge tidligere resultater, redigere argumenter og se svaret. **Regn om enheter** lar deg endre en omregning. **Fotnote** viser teksten ved beregningen. I **Oversikt** kan du søke, sette inn en referanse til en tidligere beregning eller kopiere en fast verdi. Verdiene må ha samme enhet. Prøv å endre en av verdiene i eksemplet.
 
 ```text
 Nord = 120 kr

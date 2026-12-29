@@ -1,0 +1,591 @@
+//! Transient notebook tools. Only a confirmed, current draft reaches the source.
+use super::*;
+use crate::dialog;
+use egui::{Layout, Ui, vec2};
+use notebook::Plot;
+use std::ops::Range;
+
+#[derive(Clone, PartialEq)]
+pub(super) enum Draft {
+    Chart {
+        plot: Plot,
+        labels: Vec<String>,
+    },
+    Function {
+        function: String,
+        args: Vec<String>,
+        raw: Option<String>,
+    },
+    Note {
+        key: String,
+        body: String,
+        reference: Option<usize>,
+    },
+}
+pub(super) struct Editor {
+    revision: u64,
+    range: Range<usize>,
+    original: String,
+    edit: bool,
+    row: usize,
+    draft: Draft,
+    initial: Draft,
+    candidate: Option<(String, Line)>,
+}
+fn line_span(s: &str, row: usize) -> Range<usize> {
+    let a = s
+        .split_inclusive('\n')
+        .take(row)
+        .map(str::len)
+        .sum::<usize>();
+    a..s[a..].find('\n').map_or(s.len(), |i| a + i)
+}
+fn label(p: Plot) -> &'static str {
+    match p {
+        Plot::Bars => "chart",
+        Plot::Line => "line",
+        Plot::Grouped => "grouped",
+    }
+}
+fn plot(r: &Line) -> Option<(Plot, &str)> {
+    let (name, values) = r.label.split_once(' ')?;
+    if r.kind != "text" {
+        return None;
+    }
+    Some((
+        match name {
+            "@chart" => Plot::Bars,
+            "@line" => Plot::Line,
+            "@grouped" => Plot::Grouped,
+            _ => return None,
+        },
+        values,
+    ))
+}
+fn chart_source(plot: Plot, labels: &[String]) -> String {
+    format!("// @{} {}", label(plot), labels.join(", "))
+}
+
+// Read just a complete outer call. Nested expressions remain verbatim operands.
+fn call(s: &str) -> Option<(&str, Vec<String>)> {
+    let (name, inner) = s.trim().strip_suffix(')')?.split_once('(')?;
+    if name != "convert" && !engine::functions().iter().any(|(n, _)| *n == name) {
+        return None;
+    }
+    let mut depth = 0u32;
+    let mut args = vec![];
+    let mut start = 0;
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.checked_sub(1)?,
+            ';' if depth == 0 => {
+                args.push(inner[start..i].trim().into());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return None;
+    }
+    if !inner.is_empty() {
+        args.push(inner[start..].trim().into());
+    }
+    Some((name, args))
+}
+fn formula_range(s: &str, row: usize) -> Range<usize> {
+    let span = line_span(s, row);
+    let line = &s[span.clone()];
+    let part = line
+        .split_once('=')
+        .map_or_else(|| line.trim_start_matches([' ', '!', '\t']), |(_, v)| v);
+    let start = span.end - part.trim_start().len();
+    let body = s[start..span.end].split("[^").next().unwrap().trim_end();
+    start..start + body.len()
+}
+fn selected(s: &str, ctx: &Context) -> Option<Range<usize>> {
+    let [a, b] = TextEditState::load(ctx, editor_id())?
+        .cursor
+        .char_range()?
+        .sorted_cursors();
+    let byte = |i| s.char_indices().nth(i).map_or(s.len(), |(j, _)| j);
+    let r = byte(a.index.0)..byte(b.index.0);
+    (!r.is_empty() && !s[r.clone()].contains('\n')).then_some(r)
+}
+fn group(name: &str) -> bool {
+    matches!(name, "sum" | "average" | "min" | "max")
+}
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct Active {
+    pub chart: bool,
+    pub function: bool,
+    pub convert: bool,
+    pub note: bool,
+    pub result: bool,
+}
+impl Workspace {
+    pub(super) fn active_tools(&self, ctx: &Context) -> Active {
+        let i = self.current_row(ctx);
+        let Some(r) = self.rows.get(i) else {
+            return Active::default();
+        };
+        let f = call(r.formula.trim()).map(|(n, _)| n);
+        Active {
+            chart: plot(r).is_some(),
+            function: f.is_some_and(|n| n != "convert"),
+            convert: f == Some("convert"),
+            note: r.note_key.is_some() || !r.references.is_empty(),
+            result: r.calculation(),
+        }
+    }
+    pub(super) fn begin_visual(&mut self, ctx: &Context, t: Tool) {
+        let row = self.current_row(ctx);
+        let s = &self.note.text;
+        let Some(current) = self.rows.get(row) else {
+            return;
+        };
+        let mut range = line_span(s, row);
+        let mut edit = false;
+        let draft = match t {
+            Tool::Chart(_) => {
+                let (kind, names) = if let Some((kind, values)) =
+                    plot(current).filter(|_| s[range.clone()].trim_start().starts_with("//"))
+                {
+                    edit = true;
+                    (kind, values.to_string())
+                } else {
+                    range = s.len()..s.len();
+                    (
+                        Plot::Bars,
+                        notebook::chart_group(&self.rows, row).unwrap_or_default(),
+                    )
+                };
+                Draft::Chart {
+                    plot: kind,
+                    labels: names
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                }
+            }
+            Tool::Footnote => {
+                if current.note_key.is_none()
+                    && !current.calculation()
+                    && current.references.is_empty()
+                {
+                    self.message = Some(
+                        tr(
+                            "Choose a calculation for this note.",
+                            "Velg en beregning for fotnoten.",
+                        )
+                        .into(),
+                    );
+                    return;
+                }
+                let mut reference = None;
+                let (body, key) = if let Some(key) = current
+                    .note_key
+                    .as_ref()
+                    .or_else(|| current.references.first())
+                {
+                    if current.references.len() > 1 {
+                        self.message = Some(
+                            tr("Choose the note in Navigator.", "Velg noten i Oversikt.").into(),
+                        );
+                        return;
+                    }
+                    let mut notes = self
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| r.note_key.as_ref() == Some(key));
+                    if let Some((i, r)) = notes.next() {
+                        if notes.next().is_some() {
+                            self.select_line(ctx, i);
+                            return;
+                        }
+                        range = line_span(s, i);
+                        range.start += s[range.clone()].find("]:").unwrap() + 2;
+                        edit = true;
+                        (r.label.clone(), key.clone())
+                    } else {
+                        range = s.len()..s.len();
+                        (String::new(), key.clone())
+                    }
+                } else {
+                    let id = (1..).find(|i| !s.contains(&format!("[^{i}]"))).unwrap();
+                    reference = Some(range.end);
+                    range = s.len()..s.len();
+                    (String::new(), id.to_string())
+                };
+                Draft::Note {
+                    body,
+                    key,
+                    reference,
+                }
+            }
+            Tool::Function(_) | Tool::Convert => {
+                let convert = matches!(t, Tool::Convert);
+                let expression = formula_range(s, row);
+                let selection = selected(s, ctx)
+                    .filter(|r| r.start >= expression.start && r.end <= expression.end);
+                range = selection.clone().unwrap_or_else(|| expression.clone());
+                if !current.calculation() && !s[range.clone()].is_empty() && selection.is_none() {
+                    self.message = Some(
+                        tr(
+                            "Place the cursor on a calculation or a blank line.",
+                            "Plasser markøren i en beregning eller på en tom linje.",
+                        )
+                        .into(),
+                    );
+                    return;
+                }
+                let old =
+                    call(&s[range.clone()]).filter(|(name, _)| (*name == "convert") == convert);
+                let (function, args): (String, Vec<String>) = if let Some((n, v)) = old {
+                    edit = true;
+                    (n.into(), v)
+                } else {
+                    if selection.is_none() && !expression.is_empty() {
+                        if current.calculation() {
+                            range = expression;
+                        } else {
+                            range = range.end..range.end;
+                        }
+                    }
+                    let value = s[range.clone()].to_owned();
+                    if convert {
+                        (
+                            "convert".into(),
+                            vec![
+                                if value.is_empty() {
+                                    self.conversion[0].clone()
+                                } else {
+                                    value
+                                },
+                                self.conversion[1].clone(),
+                                self.conversion[2].clone(),
+                            ],
+                        )
+                    } else {
+                        ("round".into(), vec![value, "2".into()])
+                    }
+                };
+                Draft::Function {
+                    function,
+                    args,
+                    raw: None,
+                }
+            }
+            _ => return,
+        };
+        self.visual = Some(visual::Editor {
+            revision: self.revision,
+            original: s[range.clone()].into(),
+            range,
+            row,
+            initial: draft.clone(),
+            draft,
+            edit,
+            candidate: None,
+        });
+        self.dialog = Some(Dialog::Visual);
+    }
+    pub(super) fn show_visual(&mut self, ctx: &Context) {
+        let Some(mut d) = self.visual.take() else {
+            self.dialog = None;
+            return;
+        };
+        let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut apply = false;
+        let mut change = None;
+        let title = match &d.draft {
+            Draft::Chart { .. } => tr("Charts", "Diagrammer"),
+            Draft::Note { .. } => tr("Footnote", "Fotnote"),
+            Draft::Function { function, .. } if function == "convert" => {
+                tr("Convert Units", "Regn om enheter")
+            }
+            _ => tr("Functions", "Funksjoner"),
+        };
+        dialog::editor(ctx, title, vec2(680., 535.), |ui| {
+            dialog::editor_title(
+                ui,
+                title,
+                if d.edit {
+                    tr("Edit", "Rediger")
+                } else {
+                    tr("New", "Ny")
+                },
+            );
+            let stale = self.revision != d.revision
+                || self.note.text.get(d.range.clone()) != Some(d.original.as_str());
+            let height = (ui.available_height() - 54.).max(110.);
+            egui::ScrollArea::vertical()
+                .max_height(height)
+                .show(ui, |ui| {
+                    if stale {
+                        ui.label(tr(
+                            "Notebook changed. Reopen the tool.",
+                            "Notatet er endret. Åpne verktøyet på nytt.",
+                        ));
+                        return;
+                    }
+                    change = match &mut d.draft {
+                        Draft::Chart { plot, labels } => chart(ui, &self.rows, plot, labels),
+                        Draft::Note { key, body, .. } => {
+                            ui.label(format!("[^{key}]   {}", self.rows[d.row].label));
+                            ui.add(
+                                egui::TextEdit::singleline(body)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text(tr("Note text", "Notetekst")),
+                            );
+                            (!body.trim().is_empty() && !body.contains(['\n', '\r']))
+                                .then(|| format!(" {}", body.trim()))
+                        }
+                        Draft::Function {
+                            function,
+                            args,
+                            raw,
+                        } => {
+                            let formula =
+                                function_fields(ui, function, args, raw, &self.rows[..d.row]);
+                            if d.candidate.as_ref().is_none_or(|(f, _)| f != &formula) {
+                                let mut text = self.note.text
+                                    [..line_span(&self.note.text, d.row).end]
+                                    .to_owned();
+                                text.replace_range(d.range.clone(), &formula);
+                                if let Some(r) = notebook::calculate(&text, self.note.layout.digits)
+                                    .into_iter()
+                                    .nth(d.row)
+                                {
+                                    d.candidate = Some((formula.clone(), r));
+                                }
+                            }
+                            ui.separator();
+                            ui.monospace(&formula);
+                            if !formula.contains(['\r', '\n'])
+                                && let Some((_, r)) = &d.candidate
+                                && r.calculation()
+                                && r.problem.is_empty()
+                            {
+                                ui.heading(r.display_result());
+                                Some(formula)
+                            } else {
+                                ui.colored_label(
+                                    ui.visuals().error_fg_color,
+                                    d.candidate
+                                        .as_ref()
+                                        .map(|(_, r)| r.problem.as_str())
+                                        .filter(|s| !s.is_empty())
+                                        .unwrap_or(tr(
+                                            "Check the expression.",
+                                            "Kontroller uttrykket.",
+                                        )),
+                                );
+                                None
+                            }
+                        }
+                    };
+                });
+            ui.add_space((ui.available_height() - 46.).max(0.));
+            ui.separator();
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                apply = ui
+                    .add_enabled(
+                        change.is_some(),
+                        ark_desktop::chrome::primary(if d.edit {
+                            tr("Update", "Oppdater")
+                        } else {
+                            tr("Insert", "Sett inn")
+                        }),
+                    )
+                    .clicked();
+                close |= ui.button(tr("Cancel", "Avbryt")).clicked();
+            });
+        });
+        if apply
+            && !close
+            && let Some(mut value) = change
+        {
+            if d.edit && d.draft == d.initial {
+                self.dialog = None;
+                ctx.memory_mut(|m| m.request_focus(editor_id()));
+                return;
+            }
+            let mut text = self.note.text.clone();
+            if let Draft::Function { function, args, .. } = &d.draft
+                && function == "convert"
+                && let Ok(values) = args.clone().try_into()
+            {
+                self.conversion = values;
+            }
+            match &d.draft {
+                Draft::Note { key, reference, .. } if !d.edit => {
+                    if let Some(&at) = reference.as_ref() {
+                        text.insert_str(at, &format!("[^{key}]"));
+                    }
+                    value = format!(
+                        "{}[^{key}]:{value}",
+                        if text.is_empty() || text.ends_with('\n') {
+                            ""
+                        } else {
+                            "\n"
+                        }
+                    );
+                    d.range = text.len()..text.len();
+                }
+                Draft::Chart { .. } if !d.edit && !text.is_empty() && !text.ends_with('\n') => {
+                    value.insert(0, '\n')
+                }
+                _ => {}
+            }
+            let at = if matches!(d.draft, Draft::Note { .. }) {
+                self.rows[d.row].source_start
+            } else {
+                text[..d.range.start].chars().count()
+            };
+            text.replace_range(d.range.clone(), &value);
+            if text != self.note.text {
+                writing::edit_with_undo(ctx, editor_id(), &mut self.note.text, |s, _| {
+                    *s = text;
+                    writing::cursors(at..at)
+                });
+                self.changed(ctx);
+            }
+            close = true;
+        }
+        if close {
+            self.dialog = None;
+            ctx.memory_mut(|m| m.request_focus(editor_id()));
+        } else {
+            self.visual = Some(d);
+        }
+    }
+}
+
+mod fields;
+use fields::{chart, function_fields};
+impl Workspace {
+    pub(super) fn navigator(&mut self, root: &mut Ui) {
+        if !self.navigator_open {
+            return;
+        }
+        let ctx = root.ctx().clone();
+        let mut selected = None;
+        let mut reference = None;
+        let current = self.current_row(&ctx);
+        egui::Panel::left("notebook-navigator")
+            .default_size(220.)
+            .size_range(158. ..=340.)
+            .show(root, |ui| {
+                ui.heading(tr("Navigator", "Oversikt"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.search_names)
+                        .hint_text(tr("Search", "Søk")),
+                );
+                let q = engine::key(&self.search_names);
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for (i, r) in self.rows.iter().enumerate() {
+                        if !(matches!(r.kind, "title" | "section" | "footnote")
+                            || r.calculation() && !r.label.is_empty()
+                            || plot(r).is_some())
+                            || !engine::key(&r.label).contains(&q)
+                        {
+                            continue;
+                        }
+                        ui.push_id(i, |ui| {
+                            let title = if r.calculation() {
+                                format!("{}   {}", r.label, r.display_result())
+                            } else {
+                                r.label.clone()
+                            };
+                            if ui.selectable_label(i == current, title).clicked() {
+                                selected = Some(i);
+                            }
+                            if r.calculation() && r.problem.is_empty() {
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui
+                                        .add_enabled(
+                                            i < current,
+                                            egui::Button::new(tr("Reference", "Referanse")).small(),
+                                        )
+                                        .on_hover_text(tr("Insert reference", "Sett inn referanse"))
+                                        .clicked()
+                                    {
+                                        reference = Some(r.label.clone());
+                                    }
+                                    if ui.small_button(tr("Copy value", "Kopier verdi")).clicked() {
+                                        ctx.copy_text(r.display_result().into());
+                                    }
+                                });
+                            }
+                        });
+                    }
+                });
+            });
+        if let Some(i) = selected {
+            self.select_line(&ctx, i);
+        }
+        if let Some(s) = reference {
+            self.insert(&ctx, Tool::Reference, &s);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn chart_roundtrip_keeps_group_results_and_order() {
+        let s = "Nord = 20 kr\nSør = 30 kr\nTotal = sum()";
+        let before = notebook::calculate(s, None);
+        let line = chart_source(Plot::Bars, &["Sør".into(), "Nord".into()]);
+        let after = notebook::calculate(&format!("{s}\n{line}"), None);
+        assert_eq!(before[2].result, after[2].result);
+        assert_eq!(after[3].bars.len(), 2);
+        assert_eq!(plot(&after[3]), Some((Plot::Bars, "Sør, Nord")));
+    }
+    #[test]
+    fn reopen_visual_tools_and_cancel_without_side_effects() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let source = "A = convert(10; km; mi)\nB = round(5; 2)[^n]\n// @chart B\n[^n]: Note";
+        app.note.text = source.into();
+        app.changed(&ctx);
+        for (i, t) in [
+            (0, Tool::Convert),
+            (1, Tool::Function("")),
+            (1, Tool::Footnote),
+            (2, Tool::Chart("chart")),
+        ] {
+            let at = app.rows[i].source_start;
+            app.select(&ctx, at..at);
+            app.begin_visual(&ctx, t);
+            assert!(app.visual.as_ref().unwrap().edit);
+            let input = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            };
+            let _ = ark_desktop::desktop::test_frame(&ctx, input, |_| app.show_visual(&ctx));
+            assert!(app.visual.is_none() && app.dialog.is_none());
+            assert_eq!(app.note.text, source);
+        }
+    }
+    #[test]
+    fn preserve_nested_arguments_and_notes() {
+        let s = "Øst = round(sum(A; 3); 2)[^1]";
+        let r = formula_range(s, 0);
+        let (_, args) = call(&s[r]).unwrap();
+        assert_eq!(args, ["sum(A; 3)", "2"]);
+        assert!(call("round(2; 2) + sqrt(3)").is_none());
+    }
+}

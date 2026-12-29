@@ -125,7 +125,11 @@ The currency menu inserts NOK, SEK, DKK, EUR, USD, GBP, CHF, CAD, AUD, JPY or CN
 
 ## Charts and shared results
 
-Right-click a named result and choose **Add bar chart at end**. Linje Solve uses named rows from the same group with matching units. Edit the list of names to adjust the order. You can also add a chart by naming the calculations in the order you want. For example,
+Choose **Charts**, select the named results and use the arrows to change their order. New charts go at the end to preserve calculation groups. Place the cursor on the chart line to reopen and update it. Right-click a named result and choose **Add bar chart at end** for a shortcut.
+
+Choose **Functions** to pick earlier results, edit arguments and preview the answer. Use **Convert** to change a conversion and **Footnote** to edit a note at its calculation. Search **Navigator** to insert a reference to an earlier calculation or copy its current value.
+
+For a chart added directly from a result, Linje Solve uses named rows from the same group with matching units. Edit the list of names to adjust the order. You can also add a chart by naming the calculations in the order you want. For example,
 
 ```
 North = 120 kr
