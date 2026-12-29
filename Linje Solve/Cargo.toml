@@ -1,6 +1,6 @@
 [package]
 name = "linje-solve"
-version = "0.19.1"
+version = "0.20.0"
 edition.workspace = true
 build = "../packaging/resources.rs"
 description = "Take notes and calculate as you write."

@@ -65,6 +65,8 @@ Select another box and choose **Apply** beside Card. If the box has matching loc
 
 Choose Design in Linje Layout… in the title page controls of Linje Writer or Linje Binder. A separate Linje Layout window opens with a one-page template matching the document style, paper size and orientation. The cover bar names the requested style. Contemporary, Signature, Corporate, Editorial, Literary, Technical and Journal each have a different editable design. Replace the title, subtitle and author or open your own design. Save As keeps an editable .layout file.
 
+For a cover based on an older document, check the style in the cover bar. Classic opens as Signature, Modern as Technical, Hybrid as Corporate and the original single-column Editorial as Contemporary. The current two-column Editorial has its own template.
+
 Choose Save & Insert in Linje Writer… or Save & Insert in Linje Binder… and save the PDF beside the document or in its project folder. You can confirm replacement of an existing PDF. Keep the title page editor open in Linje Writer and choose Insert or Update to confirm the PDF. Binder adds it to the open form for review. If you left the form, return to the original selection and choose Insert with the filename.
 
 Keep the PDF with the document. Replacing it affects other documents that link to the same file. Select the updated PDF again in those documents. Export PDF Only and File → Export PDF save a copy and leave the request open. Closing Linje Layout without inserting leaves the title page alone.
@@ -197,7 +199,7 @@ Save a .layout file to keep editing. Use Save As to make a copy. If a file moved
 
 Recovery works with Auto Save on or off. Linje Layout protects the first edit in a locked local draft and updates it while you work. Drafts are plain text in JSON files in Linje Layout’s Recovery folder. If you see **Recovery · Retry**, save a copy in a writable folder and click the warning to retry immediately. After an interruption, choose Recover to open an unsaved copy, Later to keep the draft or Discard to remove it. Your last few edits may be missing.
 
-Click a warning to visit its line. Click the error count or press Command-4 for the full list. Use Copy All or Save Report to share it.
+Click the error count or press Command-4 to open **Document Errors**. Select an error to visit its source line. Use **Copy** for one error, **Copy All** for the list or **Save Report…** for a separate text file.
 
 Fixed heights stay fixed. Allow automatic height or make room for any overflowing text. Resolve all errors before choosing Export PDF.
 

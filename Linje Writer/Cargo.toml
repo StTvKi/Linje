@@ -1,6 +1,6 @@
 [package]
 name = "linje-writer"
-version = "1.14.0"
+version = "1.15.0"
 edition.workspace = true
 build = "../packaging/resources.rs"
 description = "Write in Markdown and publish as PDF."

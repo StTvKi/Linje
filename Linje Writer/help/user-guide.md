@@ -161,6 +161,8 @@ To reuse a PDF property, choose **+** and pick a field under **PDF metadata**. F
 
 Under **Advanced Settings**, choose **Document language** for spelling and callout titles. Open **Typography** for body size and spacing or **Margins** for page edges. Opening a section closes the previous one. Double-click the body text size, line spacing, paragraph spacing or any margin value to use the current style’s setting again. The circular arrow beside the value does the same.
 
+To compare page breaks, open **Layout & Export → Advanced Settings → Pagination** in Split view. Leave **Page fill** at **Standard** and switch **Automatic fine-tuning** between **Off** and **Standard**. Check the reported page and the lines around its break. If only one paragraph needs a change, use **Typography → Letter spacing** for that paragraph and check it in **Navigator → Letter spacing**.
+
 Start with both sliders in **Pagination** at **Standard**. Each has five stops. Release a slider to update the pages. Double-click it to return to the middle.
 
 - **Page fill** controls where content can split. **Standard** balances blank space against splitting text, lists and tables. **Fewer splits** keeps short paragraphs together more often. **Keep together** can move longer paragraphs and a heading with its opening paragraph to the next page, leaving large gaps. **Fuller pages** splits lists and tables more readily. **Fill pages** allows as few as two items or rows on each side of a split. With fine-tuning on, it also tries tighter default paragraph spacing across the document. The two right-hand stops compare complete layouts and can keep an earlier result to avoid extra pages, large gaps or short last lines.

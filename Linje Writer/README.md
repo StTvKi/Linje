@@ -1,14 +1,12 @@
 # Linje Writer
 
-Version 1.14.0 · Development build · [Project status](../README.md#project-status)
+Version 1.15.0 · Development build · [Project status](../README.md#project-status)
 
 Write in Markdown and publish as PDF.
 
 [User guide](help/user-guide.md) · [Brukerveiledning](help/user-guide-nb.md) · [Markdown examples](help/markdown.md) · [Hurtigguide for Markdown](help/markdown-nb.md)
 
-Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
-
-Writer automatically fine-tunes line and page breaks in preview, PDF and print. It recalculates spacing after edits and keeps the adjustments out of the Markdown source. Under **Pagination**, drag **Automatic fine-tuning** to **Off** to compare. Double-click the slider to restore the style’s usual limits. For fine adjustments in this development build, open **Layout & Export → Advanced Settings**. **Pagination** shows how many paragraphs use automatic letter spacing and how many page breaks changed or, if only lines rewrapped, the first affected page. Start with both sliders at **Standard**. **Page fill** controls splitting. **Automatic fine-tuning** adjusts spacing across the document. **Strong** can visibly stretch individual lines and, with **Fill pages**, reduce spacing around headings across the document. **Typography → Letter spacing** adjusts body text and headings separately. Both choices follow the document. To adjust individual paragraphs or headings, place the cursor or select text and turn on **Custom letter spacing** in the same panel. Double-click a slider to reset it. The custom slider stays visible when you clear the checkbox or set 0%. Writer stores a Markdown comment above each adjusted block.
+Write in a source editor beside the typeset page. Keep the Markdown for later edits and choose [PDF](#pdf-output-in-the-current-source), [Word](#word-export) or a [Markdown copy](#share-a-markdown-copy) for the recipient. For a chapter in a book, choose **Edit in Linje Writer** from Binder.
 
 ## Build and open
 
@@ -35,8 +33,6 @@ For English menus and Norwegian spelling and callout titles, keep the display la
 
 Enable **Open documents in tabs** in Settings to use tabs. **View → Tab Bar** controls visibility while tabs are enabled. With tabs off, each new document gets a separate window. A file or template can reuse an untouched blank window. On macOS, windows share one Dock icon. Reopening a file brings its document forward, and closing the last window quits Writer. See [Document tabs](help/user-guide.md#document-tabs) for shortcuts and how files from Finder or File Explorer open.
 
-Choose **Notes** to insert a note. Place the caret in a note or reference and click the pencil on **Notes** to rename or move it. In **Notes → Note Settings…**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
-
 Choose **File → Save As…** to save a copy or replace an existing file after confirmation. Open previously saved templates under **New from Template… → My Templates**.
 
 Keep the `linje:document` comment with the text to preserve page settings. Move local images and linked PDF covers with the Markdown file. Check the preview after moving the document. External images require permission to load.
@@ -47,23 +43,37 @@ Save a new or recovered file manually first. Auto Save updates an eligible file 
 
 ## Document structure
 
-In the development version, plain Markdown opens in Contemporary and contents lists default to two levels. Text-only edits keep plain files free of settings comments. Writer maps older styles to current ones on open. Check page breaks before publishing an older document. The original file changes only when saved.
+Plain Markdown opens in Contemporary. Text-only edits keep plain files free of settings comments. Contents lists default to two levels. Older styles [map to current ones](../README.md#files-and-compatibility). Check page breaks before saving an older document.
 
-In the development version, choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. Check the preview and choose **Insert Formula**. The [visual math editor](help/user-guide.md#insert-a-formula) keeps formulas in the existing Markdown notation.
+Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line. Click the line and then the pencil on the tool to edit it.
 
-Use **Title page** and **Contents** beside **Page break** in the left toolbar. Each title page and contents list has its own line, including the first. Click the line and then the pencil on the corresponding tool to edit it.
+Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip just its number or `{-toc}` to omit it from contents lists. Combine them as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [Markdown markers](help/markdown.md#title-pages-and-contents).
 
-In the development version, open **Layout & Export → Document Style → Page break before Heading 1**. Leave **Automatic** selected for normal flow. Choose **Prefer new page** for nearly full pages or **Always new page** for chapters. Moving a heading moves the rule with it. Only the document preference is saved.
+Choose **Notes** to insert a note. Place the caret in a note or reference and click the pencil on **Notes** to rename or move it. In **Notes → Note Settings…**, choose continuous numbering or restart by page or chapter. A single `#` starts a chapter. See [Footnotes and endnotes](help/user-guide.md#footnotes-and-endnotes) for conversion, navigation and Markdown labels.
 
-Turn on **Number headings** under **Layout & Export → Document Style**. End a heading with `{-}` to skip only that heading in the numbering or `{-toc}` to omit that heading from all contents lists. Use both in either order, as in `# Preface {-} {-toc}`. See [placement and running fields](help/user-guide.md#place-title-pages-and-contents-in-the-text) and [the Markdown markers](help/markdown.md#title-pages-and-contents).
+## Adjust the pages
 
-In the development version, open **Images** to preview a local PNG, JPEG or WebP file, write a caption and alternative text, and set the width and position. Click the pencil on **Images** to edit an inserted picture. See [Insert an image](help/user-guide.md#insert-an-image) for size limits, copies and web images.
+Use **Split** and drag the dividers to give the source or preview more space. Double-click a divider to reset it. To change the printed layout, open **Layout & Export**.
 
-Choose **Diagrams → Pie chart** in the development version and enter category names and values. The [diagram editor](help/user-guide.md#insert-a-diagram) also offers visual fields for flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
+| Goal | Control |
+| --- | --- |
+| Start chapters on a fresh page | Under **Document Style → Page break before Heading 1**, choose **Always new page**. **Prefer new page** starts a fresh page when the current one is at least three-quarters full. |
+| Balance gaps and splits | Under **Advanced Settings → Pagination**, start both sliders at **Standard**. **Page fill** controls where paragraphs, tables and lists can split. |
+| Check automatic spacing | Switch **Automatic fine-tuning** to **Off** and compare. Check the affected paragraph count and changes to page or line breaks. Inspect headings and line endings carefully with **Strong** and **Fill pages** together. |
+| Adjust one paragraph or heading | Under **Advanced Settings → Typography → Letter spacing**, select **Custom letter spacing**. A local 0% overrides the document value. Clear the checkbox to follow the document again. |
+
+Writer recalculates automatic adjustments for preview, PDF and print. Manual choices travel with the file. Keep each local `linje:tracking` comment above its paragraph or heading. See [page setup](help/user-guide.md#set-up-the-pages) for the five slider positions, separate body and heading controls and resets.
+
+## Edit content visually
+
+- **Tables.** Use the [Table Editor](help/user-guide.md#table-editor) for rows, columns and formulas. Check results before sharing a fixed copy.
+- **Formulas.** Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. The [math editor](help/user-guide.md#insert-a-formula) keeps the formula in Markdown.
+- **Diagrams.** Try **Diagrams → Pie chart**. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
+- **Images.** Preview PNG, JPEG or WebP files in **Images**. Set width and position, add a caption and alternative text, and use the pencil to edit an inserted image. Check [image limits and links](help/user-guide.md#insert-an-image).
 
 ## Share a Markdown copy
 
-In the development version, choose **File → Export Markdown…** or **Edit → Copy Document as Markdown** to share the whole current document with fixed table results. The copy keeps LaTeX, Mermaid and image links. Move local images with it. Keep the original for formulas, page settings and Binder metadata. See [Share a Markdown copy](help/user-guide.md#share-a-markdown-copy).
+Choose **File → Export Markdown…** or **Edit → Copy Document as Markdown** to share the whole current document with fixed table results. The copy keeps LaTeX, Mermaid and image links. Move local images with it. Keep the original for formulas, page settings and Binder metadata. See [Share a Markdown copy](help/user-guide.md#share-a-markdown-copy).
 
 ## Word export
 

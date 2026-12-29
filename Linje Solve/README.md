@@ -1,6 +1,6 @@
 # Linje Solve
 
-Version 0.19.1 · Development build · [Project status](../README.md#project-status)
+Version 0.20.0 · Development build · [Project status](../README.md#project-status)
 
 Take notes and calculate as you write.
 
@@ -37,6 +37,12 @@ Total = North + South
 ```
 
 Use **Split** to compare formulas with the printed page. The editor text size and preview zoom leave the paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
+
+## Check the results
+
+Click the error count in the status bar or press ⌘4 on macOS or Ctrl+4 on Windows. **Document Errors** takes you to a calculation and lets you copy one error or save a report. Fix the first problem and check dependent lines. If you choose to continue an export with errors, affected results appear as dashes.
+
+For a worked example, change the hours in the [workshop estimate](help/calculations.md) from 7.5 to 8. The total including VAT should change from **9 250,00 kr** to **9 762,50 kr**.
 
 ## Working with files
 

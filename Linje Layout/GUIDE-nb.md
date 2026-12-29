@@ -117,7 +117,7 @@ Lagre som .layout for å kunne redigere videre. Autolagring oppdaterer en lagret
 
 Linje Layout beskytter endringer med et lokalt utkast også når autolagring er av. Ved gjenoppretting åpnes en ulagret kopi.
 
-Klikk på et varsel for å gå til linjen. Velg **Vis → Feil i dokumentet** eller trykk Command-4 for hele listen. Kopier alt eller lagre en egen rapport. Hvis tekst ikke får plass, kan du øke høyden eller velge automatisk høyde. Rett alle feil før du velger Eksporter PDF. Bruk en egen PDF-fil og behold kildefilen.
+Klikk på antall feil eller trykk Command-4 for å åpne **Feil i dokumentet**. Velg en feil for å gå til kildelinjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil. Hvis tekst ikke får plass, kan du øke høyden eller velge automatisk høyde. Rett alle feil før du velger Eksporter PDF. Bruk en egen PDF-fil og behold kildefilen.
 
 ## Sammenlign versjoner
 
@@ -126,6 +126,8 @@ Velg **Filen er endret på disken…** og bla gjennom forskjellene mellom tekste
 ## Forside til Linje Writer eller Linje Binder
 
 Start forsidearbeidet fra dokumentet eller prosjektet. Linje Layout åpner en mal med riktig stil, papirformat og retning. Behold én side. Velg Lagre og sett inn og lagre PDF-filen sammen med dokumentet eller prosjektet. La vinduet Tittelside i Linje Writer stå åpent og bekreft PDF-en med Sett inn eller Oppdater. I Binder ser du gjennom valget før du bruker det. Bare eksporter PDF lager en kopi uten å sette den inn.
+
+Når du lager en forside til et eldre dokument, bør du kontrollere stilen i forsidemenyen. Classic åpnes som Signature, Modern som Technical, Hybrid som Corporate og den opprinnelige Editorial med én spalte som Contemporary. Dagens Editorial med to spalter har en egen mal. Lagre en egen .layout-fil for å kunne redigere forsiden senere.
 
 ## Arbeid med Codex
 

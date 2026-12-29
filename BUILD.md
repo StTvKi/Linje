@@ -1,6 +1,6 @@
 # Building Linje Writer, Linje Binder, Linje Solve and Linje Layout
 
-Linje is a Rust workspace for four independent desktop applications. [Linje Writer 1.14.0](Linje%20Writer/help/user-guide.md) edits Markdown. [Linje Binder 0.41.0](Linje%20Binder/help/user-guide.md) organizes, reviews and publishes Markdown folders. [Linje Solve 0.19.1](Linje%20Solve/help/calculations.md) edits calculation notebooks. [Linje Layout 0.16.1](Linje%20Layout/GUIDE.md) lays out print designs. See [Markdown examples](Linje%20Writer/help/markdown.md) and [sample notebooks](Linje%20Solve/examples).
+Linje is a Rust workspace for four independent desktop applications. [Linje Writer 1.15.0](Linje%20Writer/help/user-guide.md) edits Markdown. [Linje Binder 0.42.0](Linje%20Binder/help/user-guide.md) organizes, reviews and publishes Markdown folders. [Linje Solve 0.20.0](Linje%20Solve/help/calculations.md) edits calculation notebooks. [Linje Layout 0.16.2](Linje%20Layout/GUIDE.md) lays out print designs. See [Markdown examples](Linje%20Writer/help/markdown.md) and [sample notebooks](Linje%20Solve/examples).
 
 Each application owns its executable, interface, help, platform metadata and build entry points. The `ark-desktop` library in `Shared/` supplies native integration, document services, controls and rendering. `ark-core` in `Shared/core/` supplies calculation and table logic. Cargo links shared code into each executable. Each app runs on its own. Binder uses Linje Writer for **New document** and **Edit in Linje Writer**. For **Design in Linje Layout** in Linje Writer or Binder, install Linje Layout beside the requesting app. On Windows extract each product folder under the same parent or locate Linje Layout.exe when prompted. A separate Linje Layout process receives the paper, orientation, initial folder and document style. Linje Layout embeds seven editable designs from `Linje Layout/templates/covers/`. Older requests without a style use Signature. After **Save & Insert**, Linje Layout returns the path and revision of the saved one-page PDF. Linje Writer validates the returned PDF in the open title page editor. Confirm with **Insert** or **Update** to preview it in the document. Binder fills the open form for review. Both use the existing PDF cover format. Manual PDF selection works independently.
 
@@ -16,6 +16,13 @@ Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspa
 | Change controls or shortcuts | Product editor, `Shared/src/native/`, `page_layout.rs`, `preview.rs` and `window.rs` | Narrow view, both themes, keyboard focus, platform modifiers, fixed zoom and Fit |
 | Change a tool | Product MCP module and `Shared/src/mcp.rs` | Saved-file revision, dry run, stale edits, live consent and the exported file |
 | Change help or packaging | Product guides, `packaging/test_documentation.py` and `packaging/windows-source.py` | Local links, both languages, platform names and contents of the extracted transfer |
+
+### Check window and page behaviour
+
+- On macOS, `Linje Writer/src/editor/windows.rs` routes files, focus and Quit across document windows. Check reopening a file already in a different window, closing the first window while a second stays open, and cancelling Quit with unsaved tabs. On Windows also check a second process editing the same file. See the [window lifetime test](#macos-window-lifetime).
+- In Writer, compare the preview and exported PDF at all five stops for each slider under **Advanced Settings → Pagination**. Hold one slider at Standard while testing the other. Compare Strong with Fill pages, then disable fine-tuning. Check an explicit local 0% against an inherited value. Reopen the file and undo an adjustment.
+- Compare the same chapters in Binder as individual PDFs and as a book. Reverse the order of two chapters with different pagination settings and check the new first chapter’s preferences. Preserve local overrides. Check Editorial columns before wide tables and on the final page.
+- Use `Shared/src/diagnostics.rs` to check error or warning navigation, copying and separate text reports in each product. Recheck the list after changing the selected chapter, switching tabs or fixing an error.
 
 ### Check standalone use
 
@@ -218,6 +225,14 @@ Run the Linje Writer measurements without concurrent builds. The preview test ed
 The macOS accessibility check reads PDFKit roles in a hidden window. It compares heading levels, order and names with the bookmarks and link names with the annotations. The five display formulas must expose their labels in order. It follows a bookmark at 75%, 125% and 200% zoom and checks the visible page and scale. It does not simulate speech. Compare samples with preview and print. Fonts, line breaking and Markdown parsing can affect pagination.
 
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
+
+## macOS window lifetime
+
+On 29 December 2026, a 60-minute test at `f6b90ff` used optimized, instrumented builds of all four apps on an Apple silicon Mac with 16 GiB of memory and macOS 27.3. The driver isolated app data, suppressed foreground activation, sent files through the open queue and closed AppKit windows with `performClose:`. It used example and synthetic documents. The run covered window lifetime and idle resource use. Editing, save dialogs and the distribution binaries were outside its scope.
+
+Keep one document open in each app plus a second Writer process as an idle control. After two minutes, repeat 54 one-minute rounds. In each round open 12 more documents in the first Writer process and two additional instances of each other app. Reopen a Writer file already on screen, verify that the count stays at 23, close the 18 added windows and verify that five remain. Alternate the closing order. Finish with four minutes of idle time.
+
+The driver sampled process footprint, CPU time, threads and file descriptors once per second. All 225 window checks matched and all 329 processes exited normally. Summed physical footprint peaked at 3.07 GiB. The active Writer process went from 186.0 MiB in the second minute to 214.6 MiB in the final minute (medians). Its post-close footprint was 261.2 MiB after round 1, 266.7 MiB after round 53 and 214.8 MiB after round 54. Writer averaged 6.63% of one CPU core during the 54 rounds and 0.19% in the final minute. File descriptor counts stayed constant for all five long-lived processes. The run does not identify the retained allocations. For a follow-up, profile repeated opens with larger images and compare allocations after closing.
 
 ## Windows 11 x64
 

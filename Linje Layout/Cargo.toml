@@ -1,6 +1,6 @@
 [package]
 name = "linje-layout"
-version = "0.16.1"
+version = "0.16.2"
 edition.workspace = true
 license-file.workspace = true
 description = "Design covers, posters and page layouts."

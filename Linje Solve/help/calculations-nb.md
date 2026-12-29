@@ -161,6 +161,8 @@ Velg stil, papir og antall desimaler i **Oppsett og eksport**. Nye notatbøker s
 
 Klikk på den første feilmeldingen i statuslinjen for å markere linjen. Klikk på antall feil eller trykk ⌘4 på Mac eller Ctrl+4 i Windows for å åpne **Feil i dokumentet** nederst i vinduet. Velg en feil for å gå til linjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
 
+Rett den første feilen og sjekk linjene som bruker resultatet på nytt før du deler beregningen. I kostnadsoverslaget under **Kom i gang** bør du kontrollere både Delsum og Total når du endrer timetallet. En tidligere Markdown-kopi beholder de gamle verdiene.
+
 Velg **Eksporter PDF…** for å dele sidene. Bruk **Kopier som Markdown** for å lime inn resultatene i Linje Writer eller **Eksporter Markdown…** for en egen fil. Eksporter på nytt hvis tallene endres. Fortsetter du eksporten med feil, vises **—** i stedet for resultatet på disse linjene.
 
 | Eksempel | Notatbok | Markdown |

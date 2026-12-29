@@ -226,6 +226,8 @@ Choose **Export PDF…** to share a formatted copy or **Copy as Markdown** to pa
 
 Click the first error in the status bar to select its line. Click the error count or press ⌘4 on Mac or Ctrl+4 on Windows to open **Document Errors** at the bottom of the window. Select any error to go to its line. Use **Copy** for one error, **Copy All** for the list or **Save Report…** for a separate text file.
 
+Before sharing a calculation, correct the first error and check the dependent lines again. In the workshop estimate above, check both Subtotal and Total after changing the hours. An earlier Markdown copy keeps the old values.
+
 If the notebook contains errors, Linje Solve shows the number of affected lines and the first problem before exporting, printing or copying as Markdown. Choose **Continue** to keep valid results and show **—** for results with errors. Choose **Cancel** to return to the notebook.
 
 | Example | Notebook | Markdown export |

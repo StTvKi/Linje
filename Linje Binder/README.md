@@ -1,6 +1,6 @@
 # Linje Binder
 
-Version 0.41.0 · Development build · [Project status](../README.md#project-status)
+Version 0.42.0 · Development build · [Project status](../README.md#project-status)
 
 Organize documents and publish them as a book.
 
@@ -8,7 +8,7 @@ Organize documents and publish them as a book.
 
 Open the project folder, including its hidden project file. New projects use `.linje-binder.md`. Binder opens and updates an existing `.linje-studio.md` in place. Keep only one project file per folder. Older `.tall` and `.folio` inserts can stay where they are.
 
-This development build preserves Writer’s page fill, letter spacing and page break preference for level 1 headings. A combined PDF uses the first chapter’s document settings. Binder recalculates automatic spacing for the book. Each chapter keeps its local paragraph and heading spacing overrides.
+Work with one document, a checked selection or a whole book. Use the project library for recurring work and a temporary batch for files from different folders.
 
 ## Build and open
 
@@ -54,6 +54,12 @@ For shared fields such as **Company** or **Client**, open **Project Settings →
 Keep the hidden `.linje-binder.md` file, Markdown chapters, linked images and inserted pages together. A project setting can change the preview without rewriting the chapters. Use **File History…** to compare saved versions before restoring a file.
 
 Use **Edit in Linje Writer** for chapter text. Choose **Export → Insert pages** to include Linje Solve notebooks, Linje Layout designs or PDFs. For documents under review, load external images before approval. Review changed or missing images before approving again.
+
+## Check the book before export
+
+Compare **Document** with **Book**. A combined PDF uses the first chapter’s settings for page fill, automatic fine-tuning, letter spacing and breaks before level 1 headings. Binder calculates spacing across the whole book. Separate PDFs use each file’s own settings. Both keep local paragraph and heading overrides.
+
+Click the warning count to open **Preview Warnings** for the current document or book. Save a report for review, then check **Export → Combined PDF** for the final selection. See [book export](help/user-guide.md#export-a-book-manual-or-magazine) and [inserted pages](help/user-guide.md#insert-pages).
 
 ## PDF output in the current source
 

@@ -184,6 +184,8 @@ Enkeltfiler beholder Linjes markører for tittelside og innhold. I samlet PDF br
 
 I en samlet PDF bruker Binder valget **Sideskift før overskrift 1** fra det første kapitlet i Linje Writer. **Alltid ny side** gjelder også når en fil inneholder flere kapitler. Filgrenser og manuelle sideskift gir ingen ekstra blank side. Enkeltvise PDF-er følger valget i hver fil.
 
+Får du andre sideskift i boka enn i en enkeltvis PDF, sjekker du første kapittel i leserekkefølgen. Åpne det i Writer og sammenlign **Avanserte innstillinger → Paginering** og **Typografi → Bokstavavstand** med kapitlet du undersøker. Etter en endring lagrer du kapitlet i Writer, oppdaterer dokumentlisten i Binder og kontrollerer **Bok** på nytt.
+
 En samlet PDF bruker justeringene for sidefylling og bokstavavstand fra det første kapitlet. Enkeltvise PDF-er bruker verdiene fra hvert dokument. Binder beregner automatisk finjustering på nytt for det samlede oppsettet med innstillingen fra første kapittel. Når du velger et trinn mot Fyll siden i Writer, sammenligner Binder sidetall og tomrom i hele boka. Lokale justeringer av bokstavavstand i avsnitt og overskrifter beholdes i begge tilfeller. Endrer du marger eller skriftstørrelse i Binder, beholder dokumentene disse justeringene fra Writer.
 
 Under **Prosjektinnstillinger → Samlet PDF** velger du felles forside, innholdsfortegnelse og kapitteloverskrifter for hele samlingen. **Forhåndsvis sider** viser alle kapitlene i leserekkefølge før du lagrer. Dokumentenes egne forsider og innholdsfortegnelser beholdes i enkeltfilene. Velg plassering av noter i Linje Writer for hver fil. I samlet PDF er hver fil ett kapittel. Første fil bestemmer hvordan notene nummereres i boken. Fotnoter bruker 1, 2, 3 og sluttnoter bruker i, ii, iii.

@@ -1,6 +1,6 @@
 # Linje Layout
 
-Version 0.16.1 · Development build · [Project status](../README.md#project-status)
+Version 0.16.2 · Development build · [Project status](../README.md#project-status)
 
 Design covers, posters and page layouts.
 
@@ -63,7 +63,15 @@ In **Images**, describe the picture for screen readers or mark it as decorative.
 
 Fonts come from the operating system. Windows uses printable fonts from Linje’s catalog. Helvetica Neue and Avenir Next map to Arial, Baskerville and Gill Sans to Georgia, Menlo to Consolas and Palatino to Palatino Linotype. Review line breaks and overflow on the receiving computer.
 
+## Design a cover
+
 Start a cover with **Design in Linje Layout…** in Linje Writer or Linje Binder. Linje Layout opens the matching [cover template](templates/covers) for the requested style and page format. The Contemporary cover uses Georgia with warm gray text for the subtitle and credits. Save the editable `.layout` separately. Choose **Save & Insert in Linje Writer…** or **Save & Insert in Linje Binder…** and save the linked PDF. Confirm the returned PDF in Linje Writer’s title page editor. Binder fills the open form for review. **Export PDF Only** leaves the request open.
+
+Check the style and paper in the cover bar before editing. The [seven templates](templates/covers) correspond to current document styles. If a chapter uses an older style, check the [style mapping](../README.md#files-and-compatibility). Replacing a linked PDF can affect several documents. Review the cover in each one.
+
+## Check and export a design
+
+Open **Document Errors** from the status bar to locate a problem, copy a message or save a report. For a long story, check the pages following an edit as well as the page you changed.
 
 Documents default to one A4 portrait page. Set `mode: flow` in `Defaults`
 for longer stories. Fixed heights stay fixed. Resolve overflow and missing

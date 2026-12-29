@@ -2120,7 +2120,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linje-binder"
-version = "0.41.0"
+version = "0.42.0"
 dependencies = [
  "ark-core",
  "ark-desktop",
@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "linje-layout"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "ark-desktop",
  "base64 0.22.1",
@@ -2156,7 +2156,7 @@ dependencies = [
 
 [[package]]
 name = "linje-solve"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "ark-core",
  "ark-desktop",
@@ -2168,7 +2168,7 @@ dependencies = [
 
 [[package]]
 name = "linje-writer"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "ark-core",
  "ark-desktop",

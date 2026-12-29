@@ -4,20 +4,25 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 
 | App | What it does | Source files | Guides |
 | --- | --- | --- | --- |
-| [**Linje Writer 1.14.0**](Linje%20Writer/README.md) | Write in Markdown and publish as PDF. | `.md` | [English](Linje%20Writer/help/user-guide.md) · [Norsk](Linje%20Writer/help/user-guide-nb.md) |
-| [**Linje Solve 0.19.1**](Linje%20Solve/README.md) | Take notes and calculate as you write. | `.solve` | [English](Linje%20Solve/help/calculations.md) · [Norsk](Linje%20Solve/help/calculations-nb.md) |
-| [**Linje Layout 0.16.1**](Linje%20Layout/README.md) | Design covers, posters and page layouts. | `.layout` | [English](Linje%20Layout/GUIDE.md) · [Norsk](Linje%20Layout/GUIDE-nb.md) |
-| [**Linje Binder 0.41.0**](Linje%20Binder/README.md) | Organize documents and publish them as a book. | Folder with `.linje-binder.md` | [English](Linje%20Binder/help/user-guide.md) · [Norsk](Linje%20Binder/help/user-guide-nb.md) |
+| [**Linje Writer 1.15.0**](Linje%20Writer/README.md) | Write in Markdown and publish as PDF. | `.md` | [English](Linje%20Writer/help/user-guide.md) · [Norsk](Linje%20Writer/help/user-guide-nb.md) |
+| [**Linje Solve 0.20.0**](Linje%20Solve/README.md) | Take notes and calculate as you write. | `.solve` | [English](Linje%20Solve/help/calculations.md) · [Norsk](Linje%20Solve/help/calculations-nb.md) |
+| [**Linje Layout 0.16.2**](Linje%20Layout/README.md) | Design covers, posters and page layouts. | `.layout` | [English](Linje%20Layout/GUIDE.md) · [Norsk](Linje%20Layout/GUIDE-nb.md) |
+| [**Linje Binder 0.42.0**](Linje%20Binder/README.md) | Organize documents and publish them as a book. | Folder with `.linje-binder.md` | [English](Linje%20Binder/help/user-guide.md) · [Norsk](Linje%20Binder/help/user-guide-nb.md) |
+
+## Pick a starting point
+
+- **A report or article.** In Writer, edit Markdown beside the page preview. Add calculated tables, images, footnotes, formulas or Mermaid diagrams. Use Navigator to find headings, notes, page breaks and local spacing changes. See [Markdown examples](Linje%20Writer/help/markdown.md).
+- **An estimate.** Open [Studio.solve](Linje%20Solve/examples/Studio.solve) in Solve. Change the number of places and check the price per person. Reuse named values in formulas and charts. Compare the editable notebook with the [fixed Markdown results](Linje%20Solve/examples/Studio.md).
+- **A poster or cover.** In Layout, choose **File → Open Example** for a copy of the [tour](Linje%20Layout/examples/Tour.layout). Change one shared colour and see it update in several boxes. Use rows, columns or layers to [arrange a page](Linje%20Layout/SYNTAX.md).
+- **A book or a collection of files.** In Binder, choose **Help → Create Example Folder…** for four chapters. Search, review changes by file and publish separate PDFs or a book. Document control and approvals are optional. Use a temporary batch for a one-time job across folders.
 
 ## Project status
 
-**In active development.** This repository starts with a source snapshot of four working applications. Each app has its own version number. Build the apps from source using the instructions below.
+**Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for the new editing tools, window behaviour, pagination and export choices.
 
-- **macOS 13+** — All four apps have been built and tested on Apple silicon. Local builds use ad hoc signing and are not notarized.
-- **Windows 11 x64** — All four apps passed startup and ZIP checks. [Windows testing](BUILD.md#windows-verification) included 967 passing tests after a Layout rerun. Layout preview rendering and narrow panels in Writer still need desktop verification. Windows builds are unsigned.
-- **Document output** — Writer also exports [editable Word documents](Linje%20Writer/README.md#word-export). Word can reflow pages. Check the exported document in the application your readers use. Manual PDF testing with VoiceOver and NVDA is [still pending](BUILD.md#manual-screen-reader-tests).
-
-Keep backups of important files. When reporting a problem, include the app version, operating system and steps to reproduce it. Use a small example without personal information.
+- **macOS 13 or later.** Local builds on Apple silicon use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `f6b90ff`.
+- **Windows 11 x64.** Builds are unsigned. [Windows verification](BUILD.md#windows-verification) records the tested revisions. Retest Layout page rendering and Writer’s narrow panels at different display scales on a Windows desktop.
+- **Document checks.** [Manual PDF testing with VoiceOver and NVDA](BUILD.md#manual-screen-reader-tests) and manual testing of Writer exports in Microsoft Word remain open. Check the exported file in the application your readers use.
 
 ## Build
 
@@ -28,15 +33,34 @@ Install [stable Rust](https://rustup.rs/) and clone this repository or extract t
 | macOS | Xcode Command Line Tools and Python 3 | `./build.sh` |
 | Windows | Visual Studio Build Tools with Desktop development with C++, MSVC x64 and the Windows SDK | `.\BYGG.cmd` |
 
-Find the results in `dist/macos` or `dist/windows`. For a single app, use the build script in its folder. See [build and verification instructions](BUILD.md).
+On macOS, open the app in `dist/macos`. On Windows, extract the ZIP in `dist/windows` and open the executable inside the extracted folder. For a single app, use the build script in its folder. See [build and verification instructions](BUILD.md).
 
 ## Try a project
 
-Write a chapter in Writer and save it as Markdown. In Binder, choose **Create Project from Folder…** and select the folder containing your chapter. Open **Project Settings → Combined PDF** to add a Solve notebook or a Layout design. Check the book preview before exporting.
+1. In Writer, save two Markdown chapters in a new folder. In Binder, choose **Create Project from Folder…**, review the chapter list and save the project. Set the reading order.
+2. Open a chapter with **Edit in Linje Writer**. Save your changes and refresh Binder. Compare **Document** and **Book**. The first chapter supplies the book’s pagination settings. Binder recalculates spacing across the book.
+3. For a cost table in a chapter, choose **Copy as Markdown** in Solve and paste the results into Writer. To calculate from the source when preparing the book, [insert the saved notebook](Linje%20Binder/help/user-guide.md#insert-pages) in Binder. Review changed inserts before publishing.
+4. For a cover, choose **Design in Linje Layout…** from the title page controls. Save the editable design, then choose **Save & Insert** and save the linked PDF. Confirm the result in Writer or review the updated form in Binder.
+5. Check the chapter selection, preview warnings, contents and page breaks under **Export → Combined PDF**. Open the finished book and try its links.
 
-Install the apps beside each other to edit chapters in Writer and design covers in Layout. When moving a project, keep the hidden project file, chapter files and linked resources together. The apps also read older `.tall`, `.folio` and `.linje-studio.md` files.
+Keep the apps beside each other for direct handoffs. Binder reads Solve notebooks directly. Rendering an editable Layout insert requires Layout. A finished PDF can be included as fixed pages.
 
-Each app includes an optional [local MCP server](BUILD.md#codex-and-mcp). A connected client receives the content it requests through the tools.
+## Files and compatibility
+
+| Keep for editing | What to check when sharing |
+| --- | --- |
+| Writer Markdown, including any `linje:document` settings and local spacing comments | **Export Markdown…** replaces table formulas with their results. [Word export](Linje%20Writer/README.md#word-export) creates a separate editable DOCX. Word lays out the pages again. |
+| Solve `.solve` or older `.tall` notebook | Re-export Markdown after changing inputs. Keep the notebook for formulas and units. |
+| Layout `.layout` or older `.folio` design | Move linked images with the source. Font substitutions can change line breaks across platforms. |
+| Binder folder with `.linje-binder.md` or an existing `.linje-studio.md` | Keep one project file per folder. Include chapters, inserts, linked covers, images and any `.ark.json` sidecars. |
+
+Writer opens plain Markdown in Contemporary. Older styles map to current styles on open. Classic becomes Signature, Modern becomes Technical, Hybrid becomes Corporate and the original single-column Editorial becomes Contemporary. Check page breaks before saving an older document. Existing Solve notebooks without layout settings keep Technical.
+
+Back up the folder before migrating. In Writer, Solve and Layout, save a new or recovered document manually once before Auto Save can update it. Local recovery drafts remain active when Auto Save is off. Binder can restore unfinished forms for review. Save project settings and review chapter updates separately.
+
+## Optional automation
+
+Each app includes a [local MCP server](BUILD.md#codex-and-mcp) for saved files in a chosen workspace. A connected client receives requested content. Sharing unsaved text requires enabling access in the relevant editor window. Review proposed edits in the app. Binder shares the selection and keeps approvals in its interface.
 
 ## Choose a PDF
 

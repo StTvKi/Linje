@@ -137,6 +137,8 @@ Velg **+** og et felt under **PDF-metadata** for å bruke en verdi fra PDF-egens
 
 Under **Avanserte innstillinger** velger du **Dokumentspråk** for stavekontroll og merknadstitler. Velg **Typografi** for skriftstørrelse og avstand eller **Marger** for sidekantene. Når du åpner én del, lukkes den forrige. Dobbeltklikk på skriftstørrelse, linjeavstand, avsnittsavstand eller en margverdi for å følge dokumentstilen igjen. Sirkelpilen ved siden av verdien gjør det samme.
 
+Vil du sammenligne sideskift, velger du **Delt** og åpner **Oppsett og eksport → Avanserte innstillinger → Paginering**. La **Sidefylling** stå på **Standard** og bytt mellom **Av** og **Standard** for **Automatisk finjustering**. Se på siden Writer viser til og linjene rundt sideskiftet. Gjelder endringen bare ett avsnitt, kan du justere det under **Typografi → Bokstavavstand** og finne det igjen i **Oversikt → Bokstavavstand**.
+
 Start med begge glidebryterne under **Paginering** på **Standard**. Hver har fem trinn. Slipp glidebryteren for å oppdatere sidene. Dobbeltklikk for å gå tilbake til midten.
 
 - **Sidefylling** styrer hvor innholdet kan deles. **Standard** veier tomrom mot deling av tekst, lister og tabeller. **Færre delinger** holder oftere korte avsnitt samlet. **Hold samlet** kan flytte lengre avsnitt og en overskrift med hele det første avsnittet til neste side. Det kan gi store tomrom. **Fyll mer** deler lister og tabeller oftere. **Fyll siden** tillater ned til to punkter eller rader på hver side av en deling. Med finjustering på prøver Writer også mindre standardavstand mellom avsnitt i hele dokumentet. De to trinnene til høyre sammenligner hele oppsett og kan beholde et tidligere resultat for å unngå flere sider, store tomrom eller korte sluttlinjer.
