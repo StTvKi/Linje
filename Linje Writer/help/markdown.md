@@ -166,7 +166,7 @@ Give each title or list its own line. Click the line, then the pencil on **Title
 
 ## Letter spacing
 
-Place the comment immediately above one paragraph or heading, with at most one blank line between them. It replaces the document value for that block. Use −1% to 2% for paragraphs or −3% to 10% for headings, in steps of 0.1%. Remove the comment to inherit the document value.
+Place the comment immediately above one paragraph or heading, with at most one blank line between them. It replaces the document value for that block. Use −2% to 3% for paragraphs or −5% to 12% for headings, in steps of 0.1%. Remove the comment to inherit the document value.
 
 ```text
 <!-- linje:tracking -0.5% -->

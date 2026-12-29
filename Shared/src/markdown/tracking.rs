@@ -158,6 +158,23 @@ mod tests {
     }
 
     #[test]
+    fn local_spacing_accepts_both_slider_endpoints() {
+        for (block, low, high) in [("Body", -20, 30), ("# Title", -50, 120)] {
+            for v in [low - 1, low, 0, high, high + 1] {
+                let text = format!(
+                    "<!-- linje:tracking {:.1}% -->\n\n{block}",
+                    f64::from(v) / 10.
+                );
+                let blocks = crate::markdown::parse_shared(&text, None);
+                assert_eq!(
+                    blocks[0].tracking.unwrap().value,
+                    (low..=high).contains(&v).then_some(v)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn tracking_ignores_invalid_or_unrelated_comments_and_containers() {
         for body in [
             "- List",
@@ -176,7 +193,7 @@ mod tests {
             );
         }
         for marker in [
-            "<!-- linje:tracking 3% -->",
+            "<!-- linje:tracking 3.1% -->",
             "<!-- linje:tracking NaN% -->",
             "<!-- linje:tracking 0.33% -->",
             "~~~\n<!-- linje:tracking 1% -->\n~~~",

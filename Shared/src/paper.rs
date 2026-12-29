@@ -397,6 +397,8 @@ struct Line {
     base_size: f64,
     #[cfg(target_os = "macos")]
     logical_text: Option<Box<str>>,
+    #[cfg(target_os = "macos")]
+    utf16_len: usize,
     #[cfg(windows)]
     runs: Vec<Run>,
     #[cfg(windows)]
@@ -526,6 +528,7 @@ impl Default for Typesetter {
 
 #[derive(Clone, Copy, Default)]
 struct Prose {
+    fill: Option<fine::LineFill>,
     tracking: i16,
     keep_short: bool,
     column_edges: bool,
@@ -1059,11 +1062,12 @@ impl Paper {
                 || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
-            fine::select_fill(settings, |settings| {
+            fine::select_fill(settings, |settings, heading_gap_scale| {
                 let render = |refine| {
                     notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
                         let composer = || {
                             let mut composer = Composer::new(settings, remote_images, language);
+                            composer.heading_gap_scale = heading_gap_scale;
                             composer.columns.refine &= refine;
                             composer.alert_language = document.callout_language(language);
                             composer.chapters = chapters;
@@ -1591,6 +1595,8 @@ type LocalImages = std::cell::RefCell<HashMap<std::path::PathBuf, Option<CGImage
 
 struct Composer<'a> {
     tuning: Rc<fine::Plan>,
+    heading_gap_scale: f64,
+    expanded_paragraphs: usize,
     shortfall: Option<f64>,
     table_index: usize,
     prepared_list: Option<PreparedList>,
@@ -1654,6 +1660,8 @@ impl<'a> Composer<'a> {
         typesetter.formula_height = Some((geometry.bottom - geometry.top) * 0.70);
         Self {
             tuning: Rc::default(),
+            heading_gap_scale: 1.,
+            expanded_paragraphs: 0,
             shortfall: None,
             geometry,
             style,
@@ -2672,7 +2680,11 @@ impl<'a> Composer<'a> {
             // Keep the type hierarchy but shorten the pause inside a narrow column.
             metrics.before *= 0.85;
         }
-        let scale = self.tuning.gap_scale(block);
+        let scale = if block.tracking.is_some_and(|t| t.value.is_none()) {
+            self.heading_gap_scale * self.tuning.gap_scale(block)
+        } else {
+            1.
+        };
         metrics.before *= scale;
         metrics.after *= scale;
         metrics
@@ -3897,7 +3909,7 @@ impl<'a> Composer<'a> {
         first_indent: f64,
         prose: Prose,
     ) {
-        let lines = self.typesetter.prose_lines(
+        let mut lines = self.typesetter.prose_lines(
             spans,
             face,
             size,
@@ -3907,6 +3919,13 @@ impl<'a> Composer<'a> {
         );
         if lines.is_empty() {
             return;
+        }
+        if let Some(fill) = prose.fill
+            && self.typesetter.fill_lines(spans, &mut lines, prose.tracking, fill)
+            // Paragraph-wide tracking already counts this block once.
+            && prose.tracking == self.settings.layout.body_spacing()
+        {
+            self.expanded_paragraphs += 1;
         }
         let mut opening_height =
             self.measured_opening(&lines, height, prose_start(lines.len(), prose.column_edges));
@@ -4681,7 +4700,7 @@ impl<'a> Composer<'a> {
             }
         }
         Paper {
-            adjusted_paragraphs: 0,
+            adjusted_paragraphs: self.expanded_paragraphs,
             short_line_cost: 0.,
             notes: self.notes,
             #[cfg(feature = "pdf-covers")]

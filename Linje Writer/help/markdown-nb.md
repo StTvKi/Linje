@@ -139,7 +139,7 @@ Gi hver tittelside og liste en egen linje. Klikk på linjen og deretter på blya
 
 ## Bokstavavstand
 
-Sett kommentaren rett over ett avsnitt eller én overskrift, med høyst én tom linje imellom. Verdien erstatter dokumentets innstilling for denne teksten. Bruk −1 % til 2 % for avsnitt eller −3 % til 10 % for overskrifter, i trinn på 0,1 %. Fjern kommentaren for å følge dokumentet igjen.
+Sett kommentaren rett over ett avsnitt eller én overskrift, med høyst én tom linje imellom. Verdien erstatter dokumentets innstilling for denne teksten. Bruk −2 % til 3 % for avsnitt eller −5 % til 12 % for overskrifter, i trinn på 0,1 %. Fjern kommentaren for å følge dokumentet igjen.
 
 ```text
 <!-- linje:tracking -0.5% -->

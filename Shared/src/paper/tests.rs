@@ -4198,6 +4198,54 @@ fn table_footnotes_start_beside_their_rows_across_page_breaks() {
     }
 }
 
+// Line filling preserves every chosen break, the final line and the
+// vertical layout, even when the reference has a local Markdown marker.
+fn assert_filled_lines(original: &Paper, filled: &Paper) {
+    assert_eq!(original.page_count(), filled.page_count());
+    let body = |p: &Paper| {
+        p.pages
+            .iter()
+            .flat_map(|page| &page.0)
+            .filter_map(|m| match m {
+                Mark::Text {
+                    line,
+                    baseline,
+                    ink: Ink::Body,
+                    ..
+                } => Some((*baseline, line.width)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = body(original);
+    let after = body(filled);
+    assert_eq!(before.len(), after.len());
+    assert_eq!(before.last(), after.last());
+    assert!(
+        before
+            .iter()
+            .zip(&after)
+            .all(|(a, b)| a.0 == b.0 && a.1 <= b.1)
+    );
+    assert!(before.iter().zip(&after).any(|(a, b)| b.1 > a.1));
+}
+
+#[test]
+fn fine_tuning_fills_intermediate_lines_without_changing_words_or_indents() {
+    let text = "Blåbær **og epler** 🍎. Langs veien står de gamle trærne. ".repeat(4);
+    let mut settings = Settings::default();
+    settings.layout.disable_fine_tuning = true;
+    let original = compose(&text, settings.clone());
+    settings.layout.disable_fine_tuning = false;
+    let normal = compose(&text, settings.clone());
+    assert_filled_lines(&original, &normal);
+    assert_eq!(normal.adjusted_paragraphs, 1);
+    assert_eq!(original.first_rewrapped_page(&normal), None);
+    let fixed = compose(&format!("<!-- linje:tracking 0% -->\n\n{text}"), settings);
+    assert_eq!(fixed.adjusted_paragraphs, 0);
+    assert!(original.preview(0, false, 720).pixels() == fixed.preview(0, false, 720).pixels());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn fine_tuning_reconsiders_a_balanced_ending_before_accepting_an_extra_line() {
@@ -4228,9 +4276,7 @@ fn fine_tuning_reconsiders_a_balanced_ending_before_accepting_an_extra_line() {
             assert_eq!(paper.source_positions.len(), if step >= 1 { 3 } else { 4 });
             if step >= 1 {
                 assert_eq!(paper.adjusted_paragraphs, 1);
-                assert!(
-                    paper.preview(0, false, 960).pixels() == manual.preview(0, false, 960).pixels()
-                );
+                assert_filled_lines(&manual, &paper);
             } else if step == 0 {
                 let tail = paragraph
                     .chars()
@@ -4280,14 +4326,23 @@ fn fine_tuning_compares_complete_multi_page_layouts() {
     let mut settings = Settings::default();
     for fill in -2..=2 {
         settings.layout.pagination_balance = fill;
-        for (step, pages, adjusted) in [(-2, 5, 0), (-1, 5, 30), (0, 5, 30), (1, 4, 60), (2, 4, 60)]
-        {
+        for (step, pages, lines) in [
+            (-2, 5, 180),
+            (-1, 5, 150),
+            (0, 5, 150),
+            (1, 4, 120),
+            (2, 4, 120),
+        ] {
             settings.layout.disable_fine_tuning = step == -2;
             settings.layout.fine_tuning_strength = step.max(-1);
             let paper = compose(&text, settings.clone());
             assert_eq!(
-                (paper.page_count(), paper.adjusted_paragraphs),
-                (pages, adjusted),
+                (
+                    paper.page_count(),
+                    paper.source_positions.len(),
+                    paper.adjusted_paragraphs
+                ),
+                (pages, lines, if step == -2 { 0 } else { 60 }),
                 "fill={fill} tuning={step}"
             );
         }
@@ -4402,7 +4457,7 @@ fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices()
         doc.text = format!("{prefix}<!-- linje:tracking {choice}% -->\n\n{tail}");
         let fixed = render(&doc, &mut cache);
         if choice == "-0.2" {
-            assert!(fixed.preview(0, false, 720).pixels() == auto.preview(0, false, 720).pixels());
+            assert_filled_lines(&fixed, &auto);
         } else {
             assert_eq!(fixed.page_count(), 2);
         }
@@ -4411,10 +4466,7 @@ fn fine_tuning_reclaims_a_page_without_persisting_or_overriding_manual_choices()
     let shorter = render(&doc, &mut cache);
     assert_eq!(shorter.page_count(), 1);
     doc.settings.layout.disable_fine_tuning = true;
-    assert_eq!(
-        shorter.inspect_layout(1).unwrap(),
-        render(&doc, &mut cache).inspect_layout(1).unwrap()
-    );
+    assert_filled_lines(&render(&doc, &mut cache), &shorter);
     doc.settings.layout.disable_fine_tuning = false;
     doc.text = source;
     assert_eq!(
@@ -4735,7 +4787,7 @@ fn page_fill_compares_complete_layouts_and_retains_a_better_intermediate_step() 
     let mut settings = Settings::default();
     settings.layout.pagination_balance = 2;
     for extra_page in [false, true] {
-        let result = fine::select_fill(&settings, |s| match s.layout.balance() {
+        let result = fine::select_fill(&settings, |s, _| match s.layout.balance() {
             0 => render(24),
             1 => render(25),
             _ if extra_page => render(70),
@@ -4747,6 +4799,25 @@ fn page_fill_compares_complete_layouts_and_retains_a_better_intermediate_step() 
             render(25).inspect_layout(1).unwrap()["space_to_bottom"]
         );
     }
+}
+
+#[test]
+fn page_fill_can_recover_a_final_section_by_tightening_earlier_headings() {
+    let text = format!("Start.\n\n{}", "### Next\n\nOpening.\n\n".repeat(13));
+    let mut settings = Settings {
+        document_style: Some(DocumentStyle::Corporate),
+        ..Default::default()
+    };
+    settings.layout.paragraph_gap = Some(8.);
+    for (fill, strength, pages) in [(2, 1, 2), (1, 2, 2), (2, 2, 1)] {
+        settings.layout.pagination_balance = fill;
+        settings.layout.fine_tuning_strength = strength;
+        let paper = compose(&text, settings.clone());
+        assert_eq!(paper.outline.len(), 13);
+        assert_eq!(paper.page_count(), pages);
+    }
+    let locked = text.replace("### Next", "<!-- linje:tracking 0% -->\n\n### Next");
+    assert_eq!(compose(&locked, settings).page_count(), 2);
 }
 
 #[test]
@@ -4768,11 +4839,17 @@ fn page_fill_only_tries_tighter_default_gaps_within_the_selected_budget() {
         settings.layout.fine_tuning_strength = tuning;
         settings.layout.paragraph_gap = fixed.then_some(gap);
         let smallest = std::cell::Cell::new(gap);
-        fine::select_fill(&settings, |trial| {
+        let heading = std::cell::Cell::new(1_f64);
+        fine::select_fill(&settings, |trial, scale| {
+            heading.set(heading.get().min(scale));
             smallest.set(smallest.get().min(trial.body_metrics().2));
             compose(&source, Settings::default())
         });
         near(smallest.get(), gap * (1. - reduction));
+        near(
+            heading.get(),
+            if fill == 2 && tuning == 2 { 0.88 } else { 1. },
+        );
         assert_eq!(settings.layout.paragraph_gap, fixed.then_some(gap));
     }
 }

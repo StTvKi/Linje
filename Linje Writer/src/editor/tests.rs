@@ -126,7 +126,7 @@ fn local_tracking_from_typography_edits_the_selection_in_one_undo_step() {
             .count(),
         2
     );
-    click_tool(&mut editor, &ctx, "Use document letter spacing");
+    click_tool(&mut editor, &ctx, "Custom letter spacing");
     assert_eq!(editor.tab.document.text, source);
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
@@ -441,7 +441,7 @@ fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
     assert!(app.page_layout_open && app.tab.layout_panel.typography_visible());
     assert_eq!(app.local_spacing(&ctx).unwrap().value, Some(-5));
     assert!(!app.tab.document.dirty());
-    click(&mut app, "Use document letter spacing");
+    click(&mut app, "Custom letter spacing");
     assert_eq!(app.tab.index.spacing.len(), 1);
     assert!(app.tab.navigator.highlight.is_none());
     assert_eq!(
@@ -559,7 +559,7 @@ fn navigator_compact_switch_reveals_the_current_adjustment_in_a_long_list() {
     click(&mut app, "Layout & Export");
     assert!(app.navigator_visible(true));
     click(&mut app, "Edit letter spacing");
-    click(&mut app, "Use document letter spacing");
+    click(&mut app, "Custom letter spacing");
     assert_eq!(app.tab.index.spacing.len(), 159);
 }
 

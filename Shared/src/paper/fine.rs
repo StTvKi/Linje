@@ -7,20 +7,20 @@ use crate::document::DocumentStyle;
 // Compare finished documents, including generated pages, column balancing
 // and the final numbering of notes. A stronger preference for filling pages
 // can keep any weaker result. The default and Keep together take one pass.
-pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Paper) -> Paper {
+pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings, f64) -> Paper) -> Paper {
     let target = settings.layout.balance();
     if target <= 0 {
-        return render(settings);
+        return render(settings, 1.);
     }
     let mut trial = settings.clone();
     trial.layout.pagination_balance = 0;
-    let mut best = render(&trial);
+    let mut best = render(&trial, 1.);
     for step in 1..=target {
         if best.page_count() <= 1 {
             break;
         }
         trial.layout.pagination_balance = step;
-        let candidate = render(&trial);
+        let candidate = render(&trial, 1.);
         if candidate.page_count() < best.page_count()
             || (candidate.page_count() == best.page_count()
                 && fill_cost(&candidate) + 0.01 < fill_cost(&best))
@@ -28,30 +28,34 @@ pub(super) fn select_fill(settings: &Settings, render: impl Fn(&Settings) -> Pap
             best = candidate;
         }
     }
-    // At maximum fill try two consistent, tighter paragraph rhythms.
-    // Only use the chosen tuning budget on default gaps. Setting the trial
-    // gap explicitly prevents the local pass from tightening it a second time.
-    if target == 2
-        && best.page_count() > 1
-        && !settings.layout.disable_fine_tuning
-        && settings.layout.paragraph_gap.is_none()
-    {
+    // A short final section may be the result of a missed opening several
+    // pages earlier. Try consistent spacing across the entire document before
+    // accepting another page. Never compact an explicit paragraph gap.
+    if target == 2 && best.page_count() > 1 && !settings.layout.disable_fine_tuning {
         let (_, line, gap) = settings.body_metrics();
-        if gap > 0. {
-            let budget = Limits::new(settings).paragraph_reduction();
-            for reduction in [budget / 2., budget] {
-                if best.page_count() == 1 {
-                    break;
-                }
-                trial.layout.paragraph_gap = Some(gap * (1. - reduction));
-                let compact = render(&trial);
-                if compact.page_count() < best.page_count()
-                    || (compact.page_count() == best.page_count()
-                        && compact.changed_page_breaks(&best) > 0
-                        && fill_cost(&compact) + line * line < fill_cost(&best))
-                {
-                    best = compact;
-                }
+        let limits = Limits::new(settings);
+        let paragraphs = gap > 0. && settings.layout.paragraph_gap.is_none();
+        let headings = settings.layout.fine_tuning_step() == 2;
+        for fraction in [0.5, 1.] {
+            if best.page_count() == 1 || !(paragraphs || headings) {
+                break;
+            }
+            if paragraphs {
+                trial.layout.paragraph_gap =
+                    Some(gap * (1. - fraction * limits.paragraph_reduction()));
+            }
+            let scale = if headings {
+                1. - 0.04 * limits.factor * fraction
+            } else {
+                1.
+            };
+            let compact = render(&trial, scale);
+            if compact.page_count() < best.page_count()
+                || (compact.page_count() == best.page_count()
+                    && compact.changed_page_breaks(&best) > 0
+                    && fill_cost(&compact) + line * line < fill_cost(&best))
+            {
+                best = compact;
             }
         }
     }
@@ -181,7 +185,7 @@ pub(super) fn compose<'a>(
             extra.gaps.clear();
         }
     }
-    paper.adjusted_paragraphs = probe.tuning.tracking.len();
+    paper.adjusted_paragraphs += probe.tuning.tracking.len();
     paper
 }
 
@@ -427,6 +431,38 @@ fn adjustable(block: &Block) -> bool {
         })
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct LineFill {
+    pub width: f64,
+    pub limit: i16,
+}
+
+impl LineFill {
+    pub(super) fn new(settings: &Settings, block: &Block, width: f64) -> Option<Self> {
+        let layout = &settings.layout;
+        let extra = match layout.fine_tuning_step() {
+            -2 => return None,
+            -1 => 2,
+            0 => 8,
+            1 => 16,
+            _ => 30,
+        };
+        if !adjustable(block)
+            || block
+                .spans
+                .iter()
+                .any(|s| s.link.is_some() || !s.tokens.is_empty() || s.text.contains('\t'))
+        {
+            return None;
+        }
+        Some(Self {
+            width,
+            limit: (layout.body_spacing() + extra)
+                .min(*crate::document::PageLayout::BODY_TRACKING.end()),
+        })
+    }
+}
+
 // Higher levels can also rescue longer tails. Keep the checks for regressions.
 // Tracking is relative to the document value in 1/1000 em.
 struct Limits {
@@ -435,7 +471,6 @@ struct Limits {
     expansion: i16,
     factor: f64,
     short_line: f64,
-
     wrap_fractions: &'static [f64],
 }
 
@@ -672,6 +707,7 @@ impl Trace {
             return false;
         };
         if row.split
+            || c.heading_gap_scale != 1.
             || c.tuning.gap_scale(block) != 1.
             || plan.gap_scale(block) != 1.
             || missing > 2. * limits.factor

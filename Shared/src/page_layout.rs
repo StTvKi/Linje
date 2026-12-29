@@ -2306,15 +2306,8 @@ mod tests {
             test.click(end);
             test.tap(end);
             assert_eq!(test.options.layout.fine_tuning_step(), 0);
-            test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
-            let output = test.render(vec![]).0;
-            assert_eq!(
-                test.click(arrow(&output, "Reset body text and heading spacing"))
-                    .1,
-                Some(Change::Layout)
-            );
-            assert_eq!(test.options.layout.body_tracking, 0);
-            assert_eq!(test.options.layout.heading_tracking, 0);
+            assert_eq!(test.options.layout.body_tracking, -5);
+            assert_eq!(test.options.layout.heading_tracking, 50);
             assert_eq!(test.options.layout.top, Some(70.));
             assert_eq!(test.options.layout.pagination_balance, -1);
         }
@@ -2381,10 +2374,31 @@ mod tests {
         }
     }
 
+    fn tracking_rails(output: &egui::FullOutput) -> Vec<egui::Rect> {
+        let mut rails = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == egui::accesskit::Role::Slider)
+            .map(|(_, n)| {
+                let r = n.bounds().unwrap();
+                egui::Rect::from_min_max(
+                    egui::pos2(r.x0 as f32, r.y0 as f32),
+                    egui::pos2(r.x1 as f32, r.y1 as f32),
+                )
+            })
+            .collect::<Vec<_>>();
+        rails.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        rails
+    }
+
     #[test]
-    fn tracking_arrows_and_double_clicks_reset_only_the_target() {
-        for double in [true, false] {
-            let mut test = TestPanel::new(double, 690., 1000.);
+    fn tracking_sliders_reset_only_the_target_and_keep_the_local_rail() {
+        for dark in [true, false] {
+            let mut test = TestPanel::new(dark, 690., 1100.);
             test.ctx.enable_accesskit();
             test.panel.advanced_open = true;
             test.panel.advanced = DisclosureGroup::with_open(AdvancedSection::Typography);
@@ -2398,31 +2412,36 @@ mod tests {
                 value: Some(0),
             });
             test.render(vec![]);
-            for (value, hint, body, heading, local) in [
-                ("0.0", "Use document letter spacing", 8, 35, true),
-                ("0.8", "Reset body text letter spacing", 0, 35, false),
-                ("3.5", "Reset heading letter spacing", 0, 0, false),
-            ] {
+            for (index, body, heading, local) in
+                [(2, 8, 35, true), (0, 0, 35, false), (1, 0, 0, false)]
+            {
                 let output = test.render(vec![]).0;
-                let button = arrow(&output, hint);
-                let field = label(&output, value).unwrap();
-                assert!(button.x > field.right() && field.y_range().contains(button.y));
-                let change = if double {
-                    assert_eq!(test.click(field.center()).1, None);
-                    assert_eq!(test.panel.spacing_edit, None);
-                    test.tap(field.center()).1
-                } else {
-                    test.click(button).1
-                };
+                let rails = tracking_rails(&output);
+                assert_eq!(rails.len(), 3);
+                let rail = rails[index];
+                let fraction = [28. / 50., 85. / 170., 20. / 50.][index];
+                let x = egui::lerp(rail.x_range().shrink(rail.height() * 0.35), fraction);
+                let knob = egui::pos2(x, rail.center().y);
+                test.click(knob);
+                let change = test.tap(knob).1;
                 assert_eq!(change, (!local).then_some(Change::Layout));
                 assert_eq!(
                     test.panel.spacing_edit,
                     local.then_some(SpacingEdit::Inherit)
                 );
-                assert_eq!(test.render(vec![]).1, None);
                 assert_eq!(test.options.layout.body_tracking, body);
                 assert_eq!(test.options.layout.heading_tracking, heading);
-                assert_eq!(test.panel.spacing_edit, None);
+                if local {
+                    let state = test.panel.local_spacing.as_mut().unwrap();
+                    state.overrides = 0;
+                    state.value = Some(8);
+                    let output = test.render(vec![]).0;
+                    let after = tracking_rails(&output);
+                    assert_eq!(after[2], rail);
+                    let point = egui::pos2(rail.left() + 1., rail.center().y);
+                    test.click(point);
+                    assert_eq!(test.panel.spacing_edit, Some(SpacingEdit::Override(-20)));
+                }
             }
         }
     }

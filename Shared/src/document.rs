@@ -253,8 +253,8 @@ fn is_zero(value: &i16) -> bool {
 }
 
 impl PageLayout {
-    pub const BODY_TRACKING: std::ops::RangeInclusive<i16> = -10..=20;
-    pub const HEADING_TRACKING: std::ops::RangeInclusive<i16> = -30..=100;
+    pub const BODY_TRACKING: std::ops::RangeInclusive<i16> = -20..=30;
+    pub const HEADING_TRACKING: std::ops::RangeInclusive<i16> = -50..=120;
 
     pub fn body_spacing(&self) -> i16 {
         self.body_tracking

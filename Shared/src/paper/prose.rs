@@ -250,6 +250,101 @@ impl Typesetter {
         })
     }
 
+    // Keep the chosen word boundaries, including a deliberately earlier
+    // break. Reshape each complete line against the real column width.
+    pub(super) fn fill_lines(
+        &mut self,
+        spans: &[Span],
+        lines: &mut [Line],
+        tracking: i16,
+        fill: fine::LineFill,
+    ) -> bool {
+        if lines.len() < 2 || tracking >= fill.limit {
+            return false;
+        }
+        let mut changed = false;
+        let mut runs = spans.iter();
+        let mut remaining = runs.next().map(|s| (s, s.text.as_str()));
+        let mut slice = Vec::new();
+        let count = lines.len() - 1;
+        for line in &mut lines[..count] {
+            // Markdown offsets need not match the rendered text. Walk the
+            // original styled runs once, using the native line lengths.
+            #[cfg(target_os = "macos")]
+            let mut units = line.utf16_len;
+            #[cfg(windows)]
+            let mut units = line.logical_text.encode_utf16().count();
+            slice.clear();
+            let mut chars = 0;
+            while units > 0 {
+                let Some((span, rest)) = remaining else {
+                    return changed;
+                };
+                let mut end = 0;
+                for ch in rest.chars() {
+                    let Some(left) = units.checked_sub(ch.len_utf16()) else {
+                        return changed;
+                    };
+                    units = left;
+                    end += ch.len_utf8();
+                    chars += 1;
+                    if units == 0 {
+                        break;
+                    }
+                }
+                if end > 0 {
+                    slice.push(Span {
+                        text: rest[..end].to_owned(),
+                        ..span.clone()
+                    });
+                }
+                remaining = if end == rest.len() {
+                    runs.next().map(|s| (s, s.text.as_str()))
+                } else {
+                    Some((span, &rest[end..]))
+                };
+            }
+            if chars < 2 || line.width + line.inset >= fill.width {
+                continue;
+            }
+            let width = fill.width - line.inset;
+            let size = line.base_size;
+            let estimate =
+                ((width - line.width) * 1000. / (size * f64::from(chars))).floor() as i16;
+            let delta = estimate.min(fill.limit - tracking);
+            // Kerning and ligatures can change when tracking first becomes
+            // nonzero. Accept only a measured improvement with identical height.
+            for step in [delta, delta - 1] {
+                if step <= 0 {
+                    break;
+                }
+                let mut trial =
+                    self.prose_lines(&slice, line.base_face, size, width, 0., tracking + step);
+                if trial.len() == 1 {
+                    let mut wider = trial.pop().unwrap();
+                    #[cfg(target_os = "macos")]
+                    if let Some(hyphen) = &line.hyphen {
+                        wider.width += hyphen.width;
+                        wider.hyphen = line.hyphen.clone();
+                    }
+                    if wider.width > line.width
+                        && wider.width <= width
+                        && wider.ascent == line.ascent
+                        && wider.descent == line.descent
+                    {
+                        wider.inset = line.inset;
+                        wider.source = line.source;
+                        wider.tag = line.tag;
+                        *line = wider;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     pub(super) fn prose_lines(
         &mut self,
         spans: &[Span],

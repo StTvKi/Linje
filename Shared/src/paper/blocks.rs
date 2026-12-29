@@ -291,6 +291,7 @@ impl<'a> Composer<'a> {
         }
         // A lead-in may already have reserved just the opening lines.
         let prose = Prose {
+            fill: fine::LineFill::new(self.settings, block, self.reading_width(width)),
             tracking: self.tracking(&blocks[..index], block),
             column_edges: self.column_edges(block) && keep.is_none(),
             keep_short: self.settings.layout.balance() < 0

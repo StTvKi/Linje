@@ -529,6 +529,7 @@ impl Typesetter {
                 base_face: face,
                 base_size: size,
                 logical_text,
+                utf16_len: count as usize,
                 native,
                 dark_native,
                 width,

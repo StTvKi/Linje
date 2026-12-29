@@ -18,42 +18,19 @@ impl Adjustment {
     ) -> (i16, bool) {
         let mut step = self.0.unwrap_or((*value).clamp(-2, 2));
         let label = ui.label(title);
-        let slider = ui
-            .scope(|ui| {
-                ui.spacing_mut().slider_width = ui.available_width();
-                ui.add(
-                    egui::Slider::new(&mut step, -2..=2)
-                        .step_by(1.)
-                        .show_value(false),
-                )
-                .labelled_by(label.id)
-                .on_hover_text(tr(
-                    "Double-click to return to the middle.",
-                    "Dobbeltklikk for å gå tilbake til midten.",
-                ))
-            })
-            .inner;
-        // The slider senses drags only. Read the primary double-click on
-        // release without adding a click target that would steal drags.
-        let reset = slider.contains_pointer()
-            && ui.input(|i| {
-                i.pointer
-                    .button_double_clicked(egui::PointerButton::Primary)
-            });
+        let (slider, reset) = slider_rail(
+            ui,
+            label.id,
+            &mut step,
+            -2..=2,
+            1.,
+            tr(
+                "Double-click to return to the middle.",
+                "Dobbeltklikk for å gå tilbake til midten.",
+            ),
+        );
         if reset {
             step = 0;
-        }
-        // Show the five stops on the standard slider rail.
-        let rail = slider.rect.x_range().shrink(slider.rect.height() * 0.35);
-        for stop in -2..=2 {
-            if stop != step {
-                let x = egui::lerp(rail.min..=rail.max, f32::from(stop + 2) / 4.);
-                ui.painter().circle_filled(
-                    egui::pos2(x, slider.rect.center().y),
-                    1.5,
-                    chrome::color("muted", ui.visuals().dark_mode),
-                );
-            }
         }
         let changed = if reset {
             self.0 = None;
@@ -82,6 +59,58 @@ impl Adjustment {
         }
         false
     }
+}
+
+// Both groups use the same full-width rail and release gesture. Mark
+// zero explicitly even for a percentage with an asymmetric range.
+fn slider_rail(
+    ui: &mut egui::Ui,
+    label: egui::Id,
+    value: &mut i16,
+    range: std::ops::RangeInclusive<i16>,
+    unit: f64,
+    hint: &str,
+) -> (egui::Response, bool) {
+    let (lo, hi) = (*range.start(), *range.end());
+    // Expose percentages to keyboard and accessibility clients in the
+    // same units as the editable number, not the stored integer tenths.
+    let mut position = f64::from(*value) * unit;
+    let slider = ui
+        .scope(|ui| {
+            ui.spacing_mut().slider_width = ui.available_width();
+            ui.add(
+                egui::Slider::new(&mut position, f64::from(lo) * unit..=f64::from(hi) * unit)
+                    .step_by(unit)
+                    .smart_aim(false)
+                    .suffix(if unit == 1. { "" } else { " %" })
+                    .show_value(false),
+            )
+            .labelled_by(label)
+            .on_hover_text(hint)
+        })
+        .inner;
+    *value = (position / unit).round() as i16;
+    let reset = slider.enabled()
+        && slider.contains_pointer()
+        && ui.input(|i| {
+            i.pointer
+                .button_double_clicked(egui::PointerButton::Primary)
+        });
+    let rail = slider.rect.x_range().shrink(slider.rect.height() * 0.35);
+    for stop in [lo, lo / 2, 0, hi / 2, hi] {
+        let offset = f32::from(stop - lo) / f32::from(hi - lo);
+        if stop != *value {
+            ui.painter().circle_filled(
+                egui::pos2(
+                    egui::lerp(rail.min..=rail.max, offset),
+                    slider.rect.center().y,
+                ),
+                if stop == 0 { 2.5 } else { 1.5 },
+                chrome::color("muted", ui.visuals().dark_mode),
+            );
+        }
+    }
+    (slider, reset)
 }
 
 #[derive(Clone, Copy)]
@@ -168,8 +197,8 @@ impl Controls {
                     "Fyll mer. Del lister og tabeller oftere for å redusere tomrom.",
                 ),
                 _ => tr(
-                    "Fill pages. Allow splits with only two items or rows on each side.",
-                    "Fyll siden. Tillat deling med bare to punkter eller rader på hver side.",
+                    "Fill pages. Allow splits with two items or rows per side. With fine-tuning, try smaller paragraph gaps.",
+                    "Fyll siden. Tillat deling med to punkter eller rader på hver side. Med finjustering prøves også mindre avsnittsavstand.",
                 ),
             },
         );
@@ -199,16 +228,16 @@ impl Controls {
                     "Forsiktig. Prøv små endringer i bokstavavstand og luft for å bedre linje- og sideskift.",
                 ),
                 0 => tr(
-                    "Standard. Adjust letter spacing and gaps for better line and page breaks.",
-                    "Standard. Juster bokstavavstand og luft for bedre linje- og sideskift.",
+                    "Standard. Adjust letter spacing to fill lines and reduce short endings. Trim gaps near page breaks.",
+                    "Standard. Juster bokstavavstanden for å fylle linjene og unngå korte sluttlinjer. Reduser luft ved sideskift.",
                 ),
                 1 => tr(
-                    "Enhanced. Vary letter spacing and gaps more to save lines.",
-                    "Utvidet. Varier bokstavavstand og luft mer for å spare linjer.",
+                    "Enhanced. Stretch lines further or tighten paragraphs to save a line.",
+                    "Utvidet. Strekk linjene mer eller sett avsnitt tettere for å spare en linje.",
                 ),
                 _ => tr(
-                    "Strong. Allow visible changes to letter spacing and smaller paragraph gaps.",
-                    "Kraftig. Tillat synlige endringer i bokstavavstand og mindre luft mellom avsnitt.",
+                    "Strong. Allow visible changes to letter spacing. With Fill pages, also try tighter spacing around headings.",
+                    "Kraftig. Tillat synlige endringer i bokstavavstanden. Med «Fyll siden» prøves også mindre luft rundt overskrifter.",
                 ),
             },
         );
@@ -269,61 +298,33 @@ impl Controls {
 
     pub(super) fn tracking(&mut self, ui: &mut egui::Ui, layout: &mut PageLayout) -> bool {
         ui.separator();
-        let mut changed = ui
-            .horizontal(|ui| {
-                ui.label(
-                    RichText::new(tr("Letter spacing", "Bokstavavstand"))
-                        .font(setting_heading_font(ui)),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    reset_arrow(
-                        ui,
-                        layout.body_tracking != 0 || layout.heading_tracking != 0,
-                        tr(
-                            "Reset body text and heading spacing",
-                            "Nullstill bokstavavstand for brødtekst og overskrifter",
-                        ),
-                    )
-                    .clicked()
-                })
-                .inner
-            })
-            .inner;
-        if changed {
-            layout.body_tracking = 0;
-            layout.heading_tracking = 0;
-        }
-        for (label, field, draft, range, hint) in [
+        ui.label(
+            RichText::new(tr("Letter spacing", "Bokstavavstand")).font(setting_heading_font(ui)),
+        );
+        let mut changed = false;
+        for (label, field, draft, range) in [
             (
                 tr("Body text", "Brødtekst"),
                 &mut layout.body_tracking,
                 &mut self.body,
                 PageLayout::BODY_TRACKING,
-                tr(
-                    "Reset body text letter spacing",
-                    "Nullstill bokstavavstand for brødtekst",
-                ),
             ),
             (
                 tr("Headings", "Overskrifter"),
                 &mut layout.heading_tracking,
                 &mut self.headings,
                 PageLayout::HEADING_TRACKING,
-                tr(
-                    "Reset heading letter spacing",
-                    "Nullstill bokstavavstand for overskrifter",
-                ),
             ),
         ] {
-            if let Some(SpacingEdit::Override(value)) = percent_field(
+            if let Some(SpacingEdit::Override(value)) = percent_slider(
                 ui,
                 label,
                 Some(*field),
                 draft,
                 range,
-                hint,
-                (*field != 0).then_some(SpacingEdit::Override(0)),
-            ) {
+                SpacingEdit::Override(0),
+            ) && *field != value
+            {
                 *field = value;
                 changed = true;
             }
@@ -331,8 +332,8 @@ impl Controls {
         help(
             ui,
             tr(
-                "Drag a value or click to type. Double-click to reset. Negative values bring letters closer together.",
-                "Dra i tallet eller klikk for å skrive. Dobbeltklikk for å nullstille. Negative verdier gir tettere bokstaver.",
+                "Drag left to tighten or right to loosen. Click a value to type. Double-click a slider to reset.",
+                "Dra mot venstre for tettere tekst eller mot høyre for mer luft. Klikk på tallet for å skrive. Dobbeltklikk for å nullstille.",
             ),
         );
         changed
@@ -390,22 +391,18 @@ impl Controls {
                     SpacingEdit::Inherit
                 });
             }
-            if enabled {
-                edit = percent_field(
-                    ui,
-                    tr("Spacing", "Avstand"),
-                    local.value,
-                    &mut self.local,
-                    range,
-                    tr(
-                        "Use document letter spacing",
-                        "Bruk dokumentets bokstavavstand",
-                    ),
-                    Some(SpacingEdit::Inherit),
-                )
-                .or(edit);
-            } else {
-                self.local.0 = None;
+            // Inherited and explicit zero are distinct states. The rail
+            // stays in place and dragging it creates an override directly.
+            let adjustment = percent_slider(
+                ui,
+                tr("Spacing", "Avstand"),
+                local.value,
+                &mut self.local,
+                range,
+                SpacingEdit::Inherit,
+            );
+            if adjustment != Some(SpacingEdit::Inherit) || local.overrides > 0 {
+                edit = adjustment.or(edit);
             }
             if mixed {
                 help(
@@ -415,12 +412,20 @@ impl Controls {
                         "Ulike verdier. En ny verdi gjelder hele utvalget.",
                     ),
                 );
-            } else if !enabled {
+            } else if enabled {
                 help(
                     ui,
                     tr(
-                        "Follows the document settings.",
-                        "Følger dokumentinnstillingene.",
+                        "0% fixes normal spacing. Double-click to follow the document.",
+                        "0 % låser normal avstand. Dobbeltklikk for å følge dokumentet.",
+                    ),
+                );
+            } else {
+                help(
+                    ui,
+                    tr(
+                        "Follows the document. Drag to set custom spacing.",
+                        "Følger dokumentet. Dra for å velge egen avstand.",
                     ),
                 );
             }
@@ -429,57 +434,81 @@ impl Controls {
     }
 }
 
-fn percent_field(
+fn percent_slider(
     ui: &mut egui::Ui,
     label: &str,
     value: Option<i16>,
     draft: &mut Adjustment,
     range: std::ops::RangeInclusive<i16>,
-    hint: &str,
-    reset: Option<SpacingEdit>,
+    reset: SpacingEdit,
 ) -> Option<SpacingEdit> {
-    let mut edit = None;
-    setting_row(ui, label, |ui| {
-        let button = field_reset(ui, reset.is_some(), hint);
-        let mixed = value.is_none();
-        let mut field = value.unwrap_or_default();
-        let percent = |v: i16| f64::from(v) / 10.;
-        let mut shown = percent(draft.0.unwrap_or(field).clamp(*range.start(), *range.end()));
-        let typed_zero = std::cell::Cell::new(false);
-        let mut input = egui::DragValue::new(&mut shown)
-            .range(percent(*range.start())..=percent(*range.end()))
-            .speed(0.1)
-            .fixed_decimals(1)
-            .update_while_editing(false)
-            .custom_parser(|text| {
-                let parsed = text
-                    .trim()
-                    .trim_end_matches('%')
-                    .trim()
-                    .replace(',', ".")
-                    .replace('−', "-")
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|v| v.is_finite());
-                typed_zero.set(parsed == Some(0.));
-                parsed
-            });
-        if mixed && draft.0.is_none() {
-            input = input.custom_formatter(|_, _| "—".into());
-        } else {
-            input = input.suffix(" %");
-        }
-        let response = ui.add(input);
-        if button.clicked() || response.double_clicked() {
-            response.surrender_focus();
-            draft.0 = None;
-            edit = reset;
-        } else if draft.commit(&response, (shown * 10.).round() as i16, &mut field)
-            || mixed && typed_zero.get()
-        {
-            edit = Some(SpacingEdit::Override(field));
-        }
-        (response, edit.is_some())
-    });
-    edit
+    let mixed = value.is_none();
+    let mut field = value.unwrap_or_default();
+    let mut step = draft.0.unwrap_or(field).clamp(*range.start(), *range.end());
+    let hint = if reset == SpacingEdit::Inherit {
+        tr(
+            "Double-click to follow the document.",
+            "Dobbeltklikk for å følge dokumentet.",
+        )
+    } else {
+        tr(
+            "Double-click to reset to 0%.",
+            "Dobbeltklikk for å nullstille.",
+        )
+    };
+    let (label, number, typed, typed_zero) = ui
+        .horizontal(|ui| {
+            let label = ui.label(label);
+            let (number, typed, typed_zero) = ui
+                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().interact_size.x = MEASURE_WIDTH;
+                    let percent = |v: i16| f64::from(v) / 10.;
+                    let mut shown =
+                        percent(draft.0.unwrap_or(field).clamp(*range.start(), *range.end()));
+                    let typed_zero = std::cell::Cell::new(false);
+                    let mut input = egui::DragValue::new(&mut shown)
+                        .range(percent(*range.start())..=percent(*range.end()))
+                        .speed(0.1)
+                        .fixed_decimals(1)
+                        .update_while_editing(false)
+                        .custom_parser(|text| {
+                            let parsed = text
+                                .trim()
+                                .trim_end_matches('%')
+                                .trim()
+                                .replace(',', ".")
+                                .replace('−', "-")
+                                .parse::<f64>()
+                                .ok()
+                                .filter(|v| v.is_finite());
+                            typed_zero.set(parsed == Some(0.));
+                            parsed
+                        });
+                    if mixed && draft.0.is_none() {
+                        input = input.custom_formatter(|_, _| "—".into());
+                    } else {
+                        input = input.suffix(" %");
+                    }
+                    let response = ui.add(input).labelled_by(label.id).on_hover_text(hint);
+                    (response, (shown * 10.).round() as i16, typed_zero.get())
+                })
+                .inner;
+            (label, number, typed, typed_zero)
+        })
+        .inner;
+    let (slider, double) = slider_rail(ui, label.id, &mut step, range, 0.1, hint);
+    if double || number.double_clicked() {
+        number.surrender_focus();
+        draft.0 = None;
+        return Some(reset);
+    }
+    let editing_number = number.changed() || number.dragged() || number.drag_stopped();
+    let (response, shown) = if editing_number {
+        (&number, typed)
+    } else {
+        (&slider, step)
+    };
+    let apply_zero = mixed && (typed_zero || slider.drag_stopped());
+    (draft.commit(response, shown, &mut field) || apply_zero)
+        .then_some(SpacingEdit::Override(field))
 }
