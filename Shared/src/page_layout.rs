@@ -224,6 +224,9 @@ impl<T> Default for DisclosureGroup<T> {
 }
 
 impl<T: Copy + Ord + std::hash::Hash + std::fmt::Debug> DisclosureGroup<T> {
+    pub fn allow_multiple(&mut self) {
+        self.multiple = true;
+    }
     pub fn with_open(section: T) -> Self {
         Self {
             open: [section].into(),
@@ -760,8 +763,7 @@ fn settings(
         panel.advanced_open = !panel.advanced_open;
     }
     if panel.advanced_open {
-        panel.advanced.multiple = !notebook;
-        let before = panel.advanced.open.first().copied();
+        panel.advanced.multiple = true;
         let body = |ui: &mut egui::Ui| {
             if let Some(language) = language {
                 // Align the picker label with the subsection captions, leaving
@@ -894,13 +896,7 @@ fn settings(
         } else {
             section_body(ui, body);
         }
-        let switched = notebook
-            && panel
-                .advanced
-                .open
-                .first()
-                .is_some_and(|&next| Some(next) != before);
-        if advanced.clicked() || switched {
+        if advanced.clicked() {
             advanced.scroll_to_me(Some(egui::Align::Min));
         }
     }

@@ -85,9 +85,24 @@ pub fn resizable_rail<R>(
     reserve: f32,
     draw: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    editor_tools(root, id, reserve, 970., draw)
+}
+pub fn editor_tools<R>(
+    root: &mut egui::Ui,
+    id: &'static str,
+    reserve: f32,
+    caption_width: f32,
+    draw: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     let (frame, min) = rail_style(root);
     let available = root.available_width();
-    let preferred = if available >= 970. { 150. } else { min };
+    let preferred = if available >= 970. {
+        150.
+    } else if available >= caption_width {
+        132.
+    } else {
+        min
+    };
     let max = (available * 0.32)
         .min(208.)
         .min(available - reserve)

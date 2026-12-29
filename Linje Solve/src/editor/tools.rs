@@ -19,7 +19,7 @@ pub enum Tool {
 }
 pub fn rail(root: &mut eframe::egui::Ui) -> Option<Tool> {
     let mut choice = None;
-    sidebar::editor_rail(root, "tools").show(root, |ui| {
+    sidebar::resizable_rail(root, "tools", 275., |ui| {
         let calculations = [
             (
                 Tool::Name,

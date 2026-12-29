@@ -2110,14 +2110,14 @@ mod tests {
             pressed,
             modifiers: Default::default(),
         };
-        let start = pos2(130., 67.);
+        let start = pos2(208., 67.);
         frame(
             &ctx,
             &mut editor,
             size,
             vec![Event::PointerMoved(start), button(start, true)],
         );
-        let mut drag = vec![Event::PointerMoved(pos2(175., 87.))];
+        let mut drag = vec![Event::PointerMoved(pos2(253., 87.))];
         editor.reconcile_pointer(&ctx, &mut drag, || 1);
         frame(&ctx, &mut editor, size, drag);
         let selected = selection();
@@ -2125,7 +2125,7 @@ mod tests {
         assert!(ctx.is_being_dragged(id));
         // No PointerButton release is delivered to Linje Layout. The next event is
         // just a hover over another line while the physical button is up.
-        let mut hover = vec![Event::PointerMoved(pos2(200., 199.))];
+        let mut hover = vec![Event::PointerMoved(pos2(278., 199.))];
         editor.reconcile_pointer(&ctx, &mut hover, || 0);
         frame(&ctx, &mut editor, size, hover);
         assert_eq!(selection(), selected);

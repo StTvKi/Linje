@@ -397,7 +397,7 @@ fn export_ends_a_drag_even_before_the_next_mouse_move() {
     };
     frame(&ctx, &mut e, size, vec![]);
     frame(&ctx, &mut e, size, vec![]);
-    let start = egui::pos2(130., 67.);
+    let start = egui::pos2(208., 67.);
     let press = Event::PointerButton {
         pos: start,
         button: egui::PointerButton::Primary,
@@ -414,7 +414,7 @@ fn export_ends_a_drag_even_before_the_next_mouse_move() {
         &ctx,
         &mut e,
         size,
-        vec![Event::PointerMoved(egui::pos2(175., 87.))],
+        vec![Event::PointerMoved(egui::pos2(253., 87.))],
     );
     assert!(ctx.is_being_dragged(id));
     let selected = selection();
@@ -426,7 +426,7 @@ fn export_ends_a_drag_even_before_the_next_mouse_move() {
     assert!(!ctx.input(|i| i.pointer.any_down()));
     assert_eq!(selection(), selected);
     e.reconcile_pointer(&ctx, &mut vec![], || 0);
-    let hover = Event::PointerMoved(egui::pos2(200., 199.));
+    let hover = Event::PointerMoved(egui::pos2(278., 199.));
     let mut events = vec![Event::WindowFocused(true), press, hover.clone()];
     e.reconcile_pointer(&ctx, &mut events, || 0);
     frame(&ctx, &mut e, size, events);
@@ -442,7 +442,7 @@ fn toolbar_export_allows_a_new_click_or_drag_after_the_panel() {
     let mut e = Editor::new(&ctx, None, None);
     e.perform(&ctx, Action::Example).unwrap();
     let size = vec2(1180., 820.);
-    let start = egui::pos2(130., 67.);
+    let start = egui::pos2(208., 67.);
     let button = |pressed| Event::PointerButton {
         pos: start,
         button: egui::PointerButton::Primary,
@@ -1107,7 +1107,7 @@ fn tour_swatch_changes_both_references_in_one_step() {
     let size = vec2(1180., 820.);
     click(&ctx, &mut e, size, "Values");
     let y = label(&ctx, &mut e, size, "teal").y;
-    click_at(&ctx, &mut e, size, egui::pos2(93., y));
+    click_at(&ctx, &mut e, size, egui::pos2(171., y));
     click(&ctx, &mut e, size, "  blue  ");
     assert_eq!(
         e.doc.text,

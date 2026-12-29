@@ -325,6 +325,7 @@ pub enum Button {
     Spelling(bool),
     Tools(bool),
     Outline(bool),
+    Values(bool),
     Layout(bool),
 }
 
@@ -347,6 +348,7 @@ impl Button {
                 Some(active),
             ),
             Self::Tools(active) => (tr("Tools", "Verktøy"), None, Some(active)),
+            Self::Values(active) => (tr("Values", "Verdier"), None, Some(active)),
             Self::Outline(active) => (tr("Outline", "Disposisjon"), None, Some(active)),
             Self::Layout(open) => (
                 crate::page_layout::title(),
@@ -465,6 +467,12 @@ impl Button {
                     ],
                     stroke,
                 ));
+            }
+            Self::Values(_) => {
+                for (y, x) in [(-4., -2.), (0., 3.), (4., 0.)] {
+                    painter.line_segment([center + vec2(-6., y), center + vec2(6., y)], stroke);
+                    painter.circle_filled(center + vec2(x, y), 1.8, stroke.color);
+                }
             }
             Self::Layout(active) | Self::Outline(active) | Self::Tools(active) => {
                 let (divider, from, to) = match self {
