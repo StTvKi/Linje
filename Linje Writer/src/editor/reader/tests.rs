@@ -152,11 +152,14 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     let tech = r.technical.value.as_ref().unwrap().as_ref().unwrap();
     assert!(!tech["Embedded"].is_empty());
     let nav = r.navigation.value.as_ref().unwrap().as_ref().unwrap();
-    assert!(nav.bookmarks.iter().any(|(_, _, i)| *i == 1));
     assert!(
-        nav.links[&0]
+        nav.bookmarks
             .iter()
-            .any(|(rect, t)| rect.is_positive() && matches!(t, Target::Page(1)))
+            .any(|b| b.destination.is_some_and(|d| d.page == 1))
+    );
+    assert!(
+        nav.links[&0].iter().any(|(rect, t)| rect.is_positive()
+            && matches!(t, Target::Page(Destination { page: 1, .. })))
     );
     assert!(
         nav.links[&0]
@@ -231,4 +234,161 @@ fn pdf_reader_first_page() {
         );
         ed.tab.reader = None;
     }
+}
+
+fn label(out: &egui::FullOutput, title: &str) -> Option<Rect> {
+    out.shapes.iter().find_map(|s| {
+        let egui::Shape::Text(t) = &s.shape else {
+            return None;
+        };
+        (t.galley.text() == title).then(|| t.galley.rect.translate(t.pos.to_vec2()))
+    })
+}
+
+fn click(
+    ed: &mut Editor,
+    ctx: &egui::Context,
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+) -> egui::FullOutput {
+    let press = |pressed| egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(
+        ed,
+        ctx,
+        vec![egui::Event::PointerMoved(pos), press(true)],
+        1120.,
+    );
+    frame(ed, ctx, vec![press(false)], 1120.)
+}
+
+#[test]
+fn pdf_reader_outline_distinguishes_sections_on_one_page() {
+    let source = format!(
+        "# Chapter\n\nOpening\n\n## Background\n\n{}### Details\n\nText\n\n## Costs\n\nEnd",
+        "A line of text.\n\n".repeat(6)
+    );
+    let (file, bytes) = sample("outline", &source);
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.open(&ctx, file.0.clone()).unwrap();
+    let v = &mut ed.tab.reader.as_mut().unwrap().view;
+    v.sidebar = Some(Sidebar::Bookmarks);
+    v.zoom = toolbar::Zoom::Fixed(2.);
+    until(&mut ed, &ctx, |r| {
+        r.navigation.value.is_some() && r.view.images.contains_key(&0)
+    });
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    let nav = ed
+        .tab
+        .reader
+        .as_ref()
+        .unwrap()
+        .navigation
+        .value
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .unwrap();
+    let entries = &nav.bookmarks;
+    assert_eq!(
+        entries.iter().map(|b| b.depth).collect::<Vec<_>>(),
+        [0, 1, 2, 1]
+    );
+    let points: Vec<_> = entries
+        .iter()
+        .map(|b| {
+            let d = b.destination.unwrap();
+            assert_eq!(d.page, 0);
+            d.top.unwrap()
+        })
+        .collect();
+    assert!(points.windows(2).all(|p| p[0] < p[1]), "{points:?}");
+    let chapter = label(&out, "Chapter").unwrap();
+    let group = label(&out, "Background").unwrap();
+    let details = label(&out, "Details").unwrap();
+    let costs = label(&out, "Costs").unwrap();
+    assert!(chapter.left() < group.left() && group.left() < details.left());
+    assert_eq!(group.left(), costs.left());
+    let left = egui::PointerButton::Primary;
+    click(&mut ed, &ctx, chapter.center(), left);
+    let before = ed.tab.reader.as_ref().unwrap().view.geometry.offset.y;
+    for (i, bounds) in [(1, group), (3, costs), (2, details)] {
+        click(&mut ed, &ctx, bounds.center(), left);
+        assert_eq!(
+            ed.tab.reader.as_ref().unwrap().view.outline.selected(),
+            Some(i)
+        );
+    }
+    let v = &ed.tab.reader.as_ref().unwrap().view;
+    assert_eq!(v.zoom, toolbar::Zoom::Fixed(2.));
+    assert!(v.geometry.offset.y > before + 70., "{points:?}");
+    let arrow = group.left_center() - vec2(12., 0.);
+    click(&mut ed, &ctx, arrow, left);
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    assert!(label(&out, "Details").is_none());
+    assert!(label(&out, "Costs").is_some());
+    assert_eq!(
+        ed.tab.reader.as_ref().unwrap().view.outline.selected(),
+        Some(1)
+    );
+    click(&mut ed, &ctx, arrow, left);
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    assert!(label(&out, "Details").is_some());
+    assert_eq!(
+        ed.tab.reader.as_ref().unwrap().view.outline.selected(),
+        Some(2)
+    );
+    let _ = frame(
+        &mut ed,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(pos2(570., 375.)),
+            egui::Event::Zoom(1.25),
+        ],
+        1120.,
+    );
+    assert_eq!(
+        ed.tab.reader.as_ref().unwrap().view.zoom,
+        toolbar::Zoom::Fixed(2.5)
+    );
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
+}
+
+#[test]
+fn pdf_reader_info_columns_and_copy_preserve_the_original_path() {
+    let (file, _) = sample("columns", SAMPLE);
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.open(&ctx, file.0.clone()).unwrap();
+    ed.tab.reader.as_mut().unwrap().view.info = true;
+    until(&mut ed, &ctx, |r| r.info.value.is_some());
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    let author = label(&out, "Author").unwrap();
+    let revision = label(&out, "Revision").unwrap();
+    let name = label(&out, "Åse & Øystein").unwrap();
+    assert_eq!(author.left(), revision.left());
+    assert!(author.right() < name.left());
+    assert!((author.center().y - name.center().y).abs() < 1.);
+    let file_name = label(&out, file.0.file_name().unwrap().to_str().unwrap()).unwrap();
+    click(
+        &mut ed,
+        &ctx,
+        file_name.center(),
+        egui::PointerButton::Secondary,
+    );
+    let popup = frame(&mut ed, &ctx, vec![], 1120.);
+    let button = label(&popup, "Copy file path").unwrap();
+    let out = click(&mut ed, &ctx, button.center(), egui::PointerButton::Primary);
+    let expected = &ed.tab.reader.as_ref().unwrap().path;
+    assert_eq!(
+        expected.canonicalize().unwrap(),
+        file.0.canonicalize().unwrap()
+    );
+    assert!(out.platform_output.commands.iter().any(|cmd|
+        matches!(cmd, egui::OutputCommand::CopyText(text) if text == &expected.display().to_string())));
 }

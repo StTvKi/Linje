@@ -9,7 +9,7 @@ pub(super) struct Geometry {
     pub dirty: bool,
     pages: Vec<Rect>,
     size: Vec2,
-    offset: Vec2,
+    pub(super) offset: Vec2,
     fit: bool,
     width: bool,
 }
@@ -50,59 +50,28 @@ impl View {
         nav: &Deferred<Navigation>,
         count: usize,
         job: &mut Option<Job>,
+        serial: u64,
     ) {
-        let frame = egui::Frame::side_top_panel(&root.ctx().global_style()).inner_margin(10);
-        let max = (root.available_width() * 0.48).clamp(150., 400.);
-        chrome::Divider::Left.show(root, "pdf-sidebar", frame, 196., 144. ..=max, |ui| {
+        let frame = egui::Frame::side_top_panel(&root.ctx().global_style()).inner_margin(12);
+        let max = (root.available_width() * 0.48).clamp(155., 440.);
+        let (id, width, title) = match kind {
+            Sidebar::Bookmarks => ("pdf-bookmarks", 284., tr("Bookmarks", "Bokmerker")),
+            Sidebar::Pages => ("pdf-sidebar", 196., tr("Pages", "Sider")),
+        };
+        chrome::Divider::Left.show(root, id, frame, width, 154. ..=max, |ui| {
+            chrome::section(ui, title);
+            ui.separator();
+            ui.add_space(4.);
             if kind == Sidebar::Bookmarks {
-                ui.strong(tr("Bookmarks", "Bokmerker"));
-                ui.separator();
-                match &nav.value {
-                    Some(Ok(nav)) if !nav.bookmarks.is_empty() => {
-                        egui::ScrollArea::vertical()
-                            .id_salt("pdf-bookmarks")
-                            .show_rows(ui, 25., nav.bookmarks.len(), |ui, range| {
-                                for i in range {
-                                    let (depth, name, n) = &nav.bookmarks[i];
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(
-                                            (*depth as f32 * 10.).min(ui.available_width() * 0.4),
-                                        );
-                                        let btn =
-                                            egui::Button::selectable(*n == self.current, name)
-                                                .truncate();
-                                        if ui
-                                            .add_sized([ui.available_width(), 25.], btn)
-                                            .on_hover_text(format!("{} · {}", name, n + 1))
-                                            .clicked()
-                                        {
-                                            self.goto = Some(*n)
-                                        }
-                                    });
-                                }
-                            });
-                    }
-                    Some(Ok(_)) => {
-                        ui.label(tr("No bookmarks.", "Ingen bokmerker."));
-                    }
-                    Some(Err(_)) => {
-                        ui.label(tr(
-                            "Bookmarks unavailable.",
-                            "Bokmerkene er utilgjengelige.",
-                        ));
-                    }
-                    None => {
-                        ui.spinner();
-                    }
+                if let Some(jump) = self.outline.show(ui, nav, serial) {
+                    self.goto = Some(jump);
                 }
                 return;
             }
-            ui.strong(tr("Pages", "Sider"));
-            ui.separator();
             let w = (ui.available_width() - 16.).clamp(72., 142.);
             let h = w * 1.28;
-            let mut area = egui::ScrollArea::vertical().id_salt("pdf-thumbnails");
-            if let Some(i) = self.goto {
+            let mut area = egui::ScrollArea::vertical().id_salt(("pdf-thumbnails", serial));
+            if let Some(i) = self.goto.map(Jump::page) {
                 area = area.vertical_scroll_offset(
                     (i as f32 * (h + 30. + ui.spacing().item_spacing.y) - 40.).max(0.),
                 )
@@ -141,7 +110,7 @@ impl View {
                         ui.visuals().text_color(),
                     );
                     if response.clicked() {
-                        self.goto = Some(i)
+                        self.goto = Some(Jump::Page(i))
                     }
                 }
             });
@@ -154,16 +123,16 @@ impl View {
         }
         ui.input_mut(|i| {
             if i.key_pressed(Key::PageUp) || i.key_pressed(Key::ArrowLeft) {
-                self.goto = Some(self.current.saturating_sub(1))
+                self.goto = Some(Jump::Page(self.current.saturating_sub(1)))
             }
             if i.key_pressed(Key::PageDown) || i.key_pressed(Key::ArrowRight) {
-                self.goto = Some((self.current + 1).min(count - 1))
+                self.goto = Some(Jump::Page((self.current + 1).min(count - 1)))
             }
             if i.key_pressed(Key::Home) {
-                self.goto = Some(0)
+                self.goto = Some(Jump::Page(0))
             }
             if i.key_pressed(Key::End) {
-                self.goto = Some(count - 1)
+                self.goto = Some(Jump::Page(count - 1))
             }
             if i.consume_key(egui::Modifiers::COMMAND, Key::Num0) {
                 self.zoom = Zoom::Fit(1.);
@@ -302,10 +271,32 @@ impl View {
             .auto_shrink([false, false])
             .min_scrolled_width(0.);
         let jump = self.goto.take();
-        if let Some(i) = jump {
-            let page = g.pages[i.min(doc.count - 1)];
+        if let Some(to) = jump {
+            let i = to.page().min(doc.count - 1);
+            let page = g.pages[i];
             g.offset.y = page.top() - 4.;
-            if self.find.open
+            self.waiting_for = None;
+            self.outline.pinned = None;
+            if let Jump::Destination(dest, selected) = to {
+                self.outline.pinned = selected;
+                if !self.sizes.contains_key(&i) {
+                    self.waiting_for = Some(to);
+                }
+                if let Some(y) = dest.top
+                    && page.height() > viewport.y
+                {
+                    // Keep a little context above the heading, without jumping
+                    // into the next page for a destination near the foot.
+                    let margin = viewport.y.min(page.height()) * 0.12;
+                    g.offset.y += (y * page.height() - margin)
+                        .clamp(0., (page.height() - viewport.y * 0.4).max(0.));
+                }
+            }
+            if matches!(to, Jump::Hit(_)) && !self.text.contains_key(&i) {
+                self.waiting_for = Some(to)
+            }
+            if matches!(to, Jump::Hit(_))
+                && self.find.open
                 && let Some((n, range)) = self.find.hits.get(self.find.active)
                 && *n == i
                 && let Some(r) = self.text.get(n).and_then(|t| t.boxes.get(range.start))
@@ -389,7 +380,20 @@ impl View {
                 }
             }
         });
-        self.geometry.offset = out.state.clamped_offset();
+        let offset = out.state.clamped_offset();
+        if jump.is_none() && !changed && (offset.y - self.geometry.offset.y).abs() > 0.01 {
+            self.outline.pinned = None;
+            self.waiting_for = None;
+        }
+        self.geometry.offset = offset;
+        let page = self.geometry.pages[self.current];
+        let y = ((offset.y + viewport.y * 0.36 - page.top()) / page.height()).clamp(0., 1.);
+        if let Some(nav) = nav
+            && self.sidebar == Some(Sidebar::Bookmarks)
+            && self.outline.follow(&nav.bookmarks, self.current, y)
+        {
+            ui.ctx().request_repaint();
+        }
         if requested && nav.is_none() && ui.input(|i| i.pointer.any_pressed()) {
             ui.ctx().request_repaint()
         }
@@ -420,12 +424,12 @@ impl View {
         {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             match target {
-                Target::Page(n) => {
+                Target::Page(dest) => {
                     response
                         .clone()
-                        .on_hover_text(tr_format!("Page {}", "Side {}", n + 1));
+                        .on_hover_text(tr_format!("Page {}", "Side {}", dest.page + 1));
                     if response.clicked() {
-                        self.goto = Some(*n);
+                        self.goto = Some(Jump::Destination(*dest, None));
                         ui.ctx().request_repaint()
                     }
                 }

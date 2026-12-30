@@ -47,10 +47,13 @@ Choose a **Default folder** or use **Reset** to return to the system default. Yo
 
 Choose **File → Open…** (⌘O), drag a PDF into Writer or choose **Open With** in Finder or File Explorer. On Windows, select the extracted Linje Writer.exe if needed. PDFs open read-only in a tab or window according to your file settings. Use **Print…** (⌘P) to print the PDF. Keep the Markdown source for editing.
 
-- Use **Pages** to browse thumbnails or **Bookmarks** to jump to a section. Both panels start closed. Enter a page number at the bottom and press Return. Page Up and Page Down move between pages.
+- Open **Pages** to browse thumbnails. Enter a page number at the bottom and press Return to jump to a page. Page Up and Page Down move between pages.
+- Open **Bookmarks** to see the heading levels and page numbers. Click an arrow to show or hide subsections. Click a title to jump to the heading at your current zoom. If the PDF only specifies a page, Writer goes to that page. The highlight follows your reading position as you scroll. Both panels start closed.
 - Select **Fit Width** for reading. Use the four-corner button to fit the page, click the zoom value for 100%, pinch or hold **⌘** and scroll.
 - Use **Find** (⌘F) to search. Drag over text on one page and choose **Copy** (⌘C). Double-click a word to select it. Scans without a text layer cannot be searched. Fonts and text order can affect selection and copying.
-- Click an internal link to go to its page. Web links open in your browser. **Document Info** shows file details, the current page size and available metadata. Expand **Technical Information** to check fonts, bookmarks, tags and declared PDF profiles. Validate compliance separately.
+- Click an internal link to go to its destination. Web links open in your browser.
+- Open **Document Info** to see file details, the current page size and metadata. Right-click the filename to copy the full path. Hover over an abbreviated value to see the original or right-click to copy it.
+- Expand **Technical Information** to check bookmarks, tagging, declared PDF profiles and font embedding. Writer shows each font name once per list. Hover over a list to see all the names as stored in the PDF. Validate compliance separately.
 
 The **PDF** switch in a Markdown document shows your current layout. After a single PDF export, choose **Open PDF** in the status bar to inspect the saved file or reveal it in its folder. To open it every time, enable **Settings → Files and tabs → Open PDF automatically after export**. Reopening the PDF keeps the page number and zoom when possible.
 

@@ -31,7 +31,7 @@ For English menus and Norwegian spelling and callout titles, keep the display la
 
 ## Read a PDF
 
-Use **File → Open…**, drop an unlocked PDF into Writer or choose **Open PDF** after a successful export. PDF files open read-only. Use **Pages**, **Bookmarks**, **Find**, the page number and zoom controls to navigate. Select text on a page to copy it. **Document Info** shows saved metadata. Expand **Technical Information** for fonts and declared profiles. Check conformance separately.
+Use **File → Open…**, drop an unlocked PDF into Writer or choose **Open PDF** after a successful export. PDF files open read-only. Use **Pages**, **Bookmarks**, **Find**, the page number and zoom controls to navigate. Select text on a page to copy it. Collapse a bookmark branch with its arrow or click a heading to jump to the saved position. **Document Info** groups file details and metadata. Right-click the filename to copy the full path. Expand **Technical Information** for fonts and declared profiles. Check conformance separately.
 
 **Settings → Files and tabs → Open PDF automatically after export** is off by default. The PDF view of a Markdown file remains a live preview. Opening the exported file shows the saved pages. See the [English guide](help/user-guide.md) or [Bokmål guide](help/user-guide-nb.md) for limitations.
 

@@ -352,20 +352,34 @@ pub fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) ->
         );
 
         let center = rect.right_center() - egui::vec2(13.0, 0.0);
-        let points = if open {
-            [(-3.0, -1.5), (0.0, 1.5), (3.0, -1.5)]
-        } else {
-            [(-1.5, -3.0), (1.5, 0.0), (-1.5, 3.0)]
-        };
-        ui.painter().add(egui::Shape::line(
-            points
-                .into_iter()
-                .map(|(x, y)| center + egui::vec2(x, y))
-                .collect(),
-            egui::Stroke::new(1.2_f32, chrome::color("muted", visuals.dark_mode)),
-        ));
+        disclosure_arrow(
+            ui.painter(),
+            center,
+            open,
+            chrome::color("muted", visuals.dark_mode),
+        );
     }
     row
+}
+
+pub fn disclosure_arrow(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    open: bool,
+    ink: egui::Color32,
+) {
+    let points = if open {
+        [(-3.0, -1.5), (0.0, 1.5), (3.0, -1.5)]
+    } else {
+        [(-1.5, -3.0), (1.5, 0.0), (-1.5, 3.0)]
+    };
+    painter.add(egui::Shape::line(
+        points
+            .into_iter()
+            .map(|(x, y)| center + egui::vec2(x, y))
+            .collect(),
+        egui::Stroke::new(1.2_f32, ink),
+    ));
 }
 
 fn setting_heading_font(ui: &egui::Ui) -> egui::FontId {
@@ -441,27 +455,7 @@ pub fn show_panel(
                 .max_rect(controls),
         );
         content.set_clip_rect(ui.clip_rect().intersect(controls));
-        let style = content.style_mut();
-        style
-            .text_styles
-            .insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
-        style
-            .text_styles
-            .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
-        style.spacing.interact_size.y = CONTROL_HEIGHT;
-        style.spacing.item_spacing.y = 7.0;
-        style.spacing.indent = SECTION_INSET.into();
-        style.spacing.indent_ends_with_horizontal_line = false;
-        style.visuals.indent_has_left_vline = false;
-        style.spacing.scroll = egui::style::ScrollStyle {
-            bar_width: 6.0,
-            floating_width: 3.0,
-            active_background_opacity: 0.0,
-            interact_background_opacity: 0.0,
-            active_handle_opacity: 0.42,
-            interact_handle_opacity: 0.65,
-            ..egui::style::ScrollStyle::floating()
-        };
+        panel_style(&mut content);
         let changed = egui::ScrollArea::vertical()
             .id_salt("settings-scroll")
             .scroll_source(egui::scroll_area::ScrollSource {
@@ -843,6 +837,43 @@ fn settings(
         }
     }
     structure.or(changed.then_some(Change::Layout))
+}
+
+/// Shared metrics for the layout and read-only document panels.
+pub fn panel_style(ui: &mut egui::Ui) {
+    let style = ui.style_mut();
+    style
+        .text_styles
+        .insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
+    style
+        .text_styles
+        .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
+    style.spacing.interact_size.y = CONTROL_HEIGHT;
+    style.spacing.item_spacing.y = 7.0;
+    style.spacing.indent = SECTION_INSET.into();
+    style.spacing.indent_ends_with_horizontal_line = false;
+    style.visuals.indent_has_left_vline = false;
+    style.spacing.scroll = egui::style::ScrollStyle {
+        bar_width: 6.0,
+        floating_width: 3.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        active_handle_opacity: 0.42,
+        interact_handle_opacity: 0.65,
+        ..egui::style::ScrollStyle::floating()
+    };
+}
+
+pub fn panel_section(
+    ui: &mut egui::Ui,
+    title: &str,
+    mut open: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    if section_open(ui, title, &mut open, false) {
+        section_body(ui, body);
+    }
+    open
 }
 
 fn section_body(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {

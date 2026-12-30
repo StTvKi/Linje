@@ -47,10 +47,13 @@ Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til sys
 
 Velg **Arkiv → Åpne…** (⌘O), dra en PDF inn i Writer eller velg **Åpne med** i Finder eller Filutforsker. På Windows kan du velge den utpakkede Linje Writer.exe. PDF-en åpnes skrivebeskyttet i en fane eller et vindu etter filinnstillingene dine. Velg **Skriv ut…** (⌘P) for å skrive ut PDF-en. Behold Markdown-filen for videre redigering.
 
-- Åpne **Sider** for å bla i miniatyrbilder eller **Bokmerker** for å gå til et avsnitt. Begge panelene er lukket når du åpner filen. Skriv et sidetall nederst og trykk Return. Page Up og Page Down blar mellom sidene.
+- Velg **Sider** for å bla i miniatyrbilder. Skriv et sidetall nederst og trykk Return for å gå rett til en side. Page Up og Page Down blar mellom sidene.
+- Velg **Bokmerker** for å se overskrifter med sidetall. Klikk på pilen for å vise eller skjule undernivåene. Klikk på en tittel for å gå til overskriften med samme zoom. Hvis PDF-en bare oppgir sidetallet, går Writer til siden. Markeringen følger teksten mens du ruller. Begge panelene er lukket når du åpner filen.
 - Velg **Tilpass bredde** for lesing. Knappen med fire hjørner viser hele siden. Klikk på zoomverdien for 100 %, knip på styreflaten eller hold **⌘** og rull.
 - Bruk **Finn** (⌘F) for å søke. Dra over tekst på én side og velg **Kopier** (⌘C). Dobbeltklikk for å merke et ord. Du kan bare søke i skannede dokumenter som har et tekstlag. Skrifttyper og leserekkefølge kan påvirke merking og kopiering.
-- Klikk på en intern lenke for å gå til målsiden. Nettlenker åpnes i nettleseren. **Dokumentinfo** viser filinformasjon, størrelsen på gjeldende side og tilgjengelige metadata. Åpne **Teknisk informasjon** for å se skrifttyper, bokmerker, tagging og oppgitte PDF-profiler. Kontroller samsvar med standardene separat.
+- Klikk på en intern lenke for å gå til målet i dokumentet. Nettlenker åpnes i nettleseren.
+- Åpne **Dokumentinfo** for å se filinformasjon, formatet på gjeldende side og metadata. Høyreklikk på filnavnet for å kopiere hele filbanen. Hold pekeren over en forkortet verdi eller høyreklikk for å kopiere originalverdien.
+- Under **Teknisk informasjon** kan du se bokmerker, tagging, oppgitte PDF-profiler og hvilke skrifttyper som er innebygd. Writer viser hvert skriftnavn én gang per liste. Hold pekeren over listen for å se alle navnene slik de står i PDF-en. Kontroller samsvar med standardene separat.
 
 **PDF** i et Markdown-dokument viser det gjeldende sideoppsettet. Etter eksport av én PDF kan du velge **Åpne PDF** i statuslinjen for å kontrollere den lagrede filen eller vise den i mappen. Slå på **Innstillinger → Filer og faner → Åpne PDF automatisk etter eksport** hvis du vil åpne filen hver gang. Når du åpner PDF-en på nytt, beholder Writer sidetall og zoom så langt det går.
 

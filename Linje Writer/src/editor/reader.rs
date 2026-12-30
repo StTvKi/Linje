@@ -1,9 +1,12 @@
 //! Saved PDFs share the Writer window, but have no Markdown path or edit actions.
 use super::*;
-use ark_desktop::pdf::reader::{self as pdf, Fields, Navigation, Target, Text};
+use ark_desktop::pdf::reader::{
+    self as pdf, Bookmark, Destination, Fields, Navigation, Target, Text,
+};
 use egui::{Key, Layout, Rect, Vec2, pos2, vec2};
 use std::{collections::HashMap, ops::Range, path::Path};
 use worker::{Deferred, Event, Job, Worker};
+mod bookmarks;
 mod info;
 mod pages;
 mod worker;
@@ -31,10 +34,27 @@ struct Find {
     hits: Vec<(usize, Range<usize>)>,
     active: usize,
 }
+#[derive(Clone, Copy)]
+enum Jump {
+    Page(usize),
+    Hit(usize),
+    Destination(Destination, Option<usize>),
+}
+impl Jump {
+    fn page(self) -> usize {
+        match self {
+            Self::Page(n) | Self::Hit(n) => n,
+            Self::Destination(d, _) => d.page,
+        }
+    }
+}
+
 #[derive(Default)]
 struct View {
     current: usize,
-    goto: Option<usize>,
+    goto: Option<Jump>,
+    waiting_for: Option<Jump>,
+    outline: bookmarks::Outline,
     input: String,
     zoom: toolbar::Zoom,
     width: bool,
@@ -107,7 +127,10 @@ impl Reader {
         next.view.width = self.view.width;
         next.view.sidebar = self.view.sidebar;
         next.view.info = self.view.info;
-        next.view.goto = Some(self.view.current);
+        next.view.file_closed = self.view.file_closed;
+        next.view.metadata_closed = self.view.metadata_closed;
+        next.view.technical = self.view.technical;
+        next.view.goto = Some(Jump::Page(self.view.current));
         *self = *next;
     }
     pub fn print(&self) -> Result<(), String> {
@@ -160,8 +183,8 @@ impl Reader {
                 self.doc = None;
             }
             Event::Open(doc) => {
-                v.current = v.goto.unwrap_or(0).min(doc.count - 1);
-                v.goto = Some(v.current);
+                v.current = v.goto.map_or(0, Jump::page).min(doc.count - 1);
+                v.goto = Some(Jump::Page(v.current));
                 if self.remember {
                     recent.remember(Some(&self.path));
                     self.remember = false
@@ -173,6 +196,14 @@ impl Reader {
                     && self.doc.as_ref().is_some_and(|d| d.first != dims)
                 {
                     v.geometry.dirty = true;
+                    // The first layout used an estimate. Reposition the bookmark
+                    // once the actual crop size is known, unless the reader moved.
+                    if let Some(jump @ Jump::Destination(dest, _)) = v.waiting_for
+                        && dest.page == i
+                        && v.goto.is_none()
+                    {
+                        v.goto = Some(jump);
+                    }
                 }
                 let texture = image.map(|data| {
                     ctx.load_texture(format!("PDF {}", i + 1), data, egui::TextureOptions::LINEAR)
@@ -181,11 +212,12 @@ impl Reader {
                 cache.insert(i, Tile { width, texture });
             }
             Event::Text(i, t) => {
-                if v.find.open
+                if matches!(v.waiting_for, Some(Jump::Hit(page)) if page == i)
+                    && v.find.open
+                    && v.goto.is_none()
                     && v.find.hits.get(v.find.active).is_some_and(|hit| hit.0 == i)
-                    && i == v.current
                 {
-                    v.goto = Some(i);
+                    v.goto = Some(Jump::Hit(i));
                 }
                 v.text.insert(i, t);
             }
@@ -194,7 +226,7 @@ impl Reader {
                     if let Some((page, _)) = hits.first()
                         && v.find.hits.is_empty()
                     {
-                        v.goto = Some(*page)
+                        v.goto = Some(Jump::Hit(*page))
                     }
                     v.find
                         .hits
@@ -228,6 +260,7 @@ impl Reader {
                         };
                         if response.clicked() {
                             v.sidebar = (!selected).then_some(item);
+                            v.outline.reveal = true;
                             if compact {
                                 v.info = false
                             }
@@ -313,7 +346,15 @@ impl Reader {
         v.status(root, doc, interactive);
         if v.info {
             self.info.load(&ctx, &doc.bytes, |b| pdf::details(b, false));
-            info::show(root, &self.path, doc, v, &self.info, &self.technical);
+            info::show(
+                root,
+                &self.path,
+                doc,
+                v,
+                &self.info,
+                &self.technical,
+                serial,
+            );
             if v.technical {
                 self.technical
                     .load(&ctx, &doc.bytes, |b| pdf::details(b, true));
@@ -324,7 +365,14 @@ impl Reader {
         }
         let mut thumbs = None;
         if let Some(panel) = v.sidebar {
-            v.sidebar_panel(root, panel, &self.navigation, doc.count, &mut thumbs)
+            v.sidebar_panel(
+                root,
+                panel,
+                &self.navigation,
+                doc.count,
+                &mut thumbs,
+                serial,
+            )
         }
         let mut job = None;
         preview::full_page(root, |ui| {
@@ -358,7 +406,7 @@ impl View {
             return;
         }
         self.find.active = (self.find.active + if back { n - 1 } else { 1 }) % n;
-        self.goto = Some(self.find.hits[self.find.active].0);
+        self.goto = Some(Jump::Hit(self.find.hits[self.find.active].0));
     }
     fn find_bar(&mut self, root: &mut egui::Ui, count: usize, interactive: bool) {
         let ctx = root.ctx().clone();
@@ -469,7 +517,7 @@ impl View {
                         .on_hover_text(tr("Previous page", "Forrige side"))
                         .clicked()
                     {
-                        self.goto = Some(self.current - 1)
+                        self.goto = Some(Jump::Page(self.current - 1))
                     }
                     let label = ui.label(toolbar::status_text(ui, tr("Page", "Side")));
                     let id = ui.make_persistent_id("reader-page");
@@ -496,7 +544,7 @@ impl View {
                         && !ui.input(|i| i.key_pressed(Key::Escape))
                         && let Ok(n) = self.input.parse::<usize>()
                     {
-                        self.goto = Some(n.clamp(1, count) - 1)
+                        self.goto = Some(Jump::Page(n.clamp(1, count) - 1))
                     }
                     ui.label(toolbar::status_text(
                         ui,
@@ -510,7 +558,7 @@ impl View {
                         .on_hover_text(tr("Next page", "Neste side"))
                         .clicked()
                     {
-                        self.goto = Some(self.current + 1)
+                        self.goto = Some(Jump::Page(self.current + 1))
                     }
                     if ui.available_width() > 145. {
                         ui.separator();

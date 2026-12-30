@@ -229,12 +229,27 @@ pub fn details(bytes: &[u8], technical: bool) -> io::Result<Fields> {
 
 #[derive(Default)]
 pub struct Navigation {
-    pub bookmarks: Vec<(usize, String, usize)>,
+    pub bookmarks: Vec<Bookmark>,
     pub links: HashMap<usize, Vec<(Rect, Target)>>,
 }
+pub struct Bookmark {
+    pub depth: usize,
+    pub title: String,
+    // Some outlines use headings purely to group child destinations.
+    pub destination: Option<Destination>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Destination {
+    pub page: usize,
+    /// Distance from the top of the displayed crop box, as a fraction of its height.
+    /// Page-only destinations leave the reading position unspecified.
+    pub top: Option<f32>,
+}
+
 #[derive(Clone)]
 pub enum Target {
-    Page(usize),
+    Page(Destination),
     Url(String),
 }
 
@@ -245,6 +260,43 @@ fn coords(obj: &Object) -> Option<[f64; 4]> {
 }
 fn name(o: &Object) -> Option<&[u8]> {
     o.as_str().or_else(|_| o.as_name()).ok()
+}
+
+fn page_box(doc: &Document, id: lopdf::ObjectId) -> Option<([f64; 4], i64)> {
+    let [x, y, right, top] = check::inherited(doc, id, b"CropBox")
+        .or_else(|| check::inherited(doc, id, b"MediaBox"))
+        .and_then(coords)?;
+    let rotation = check::inherited(doc, id, b"Rotate")
+        .and_then(|o| o.as_i64().ok())
+        .unwrap_or_default()
+        .rem_euclid(360);
+    (right > x && top > y).then_some(([x, y, right - x, top - y], rotation))
+}
+
+// Keep the user's zoom. Like link rectangles, destinations are specified in
+// unrotated PDF space with the origin at the bottom left.
+fn destination_top(doc: &Document, id: lopdf::ObjectId, args: &[Object]) -> Option<f32> {
+    let kind = args.get(1)?.as_name().ok()?;
+    if !matches!(
+        kind,
+        b"XYZ" | b"FitH" | b"FitBH" | b"FitV" | b"FitBV" | b"FitR"
+    ) {
+        return None;
+    }
+    let ([x, y, w, h], rotation) = page_box(doc, id)?;
+    let num = |i: usize| doc.dereference(args.get(i)?).ok()?.1.as_float_f64().ok();
+    let top = match (rotation, kind) {
+        (0, b"XYZ") => (y + h - num(3)?) / h,
+        (0, b"FitR") => (y + h - num(5)?) / h,
+        (0, b"FitH" | b"FitBH") => (y + h - num(2)?) / h,
+        (90, b"XYZ" | b"FitR" | b"FitV" | b"FitBV") => (num(2)? - x) / w,
+        (180, b"XYZ" | b"FitR") => (num(3)? - y) / h,
+        (180, b"FitH" | b"FitBH") => (num(2)? - y) / h,
+        (270, b"FitR") => (x + w - num(4)?) / w,
+        (270, b"XYZ" | b"FitV" | b"FitBV") => (x + w - num(2)?) / w,
+        _ => return None,
+    };
+    top.is_finite().then(|| top.clamp(0., 1.) as f32)
 }
 
 pub fn navigation(bytes: &[u8]) -> io::Result<Navigation> {
@@ -259,8 +311,12 @@ pub fn navigation(bytes: &[u8]) -> io::Result<Navigation> {
         } else {
             obj
         };
-        let id = arr.as_array().ok()?.first()?.as_reference().ok()?;
-        pages.get(&id).copied()
+        let args = arr.as_array().ok()?;
+        let id = args.first()?.as_reference().ok()?;
+        Some(Destination {
+            page: *pages.get(&id)?,
+            top: destination_top(&doc, id, args),
+        })
     };
     if let Ok(d) = catalog.get_deref(b"Dests", &doc).and_then(Object::as_dict) {
         for (k, v) in d.iter() {
@@ -345,9 +401,23 @@ pub fn navigation(bytes: &[u8]) -> io::Result<Navigation> {
         {
             stack.push((depth + 1, kid))
         }
-        if let (Some(title), Some(Target::Page(n))) = (check::field(&doc, d, b"Title"), target(d)) {
-            nav.bookmarks
-                .push((depth, title.chars().take(1024).collect(), n));
+        if let Some(title) = check::field(&doc, d, b"Title") {
+            let destination = match target(d) {
+                Some(Target::Page(dest)) => Some(dest),
+                _ if d.has(b"First") => None,
+                _ => continue,
+            };
+            nav.bookmarks.push(Bookmark {
+                depth,
+                title: title
+                    .chars()
+                    .take(1024)
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                destination,
+            });
         }
     }
     for (&id, &n) in &pages {
@@ -357,15 +427,9 @@ pub fn navigation(bytes: &[u8]) -> io::Result<Navigation> {
         if annotations.is_empty() {
             continue;
         }
-        let Some([x, y, a, b]) = check::inherited(&doc, id, b"CropBox")
-            .or_else(|| check::inherited(&doc, id, b"MediaBox"))
-            .and_then(coords)
-        else {
+        let Some((bounds, rot)) = page_box(&doc, id) else {
             continue;
         };
-        let rot = check::inherited(&doc, id, b"Rotate")
-            .and_then(|o| o.as_i64().ok())
-            .unwrap_or_default();
         for item in annotations {
             if item.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Link".as_slice()) {
                 continue;
@@ -376,7 +440,7 @@ pub fn navigation(bytes: &[u8]) -> io::Result<Navigation> {
                 nav.links
                     .entry(n)
                     .or_default()
-                    .push((normalized([x, y, a - x, b - y], rot, rect), to));
+                    .push((normalized(bounds, rot, rect), to));
             }
         }
     }
@@ -433,6 +497,62 @@ mod tests {
             let other = image.pixels()[(size[1] - y - 1) * size[0] + (size[0] - x - 1)];
             assert!(other.g() > 200);
         }
+    }
+    #[test]
+    fn pdf_reader_named_positions_and_group_only_parents() {
+        let mut doc = Document::new();
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! { "Type" => "Page", "Parent" => pages });
+        doc.objects.insert(
+            pages,
+            dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+                "MediaBox" => vec![0.into(),0.into(),600.into(),840.into()],
+                "CropBox" => vec![20.into(),40.into(),420.into(),640.into()]
+            }
+            .into(),
+        );
+        let position = vec![
+            page.into(),
+            "XYZ".into(),
+            120.into(),
+            190.into(),
+            Object::Null,
+        ];
+        for (r, expected) in [(0, 0.75), (90, 0.25), (180, 0.25), (270, 0.75)] {
+            doc.get_dictionary_mut(page).unwrap().set("Rotate", r);
+            assert_eq!(destination_top(&doc, page, &position), Some(expected));
+        }
+        doc.get_dictionary_mut(page).unwrap().set("Rotate", 0);
+        let end = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("Whole page"), "Dest" => vec![page.into(),"Fit".into()]
+        });
+        let middle = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("Second"), "Next" => end,
+            "A" => dictionary!{"S" => "GoTo", "D" => Object::string_literal("named")}
+        });
+        let first = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("First"), "Next" => middle,
+            "Dest" => vec![page.into(),"FitH".into(),490.into()]
+        });
+        let group = doc.add_object(
+            dictionary! { "Title" => Object::string_literal("Group"), "First" => first },
+        );
+        let root = doc.add_object(dictionary! {
+            "Type" => "Catalog","Pages" => pages, "Outlines" => dictionary!{"First" => group},
+            "Dests" => dictionary!{"named" => dictionary!{"D" => position}}
+        });
+        doc.trailer.set("Root", root);
+        let mut data = vec![];
+        doc.save_to(&mut data).unwrap();
+        let b = navigation(&data).unwrap().bookmarks;
+        assert_eq!(b.len(), 4);
+        assert_eq!(b[0].depth, 0);
+        assert!(b[0].destination.is_none());
+        assert!(b[1..].iter().all(|b| b.depth == 1));
+        assert_eq!(b[1].destination.unwrap().top, Some(0.25));
+        assert_eq!(b[2].destination.unwrap().top, Some(0.75));
+        assert_eq!(b[3].destination.unwrap().top, None);
     }
     #[test]
     fn reader_xmp_preserves_revision_escapes_and_info() {
