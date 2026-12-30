@@ -134,7 +134,7 @@ fn remove_routing(source: &str, range: Range<usize>, edits: &mut Edits) {
     }
 }
 
-pub fn export(doc: &Document) -> Result<Export, &'static str> {
+pub fn export(doc: &Document) -> Result<Export, String> {
     // Document.text already excludes the settings comment, including unknown
     // extensions and Binder fields. Do not accidentally share malformed JSON.
     let source = &doc.text;
@@ -142,7 +142,8 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
         return Err(tr(
             "Check the unrecognised Linje settings at the start of the document before sharing.",
             "Kontroller de ukjente Linje-innstillingene først i dokumentet før du deler det.",
-        ));
+        )
+        .into());
     }
     let settings = &doc.settings;
     let mut out = Export::default();
@@ -164,6 +165,18 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
     let mut edits = Edits::new();
     let mut contents = settings.contents;
     for block in blocks.iter() {
+        // A broken binding still contains its snapshot. In particular, a
+        // missing closing fence cannot be found by editor_targets below.
+        if matches!(block.kind, BlockKind::Code)
+            && block.spans.iter().any(|span| {
+                span.text
+                    .lines()
+                    .any(|line| line.trim_start().starts_with("%% linje:table"))
+            })
+            && let Some(issue) = markdown::DiagramNotice::first(std::slice::from_ref(block), source)
+        {
+            return Err(issue.message);
+        }
         let cells = match &block.kind {
             BlockKind::TableRow { cells, .. } => cells.as_slice(),
             _ => &[],
@@ -256,9 +269,23 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
             "Topptekst og bunntekst utelates.",
         ));
     }
-    if source.contains("%% linje:routing ") {
+    if source.contains("%% linje:routing ") || source.contains("%% linje:table") {
         for target in markdown::editor_targets(source, &blocks) {
-            if target.kind == Element::Diagram {
+            if target.kind != Element::Diagram {
+                continue;
+            }
+            let fence = &source[target.bytes.clone()];
+            if fence.contains("%% linje:table")
+                && let Some((_, chart, true)) =
+                    markdown::chart_binding(source, &blocks, target.bytes.start)?
+            {
+                // A linked chart keeps a snapshot in the original Markdown.
+                // Freeze the current table values in the copy and keep the
+                // author's opening and closing fences exactly as written.
+                let start = target.bytes.start + fence.find('\n').unwrap() + 1;
+                let end = target.bytes.start + fence.rfind('\n').unwrap();
+                edits.push((start..end, chart.source()));
+            } else {
                 remove_routing(source, target.bytes, &mut edits);
             }
         }
@@ -270,7 +297,8 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
             return Err(tr(
                 "Overlapping Markdown changes. Check the source.",
                 "Overlappende endringer i Markdown. Kontroller kilden.",
-            ));
+            )
+            .into());
         };
         out.text.push_str(before);
         out.text.push_str(&value);
@@ -281,7 +309,8 @@ pub fn export(doc: &Document) -> Result<Export, &'static str> {
         return Err(tr(
             "There is no Markdown text to share.",
             "Det er ingen Markdown-tekst å dele.",
-        ));
+        )
+        .into());
     }
     Ok(out)
 }
@@ -380,6 +409,71 @@ A | B
         let broken = export(&Document::from_markdown("| A |\n|---|\n| =1/0 |")).unwrap();
         assert!(broken.warning().is_some());
         assert!(broken.text.contains("#DIV/0!"), "{}", broken.text);
+    }
+
+    #[test]
+    fn linked_chart_copy_uses_current_table_results_and_stands_alone() {
+        let source = r#"# Inntekter i nord 🧭
+
+| Sted | Antall | Salg | Mål |
+| --- | --- | --- | --- |
+| Tromsø | 3 | =B1*10 | 40 |
+| Bodø | 5 | =B2*10 | 60 |
+
+~~~~Mermaid
+xychart horizontal
+%% linje:table A C,D *
+    title "Inntekter"
+    x-axis "Sted" ["Utdatert"]
+    y-axis "Kroner"
+    bar "Salg" [999]
+    line "Mål" [888]
+~~~~
+
+Etter diagrammet.
+"#;
+        let doc = Document::from_markdown(source);
+        let copy = export(&doc).unwrap();
+        assert!(copy.warning().is_none());
+        assert!(copy.text.contains("| Tromsø | 3 | 30 | 40 |"));
+        assert!(copy.text.contains("| Bodø | 5 | 50 | 60 |"));
+        assert!(!copy.text.contains("linje:table"));
+        let (_, rest) = copy.text.split_once("~~~~Mermaid\n").unwrap();
+        let (body, tail) = rest.split_once("\n~~~~").unwrap();
+        assert_eq!(tail, "\n\nEtter diagrammet.\n");
+        let chart = crate::mermaid::xy::Chart::read(body).unwrap();
+        assert!(chart.horizontal && chart.title == "Inntekter" && chart.y_title == "Kroner");
+        assert_eq!(chart.labels, ["Tromsø", "Bodø"]);
+        assert!(chart.series[0].bars && !chart.series[1].bars);
+        assert_eq!(chart.series[0].values, ["30", "50"]);
+        assert_eq!(chart.series[1].values, ["40", "60"]);
+        let standalone = Document::from_markdown(&copy.text);
+        let blocks = markdown::parse(&standalone.text, None);
+        assert!(blocks.iter().any(|b| b.diagram().is_some()));
+        assert_eq!(export(&standalone).unwrap().text, copy.text);
+        assert_eq!(doc.current_source().unwrap(), source);
+        assert!(!doc.dirty());
+    }
+
+    #[test]
+    fn broken_table_links_never_share_stale_data_and_examples_stay_literal() {
+        let chart =
+            "~~~mermaid\nxychart\n%% linje:table A B *\nx-axis Month [Old]\nline Sales [999]\n~~~";
+        let table = "| Month | Sales |\n| --- | --- |\n| May | 42 |\n\n";
+        for raw in [
+            chart.to_owned(),
+            format!("{}{chart}", table.replace("42", "=1/0")),
+            format!("{table}{}", chart.strip_suffix("~~~").unwrap()),
+        ] {
+            let doc = Document::from_markdown(&raw);
+            let blocks = markdown::parse(&raw, None);
+            let warning = markdown::DiagramNotice::first(&blocks, &raw).unwrap();
+            assert_eq!(export(&doc).err().unwrap(), warning.message);
+            assert_eq!(doc.text, raw);
+        }
+        let plain = chart.replace("%% linje:table A B *\n", "");
+        let raw = format!("{table}{plain}\n\n````md\n{chart}\n````\n");
+        assert_eq!(export(&Document::from_markdown(&raw)).unwrap().text, raw);
     }
 
     #[test]

@@ -40,6 +40,46 @@ fn release_uses_linje_pages_and_skips_bad_or_unapproved_sources() {
 }
 
 #[test]
+fn linked_chart_uses_its_chapters_table_and_reports_a_broken_link() {
+    use ark_desktop::markdown;
+
+    let root = Folder::new("Linked charts");
+    let fence =
+        "~~~mermaid\nxychart\n%% linje:table A B *\nx-axis Place [Stale]\nbar Visits [999]\n~~~";
+    let raw = format!("# Visits\n\n| Place | Visits |\n| --- | --- |\n| Oslo | 30 |\n\n{fence}");
+    let path = root.put("Øvelse.md", &raw);
+    let options = publish::Export::default();
+    let previews = || {
+        let source = root.first();
+        [
+            Preview::load(&source, "Today").unwrap(),
+            options.book(&[source], "Today", |_| true).unwrap(),
+        ]
+    };
+    for preview in previews() {
+        assert!(preview.issues.is_empty(), "{}", preview.problems());
+        let bytes = preview.paper.pdf().unwrap();
+        let text = (0..preview.paper.page_count())
+            .map(|page| native::pdf_page_text(&bytes, page))
+            .collect::<String>();
+        assert_eq!(text.matches("Oslo").count(), 2, "{text}");
+        assert!(!text.contains("Stale"));
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    fs::write(&path, fence).unwrap();
+    let blocks = markdown::parse(fence, Some(&path));
+    let warning = markdown::DiagramNotice::first(&blocks, fence).unwrap();
+    for preview in previews() {
+        assert!(
+            preview.problems().contains(&warning.message),
+            "{}",
+            preview.problems()
+        );
+    }
+    assert_eq!(fs::read_to_string(path).unwrap(), fence);
+}
+
+#[test]
 fn sample_documents_render_and_publish() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
     let library = Library::scan(&dir, |_| true).unwrap();

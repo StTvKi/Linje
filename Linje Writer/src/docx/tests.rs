@@ -1157,6 +1157,37 @@ fn docx_uses_document_style_and_fits_wide_diagrams_between_margins() {
 }
 
 #[test]
+fn linked_charts_use_distinct_current_pictures_and_accessible_labels() {
+    // The diagram snapshots are identical, but the tables have diverged.
+    let fence =
+        "~~~mermaid\nxychart\n%% linje:table A B *\nx-axis Place [Old]\nbar Visits [999]\n~~~";
+    let chapter = |place: &str, count: usize| {
+        format!("| Place | Visits |\n| --- | --- |\n| {place} | {count} |\n\n{fence}")
+    };
+    let source = format!("{}\n\n{}", chapter("Tromsø", 20), chapter("Bodø", 500));
+    let doc = Document::from_markdown(&source);
+    let bytes = export(&doc, Some("en")).unwrap();
+    let xml = xml_part(&bytes, "word/document.xml");
+    let descriptions: Vec<_> = xml
+        .split("descr=\"XY chart")
+        .skip(1)
+        .map(|description| description.split_once('"').unwrap().0)
+        .collect();
+    assert_eq!(descriptions.len(), 2);
+    assert!(descriptions[0].contains("Tromsø") && descriptions[1].contains("Bodø"));
+    assert!(xml.contains(r#"r:embed="image1""#) && xml.contains(r#"r:embed="image2""#));
+    assert!(!xml.contains("linje:table") && !xml.contains("Old"));
+    assert_eq!(doc.text, source);
+    let broken = Document::from_markdown(fence);
+    let blocks = markdown::parse_shared(fence, None);
+    let warning = markdown::DiagramNotice::first(&blocks, fence).unwrap();
+    assert_eq!(
+        export(&broken, None).unwrap_err().to_string(),
+        warning.message
+    );
+}
+
+#[test]
 fn docx_rejects_invalid_diagrams_with_the_editor_diagnostic() {
     let source = "# Først\n\n```mermaid\nflowchart TD\nA --> B\n```\n\n```mermaid\ngantt\nBad date :2026-02-31, 1d\n```";
     let doc = Document::from_markdown(source);
