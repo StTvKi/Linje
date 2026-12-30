@@ -258,6 +258,10 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 30 December 2026, the linked chart changes at `99bd012` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,168 tests. All 14 tests left out of that run passed separately in release mode. The DOCX checks covered 29 packages. PDFKit checked 38 headings, 50 links and five formulas in the Corporate sample. Manual screen reader testing remains open.
+
+An isolated build of all four Mac apps passed the packaging and local MCP checks. In Writer, a table that fit on page one moved to page two with its chart. A manual page break kept the table on page one and the linked chart on page two. Two PDFs of a combined line and bar chart with a calculated series matched independent references in text, geometry and rendered pixels. The source files intentionally contained stale arrays. Tests also covered undo and redo for direct and grid edits, fixed Markdown copies, Binder chapters and books, and DOCX alternative text. Screenshot checks used synthetic documents and isolated builds.
+
 On 30 December 2026, `RUST_TEST_THREADS=4 ./test.sh` passed at `7fe08db` on Apple silicon with macOS 27.3. The main run passed 1,147 workspace tests, plus the packaging, documentation, Clippy and DOCX checks. All 14 tests set aside in the main run passed separately in release mode. Font checks covered 47 sample PDFs. PDFKit verified 38 headings, 50 link names and five formulas in the Corporate sample. All four app packages passed signature and MCP checks. Layout passed its PDF and AppKit panel checks.
 
 An isolated Writer build used AppKit to close the first of two windows with a temporary Markdown file. At `1335cc4`, closing the edited file with Auto Save off changed its bytes without a button press. With the fix in `20b1aa5`, Save wrote the edit, Don’t Save preserved the original and Cancel kept both the editor and draft. Other cases covered closing before and after the Auto Save delay, cancelling the first file dialog and cancelling after an external change. The other apps used simulated editor events for close decisions. Manual desktop checks remain open.
@@ -347,6 +351,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 30 December 2026, the source at `99bd012` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. Windows compilation of resources, linking, ZIP execution and native checks for editing, pagination and PDF output of linked charts remain open.
 
 On 30 December 2026, the source at `7fe08db` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. The Windows source ZIP matched every file changed for the save and chart fixes. Check the save, discard and cancel paths with two Writer windows on Windows, including Escape in the file dialog. Native Windows builds, chart rendering, keyboard input and screen reader tests remain open.
 
