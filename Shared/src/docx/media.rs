@@ -51,6 +51,7 @@ pub(super) fn diagram_description(scene: &Scene, language: Language, chart: bool
         Kind::Sequence => ("Sequence diagram", "Sekvensdiagram"),
         Kind::Pie => ("Pie chart", "Sektordiagram"),
         Kind::Gantt => ("Gantt chart", "Gantt-diagram"),
+        Kind::XY => ("XY chart", "XY-diagram"),
     };
     let mut description = if language == Language::Bokmal { nb } else { en }.to_owned();
     for shape in &scene.shapes {

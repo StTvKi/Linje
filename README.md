@@ -12,7 +12,7 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 ## Pick a starting point
 
 - **A finished PDF.** Open it in Writer to read, search, print and check metadata. PDFs open read-only in the same windows or tabs as Markdown files.
-- **A report or article.** In Writer, edit Markdown beside the page preview. Add calculated tables, images, footnotes, formulas or Mermaid diagrams. Use Navigator to find headings, notes, page breaks and local spacing changes. See [Markdown examples](Linje%20Writer/help/markdown.md).
+- **A report or article.** In Writer, edit Markdown beside the page preview. Add calculated tables, images, footnotes, formulas or Mermaid diagrams. Turn a table or selected cells into a [line or bar chart](Linje%20Writer/help/user-guide.md#insert-a-diagram). Use Navigator to find headings, notes, page breaks and local spacing changes. See [Markdown examples](Linje%20Writer/help/markdown.md).
 - **An estimate.** Open [Studio.solve](Linje%20Solve/examples/Studio.solve) in Solve. Change the number of places and check the price per person. Reuse named values in formulas and charts. Compare the editable notebook with the [fixed Markdown results](Linje%20Solve/examples/Studio.md).
 - **A poster or cover.** In Layout, choose **File → Open Example** for a copy of the [tour](Linje%20Layout/examples/Tour.layout). Change one shared colour and see it update in several boxes. Use rows, columns or layers to [arrange a page](Linje%20Layout/SYNTAX.md).
 - **A book or a collection of files.** In Binder, choose **Help → Create Example Folder…** for four chapters. Search, review changes by file and publish separate PDFs or a book. Document control and approvals are optional. Use a temporary batch for a one-time job across folders.

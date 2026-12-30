@@ -17,7 +17,7 @@ pub enum InsertAction {
 }
 
 const PAGE_BREAK: Insertion = Block("<!-- linje:pagebreak -->\n\n", "", "");
-pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
+pub(crate) fn diagrams() -> [(&'static str, Insertion); 6] {
     [
         (
             tr("Flowchart", "Flytskjema"),
@@ -60,6 +60,28 @@ pub(crate) fn diagrams() -> [(&'static str, Insertion); 4] {
                 tr(
                     " :done, draft, 2026-01-05, 3d\nReview :active, review, after draft, 1w\nPublish :crit, milestone, after review, 0d\n```",
                     " :done, draft, 2026-01-05, 3d\nGjennomgang :active, review, after draft, 1w\nPublisering :crit, milestone, after review, 0d\n```",
+                ),
+            ),
+        ),
+        (
+            tr("Line chart", "Linjediagram"),
+            Block(
+                "```mermaid\nxychart\n    title \"",
+                tr("Visits", "Besøk"),
+                tr(
+                    "\"\n    x-axis \"Month\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    line \"Visits\" [25, 39, 32, 52]\n```",
+                    "\"\n    x-axis \"Måned\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    line \"Besøk\" [25, 39, 32, 52]\n```",
+                ),
+            ),
+        ),
+        (
+            tr("Bar chart", "Stolpediagram"),
+            Block(
+                "```mermaid\nxychart\n    title \"",
+                tr("Sales", "Salg"),
+                tr(
+                    "\"\n    x-axis \"Month\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    bar \"Sales\" [35, 58, 42, 65]\n```",
+                    "\"\n    x-axis \"Måned\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    bar \"Salg\" [35, 58, 42, 65]\n```",
                 ),
             ),
         ),
@@ -202,7 +224,11 @@ pub fn insert_panel(
                     }
                     _ => None,
                 };
-                let hint = edit.unwrap_or(hint);
+                let hint = if tool == Icon::Diagram && active == Some(Element::Table) {
+                    tr("Create chart from table…", "Lag diagram fra tabell…")
+                } else {
+                    edit.unwrap_or(hint)
+                };
                 let button = egui::Button::new("").frame(false).min_size(size);
                 let direct = match tool {
                     Icon::Footnote if on_note => Some(InsertAction::EditNote),

@@ -399,7 +399,14 @@ struct Engine<'a> {
     cache: HashMap<Cell, Result<Number>>,
     budget: usize,
 }
-impl Engine<'_> {
+impl<'a> Engine<'a> {
+    fn new(sheet: &'a Sheet) -> Self {
+        Self {
+            sheet,
+            cache: HashMap::new(),
+            budget: 250_000,
+        }
+    }
     fn cell(&mut self, cell: Cell, depth: usize) -> Result<Option<Number>> {
         if depth > 48 {
             return Err(LIMIT);
@@ -557,12 +564,47 @@ impl Engine<'_> {
         Ok(n)
     }
 }
+/// Resolve selected cells in the original sheet so references outside the
+/// selection still work. Preserve all twelve places before presentation.
+pub struct ChartCells<'a>(Engine<'a>);
+
+impl<'a> ChartCells<'a> {
+    pub fn new(sheet: &'a Sheet) -> Self {
+        Self(Engine::new(sheet))
+    }
+    pub fn value(&mut self, cell: Cell) -> Result<(String, &'static str)> {
+        let n = self.0.cell(cell, 0)?.ok_or(EMPTY)?;
+        let (raw, unit) = match n.unit {
+            Unit::Percent => (n.raw.checked_mul(100).ok_or(NUMBER)?, "%"),
+            Unit::Money(symbol) => (n.raw, symbol),
+            Unit::Plain => (n.raw, ""),
+        };
+        let sign = if raw < 0 { "-" } else { "" };
+        let n = raw.unsigned_abs();
+        let scale = SCALE as u128;
+        let value = format!("{sign}{}.{:012}", n / scale, n % scale);
+        Ok((
+            value.trim_end_matches('0').trim_end_matches('.').to_owned(),
+            unit,
+        ))
+    }
+}
+
+#[test]
+fn chart_cells_keep_precision_units_and_outside_references() {
+    let sheet =
+        Sheet::parse("A|B|C|D\n---|---|---|---\n1,25 kr|=A1/3|25%|=C1*2\n0||=A2|=A1/A2").unwrap();
+    let mut cells = ChartCells::new(&sheet);
+    assert_eq!(cells.value((1, 1)), Ok(("0.416666666667".into(), "kr")));
+    assert_eq!(cells.value((1, 2)), Ok(("25".into(), "%")));
+    assert_eq!(cells.value((1, 3)), Ok(("0.5".into(), "")));
+    assert_eq!(cells.value((2, 1)), Err(EMPTY));
+    assert_eq!(cells.value((2, 2)), Ok(("0".into(), "")));
+    assert_eq!(cells.value((2, 3)), Err("#DIV/0!"));
+}
+
 pub fn calculate(sheet: &Sheet) -> Results {
-    let mut engine = Engine {
-        sheet,
-        cache: HashMap::new(),
-        budget: 250_000,
-    };
+    let mut engine = Engine::new(sheet);
     let mut results = Results::new();
     for (r, row) in sheet.rows.iter().enumerate().skip(1) {
         for (c, cell) in row.iter().enumerate() {

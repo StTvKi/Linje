@@ -892,7 +892,7 @@ fn only_the_left_toolbar_offers_to_edit_the_current_table() {
         data: None,
     });
     accessible_frame(&mut editor, &ctx, vec![click]);
-    let Some(element_editor::Editor::Table(table)) = editor.tool_editor else {
+    let Some(element_editor::Editor::Table(table, None)) = editor.tool_editor else {
         panic!("expected the table editor");
     };
     assert_eq!(table.range, Some(0..source.len()));
@@ -2793,6 +2793,51 @@ fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
         );
     }
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, inserted);
+}
+
+#[test]
+fn create_chart_from_table_keeps_the_editor_draft_and_document_undo_separate() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Måned | Besøk\n--- | ---\nJan | 3\nFeb | 4";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 3..3, true);
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
+    click(&mut editor, "Create chart from table");
+    click(&mut editor, "Line chart");
+    click(&mut editor, "Insert Diagram");
+    assert!(editor.tab.document.text.starts_with(source));
+    assert!(editor.tab.document.text.contains("line \"Besøk\" [3, 4]"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+
+    editor.layout_document();
+    editor.select_in_document(&ctx, 3..3, true);
+    click(&mut editor, "Edit Table");
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Paste("Måned\tSalg\nMar\t6\nApr\t8".into())],
+    );
+    click(&mut editor, "Create chart from table");
+    click(&mut editor, "Cancel");
+    assert!(matches!(
+        editor.tool_editor,
+        Some(element_editor::Editor::Table(_, None))
+    ));
+    assert_eq!(editor.tab.document.text, source);
+    click(&mut editor, "Create chart from table");
+    click(&mut editor, "Insert Diagram");
+    let inserted = editor.tab.document.text.clone();
+    assert!(inserted.contains("bar \"Salg\" [6, 8]"), "{inserted}");
+    assert!(!inserted.contains("Besøk"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
     assert_eq!(editor.tab.document.text, inserted);
 }
 

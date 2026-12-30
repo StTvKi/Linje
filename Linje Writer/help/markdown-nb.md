@@ -127,6 +127,23 @@ L->>W: Åpne et dokument
 
 Linje Writer støtter også pie og gantt. Velg **Diagrammer → Sektordiagram** og skriv kategorier og verdier. Under **Visuell** oppdateres forhåndsvisningen mens du skriver. **Kilde** viser Mermaid uten kodegjerder. Datoformatet i en Gantt-kilde bestemmes av dateFormat.
 
+### Linje- og stolpediagrammer
+
+Bruk `xychart` eller `xychart-beta`. Legg til `horizontal` etter diagramtypen for liggende stolper. Bruk opptil seks serier med 1–64 tall i hver serie. Hver serie må ha ett tall per kategori. Skriv desimaltall med punktum i Mermaid. Serienavn er valgfrie og vises i tegnforklaringen.
+
+````text
+```mermaid
+xychart
+    title "Månedlig salg"
+    x-axis "Måned" ["Jan", "Feb", "Mar"]
+    y-axis "Antall" 0 --> 60
+    bar "Salg" [35, 58, 42]
+    line "Mål" [40, 45, 50]
+```
+````
+
+Utelat grensene for Y-aksen for automatisk skalering. Et tallintervall som `x-axis 0 --> 12` fordeler punktene jevnt. Rediger slike intervaller under **Kilde**. Velg **Lag diagram fra tabell…** for å kopiere gjeldende tabellverdier til et diagram.
+
 ## Tittelsider og innhold
 
 Gi hver tittelside og liste en egen linje. Klikk på linjen og deretter på blyanten på **Tittelside** eller **Innhold**. Bruk sideskift rundt listen for å gi den egen side. Gjenta samme tittelnummer for å bruke siden flere steder. Vanlig Markdown tar med to overskriftsnivåer som standard. Bruk `<!-- linje:contents 6 -->` for alle seks.

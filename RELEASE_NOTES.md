@@ -19,7 +19,8 @@ Each app remembers its own theme. Switching themes keeps the tools in place and 
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.
 - Resize the side panels and the split between source and preview. Use Navigator to find headings, explicit page breaks, notes and paragraphs with local letter spacing.
 - Formulas use the bundled Latin Modern Math font in all seven styles. Check line and page breaks in existing documents with equations.
-- Edit formulas visually, build four kinds of Mermaid diagrams and preview images with captions and alternative text. Rename notes or change their placement from the Notes tool.
+- Create Mermaid line and bar charts in the diagram editor or copy values from a table. Combine series, change the axis range and preview the chart before inserting it. Binder includes the same charts in PDFs. Word export embeds them as images.
+- Edit formulas visually and preview images with captions and alternative text. Rename notes or change their placement from the Notes tool.
 - Choose when chapters start a new page. Adjust page fill, automatic fine-tuning and letter spacing separately. Review changes to line and page breaks before exporting. Editorial balances columns and gives crowded headings and tables more room.
 - Share a Markdown copy with fixed table results. Keep the editable original for calculations, page settings and Binder fields. Word export produces an editable, single-column DOCX and Word repaginates it.
 

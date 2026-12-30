@@ -267,7 +267,7 @@ Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Ma
 
 ### Sett inn et diagram
 
-Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappene med ikoner. Hver diagramtype har sitt eget utkast mens vinduet er åpent. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
+Velg **Diagrammer** til venstre. Under **Visuell** velger du mellom seks knapper med ikoner. Linje- og stolpediagrammer deler et rutenett, slik at du kan bytte diagramtype og beholde verdiene. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
 
 - **Flytskjema**. Velg **+ Trinn** for å sette inn et trinn mellom Start og Ferdig. Velg **Beslutning** i listen over former for et spørsmål, **Start / slutt** for et endepunkt eller **Sirkel** for et koblingspunkt. **Avrundet** gir et rektangel med avrundede hjørner.
   - Under **Retning** velger du **Rettvinklet**, **Avrundet** eller **Buet** for hele flytskjemaet. Nye flytskjemaer får avrundede hjørner på koblingene. Rette koblinger forblir rette. I menyen på hver kobling kan du velge vanlig, stiplet eller tykk pil, eller en linje uten pilspiss.
@@ -276,6 +276,17 @@ Velg **Diagrammer** til venstre. Under **Visuell** kan du prøve de fire knappen
 - **Sekvensdiagram**. Skriv inn et navn og velg **Aktør** for en strekmann med navnet under eller **Deltaker** for en boks med navnet inni. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
 - **Sektordiagram**. Bytt ut kategoriene og verdiene i eksempelet. Legg til en kategori med **+ Sektor**. Skriv positive tall. Writer regner ut prosentandelene. Velg **Vis verdier** for å vise tallene i tegnforklaringen.
 - **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av. Velg **+ Seksjon** på den første oppgaven i hver seksjon og skriv inn et navn. Bruk **×** ved seksjonsnavnet for å fjerne bare overskriften.
+- **Linjediagram** og **Stolpediagram**. Skriv kategoriene i kolonne A og én dataserie i hver av de andre kolonnene. Overskriftsraden (H) inneholder tittelen på X-aksen og navnene på seriene. Lim inn tabulatordelte overskrifter og rader i øverste venstre celle for å erstatte eksempelet. Velg **Linje**, **Stolpe** eller **Utelat** for hver serie. Du kan for eksempel vise salg som stolper og salgsmål som en linje. Velg **Liggende** for vannrett visning. Under **Y-aksegrenser** kan du angi et minimum og et maksimum som omfatter alle verdiene.
+
+I en `mermaid`-blokk skriver du `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Salg" [35, 58, 42]` og `line "Mål" [40, 45, 50]` på hver sin linje. Bruk desimalpunktum i kilden. Writer leser også `xychart-beta`.
+
+#### Lag diagram fra en tabell
+
+Sett markøren i en tabell og velg **Diagrammer**. Vil du bruke en del av tabellen, åpner du **Tabell**, merker et område og velger **Lag diagram fra tabell…**. Når bare én celle er aktiv, bruker Writer hele tabellen. Merker du bare tallkolonner til høyre for A, henter Writer kategoriene fra A. En tabell med én tallkolonne får radnumre som kategorier.
+
+Kontroller forhåndsvisningen. Bruk opptil 64 datarader og seks serier med samme enhet. Fyll ut tomme celler eller utelat serien. Writer beregner formler i originaltabellen, også når de viser til celler utenfor utvalget. Diagrammet lagrer resultatene slik de er nå. Senere endringer i tabellen oppdaterer ikke diagrammet.
+
+**Sett inn diagram** beholder tabellen og legger en egen Mermaid-blokk under den. Startet du i tabellvinduet, blir også tabellendringene tatt med. **Avbryt** tar deg tilbake til tabellvinduet. Du kan bare velge **Erstatt tabell** når du bruker hele tabellen. Har den formler, må du bekrefte at de går tapt. Du kan angre hele endringen i ett steg.
 
 Når du tømmer et obligatorisk felt i **Visuell**, blir den siste gyldige versjonen av diagrammet stående. Hold pekeren over det markerte feltet eller les meldingen ved knappene. Rett feltet før du setter inn eller oppdaterer diagrammet.
 
@@ -362,7 +373,7 @@ Filen bruker én spalte også med Editorial. Informasjonsfelt får rette hjørne
 - Apple Pages kan utelate fotnoter med henvisning i en tabellcelle. Hvis mottakeren bruker Pages, kan du sette henvisningen i en setning under tabellen eller sende en PDF. Linje Writer beholder henvisningen i cellen ved Word-eksport.
 - Formler som Linje Writer støtter, blir redigerbare Word-formler. Du kan skrive `$x^2$` i en setning eller `$$\frac{1}{2}$$` på en egen linje. Formler i løpende tekst blir også med i tabeller og noter. Sjekk forhåndsvisningen før eksport. Ukjente uttrykk i løpende tekst blir stående som tekst. Hvis Linje Writer ikke kan lese en frittstående formel, viser feilmeldingen starten av formelen. Rett den eller sett eksemplet i en kodeblokk for å vise kildekoden.
 - Hvis mottakeren bruker Apple Pages, bør overskriften gi mening også uten formelen. Pages kan utelate formelen når innholdsfortegnelsen oppdateres. Vent til sidetallene vises før du skriver ut eller eksporterer.
-- Linje Writer bygger inn flytskjemaer, sekvensdiagrammer, sektordiagrammer og Gantt-diagrammer fra Mermaid som PNG-bilder. Du kan flytte og skalere dem i Word. Vil du endre tekst eller forbindelser, redigerer du diagrammet i Linje Writer og eksporterer på nytt. Alternativteksten inneholder diagramtypen og synlige etiketter. Forklar viktige sammenhenger i teksten rundt diagrammet.
+- Linje Writer bygger inn flytskjemaer, sekvensdiagrammer, sektordiagrammer, Gantt-diagrammer, linjediagrammer og stolpediagrammer fra Mermaid som PNG-bilder. Du kan flytte og skalere dem i Word. Vil du endre tekst eller forbindelser, redigerer du diagrammet i Linje Writer og eksporterer på nytt. Alternativteksten inneholder diagramtypen og synlige etiketter. Forklar viktige sammenhenger i teksten rundt diagrammet.
 - Eksporten stopper hvis et diagram inneholder feil eller bruker en diagramtype som Linje Writer ikke støtter. Se på linjen som feilmeldingen viser til. Bruk en kodeblokk med språknavnet `text` hvis du vil vise kildekoden som et eksempel.
 - Utilgjengelige bilder, lenker til lokale filer, ukjente overskriftsmål og regnefeil i tabeller stopper også eksporten. Bruk PDF når sideoppsettet skal ligge fast.
 

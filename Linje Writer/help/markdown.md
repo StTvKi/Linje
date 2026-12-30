@@ -236,6 +236,23 @@ pie showData title Time spent
 ```
 ````
 
+### Line and bar charts
+
+Use `xychart` or `xychart-beta`. Add `horizontal` after the diagram type for horizontal bars. Use up to six series of 1–64 numbers each. Every series must match the category count. Use decimal points in Mermaid. Series names are optional and appear in the legend.
+
+````text
+```mermaid
+xychart
+    title "Monthly sales"
+    x-axis "Month" ["Jan", "Feb", "Mar"]
+    y-axis "Units" 0 --> 60
+    bar "Sales" [35, 58, 42]
+    line "Target" [40, 45, 50]
+```
+````
+
+Omit the Y-axis limits for automatic scaling. A numeric X range such as `x-axis 0 --> 12` places the points at equal intervals. Edit numeric X ranges in **Source**. Use **Create chart from table…** to copy the current table values into a chart.
+
 ### Gantt charts
 
 - Set `dateFormat` to `YYYY-MM-DD` (the default), `DD-MM-YYYY` or `DD.MM.YYYY`. Use that format for all task dates.

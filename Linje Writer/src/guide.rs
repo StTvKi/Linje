@@ -150,6 +150,7 @@ mod tests {
             "# Title",
             "```text\nCode goes here",
             "```mermaid\nflowchart TD",
+            "```mermaid\nxychart",
             "\\frac{1}{2}",
             "<!-- linje:pagebreak -->",
         ] {

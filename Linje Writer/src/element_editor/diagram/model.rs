@@ -10,6 +10,7 @@ pub enum Model {
     Sequence(Graph),
     Pie(Pie),
     Gantt(Plan),
+    XY(super::data::Data),
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -573,6 +574,7 @@ impl Model {
                 }
                 Some(Self::Pie(pie))
             }
+            "xychart" | "xychart-beta" => super::data::Data::read(body).map(Self::XY),
             "gantt" => {
                 let mut plan = Plan::default();
                 let mut section = String::new();
@@ -610,11 +612,18 @@ impl Model {
             Self::Sequence(g) => g.write(false),
             Self::Pie(p) => p.write(),
             Self::Gantt(g) => g.write(),
+            Self::XY(data) => data.write(),
         }
     }
 
     pub fn error(&self, source: &str) -> Option<String> {
         let bad = match self {
+            Self::XY(data) => {
+                if let Some(error) = data.warning() {
+                    return Some(error);
+                }
+                None
+            }
             Self::Flow(g) => g
                 .nodes
                 .iter()

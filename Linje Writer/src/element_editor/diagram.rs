@@ -5,6 +5,7 @@ use crate::{history::History, toolbar};
 use eframe::egui::{self, Id, Key, Modifiers, RichText, Ui, vec2};
 use model::Model;
 
+mod data;
 mod forms;
 mod model;
 
@@ -86,7 +87,7 @@ impl Sheet {
                         .auto_shrink([false, false])
                         .max_height((h - 22. - header).max(30.))
                         .show(ui, |ui| {
-                            self.forms.show(ui, model);
+                            self.forms.show(ui, model, h);
                         });
                 });
             if old != self.model {
@@ -136,10 +137,63 @@ impl Sheet {
     }
 }
 
+struct Output {
+    back: bool,
+    partial: bool,
+    formulas: bool,
+    replace: bool,
+    confirm: bool,
+    changed: bool,
+}
+
+pub(super) fn from_table(
+    table: &crate::table_editor::TableEditor,
+    back: bool,
+) -> Result<Draft, &'static str> {
+    let (sheet, (a, b)) = table.selection();
+    if sheet.rows[0].iter().all(|v| v.trim().is_empty()) {
+        return Err(tr(
+            "Enter at least one column heading.",
+            "Skriv inn minst én kolonneoverskrift.",
+        ));
+    }
+    let data = data::Data::table(table)?;
+    let body = data.write();
+    let mut draft = Draft::new(
+        crate::markdown::Element::Diagram,
+        &format!("```mermaid\n{body}\n```"),
+        None,
+        None,
+    )?;
+    let mut tools = draft.diagram.take().unwrap();
+    tools.index = 5;
+    tools.output = Some(Output {
+        back,
+        partial: a != b
+            && !(a.0 <= 1 && a.1 == 0 && b == (sheet.rows.len() - 1, sheet.align.len() - 1)),
+        formulas: sheet
+            .rows
+            .iter()
+            .skip(1)
+            .flatten()
+            .any(|s| s.trim_start().starts_with('=')),
+        replace: false,
+        confirm: false,
+        changed: table.changed(),
+    });
+    tools.sheet.model = Some(Model::XY(data));
+    tools.sheet.history = History::new(&body, tools.sheet.model.clone());
+    tools.sheet.visual = true;
+    tools.sheet.validate(&mut draft);
+    draft.diagram = Some(tools);
+    Ok(draft)
+}
+
 pub(super) struct Tools {
+    output: Option<Output>,
     index: usize,
     sheet: Sheet,
-    saved: [Option<(Sheet, String)>; 4],
+    saved: [Option<(Sheet, String)>; 5],
 }
 
 impl Tools {
@@ -149,11 +203,19 @@ impl Tools {
             index,
             sheet: Sheet::new(body),
             saved: Default::default(),
+            output: None,
         }
     }
 
+    pub(super) fn return_to_table(&self) -> bool {
+        self.output.as_ref().is_some_and(|o| o.back)
+    }
+    pub(super) fn replace_table(&self) -> Option<bool> {
+        let o = self.output.as_ref()?;
+        (!o.replace || !o.partial && (!o.formulas || o.confirm)).then_some(o.replace)
+    }
     fn switch(&mut self, draft: &mut Draft, next: usize) {
-        let (sheet, source) = self.saved[next].take().unwrap_or_else(|| {
+        let (sheet, source) = self.saved[next.min(4)].take().unwrap_or_else(|| {
             let Insertion::Block(start, value, end) = toolbar::diagrams()[next].1 else {
                 unreachable!()
             };
@@ -171,7 +233,9 @@ impl Tools {
             }
             (Sheet::new(&body), body)
         });
-        self.saved[self.index] = Some((
+        // Both XY starters share the same dataset and undo history.
+        let slot = self.index.min(4);
+        self.saved[slot] = Some((
             std::mem::replace(&mut self.sheet, sheet),
             std::mem::replace(&mut draft.body, source),
         ));
@@ -207,7 +271,28 @@ impl Tools {
                     "This diagram uses source editing.",
                     "Dette diagrammet redigeres i Kilde.",
                 ));
-                ui.selectable_value(&mut sheet.visual, false, tr("Source", "Kilde"));
+                ui.add_enabled_ui(
+                    sheet.error.is_none() || !matches!(sheet.model, Some(Model::XY(_))),
+                    |ui| {
+                        ui.selectable_value(&mut sheet.visual, false, tr("Source", "Kilde"));
+                    },
+                );
+                if let Some(out) = &mut self.output {
+                    ui.separator();
+                    ui.add_enabled_ui(!out.partial, |ui| {
+                        if ui
+                            .checkbox(&mut out.replace, tr("Replace table", "Erstatt tabell"))
+                            .changed()
+                        {
+                            out.confirm = false;
+                        }
+                    })
+                    .response
+                    .on_disabled_hover_text(tr(
+                        "Select the whole table to replace it.",
+                        "Velg hele tabellen for å erstatte den.",
+                    ));
+                }
                 if old != sheet.visual {
                     sheet.history.boundary();
                     if !sheet.visual {
@@ -216,13 +301,48 @@ impl Tools {
                 }
             });
             ui.add_space(3.);
-            let locked = draft.range.is_some();
-            let selected = if locked {
-                kind(&draft.body)
-            } else {
-                Some(self.index)
+            if let Some(out) = &mut self.output {
+                if out.replace && out.formulas {
+                    ui.checkbox(
+                        &mut out.confirm,
+                        tr(
+                            "I understand that the table formulas will be lost.",
+                            "Jeg forstår at formlene i tabellen går tapt.",
+                        ),
+                    );
+                } else {
+                    ui.weak(if out.replace {
+                        tr(
+                            "Only the chart and its fixed values will remain.",
+                            "Bare diagrammet med faste verdier blir beholdt.",
+                        )
+                    } else if out.changed {
+                        tr(
+                            "Apply the table edits and add a separate chart below.",
+                            "Bruk tabellendringene og sett inn et eget diagram under.",
+                        )
+                    } else {
+                        tr(
+                            "A separate chart with fixed values will go below the table.",
+                            "Et eget diagram med faste verdier settes inn under tabellen.",
+                        )
+                    });
+                }
+            }
+            let locked = draft.range.is_some() || self.output.is_some();
+            let xy = self.sheet.visual && matches!(self.sheet.model, Some(Model::XY(_)));
+            let selected = match &self.sheet.model {
+                Some(Model::XY(data)) => data.uniform_type().map(|bars| if bars { 5 } else { 4 }),
+                _ if locked => kind(&draft.body),
+                _ => Some(self.index),
             };
-            let columns = if ui.available_width() < 445. { 2 } else { 4 };
+            let columns = if ui.available_width() < 355. {
+                2
+            } else if ui.available_width() < 720. {
+                3
+            } else {
+                6
+            };
             for (row, tiles) in toolbar::diagrams().chunks(columns).enumerate() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 5.;
@@ -230,8 +350,28 @@ impl Tools {
                     for (i, &(label, _)) in tiles.iter().enumerate() {
                         let i = row * columns + i;
                         let active = selected == Some(i);
-                        if tile(ui, i, label, w, active, locked) && !locked && i != self.index {
-                            self.switch(draft, i);
+                        let convert = xy && i >= 4;
+                        let same_slot = i.min(4) == self.index.min(4);
+                        if tile(ui, i, label, w, active, (locked || same_slot) && !convert)
+                            && !active
+                        {
+                            if !convert {
+                                self.switch(draft, i);
+                            }
+                            // Restore a mixed chart as-is when returning from another starter.
+                            if i >= 4
+                                && self.sheet.visual
+                                && let Some(Model::XY(data)) = &mut self.sheet.model
+                                && (convert || data.uniform_type().is_some())
+                                && data.uniform_type() != Some(i == 5)
+                            {
+                                data.set_bars(i == 5);
+                                draft.body = data.write();
+                                self.sheet.validate(draft);
+                                self.sheet
+                                    .history
+                                    .command(&draft.body, self.sheet.model.clone());
+                            }
                             ui.ctx().request_repaint();
                         }
                     }
@@ -285,6 +425,11 @@ impl Tools {
                     "Select a step or connection to insert after it.",
                     "Velg et trinn eller en kobling for å sette inn etter valget.",
                 )
+            } else if self.output.is_some() {
+                tr(
+                    "Edits here affect only the chart.",
+                    "Endringer her gjelder bare diagrammet.",
+                )
             } else if locked {
                 tr(
                     "Changes apply when you update the diagram.",
@@ -296,7 +441,17 @@ impl Tools {
                     "Bare det valgte diagrammet settes inn.",
                 )
             };
-            done = draft.actions(ui, hint);
+            done = if let Some(output) = &self.output {
+                let valid = matches!(draft.preview, Some(Ok(_))) && self.replace_table().is_some();
+                let label = if output.replace {
+                    tr("Replace Table", "Erstatt tabell")
+                } else {
+                    tr("Insert Diagram", "Sett inn diagram")
+                };
+                dialog::editor_actions(ui, label, valid, hint)
+            } else {
+                draft.actions(ui, hint)
+            };
         });
         done
     }
@@ -309,6 +464,13 @@ fn kind(body: &str) -> Option<usize> {
         Kind::Sequence => 1,
         Kind::Pie => 2,
         Kind::Gantt => 3,
+        Kind::XY => {
+            if crate::mermaid::xy::Chart::read(body).is_some_and(|chart| !chart.series[0].bars) {
+                4
+            } else {
+                5
+            }
+        }
     })
 }
 
@@ -371,6 +533,19 @@ fn tile(ui: &mut Ui, index: usize, name: &str, width: f32, selected: bool, locke
             line(0., -11., 0., 0.);
             line(0., 0., 10., -4.);
             line(0., 0., -8., 8.);
+        }
+        4 => {
+            line(-13., 9., -5., -5.);
+            line(-5., -5., 4., 2.);
+            line(4., 2., 13., -10.);
+            for (x, y) in [(-13., 9.), (-5., -5.), (4., 2.), (13., -10.)] {
+                p.circle_filled(at(x, y), 2., ink);
+            }
+        }
+        5 => {
+            for (x, h) in [(-12., 10.), (-3., 21.), (6., 15.)] {
+                bar(x, 10. - h, 6., h);
+            }
         }
         _ => {
             line(-14., -11., -14., 11.);

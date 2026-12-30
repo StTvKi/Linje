@@ -261,6 +261,7 @@ fn rows<T>(
 
 #[derive(Default)]
 pub struct Forms {
+    grid: Option<crate::table_editor::CellGrid>,
     active: Option<Active>,
     focus: Option<(&'static str, usize)>,
 }
@@ -305,13 +306,14 @@ impl Forms {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, model: &mut Model) {
+    pub fn show(&mut self, ui: &mut Ui, model: &mut Model, height: f32) {
         ui.spacing_mut().item_spacing = vec2(5., 6.);
         match model {
             Model::Flow(g) => self.graph(ui, g, true),
             Model::Sequence(g) => self.graph(ui, g, false),
             Model::Pie(p) => self.pie(ui, p),
             Model::Gantt(p) => self.gantt(ui, p),
+            Model::XY(data) => data.show(ui, &mut self.grid, height),
         }
     }
 

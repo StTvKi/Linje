@@ -29,7 +29,7 @@ pub enum Editor {
     Image(Box<image::Draft>),
     Note(Box<note::Draft>),
     Structure(Box<structure::Draft>),
-    Table(Box<TableEditor>),
+    Table(Box<TableEditor>, Option<Box<Draft>>),
     Graphic(Draft),
     Simple(Box<simple::Draft>),
 }
@@ -79,9 +79,17 @@ impl Editor {
             return image::Draft::new(document, caret, range).map(|d| Self::Image(Box::new(d)));
         }
         if kind == Element::Table {
-            return Ok(Self::Table(Box::new(TableEditor::new(markdown::table_at(
-                source, blocks, caret,
-            )?))));
+            return Ok(Self::Table(
+                Box::new(TableEditor::new(markdown::table_at(source, blocks, caret)?)),
+                None,
+            ));
+        }
+        if kind == Element::Diagram && target.is_some_and(|t| t.kind == Element::Table) {
+            let table = markdown::table_at(source, blocks, caret)?
+                .ok_or_else(|| tr("Select the table again.", "Velg tabellen på nytt."))?;
+            let table = Box::new(TableEditor::new(Some(table)));
+            let draft = diagram::from_table(&table, false)?;
+            return Ok(Self::Table(table, Some(Box::new(draft))));
         }
         let equation = matches!(kind, Element::InlineMath | Element::DisplayMath);
         if let Some(target) = target.filter(|t| {
@@ -129,7 +137,30 @@ impl Editor {
             Self::Image(d) => d.show(ctx, settings),
             Self::Note(d) => d.show(ctx),
             Self::Structure(d) => d.show(ctx, settings),
-            Self::Table(t) => t.show(ctx),
+            Self::Table(t, chart) => {
+                if let Some(draft) = chart {
+                    let result = draft.show(ctx, settings);
+                    if result == Some(false) && draft.diagram.as_ref()?.return_to_table() {
+                        *chart = None;
+                        ctx.memory_mut(|m| m.stop_text_input());
+                        ctx.request_repaint();
+                        return None;
+                    }
+                    return result;
+                }
+                let result = t.show(ctx);
+                if std::mem::take(&mut t.chart_requested) && result.is_none() {
+                    match diagram::from_table(t, true) {
+                        Ok(draft) => {
+                            *chart = Some(Box::new(draft));
+                            ctx.memory_mut(|m| m.stop_text_input());
+                        }
+                        Err(message) => t.report(message),
+                    }
+                    ctx.request_repaint();
+                }
+                result
+            }
             Self::Graphic(d) => d.show(ctx, settings),
         }
     }
@@ -139,7 +170,31 @@ impl Editor {
             Self::Image(d) => return d.finish(text),
             Self::Note(d) => return d.finish(text),
             Self::Structure(d) => return d.finish(text),
-            Self::Table(t) => {
+            Self::Table(t, Some(draft)) => {
+                if !t.matches(text) {
+                    return None;
+                }
+                let replace = draft.diagram.as_ref()?.replace_table()?;
+                let mut source = draft.markdown();
+                let range = t.range.clone();
+                if !replace {
+                    let table = if !t.changed() {
+                        text.get(range.clone()?)?.to_owned()
+                    } else {
+                        t.markdown()
+                    };
+                    let nl = if table.contains("\r\n") { "\r\n" } else { "\n" };
+                    source = format!("{table}{nl}{nl}{source}");
+                }
+                Change {
+                    title: None,
+                    notes: None,
+                    range,
+                    source,
+                    block: true,
+                }
+            }
+            Self::Table(t, None) => {
                 if !t.changed() {
                     return None;
                 }
@@ -180,10 +235,24 @@ pub struct Draft {
     preview: Option<Result<egui::TextureHandle, String>>,
 }
 
-fn continuation(scene: &crate::mermaid::Scene) -> (&'static str, String, &'static str) {
-    use crate::mermaid::Kind;
+fn continuation(body: &str) -> Option<(&'static str, String, &'static str)> {
+    use crate::mermaid::{self, Kind, xy};
+    let scene = mermaid::cached(body).ok()?;
     let ids = &scene.identifiers;
-    match scene.kind {
+    Some(match scene.kind {
+        Kind::XY => {
+            let chart = xy::Chart::read(body)?;
+            if chart.series.len() >= xy::MAX_SERIES {
+                return None;
+            }
+            let title = tr("Series", "Serie");
+            let values = chart.series.first()?.values.join(", ");
+            (
+                tr("Add line", "Legg til linje"),
+                format!("\n    line \"{title}\" [{values}]"),
+                title,
+            )
+        }
         Kind::Pie => (
             tr("Add slice", "Legg til sektor"),
             tr("\n\"Category\": 1", "\n\"Kategori\": 1").into(),
@@ -217,7 +286,7 @@ fn continuation(scene: &crate::mermaid::Scene) -> (&'static str, String, &'stati
                 tr("Step", "Trinn"),
             )
         }
-    }
+    })
 }
 
 impl Draft {
@@ -303,10 +372,9 @@ impl Draft {
         paper::editor_preview(settings, self.kind, &source)
     }
     fn diagram_tools(&mut self, ui: &mut Ui, id: Id) {
-        let Ok(scene) = crate::mermaid::cached(&self.body) else {
+        let Some((name, sample, placeholder)) = continuation(&self.body) else {
             return;
         };
-        let (name, sample, placeholder) = continuation(&scene);
         if ui.button(name).on_hover_text(sample.trim()).clicked() {
             writing::edit_with_undo(ui.ctx(), id, &mut self.body, |body, _| {
                 let i = sample.rfind(placeholder).unwrap();
@@ -558,10 +626,13 @@ mod tests {
                 "Person->>Service: Message",
             ),
             ("gantt\nJob :2026-12-01, 3d", "Task :1d"),
+            (
+                "xychart\ny-axis 10 --> 30\nbar [12, 18]",
+                "line \"Series\" [12, 18]",
+            ),
             ("pie title Example\n\"One\": 3", "\"Category\": 1"),
         ] {
-            let scene = crate::mermaid::cached(source).unwrap();
-            let (_, part, _) = continuation(&scene);
+            let (_, part, _) = continuation(source).unwrap();
             assert_eq!(part.trim(), expected);
             assert!(crate::mermaid::cached(&format!("{source}{part}")).is_ok());
         }

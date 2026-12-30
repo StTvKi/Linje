@@ -21,6 +21,8 @@ fn supported_sources_reopen_without_rewriting_the_markdown() {
         "pie showData\ntitle Time\n\"Tekst\": 2.5\n\"Foto\": 4",
         "gantt\ntitle Paper\ndateFormat DD.MM.YYYY\naxisFormat %d.%m\nsection A\nPrint :done, a, 01.02.2026, 3d\nSend :active, b, after a, 1w\nsection B\nCheck :crit, milestone, after a b, 0d",
         "gantt\nTask :2026-02-27, 2026-03-01\nNext :2w",
+        "xychart-beta horizontal\ntitle \"Vår\"\nx-axis [\"Ås, NO\", \"Møre\"]\ny-axis \"kg\" -5 --> 10\nbar \"A\" [-2, 3]\nline \"B\" [7, 3.5]",
+        "xychart\nline [0, 1, 2]",
     ] {
         let model = Model::read(source).unwrap_or_else(|| panic!("{source}"));
         let body = model.write();
@@ -38,15 +40,25 @@ fn supported_sources_reopen_without_rewriting_the_markdown() {
 }
 
 #[test]
-fn all_four_starters_edit_and_export_with_the_document_renderer() {
+fn all_starters_edit_and_export_with_the_document_renderer() {
     let mut md = String::new();
-    for (i, button) in ["+ Step", "+ Message", "+ Slice", "+ Task"]
-        .into_iter()
-        .enumerate()
+    for (i, button) in [
+        "+ Step",
+        "+ Message",
+        "+ Slice",
+        "+ Task",
+        "Visits",
+        "Sales",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let mut w = window(i, i % 2 == 1, 1200., 1120.);
         assert!(w.draft.diagram.as_ref().unwrap().sheet.visual);
         w.click(button);
+        if i >= 4 {
+            w.key(Key::A, Modifiers::COMMAND);
+        }
         w.frame(vec![]);
         w.type_in("Åpen");
         if i == 0 {
@@ -68,7 +80,7 @@ fn all_four_starters_edit_and_export_with_the_document_renderer() {
     }
     let doc = Document::from_markdown(&md);
     let blocks = markdown::parse(&doc.text, None);
-    assert_eq!(markdown::editor_targets(&doc.text, &blocks).len(), 4);
+    assert_eq!(markdown::editor_targets(&doc.text, &blocks).len(), 6);
     let paper = Paper::compose(&doc, &blocks, "Today", None, None);
     assert!(paper.pdf().unwrap().starts_with(b"%PDF-"));
     let word = crate::docx::export(&doc, None, &Default::default()).unwrap();
@@ -76,8 +88,10 @@ fn all_four_starters_edit_and_export_with_the_document_renderer() {
         String::from_utf8_lossy(&word.bytes)
             .matches("<w:drawing>")
             .count()
-            >= 4
+            >= 6
     );
+    let xml = String::from_utf8_lossy(&word.bytes);
+    assert_eq!(xml.matches("descr=\"XY chart").count(), 2);
 }
 
 #[test]
@@ -545,5 +559,187 @@ fn optional_text_stays_optional_and_gantt_dates_use_the_document_pattern() {
         w.key(Key::A, Modifiers::COMMAND);
         w.type_in(valid);
         assert_eq!(w.click("Update Diagram"), Some(true));
+    }
+}
+
+#[test]
+fn chart_grid_pastes_replaces_and_undoes_one_operation_at_a_time() {
+    for dark in [false, true] {
+        let mut w = window(5, dark, 1200., 910.);
+        let initial = w.draft.body.clone();
+        w.frame(vec![egui::Event::Paste(
+            "Month\tVisits\tBudget\nJan\t12,5\t17\nFeb\t-6\t21".into(),
+        )]);
+        let pasted = w.draft.body.clone();
+        assert!(pasted.contains("bar \"Visits\" [12.5, -6]"), "{pasted}");
+        assert!(pasted.contains("bar \"Budget\" [17, 21]"));
+        assert!(!pasted.contains("Mar"));
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, initial);
+        w.key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT);
+        assert_eq!(w.draft.body, pasted);
+        w.click("Horizontal");
+        w.click("Line chart");
+        let lines = w.draft.body.clone();
+        assert!(lines.starts_with("xychart horizontal"));
+        assert_eq!(lines.matches("line \"").count(), 2);
+        w.click("Pie chart");
+        w.click("Bar chart");
+        assert!(w.draft.body.contains("bar \"Budget\" [17, 21]"));
+        w.click("Line chart");
+        assert_eq!(w.draft.body, lines);
+        let preview = preview_id(&w);
+        w.click("+ Row");
+        check_frozen_preview(&mut w, preview);
+        assert_eq!(w.click("Insert Diagram"), None);
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, lines);
+        w.click("Source");
+        w.click("Visual");
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+        assert_eq!(w.draft.body, lines);
+    }
+}
+
+const TABLE: &str = "Årsplan\n\nMåned | Antall | Pris | Sum\n--- | ---: | ---: | ---:\nJan | 3 | 2,5 | =B1*C1\nFeb | 1 | 6 | =B2*C2\n\nSlutt";
+fn open_table_chart() -> super::super::Editor {
+    let doc = Document::from_markdown(TABLE);
+    let blocks = markdown::parse(&doc.text, None);
+    let targets = markdown::editor_targets(&doc.text, &blocks);
+    super::super::Editor::open(
+        Element::Diagram,
+        None,
+        &doc,
+        &blocks,
+        targets[0].start(),
+        targets.first(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn table_chart_preserves_original_source_and_guards_formula_replacement() {
+    use super::super::Editor;
+    let mut text = TABLE.to_owned();
+    let ed = open_table_chart();
+    let change = ed.finish(&text).unwrap();
+    change.apply(&mut text, crate::writing::cursors(0..0));
+    assert!(text.starts_with(TABLE.trim_end_matches("Slutt")));
+    assert!(text.contains("bar \"Sum\" [7.5, 6]"), "{text}");
+    assert!(text.ends_with("\n\nSlutt"));
+    assert!(
+        open_table_chart()
+            .finish(&TABLE.replace("2,5", "3,5"))
+            .is_none()
+    );
+
+    let mut ed = open_table_chart();
+    let Editor::Table(_, Some(draft)) = &mut ed else {
+        panic!()
+    };
+    let mut w = window(5, false, 1200., 930.);
+    std::mem::swap(&mut w.draft, draft);
+    w.click("Replace table");
+    assert_eq!(w.draft.diagram.as_ref().unwrap().replace_table(), None);
+    assert_eq!(w.click("Replace Table"), None);
+    w.click("I understand that the table formulas will be lost.");
+    assert_eq!(w.click("Replace Table"), Some(true));
+    std::mem::swap(&mut w.draft, draft);
+    let mut text = TABLE.to_owned();
+    ed.finish(&text)
+        .unwrap()
+        .apply(&mut text, crate::writing::cursors(0..0));
+    assert!(!text.contains("=B1"));
+    assert!(text.contains("bar \"Sum\" [7.5, 6]"));
+}
+
+#[test]
+fn chart_uses_only_selected_results_and_keeps_external_references() {
+    let super::super::Editor::Table(table, _) = open_table_chart() else {
+        panic!()
+    };
+    let mut table = *table;
+    let ctx = egui::Context::default();
+    crate::chrome::install(&ctx, false);
+    crate::fonts::install_fonts(&ctx);
+    let events = [
+        Key::ArrowRight,
+        Key::ArrowRight,
+        Key::ArrowRight,
+        Key::ArrowDown,
+        Key::ArrowDown,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, key)| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: if i == 4 {
+            Modifiers::SHIFT
+        } else {
+            Modifiers::NONE
+        },
+    })
+    .collect();
+    let _ = crate::desktop::test_frame(
+        &ctx,
+        egui::RawInput {
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            table.show(ui.ctx());
+        },
+    );
+    let draft = from_table(&table, true).unwrap();
+    assert!(draft.body.contains("x-axis \"Måned\" [\"Jan\", \"Feb\"]"));
+    assert!(
+        draft.body.contains("bar \"Sum\" [7.5, 6]"),
+        "{}",
+        draft.body
+    );
+    assert_eq!(draft.body.matches("bar ").count(), 1);
+    let mut tools = draft.diagram.unwrap();
+    assert!(tools.return_to_table());
+    tools.output.as_mut().unwrap().replace = true;
+    assert_eq!(tools.replace_table(), None);
+}
+
+#[test]
+fn chart_grid_refuses_blank_values_formula_errors_and_incompatible_units() {
+    for (column, bad) in [
+        ("1 kr\n2 kr", false),
+        ("10%\n-3%", false),
+        ("1\n", true),
+        ("=1/0\n1", true),
+        ("1 kr\n1%", true),
+    ] {
+        let (a, b) = column.split_once('\n').unwrap();
+        let raw = format!("Place|Value\n---|---\nOslo|{a}\nÅs|{b}");
+        let table = crate::table_editor::TableEditor::new(Some((
+            0..raw.len(),
+            crate::sheet::Sheet::parse(&raw).unwrap(),
+        )));
+        let draft = from_table(&table, true).unwrap();
+        assert_eq!(draft.diagram.unwrap().sheet.error.is_some(), bad, "{raw}");
+    }
+}
+
+#[test]
+fn compact_charts_keep_actions_visible_and_special_sources_intact() {
+    let mut w = window(4, true, 640., 430.);
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+    for body in [
+        "xychart\n%% notes kept\nbar [1,2]",
+        "xychart-beta\nx-axis 0 --> 10\nline [0,2,4]",
+    ] {
+        let raw = format!("~~~mermaid\n{body}\n~~~");
+        w.draft = Draft::new(Element::Diagram, &raw, Some(0..raw.len()), None).unwrap();
+        w.frame(vec![]);
+        assert!(!w.draft.diagram.as_ref().unwrap().sheet.visual);
+        assert_eq!(w.click("Update Diagram"), Some(true));
+        assert_eq!(w.draft.markdown(), raw);
     }
 }

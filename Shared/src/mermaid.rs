@@ -4,6 +4,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+pub mod xy;
+
 #[derive(Clone, Copy)]
 pub enum Border {
     Rounded,
@@ -28,6 +30,8 @@ pub enum LineStyle {
     Solid,
     Dashed,
     Thick,
+    Grid,
+    Series(usize),
 }
 
 /// Flowcharts without a Linje comment retain the original layout.
@@ -102,6 +106,7 @@ pub enum Kind {
     Sequence,
     Pie,
     Gantt,
+    XY,
 }
 
 pub struct Scene {
@@ -266,7 +271,9 @@ fn parse(source: &str) -> Result<Scene, DiagramError> {
             ),
         )
     };
-    let mut scene = if kind == "gantt" {
+    let mut scene = if matches!(kind, "xychart" | "xychart-beta") {
+        xy::Chart::parse(header_line, tail.trim(), rest)?.scene()
+    } else if kind == "gantt" {
         if header.next().is_some() {
             return Err(DiagramError::new(
                 header_line,
@@ -327,8 +334,8 @@ fn parse(source: &str) -> Result<Scene, DiagramError> {
                 return Err(DiagramError::new(
                     header_line,
                     tr(
-                        "Use a supported diagram type: flowchart, sequenceDiagram, pie or gantt.",
-                        "Bruk flowchart, sequenceDiagram, pie eller gantt.",
+                        "Use a supported diagram type: flowchart, sequenceDiagram, pie, gantt or xychart.",
+                        "Bruk flowchart, sequenceDiagram, pie, gantt eller xychart.",
                     ),
                 ));
             }

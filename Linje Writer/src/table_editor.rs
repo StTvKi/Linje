@@ -43,6 +43,15 @@ impl State {
 pub struct TableEditor {
     pub range: Option<Range<usize>>,
     original: Sheet,
+    cells: CellGrid,
+    pub chart_requested: bool,
+    pub origin: (u64, u64),
+}
+
+/// Shared cells, selection, keyboard and clipboard for tables and chart data.
+/// The host owns the window, document range and commit policy.
+pub struct CellGrid {
+    chart: bool,
     state: State,
     past: Vec<State>,
     future: Vec<State>,
@@ -69,14 +78,45 @@ impl TableEditor {
             },
             |(range, sheet)| (Some(range), sheet),
         );
+        Self {
+            range,
+            cells: CellGrid::new(sheet.clone(), false),
+            original: sheet,
+            chart_requested: false,
+            origin: (0, 0),
+        }
+    }
+    pub fn report(&mut self, message: &str) {
+        self.cells.message = message.to_owned();
+    }
+    pub fn selection(&self) -> (&Sheet, (Cell, Cell)) {
+        (&self.cells.state.sheet, self.cells.state.bounds())
+    }
+    pub fn matches(&self, text: &str) -> bool {
+        self.range.as_ref().is_none_or(|range| {
+            text.get(range.clone())
+                .and_then(|s| Sheet::parse(s).ok())
+                .as_ref()
+                == Some(&self.original)
+        })
+    }
+    pub fn changed(&self) -> bool {
+        self.range.is_none() || self.original != self.cells.state.sheet
+    }
+    pub fn markdown(&self) -> String {
+        self.cells.state.sheet.markdown()
+    }
+}
+
+impl CellGrid {
+    fn new(sheet: Sheet, chart: bool) -> Self {
         let state = State {
-            sheet: sheet.clone(),
+            sheet,
             active: (0, 0),
             end: (0, 0),
         };
         Self {
-            range,
-            original: sheet,
+            chart,
             state,
             past: vec![],
             future: vec![],
@@ -91,14 +131,11 @@ impl TableEditor {
             widths: vec![],
         }
     }
-    pub fn changed(&self) -> bool {
-        self.range.is_none() || self.original != self.state.sheet
-    }
-    pub fn markdown(&self) -> String {
-        self.state.sheet.markdown()
-    }
     fn checkpoint(&mut self) {
         self.dirty = true;
+        if self.chart {
+            return;
+        } // One undo timeline for all diagram fields.
         let sheet = &self.state.sheet;
         let bytes = sheet
             .rows
@@ -181,9 +218,39 @@ impl TableEditor {
         self.typing = false;
     }
     fn paste(&mut self, text: &str) {
-        let mut next = self.state.sheet.clone();
-        if let Err(e) = next.paste(self.state.bounds().0, text) {
+        let origin = self.state.bounds().0;
+        // Replacing the chart dataset must not leave sample rows or series behind.
+        let replace =
+            self.chart && origin == (0, 0) && text.contains('\t') && text.lines().count() > 1;
+        let mut next = if replace {
+            Sheet {
+                rows: Vec::new(),
+                align: Vec::new(),
+            }
+        } else {
+            self.state.sheet.clone()
+        };
+        if let Err(e) = next.paste(origin, text) {
             self.message = crate::locale::table_message(e).into();
+            return;
+        }
+        if replace && (next.rows.len() < 2 || next.align.len() < 2) {
+            self.message = tr(
+                "Paste headings and data in at least two columns.",
+                "Lim inn overskrifter og data i minst to kolonner.",
+            )
+            .into();
+            return;
+        }
+        if self.chart
+            && (next.rows.len() > crate::mermaid::xy::MAX_POINTS + 1
+                || next.align.len() > crate::mermaid::xy::MAX_SERIES + 1)
+        {
+            self.message = tr(
+                "Paste at most 64 rows and six series.",
+                "Lim inn høyst 64 rader og seks dataserier.",
+            )
+            .into();
             return;
         }
         if next == self.state.sheet {
@@ -495,7 +562,8 @@ impl TableEditor {
         }
         if response.has_focus() || inline && self.editing {
             let input = value.trim();
-            self.picking = (self.state.active.0 > 0
+            self.picking = (!self.chart
+                && self.state.active.0 > 0
                 && input.starts_with('=')
                 && input.ends_with(['=', '+', '-', '/', '*', '(', ',', ';', ':']))
             .then_some(id);
@@ -524,7 +592,7 @@ impl TableEditor {
             self.editing = false;
         }
     }
-    fn tools(&mut self, ui: &mut Ui) {
+    fn tools(&mut self, ui: &mut Ui) -> bool {
         ui.horizontal_wrapped(|ui| {
             let compact = ui.available_width() < 710.;
             ui.spacing_mut().item_spacing.x = if compact { 1. } else { 3. };
@@ -628,7 +696,13 @@ impl TableEditor {
             ) {
                 self.autosum();
             }
-        });
+            ui.separator();
+            ui.button(tr("Create chart from table…", "Lag diagram fra tabell…"))
+                .on_hover_text(tr(
+                    "Use the selected cells or the entire table. The first column supplies category labels.",
+                    "Bruk markerte celler eller hele tabellen. Første kolonne gir kategoriene.",
+                )).clicked()
+        }).inner
     }
     fn grid(&mut self, ui: &mut Ui, height: f32) {
         let cols = self.state.sheet.align.len();
@@ -861,20 +935,72 @@ impl TableEditor {
             }
         });
     }
+
+    pub fn active_row(&self) -> usize {
+        self.state.active.0
+    }
+
+    pub fn for_chart(sheet: &Sheet) -> Self {
+        Self::new(sheet.clone(), true)
+    }
+
+    pub fn chart_data(&mut self, ui: &mut Ui, sheet: &mut Sheet, h: f32) {
+        if self.state.sheet != *sheet {
+            let (rows, cols) = (sheet.rows.len(), sheet.align.len());
+            let (r, c) = self.state.active;
+            let target = if rows > self.state.sheet.rows.len() {
+                (rows - 1, 0)
+            } else if cols > self.state.sheet.align.len() {
+                (0, cols - 1)
+            } else {
+                (r.min(rows - 1), c.min(cols - 1))
+            };
+            self.state.sheet.clone_from(sheet);
+            self.select(target, false);
+            self.reveal = true;
+        }
+        let focused = ui.memory(|m| m.focused());
+        if !egui::Popup::is_any_open(ui.ctx())
+            && focused.is_none_or(|id| {
+                id == Id::unique(("table-inline", self.state.active))
+                    || id == Id::unique("table-value")
+            })
+        {
+            self.keyboard(ui.ctx());
+        }
+        ui.horizontal(|ui| {
+            let (r, c) = self.state.active;
+            ui.label(sheet::address((r, c)));
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
+            self.edit_field(ui, rect, false);
+        });
+        if !self.message.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.message);
+        }
+        egui::Frame::new()
+            .stroke(ui.visuals().window_stroke)
+            .show(ui, |ui| self.grid(ui, h));
+        if *sheet != self.state.sheet {
+            sheet.clone_from(&self.state.sheet);
+        }
+    }
+}
+
+impl TableEditor {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<bool> {
         self.show_with(ctx, crate::native::confirm_discard_table)
     }
     fn show_with(&mut self, ctx: &egui::Context, confirm: impl FnOnce() -> bool) -> Option<bool> {
-        let inline = self.editing;
-        let dismiss = self.keyboard(ctx);
+        let inline = self.cells.editing;
+        let dismiss = self.cells.keyboard(ctx);
         let mut result = None;
         crate::dialog::editor(
             ctx,
             tr("Table Editor", "Tabellredigering"),
             crate::dialog::Size::Large,
             |ui| {
-                let cols = self.state.sheet.align.len();
-                let rows = self.state.sheet.rows.len() - 1;
+                let cols = self.cells.state.sheet.align.len();
+                let rows = self.cells.state.sheet.rows.len() - 1;
 
                 crate::dialog::editor_title(
                     ui,
@@ -893,19 +1019,19 @@ impl TableEditor {
                         }
                     ),
                 );
-                self.tools(ui);
-                let current = self.current_mut().clone();
+                self.chart_requested = self.cells.tools(ui);
+                let current = self.cells.current_mut().clone();
                 ui.horizontal(|ui| {
                     ui.set_min_height(ui.spacing().interact_size.y);
-                    if self.state.active.0 == 0 || !current.trim_start().starts_with('=') {
+                    if self.cells.state.active.0 == 0 || !current.trim_start().starts_with('=') {
                         return;
                     }
                     let suggestions = ark_desktop::assist::formula(&current);
                     for (name, example) in suggestions.options {
                         if ui.button(&name).on_hover_text(example).clicked() {
-                            self.checkpoint();
+                            self.cells.checkpoint();
                             let len = current.len() - ark_desktop::assist::word(&current).len();
-                            let value = self.current_mut();
+                            let value = self.cells.current_mut();
                             value.truncate(len);
                             value.push_str(&name);
                             let caret = value.chars().count() - 1;
@@ -915,8 +1041,8 @@ impl TableEditor {
                             crate::writing::set_selection(&mut state, caret..caret);
                             state.store(ctx, id);
                             ctx.memory_mut(|m| m.request_focus(id));
-                            self.dirty = true;
-                            self.editing = false;
+                            self.cells.dirty = true;
+                            self.cells.editing = false;
                         }
                     }
                     if !suggestions.hint.is_empty() {
@@ -927,24 +1053,24 @@ impl TableEditor {
                     ui.add_sized(
                         [78.0, 26.0],
                         egui::Label::new(
-                            RichText::new(sheet::address(self.state.active)).monospace(),
+                            RichText::new(sheet::address(self.cells.state.active)).monospace(),
                         )
                         .truncate(),
                     );
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-                    self.edit_field(ui, rect, false);
+                    self.cells.edit_field(ui, rect, false);
                 });
                 ui.add_space(5.0);
-                if std::mem::take(&mut self.dirty) {
-                    self.results = calculation::calculate(&self.state.sheet);
+                if std::mem::take(&mut self.cells.dirty) {
+                    self.cells.results = calculation::calculate(&self.cells.state.sheet);
                 }
                 let mut body = crate::dialog::editor_body(ui);
                 egui::Frame::new()
                     .fill(ui.visuals().panel_fill)
                     .stroke(ui.visuals().window_stroke)
                     .corner_radius(3)
-                    .show(&mut body, |ui| self.grid(ui, ui.available_height()));
+                    .show(&mut body, |ui| self.cells.grid(ui, ui.available_height()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add(chrome::primary(if self.range.is_some() {
@@ -954,8 +1080,11 @@ impl TableEditor {
                         }))
                         .clicked()
                     {
-                        if self.state.sheet.rows[0].iter().all(|v| v.trim().is_empty()) {
-                            self.message = tr(
+                        if self.cells.state.sheet.rows[0]
+                            .iter()
+                            .all(|v| v.trim().is_empty())
+                        {
+                            self.cells.message = tr(
                                 "Enter at least one column heading.",
                                 "Skriv inn minst én kolonneoverskrift.",
                             )
@@ -967,20 +1096,21 @@ impl TableEditor {
                     if ui.button(tr("Cancel", "Avbryt")).clicked() {
                         result = Some(false)
                     }
-                    let hint = if self.picking.is_some() {
+                    let hint = if self.cells.picking.is_some() {
                         tr(
                             "Click a data cell to insert its reference.",
                             "Klikk på en datacelle for å sette inn en referanse.",
                         )
-                    } else if let Some(Err(code)) = self.results.get(&self.state.active) {
+                    } else if let Some(Err(code)) = self.cells.results.get(&self.cells.state.active)
+                    {
                         crate::locale::table_message(calculation::explanation(code))
-                    } else if self.message.is_empty() {
+                    } else if self.cells.message.is_empty() {
                         tr(
                             "Paste into the field above to keep all text in one cell.",
                             "Lim inn i feltet over for å beholde all tekst i én celle.",
                         )
                     } else {
-                        &self.message
+                        &self.cells.message
                     };
                     ui.add(
                         egui::Label::new(
@@ -995,13 +1125,13 @@ impl TableEditor {
             },
         );
         if dismiss || result == Some(false) {
-            if self.original == self.state.sheet || confirm() {
+            if self.original == self.cells.state.sheet || confirm() {
                 return Some(false);
             }
             if dismiss && inline {
-                self.editing = true;
+                self.cells.editing = true;
                 ctx.memory_mut(|m| {
-                    m.request_focus(Id::unique(("table-inline", self.state.active)))
+                    m.request_focus(Id::unique(("table-inline", self.cells.state.active)))
                 });
             }
             ctx.request_repaint();
@@ -1153,10 +1283,10 @@ mod tests {
                 .unwrap();
         let mut editor = TableEditor::new(Some((0..0, sheet)));
         let original = editor.markdown();
-        editor.widths = vec![None; 8];
-        editor.widths[6] = Some(1000.);
-        editor.select((1, 6), false);
-        editor.reveal = true;
+        editor.cells.widths = vec![None; 8];
+        editor.cells.widths[6] = Some(1000.);
+        editor.cells.select((1, 6), false);
+        editor.cells.reveal = true;
         let ctx = egui::Context::default();
         let mut offset = 0.;
         for _ in 0..2 {
@@ -1170,7 +1300,7 @@ mod tests {
                     let ctx = &root.ctx().clone();
                     egui::CentralPanel::default().show(root, |ui| {
                         let id = ui.make_persistent_id(egui::IdSalt::new("table-grid"));
-                        editor.grid(ui, 280.);
+                        editor.cells.grid(ui, 280.);
                         offset = egui::scroll_area::State::load(ctx, id)
                             .unwrap()
                             .clamped_offset()
@@ -1200,10 +1330,10 @@ mod tests {
                 |root| {
                     egui::CentralPanel::default().show(root, |ui| {
                         let w = ((ui.available_width() - 50.)
-                            / editor.state.sheet.align.len() as f32)
+                            / editor.cells.state.sheet.align.len() as f32)
                             .max(120.);
                         boundary = ui.cursor().min + vec2(40. + w, 16.);
-                        editor.grid(ui, 300.);
+                        editor.cells.grid(ui, 300.);
                     });
                 },
             );
@@ -1223,10 +1353,10 @@ mod tests {
         );
         frame(&mut editor, vec![Event::PointerMoved(end)]);
         frame(&mut editor, vec![click(end, false)]);
-        assert!(editor.widths[0].is_some_and(|w| w > 170.));
-        assert!(editor.widths[1..].iter().all(Option::is_none));
+        assert!(editor.cells.widths[0].is_some_and(|w| w > 170.));
+        assert!(editor.cells.widths[1..].iter().all(Option::is_none));
         assert!(!editor.changed());
-        assert!(editor.past.is_empty());
+        assert!(editor.cells.past.is_empty());
         assert_eq!(editor.markdown(), before);
     }
     #[test]
@@ -1248,11 +1378,11 @@ mod tests {
             assert_eq!(&doc[table.0.clone()], raw);
             let mut editor = TableEditor::new(Some(table));
             assert!(!editor.changed());
-            editor.select((2, 1), false);
-            editor.paste("⛵");
-            editor.history(false);
+            editor.cells.select((2, 1), false);
+            editor.cells.paste("⛵");
+            editor.cells.history(false);
             assert!(!editor.changed());
-            editor.history(true);
+            editor.cells.history(true);
             assert!(editor.markdown().contains("⛵"));
             assert!(editor.markdown().contains("[link](url)"));
         }
@@ -1262,16 +1392,16 @@ mod tests {
     fn autosum_includes_spare_rows_in_estimate_and_pdf() {
         use crate::{document::Document, markdown, paper::Paper};
         let mut editor = TableEditor::new(None);
-        editor.paste("Beskrivelse\tAntall\tEnhet\tPris\tSum\nArbeid\t3\ttimer\t850 kr\t=B1*D1\nTransport\t1\trs\t1250 kr\t=B2*D2");
+        editor.cells.paste("Beskrivelse\tAntall\tEnhet\tPris\tSum\nArbeid\t3\ttimer\t850 kr\t=B1*D1\nTransport\t1\trs\t1250 kr\t=B2*D2");
         for row in 3..=8 {
-            editor.state.sheet.change(false, Change::Insert(row));
+            editor.cells.state.sheet.change(false, Change::Insert(row));
         }
-        editor.select((1, 4), false);
-        editor.select((8, 4), true);
-        editor.autosum();
-        assert_eq!(editor.current_mut(), "=SUM(E1:E8)");
+        editor.cells.select((1, 4), false);
+        editor.cells.select((8, 4), true);
+        editor.cells.autosum();
+        assert_eq!(editor.cells.current_mut(), "=SUM(E1:E8)");
         assert_eq!(
-            calculation::calculate(&editor.state.sheet)[&(9, 4)].as_deref(),
+            calculation::calculate(&editor.cells.state.sheet)[&(9, 4)].as_deref(),
             Ok("3800,00 kr")
         );
         let doc = Document::from_template(Default::default(), editor.markdown());
@@ -1280,10 +1410,10 @@ mod tests {
         let paper = Paper::compose(&doc, &blocks, "", None, None);
         let text = crate::native::pdf_page_text(&paper.pdf().unwrap(), 0);
         assert!(text.contains("3800,00 kr"), "{text}");
-        editor.select((5, 4), false);
-        editor.paste("200 kr");
+        editor.cells.select((5, 4), false);
+        editor.cells.paste("200 kr");
         assert_eq!(
-            calculation::calculate(&editor.state.sheet)[&(9, 4)].as_deref(),
+            calculation::calculate(&editor.cells.state.sheet)[&(9, 4)].as_deref(),
             Ok("4000,00 kr")
         );
     }
@@ -1297,13 +1427,13 @@ mod tests {
             writing,
         };
         let mut editor = TableEditor::new(None);
-        editor.paste("Description\tQuantity\tUnit\tPrice\tTotal\nLabour\t2\thrs\t500\t=B1*D1\nMaterials\t3\tpcs\t320\t=B2*D2");
-        editor.select((1, 4), false);
-        editor.select((2, 4), true);
-        editor.autosum();
-        assert_eq!(editor.current_mut(), "=SUM(E1:E2)");
-        editor.select((3, 0), false);
-        editor.paste("**Total**");
+        editor.cells.paste("Description\tQuantity\tUnit\tPrice\tTotal\nLabour\t2\thrs\t500\t=B1*D1\nMaterials\t3\tpcs\t320\t=B2*D2");
+        editor.cells.select((1, 4), false);
+        editor.cells.select((2, 4), true);
+        editor.cells.autosum();
+        assert_eq!(editor.cells.current_mut(), "=SUM(E1:E2)");
+        editor.cells.select((3, 0), false);
+        editor.cells.paste("**Total**");
         let mut doc = Document::from_template(Default::default(), "Ø\n\nEnd".into());
         writing::insert_element(
             &mut doc.text,
@@ -1334,11 +1464,11 @@ mod tests {
             .unwrap()
             .unwrap();
         let mut editor = TableEditor::new(Some(found));
-        editor.select((1, 1), false);
-        editor.paste("4");
-        editor.structure(false, Change::Move(1, 2));
-        editor.structure(true, Change::Move(1, 2));
-        assert_eq!(editor.state.sheet.rows[2][4], "=C2*D2");
+        editor.cells.select((1, 1), false);
+        editor.cells.paste("4");
+        editor.cells.structure(false, Change::Move(1, 2));
+        editor.cells.structure(true, Change::Move(1, 2));
+        assert_eq!(editor.cells.state.sheet.rows[2][4], "=C2*D2");
         saved
             .text
             .replace_range(editor.range.clone().unwrap(), &editor.markdown());
@@ -1419,7 +1549,7 @@ mod tests {
         );
         frame(&mut editor, vec![key(Key::Enter)]);
         frame(&mut editor, vec![key(Key::Tab)]);
-        assert_eq!(editor.state.active, (1, 1));
+        assert_eq!(editor.cells.state.active, (1, 1));
         let (out, _) = frame(&mut editor, vec![Event::Text("=".into())]);
         let pos = out
             .shapes
@@ -1429,7 +1559,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert!(editor.picking.is_some());
+        assert!(editor.cells.picking.is_some());
         for pressed in [true, false] {
             frame(
                 &mut editor,
@@ -1444,39 +1574,41 @@ mod tests {
                 ],
             );
         }
-        assert_eq!(editor.current_mut(), "=A1");
+        assert_eq!(editor.cells.current_mut(), "=A1");
         frame(&mut editor, vec![Event::Text("*2".into())]);
         frame(&mut editor, vec![key(Key::Enter)]);
-        assert_eq!(editor.state.active, (2, 1));
-        assert_eq!(editor.results[&(1, 1)].as_deref(), Ok("700"));
+        assert_eq!(editor.cells.state.active, (2, 1));
+        assert_eq!(editor.cells.results[&(1, 1)].as_deref(), Ok("700"));
         frame(&mut editor, vec![key(Key::ArrowLeft)]);
-        assert_eq!(editor.state.active, (2, 0));
-        editor.history(false);
-        assert_eq!(editor.state.sheet.rows[1][1], "");
-        editor.history(true);
-        assert_eq!(editor.state.sheet.rows[1][1], "=A1*2");
+        assert_eq!(editor.cells.state.active, (2, 0));
+        editor.cells.history(false);
+        assert_eq!(editor.cells.state.sheet.rows[1][1], "");
+        editor.cells.history(true);
+        assert_eq!(editor.cells.state.sheet.rows[1][1], "=A1*2");
         assert_eq!(frame(&mut editor, vec![key(Key::Escape)]).1, Some(false));
     }
 
     #[test]
     fn selection_paste_and_sum_do_not_clobber_neighbours() {
         let mut editor = TableEditor::new(None);
-        editor.paste("Item\tCost\n\"\"\"A\"\"\"\t1\nB\t2\nC\t4");
-        editor.select((1, 0), false);
-        editor.select((2, 1), true);
+        editor
+            .cells
+            .paste("Item\tCost\n\"\"\"A\"\"\"\t1\nB\t2\nC\t4");
+        editor.cells.select((1, 0), false);
+        editor.cells.select((2, 1), true);
         let mut copy = Sheet::blank();
-        copy.paste((1, 0), &editor.state.selected()).unwrap();
-        assert_eq!(&copy.rows[1..], &editor.state.sheet.rows[1..=2]);
-        editor.select((1, 1), false);
-        editor.select((2, 1), true);
-        editor.autosum();
-        assert_eq!(editor.state.sheet.rows[3][1], "=SUM(B1:B2)");
-        assert_eq!(editor.state.sheet.rows[4][1], "4");
-        editor.history(false);
-        assert_eq!(editor.state.sheet.rows[3][1], "4");
-        editor.structure(false, Change::Insert(4));
-        editor.autosum();
-        assert_eq!(editor.state.sheet.rows[4][1], "=SUM(B1:B3)");
+        copy.paste((1, 0), &editor.cells.state.selected()).unwrap();
+        assert_eq!(&copy.rows[1..], &editor.cells.state.sheet.rows[1..=2]);
+        editor.cells.select((1, 1), false);
+        editor.cells.select((2, 1), true);
+        editor.cells.autosum();
+        assert_eq!(editor.cells.state.sheet.rows[3][1], "=SUM(B1:B2)");
+        assert_eq!(editor.cells.state.sheet.rows[4][1], "4");
+        editor.cells.history(false);
+        assert_eq!(editor.cells.state.sheet.rows[3][1], "4");
+        editor.cells.structure(false, Change::Insert(4));
+        editor.cells.autosum();
+        assert_eq!(editor.cells.state.sheet.rows[4][1], "=SUM(B1:B3)");
     }
 }
 
@@ -1544,18 +1676,21 @@ mod interaction {
         let paste = || Event::Paste("Å\r\nB\tC\rD\nE".into());
         frame(&mut editor, vec![paste(), press(Key::Tab)]);
         frame(&mut editor, vec![]);
-        assert_eq!(editor.state.active, (1, 1));
-        assert_eq!(editor.state.sheet.rows[1][0], "ÆÅ<br>B&#9;C<br>D<br>E!");
+        assert_eq!(editor.cells.state.active, (1, 1));
+        assert_eq!(
+            editor.cells.state.sheet.rows[1][0],
+            "ÆÅ<br>B&#9;C<br>D<br>E!"
+        );
         assert_eq!(
             Sheet::parse(&editor.markdown()).unwrap(),
-            editor.state.sheet
+            editor.cells.state.sheet
         );
         frame(&mut editor, vec![key(Key::Z, Modifiers::COMMAND)]);
-        assert_eq!(editor.current_mut(), "Æø!");
+        assert_eq!(editor.cells.current_mut(), "Æø!");
         frame(&mut editor, vec![press(Key::ArrowRight), paste()]);
-        assert_eq!(editor.state.active, (1, 1));
-        assert_eq!(editor.state.sheet.rows[2][1..], ["B", "C"]);
-        assert_eq!(editor.state.sheet.rows[4][1], "E");
+        assert_eq!(editor.cells.state.active, (1, 1));
+        assert_eq!(editor.cells.state.sheet.rows[2][1..], ["B", "C"]);
+        assert_eq!(editor.cells.state.sheet.rows[4][1], "E");
     }
 
     #[test]
@@ -1595,7 +1730,7 @@ mod interaction {
             None,
         );
         frame(&mut editor, vec![press(Key::ArrowRight)], None);
-        assert_eq!(editor.state.active, (1, 1));
+        assert_eq!(editor.cells.state.active, (1, 1));
         frame(&mut editor, vec![Event::Text("=A1(".into())], None);
         frame(
             &mut editor,
@@ -1603,46 +1738,46 @@ mod interaction {
             None,
         );
         frame(&mut editor, vec![], None);
-        assert_eq!(editor.state.active, (2, 1));
-        assert_eq!(editor.state.sheet.rows[1][1], "=A1(5+6)");
-        assert_eq!(editor.results[&(1, 1)].as_deref(), Ok("55"));
+        assert_eq!(editor.cells.state.active, (2, 1));
+        assert_eq!(editor.cells.state.sheet.rows[1][1], "=A1(5+6)");
+        assert_eq!(editor.cells.results[&(1, 1)].as_deref(), Ok("55"));
         frame(&mut editor, vec![Event::Text("Third".into())], None);
-        let before = editor.state.sheet.clone();
+        let before = editor.cells.state.sheet.clone();
         assert_eq!(
             frame(&mut editor, vec![press(Key::Escape)], Some(false)),
             None
         );
-        assert_eq!(editor.state.sheet, before);
+        assert_eq!(editor.cells.state.sheet, before);
         frame(&mut editor, vec![Event::Text("!".into())], None);
-        assert_eq!(editor.current_mut(), "Third!");
+        assert_eq!(editor.cells.current_mut(), "Third!");
         frame(&mut editor, vec![Event::Paste(" 🙂".into())], None);
         frame(&mut editor, vec![Event::Text("x".into())], None);
-        assert_eq!(editor.current_mut(), "Third! 🙂x");
+        assert_eq!(editor.cells.current_mut(), "Third! 🙂x");
         for expected in ["Third! 🙂", "Third!"] {
             frame(&mut editor, vec![key(Key::Z, Modifiers::COMMAND)], None);
-            assert_eq!(editor.current_mut(), expected);
+            assert_eq!(editor.cells.current_mut(), expected);
         }
-        let before = editor.state.sheet.clone();
+        let before = editor.cells.state.sheet.clone();
         frame(
             &mut editor,
             vec![press(Key::ArrowLeft), press(Key::ArrowUp)],
             None,
         );
-        assert_eq!(editor.state.active, (1, 0));
+        assert_eq!(editor.cells.state.active, (1, 0));
         frame(&mut editor, vec![press(Key::Tab), press(Key::Tab)], None);
-        assert_eq!(editor.state.active, (2, 0));
+        assert_eq!(editor.cells.state.active, (2, 0));
         frame(&mut editor, vec![key(Key::Tab, Modifiers::SHIFT)], None);
-        assert_eq!(editor.state.active, (1, 1));
+        assert_eq!(editor.cells.state.active, (1, 1));
         for cell in [(2, 1), (1, 1), (1, 0)] {
             frame(&mut editor, vec![key(Key::Z, Modifiers::COMMAND)], None);
-            assert_eq!(editor.state.active, cell);
-            assert_eq!(editor.current_mut(), "");
+            assert_eq!(editor.cells.state.active, cell);
+            assert_eq!(editor.cells.current_mut(), "");
         }
-        assert_eq!(editor.state.sheet, editor.original);
+        assert_eq!(editor.cells.state.sheet, editor.original);
         for _ in 0..3 {
             frame(&mut editor, vec![key(Key::Y, Modifiers::COMMAND)], None);
         }
-        assert_eq!(editor.state.sheet, before);
+        assert_eq!(editor.cells.state.sheet, before);
         assert_eq!(
             frame(&mut editor, vec![press(Key::Escape)], Some(true)),
             Some(false)
@@ -1703,7 +1838,7 @@ mod interaction {
                 }
             };
             click(&mut editor, "+ Above");
-            assert!(editor.past.is_empty(), "the header must stay first");
+            assert!(editor.cells.past.is_empty(), "the header must stay first");
             for (caption, column, after) in [
                 ("+ Below", false, true),
                 ("+ Above", false, false),
@@ -1711,23 +1846,23 @@ mod interaction {
                 ("+ Left", true, false),
             ] {
                 for _ in 0..3 {
-                    let (r, c) = editor.state.active;
+                    let (r, c) = editor.cells.state.active;
                     let index = if column { c } else { r } + usize::from(after);
-                    let mut expected = editor.state.sheet.clone();
+                    let mut expected = editor.cells.state.sheet.clone();
                     expected.change(column, Change::Insert(index));
                     click(&mut editor, caption);
-                    assert_eq!(editor.state.sheet, expected, "{caption}");
+                    assert_eq!(editor.cells.state.sheet, expected, "{caption}");
                     assert_eq!(
-                        editor.state.active,
+                        editor.cells.state.active,
                         if column { (r, index) } else { (index, c) }
                     );
                 }
             }
-            assert_eq!(editor.past.len(), 12);
+            assert_eq!(editor.cells.past.len(), 12);
             for _ in 0..12 {
-                editor.history(false);
+                editor.cells.history(false);
             }
-            assert_eq!(editor.state.sheet, editor.original);
+            assert_eq!(editor.cells.state.sheet, editor.original);
         }
     }
 
@@ -1735,7 +1870,7 @@ mod interaction {
     fn directional_insertions_deletions_and_paste_undo_one_at_a_time() {
         let sheet = Sheet::parse("A|B\n:---|---:\n2|=A1(3)\n3|=SUM(A1:A2)").unwrap();
         let mut t = TableEditor::new(Some((0..0, sheet.clone())));
-        t.select((1, 0), false);
+        t.cells.select((1, 0), false);
         let mut steps = vec![sheet];
         for (column, change) in [
             (false, Change::Insert(1)),
@@ -1745,31 +1880,31 @@ mod interaction {
             (true, Change::Delete(1)),
             (false, Change::Delete(2)),
         ] {
-            t.structure(column, change);
-            steps.push(t.state.sheet.clone());
+            t.cells.structure(column, change);
+            steps.push(t.cells.state.sheet.clone());
         }
-        assert_eq!(t.state.sheet.rows[2][2], "=B2(3)");
-        assert_eq!(t.state.sheet.rows[3][2], "=SUM(B2:B3)");
+        assert_eq!(t.cells.state.sheet.rows[2][2], "=B2(3)");
+        assert_eq!(t.cells.state.sheet.rows[3][2], "=SUM(B2:B3)");
         assert_eq!(
-            t.state.sheet.align,
+            t.cells.state.sheet.align,
             [Align::Auto, Align::Left, Align::Right]
         );
-        t.select((1, 0), false);
-        t.paste("x\ty\na\tb");
-        let pasted = t.state.sheet.clone();
+        t.cells.select((1, 0), false);
+        t.cells.paste("x\ty\na\tb");
+        let pasted = t.cells.state.sheet.clone();
         for expected in steps.iter().rev() {
-            t.history(false);
-            assert_eq!(&t.state.sheet, expected);
+            t.cells.history(false);
+            assert_eq!(&t.cells.state.sheet, expected);
         }
         assert!(!t.changed());
         for expected in steps.iter().skip(1) {
-            t.history(true);
-            assert_eq!(&t.state.sheet, expected);
+            t.cells.history(true);
+            assert_eq!(&t.cells.state.sheet, expected);
         }
-        t.history(true);
-        assert_eq!(t.state.sheet, pasted);
-        t.history(false);
-        t.paste("new");
-        assert!(t.future.is_empty());
+        t.cells.history(true);
+        assert_eq!(t.cells.state.sheet, pasted);
+        t.cells.history(false);
+        t.cells.paste("new");
+        assert!(t.cells.future.is_empty());
     }
 }

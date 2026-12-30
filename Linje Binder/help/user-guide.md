@@ -8,6 +8,8 @@ New documents and empty projects start in **Contemporary**, with ink-blue chapte
 
 In a text field, select text and press ⌘C to copy or ⌘X to cut. Press ⌘V to paste, including in another app. To change the chapter text itself, choose **Edit in Linje Writer**.
 
+Binder shows Mermaid line and bar charts in the chapter preview, book preview and exported PDF. To change a chart, open the chapter in Writer and edit the diagram. A chart created from a table stores a copy of its values.
+
 ## Review changes before saving
 
 In Properties, expand document structure, header and footer independently. Choose **Adjust individual values** to change just the left margin across chapters. Each chapter keeps its other measurements. Choose **Style default** to clear a local measurement. **Apply** updates the draft. **Cancel** returns to your previous choices. Review changes before writing to chapters.

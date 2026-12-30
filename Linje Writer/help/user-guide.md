@@ -273,7 +273,7 @@ Use **Help → Markdown Cheat Sheet** for copyable examples. Start with headings
 - **Code.** Choose **Code block** and paste the code without fences. Add a language such as `rust`, `python`, `json` or `sql` for basic syntax highlighting. Code is displayed as text.
 - **Callouts.** Select a passage, choose **Callouts** and pick a type such as **Tip** or **Warning**. Check the text and choose **Insert**. Choose **Cancel** to keep the original selection unchanged.
 - **Math.** Use `$…$` inside a paragraph or enclose a display formula in `$$` on its own line or on separate opening and closing lines. Linje Writer understands a subset of LaTeX-style notation for scripts, fractions, roots, accents such as `\bar{x}`, Greek letters, operators and simple matrices. When a display expression would shrink below 80% of its normal size, Linje Writer uses more width where available. Very long expressions still scale to fit the page. Unsupported expressions appear as source.
-- **Mermaid.** Use a fenced `mermaid` block for simple flowcharts, sequence diagrams, pie charts and Gantt charts. For a pie chart, `pie showData title Project resources` includes the title and the original values in the legend. Gantt charts accept several date formats, an independent date axis, and zero-day milestones. See the Markdown Cheat Sheet for examples. Linje Writer draws diagrams locally. If a diagram cannot be drawn, it appears as code and the bottom status bar shows an explanation you can click to jump to the source.
+- **Mermaid.** Use a fenced `mermaid` block for simple flowcharts, sequence diagrams, pie charts, Gantt charts, line charts and bar charts. For a pie chart, `pie showData title Project resources` includes the title and the original values in the legend. Gantt charts accept several date formats, an independent date axis, and zero-day milestones. See the Markdown Cheat Sheet for examples. Linje Writer draws diagrams locally. If a diagram cannot be drawn, it appears as code and the bottom status bar shows an explanation you can click to jump to the source.
 
 ### Insert an image
 
@@ -333,7 +333,7 @@ Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** off
 
 ### Insert a diagram
 
-Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons. Each keeps a separate draft while this window is open. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
+Choose **Diagrams** on the left. In **Visual**, choose one of the six illustrated buttons. Line and bar charts share a data grid so you can change the chart type without retyping your values. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
 
 - **Flowchart**. Use **+ Step** to insert a step between Start and Done. Choose **Decision** from the shape list for a question, **Start / End** for a terminal or **Circle** for a connector. **Rounded** gives a rectangle rounded corners.
   - Below **Direction**, choose **Orthogonal**, **Rounded** or **Curved** for the whole flowchart. New flowcharts use rounded corners on connections. Straight connections stay straight. Use the menu on each connection to choose a regular, dashed or thick arrow, or a line without an arrowhead.
@@ -342,6 +342,17 @@ Choose **Diagrams** on the left. In **Visual**, try the four illustrated buttons
 - **Sequence diagram**. Enter a name and choose **Actor** for a stick figure with the name below it or **Participant** for a box with the name inside. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
 - **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
 - **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Set status and mark critical tasks or milestones. Keep each task below those it depends on. To start a section, choose **+ Section** on its first task and enter a name. Repeat for each section. Use **×** beside a section name to remove just the heading.
+- **Line chart** and **Bar chart**. Put the category names in column A and one series in each remaining column. The header row (H) holds the X-axis title and series names. Paste tab-separated headings and rows into the top-left cell to replace the example. Choose **Line**, **Bar** or **Skip** for each series. Combine bars and a line to compare sales with a target. **Horizontal** turns the chart sideways. **Y-axis range** sets a minimum and maximum that must include all values.
+
+In a fenced `mermaid` block, put `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Sales" [35, 58, 42]` and `line "Target" [40, 45, 50]` on separate lines. Use a decimal point in the source. Writer also reads `xychart-beta`.
+
+#### Create a chart from a table
+
+Place the caret in a table and choose **Diagrams**. To use part of a table, open **Table**, select a range and choose **Create chart from table…**. With a single cell active, Writer uses the whole table. When you select just the numeric columns to the right of column A, Writer takes the categories from A. A table with a single numeric column uses row numbers.
+
+Check the preview. Use up to 64 data rows and six series with the same unit. Fill empty cells or omit the series. Writer evaluates formulas in the original table, including references outside the selection. The chart stores the current results. Later changes to the table do not update it.
+
+**Insert Diagram** keeps the table and adds a separate Mermaid block below it. If you started in the table editor, this also applies your table edits. **Cancel** returns to that editor. **Replace table** is available for the whole table only. Confirm the loss of formulas before replacing a calculated table. Undo restores the previous document in one step.
 
 In **Visual**, clearing a required field keeps the last valid diagram visible. Hover over the highlighted field or read the hint beside the buttons. Correct the field before inserting or updating the diagram.
 
@@ -445,7 +456,7 @@ The file uses one column even for Editorial. Callouts have square corners. Conte
 - Apple Pages can omit a footnote referenced inside a table cell. If the recipient uses Pages, put the reference in a sentence below the table or send a PDF. Linje Writer keeps the reference in the original cell when exporting to Word.
 - Linje Writer exports supported equations such as `$x^2$` in a sentence or `$$\frac{1}{2}$$` on its own line as editable Word equations. This also works for inline equations in tables and notes. Check the preview before exporting. Unrecognized inline expressions stay as text. If Linje Writer cannot read a display equation, the error shows the beginning of the formula. Correct it or put the example in a code block to show the source.
 - When sharing with Apple Pages, use heading text that makes sense on its own. Pages can omit the equation when it rebuilds the table of contents. Wait for page numbers to appear before printing or exporting.
-- Linje Writer embeds each supported Mermaid flowchart, sequence diagram, pie chart or Gantt chart as a PNG image. You can move or resize it in Word. To change labels or connections, edit the diagram in Linje Writer and export again. Alternative text includes the diagram type and visible labels. Explain important relationships in the surrounding text.
+- Linje Writer embeds each supported Mermaid flowchart, sequence diagram, pie chart, Gantt chart, line chart or bar chart as a PNG image. You can move or resize it in Word. To change labels or connections, edit the diagram in Linje Writer and export again. Alternative text includes the diagram type and visible labels. Explain important relationships in the surrounding text.
 - An invalid or unsupported Mermaid block stops the export. Check the line indicated in the error message. Use a `text` code block to show the source as an example.
 - Unavailable images, links to local files, missing heading targets and table calculation errors also stop the export. For fixed page design, use PDF.
 

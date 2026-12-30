@@ -1004,6 +1004,17 @@ Kontroll :active, review, after privateTask, 1w
 Utgivelse :crit, milestone, after review, 0d
 ```
 
+## Besøk
+
+```mermaid
+xychart horizontal
+%% private-sales-note
+title "Besøk og mål"
+x-axis [Jan, Feb, Mar]
+bar "Lesere" [3, 8, 12]
+line "Mål" [6, 8, 10]
+```
+
 Rapporten er klar.
 "#;
     let doc = Document::from_markdown(source);
@@ -1012,7 +1023,7 @@ Rapporten er klar.
     assert!(!doc.dirty() && package.sources.is_empty());
     let bytes = &package.bytes;
     let text = String::from_utf8_lossy(bytes);
-    assert_eq!(text.matches("<w:drawing>").count(), 4);
+    assert_eq!(text.matches("<w:drawing>").count(), 5);
     assert_eq!(
         text.matches(r#"Extension="png" ContentType="image/png""#)
             .count(),
@@ -1029,6 +1040,8 @@ Rapporten er klar.
         "Timer per oppgave · 1. Skriving · 8 (66.7%)",
         r#"descr="Gantt-diagram"#,
         "Utgivelse",
+        r#"descr="XY-diagram · Besøk og mål"#,
+        "Lesere",
         "Rapporten er klar.",
     ] {
         assert!(text.contains(expected), "{expected}");
@@ -1040,11 +1053,13 @@ Rapporten er klar.
         "flowchart TD",
         "sequenceDiagram",
         "dateFormat",
+        "xychart",
+        "private-sales-note",
         "adec:decorative",
     ] {
         assert!(!text.contains(hidden), "{hidden}");
     }
-    for id in 1..=4 {
+    for id in 1..=5 {
         assert_eq!(
             text.matches(&format!(r#"Target="media/image{id}.png""#))
                 .count(),

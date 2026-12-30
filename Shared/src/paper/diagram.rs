@@ -90,12 +90,16 @@ fn box_radius(kind: Kind, palette: Palette) -> f64 {
     match kind {
         Kind::Flow | Kind::Sequence => palette.style.diagram_radius,
         Kind::Gantt => palette.style.diagram_radius.min(2.),
-        Kind::Pie => 0.,
+        Kind::Pie | Kind::XY => 0.,
     }
 }
 
 fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8; 3] {
     match (kind, color, palette.style.accents) {
+        (Kind::XY, 1.., _) => palette.tint(
+            series_color(color - 1, palette),
+            [0.55, 0.87, 0.32, 0.7, 0.43, 0.96][color - 1],
+        ),
         (Kind::Pie, 1.., _) => PIE_COLORS[color - 1],
         (Kind::Gantt, 1.., _) => GANTT_COLORS[color - 1],
         (Kind::Flow | Kind::Sequence, _, Some(accents)) => match border {
@@ -107,11 +111,31 @@ fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8
     }
 }
 
+fn series_color(index: usize, palette: Palette) -> [u8; 3] {
+    [
+        palette.rgb(Ink::Accent),
+        [176, 78, 36],
+        [22, 115, 96],
+        [112, 72, 153],
+        [154, 112, 26],
+        [45, 58, 71],
+    ][index]
+}
+
+fn stroke(style: LineStyle, palette: Palette) -> [u8; 3] {
+    match style {
+        LineStyle::Grid => palette.tint(palette.rgb(Ink::Muted), 0.27),
+        LineStyle::Series(index) => series_color(index, palette),
+        _ => palette.rgb(Ink::Muted),
+    }
+}
+
 fn rule(style: LineStyle, normal: f64) -> f64 {
-    if style == LineStyle::Thick {
-        normal * 2.8
-    } else {
-        normal
+    match style {
+        LineStyle::Thick => normal * 2.8,
+        LineStyle::Grid => 0.45,
+        LineStyle::Series(_) => 1.8,
+        _ => normal,
     }
 }
 
@@ -271,6 +295,8 @@ impl Diagram {
                 } => {
                     let points: Vec<_> = points.iter().map(|&(x, top)| (x, y(top))).collect();
                     canvas.save();
+                    let [r, g, b] = stroke(*style, palette).map(|v| f64::from(v) / 255.);
+                    canvas.set_rgb_stroke_color(r, g, b, 1.);
                     canvas.set_line_width(rule(*style, palette.style.graphics.diagram_rule));
                     if *style == LineStyle::Dashed {
                         canvas.set_line_dash(0.0, &[3.0, 3.0]);
@@ -341,7 +367,7 @@ impl Diagram {
                     &points,
                     closed,
                     Some((
-                        palette.rgb(Ink::Muted),
+                        stroke(style, palette),
                         rule(style, palette.style.graphics.diagram_rule) * scale,
                         style == LineStyle::Dashed,
                     )),

@@ -79,7 +79,7 @@ Choose **Link**, **Code block** or **Callouts** on the left to work with a selec
 
 - **Tables.** Use the [Table Editor](help/user-guide.md#table-editor) for rows, columns and formulas. Check results before sharing a fixed copy.
 - **Formulas.** Writer includes Latin Modern Math and typesets formulas locally. No TeX installation is needed. Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. The [math editor](help/user-guide.md#insert-a-formula) keeps the formula in Markdown.
-- **Diagrams.** Try **Diagrams → Pie chart**. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams and Gantt charts. Use **Source** to edit Mermaid directly.
+- **Diagrams.** Try **Diagrams → Line chart** or **Bar chart**. Paste headings and values into the grid, or select cells in the table editor and choose **Create chart from table…**. Writer copies the current values into a separate diagram below the table by default. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams, pie charts and Gantt charts. Use **Source** to edit Mermaid directly.
 - **Images.** Preview PNG, JPEG or WebP files in **Images**. Set width and position, add a caption and alternative text, and use the pencil to edit an inserted image. Check [image limits and links](help/user-guide.md#insert-an-image).
 
 ## Share a Markdown copy
@@ -100,7 +100,7 @@ For readers using Pages, put footnote references in text below the table. Pages 
 
 Linje Writer exports supported inline and display equations as Office Math. This includes fractions, roots, scripts, accents and matrices. Calculated table results remain fixed values. An unsupported display equation stops export and the message shows the start of the expression.
 
-Linje Writer embeds supported Mermaid flowcharts, sequence diagrams, pie charts and Gantt charts as PNG images in the document style. You can move or resize the image in Word. Edit the diagram in the Markdown source and export again to change its contents. Check the original labels and explain important relationships in the surrounding text.
+Linje Writer embeds supported Mermaid flowcharts, sequence diagrams, pie charts, Gantt charts, line charts and bar charts as PNG images in the document style. You can move or resize the image in Word. Edit the diagram in the Markdown source and export again to change its contents. Check the original labels and explain important relationships in the surrounding text.
 
 Missing images, invalid or unsupported Mermaid blocks, linked PDF covers and some note and link types stop the export. See the [English guide](help/user-guide.md#export-a-word-document) or [Norwegian guide](help/user-guide-nb.md#eksporter-et-word-dokument) for the limits. Manual testing in Microsoft Word is pending.
 

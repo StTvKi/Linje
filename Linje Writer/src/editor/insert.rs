@@ -86,6 +86,22 @@ impl Editor {
             ctx.memory_mut(|m| m.request_focus(Self::text_id()));
             return;
         }
+        if apply
+            && let Some(element_editor::Editor::Table(table, _)) = &self.tool_editor
+            && (table.origin != (self.tab.serial, self.tab.source_revision)
+                || !table.matches(&self.tab.document.text))
+        {
+            self.error = Some(
+                tr(
+                    "The document changed. Select the table again.",
+                    "Dokumentet er endret. Velg tabellen på nytt.",
+                )
+                .into(),
+            );
+            self.tool_editor = None;
+            ctx.memory_mut(|m| m.request_focus(Self::text_id()));
+            return;
+        }
         if apply && let Some(element_editor::Editor::Note(draft)) = &mut self.tool_editor {
             if !draft.is_current(self.tab.source_revision, &self.tab.document.settings.notes) {
                 self.error = Some(
@@ -250,6 +266,9 @@ impl Editor {
                 Ok(mut editor) => {
                     if let element_editor::Editor::Image(draft) = &mut editor {
                         draft.origin = (self.tab.serial, self.tab.source_revision);
+                    }
+                    if let element_editor::Editor::Table(table, _) = &mut editor {
+                        table.origin = (self.tab.serial, self.tab.source_revision);
                     }
                     self.tool_editor = Some(editor);
                     ctx.memory_mut(|m| m.stop_text_input());
