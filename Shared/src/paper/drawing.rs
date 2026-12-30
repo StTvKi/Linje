@@ -164,7 +164,22 @@ impl Canvas<'_, '_> {
     pub(super) fn text(&mut self, line: &Line, x: f64, baseline: f64, scale: f64) {
         self.runs(&line.runs, x, baseline, scale);
     }
+    pub(super) fn vertical_text(&mut self, line: &Line, x: f64, baseline: f64, scale: f64) {
+        self.draw_runs(&line.runs, x, baseline, scale, true);
+    }
     pub(super) fn runs(&mut self, runs: &[Run], x: f64, baseline: f64, scale: f64) {
+        self.draw_runs(runs, x, baseline, scale, false);
+    }
+    fn draw_runs(&mut self, runs: &[Run], x: f64, baseline: f64, scale: f64, vertical: bool) {
+        // Axis titles run bottom to top. Rotate around the baseline origin
+        // and keep PDF text as glyphs in the existing tagged span.
+        if vertical && let Output::Pdf(surface) = &mut self.output {
+            surface.push_transform(&geom::Transform::from_rotate_at(
+                -90.,
+                x as f32,
+                baseline as f32,
+            ));
+        }
         for run in runs {
             let color = run
                 .token
@@ -200,6 +215,15 @@ impl Canvas<'_, '_> {
                                 (left + g.dx * scale) as f32 * *k,
                                 (y - g.dy * scale) as f32 * *k,
                             );
+                            let transform = if vertical {
+                                transform.post_concat(sk::Transform::from_rotate_at(
+                                    -90.,
+                                    x as f32 * *k,
+                                    baseline as f32 * *k,
+                                ))
+                            } else {
+                                transform
+                            };
                             pixmap.fill_path(
                                 &path,
                                 &paint(color),
@@ -215,6 +239,9 @@ impl Canvas<'_, '_> {
                     pdf_run(surface, run, left, y, scale, color);
                 }
             }
+        }
+        if vertical && let Output::Pdf(surface) = &mut self.output {
+            surface.pop();
         }
     }
     fn image(&mut self, image: &Bitmap, x: f64, y: f64, w: f64, h: f64, alt: &str) {

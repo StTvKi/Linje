@@ -1,6 +1,6 @@
 //! The same checked XY data feeds Markdown rendering and Writer's visual editor.
 //! Keep decimal literals intact until projecting a point onto the page.
-use super::{Border, DiagramError, Kind, LineStyle, Scene, SourceLine, tr};
+use super::{Border, DiagramError, Kind, Label, LineStyle, Scene, Shape, SourceLine, tr};
 use std::fmt::Write;
 
 pub const MAX_POINTS: usize = 64;
@@ -319,62 +319,6 @@ fn tick(v: f64, span: f64) -> String {
     }
 }
 
-fn marker(scene: &mut Scene, x: f64, y: f64, i: usize) {
-    let style = LineStyle::Series(i);
-    match i {
-        0 => scene.path(
-            &[
-                (x - 2.8, y),
-                (x, y - 2.8),
-                (x + 2.8, y),
-                (x, y + 2.8),
-                (x - 2.8, y),
-            ],
-            false,
-            style,
-        ),
-        1 => {
-            scene.path(&[(x - 2.6, y - 2.6), (x + 2.6, y + 2.6)], false, style);
-            scene.path(&[(x + 2.6, y - 2.6), (x - 2.6, y + 2.6)], false, style);
-        }
-        3 => scene.path(
-            &[
-                (x - 2., y - 2.),
-                (x + 2., y - 2.),
-                (x + 2., y + 2.),
-                (x - 2., y + 2.),
-                (x - 2., y - 2.),
-            ],
-            false,
-            style,
-        ),
-        4 => {
-            scene.path(&[(x - 3., y), (x + 3., y)], false, style);
-            scene.path(&[(x, y - 3.), (x, y + 3.)], false, style);
-        }
-        5 => scene.path(
-            &[
-                (x - 3., y - 2.),
-                (x, y + 3.),
-                (x + 3., y - 2.),
-                (x - 3., y - 2.),
-            ],
-            false,
-            style,
-        ),
-        _ => scene.path(
-            &[
-                (x - 3., y + 2.),
-                (x, y - 3.),
-                (x + 3., y + 2.),
-                (x - 3., y + 2.),
-            ],
-            false,
-            style,
-        ),
-    }
-}
-
 impl Chart {
     pub(super) fn scene(&self) -> Scene {
         let n = self.series[0].values.len();
@@ -405,22 +349,35 @@ impl Chart {
             ((high - low) / step).round() as usize
         };
         let horizontal = self.horizontal;
-        let (above, below) = if horizontal {
+        let (side, below) = if horizontal {
             (&self.x_title, &self.y_title)
         } else {
             (&self.y_title, &self.x_title)
         };
         let mut scene = Scene::new(Kind::XY, 440., 0.);
-        let mut top = 9.;
+        let mut top = 12.;
         if !self.title.is_empty() {
-            scene.label(5., top + 7., 430., 24., &self.title);
-            top += 26.;
+            scene.placed_label((5., 15.), (430., 26.), &self.title, Label::Title);
+            top += 29.;
         }
-        if !above.is_empty() {
-            scene.label(5., top + 4., 430., 17., above);
-            top += 20.;
-        }
-        let left = if horizontal { 96. } else { 57. };
+        let tick_labels: Vec<_> = (0..=ticks)
+            .map(|i| {
+                let value = low + (high - low) * i as f64 / ticks as f64;
+                (value, tick(value, high - low))
+            })
+            .collect();
+        // The axis title occupies its own strip outside the tick labels. Keep
+        // the tick labels flush to the plot even for signed and decimal values.
+        let side_space = if side.is_empty() { 2. } else { 23. };
+        let label_space = if horizontal {
+            82.
+        } else {
+            crate::paper::diagram_axis_widths(tick_labels.iter().map(|(_, s)| s.as_str()))
+                .into_iter()
+                .fold(18., f64::max)
+                .min(96.)
+        };
+        let left = side_space + label_space + 8.;
         let right = if horizontal { 411. } else { 433. };
         let bottom = top
             + if horizontal {
@@ -428,6 +385,14 @@ impl Chart {
             } else {
                 166.
             };
+        if !side.is_empty() {
+            scene.placed_label(
+                (11., (top + bottom) / 2.),
+                (bottom - top, 19.),
+                side,
+                Label::Vertical,
+            );
+        }
         let point = |category: f64, v: f64| {
             let fraction = (v - low) / (high - low);
             if horizontal {
@@ -443,15 +408,13 @@ impl Chart {
             }
         };
         let baseline = 0f64.clamp(low, high);
-        for i in 0..=ticks {
-            let v = low + (high - low) * i as f64 / ticks as f64;
+        for (v, text) in tick_labels {
             let (x, y) = point(0., v);
             scene.path(&[(x, y), point(1., v)], false, LineStyle::Grid);
-            let text = tick(v, high - low);
             if horizontal {
                 scene.label(x - 28., bottom + 13., 56., 19., &text);
             } else {
-                scene.label(1., y, left - 5., 19., &text);
+                scene.placed_label((side_space, y), (label_space, 19.), &text, Label::Right);
             }
         }
         scene.path(
@@ -478,7 +441,12 @@ impl Chart {
             };
             let (x, y) = point((i as f64 + 0.5) / n as f64, baseline);
             if horizontal {
-                scene.label(1., y, left - 7., (step * skip as f64 - 1.).min(35.), &text);
+                scene.placed_label(
+                    (side_space, y),
+                    (label_space, (step * skip as f64 - 1.).min(35.)),
+                    &text,
+                    Label::Right,
+                );
             } else {
                 let w = (step * skip as f64 - 2.).min(2. * (440. - x));
                 scene.label(x - w / 2., bottom + 19., w, 32., &text);
@@ -494,8 +462,11 @@ impl Chart {
             .enumerate()
         {
             for (j, v) in series.values.iter().enumerate() {
-                let start = j as f64 + 0.11 + b as f64 * 0.78 / bars as f64;
-                let end = start + 0.71 / bars as f64;
+                // Centre the whole group on the point. Cap wide bars for small samples.
+                let slot = (0.76 / bars as f64).min(54. / step);
+                let centre = j as f64 + 0.5 + (b as f64 - (bars - 1) as f64 / 2.) * slot;
+                let half = if bars == 1 { slot / 2. } else { slot * 0.45 };
+                let (start, end) = (centre - half, centre + half);
                 let (x0, y0) = point(start / n as f64, baseline);
                 let (x1, y1) = point(end / n as f64, number(v).unwrap());
                 if x0 != x1 && y0 != y1 {
@@ -510,6 +481,8 @@ impl Chart {
                 }
             }
         }
+        let radius = (step * 0.36).min(3.9);
+        let mut markers = Vec::new();
         for (i, series) in self.series.iter().enumerate().filter(|(_, s)| !s.bars) {
             let points: Vec<_> = series
                 .values
@@ -521,12 +494,18 @@ impl Chart {
                 scene.path(&points, false, LineStyle::Series(i));
             }
             for (x, y) in points {
-                marker(&mut scene, x, y, i);
+                markers.push(Shape::Marker {
+                    x,
+                    y,
+                    radius,
+                    series: i,
+                });
             }
         }
+        scene.shapes.extend(markers);
         let mut foot = bottom + if horizontal { 28. } else { 39. };
         if !below.is_empty() {
-            scene.label(5., foot + 8., 430., 18., below);
+            scene.label(left, foot + 8., right - left, 18., below);
             foot += 23.;
         }
         let names: Vec<_> = self
@@ -536,19 +515,29 @@ impl Chart {
             .filter(|(_, s)| !s.name.is_empty())
             .collect();
         let cols = names.len().clamp(1, 3);
-        let width = 426. / cols as f64;
-        for (idx, (i, s)) in names.iter().enumerate() {
-            let x = 9. + width * (idx % cols) as f64;
-            let y = foot + 12. + (idx / cols) as f64 * 26.;
-            if s.bars {
-                scene.box_at(x + 2., y - 4., 14., 8., Border::Square, i + 1);
-            } else {
-                scene.path(&[(x, y), (x + 18., y)], false, LineStyle::Series(*i));
-                marker(&mut scene, x + 9., y, *i);
-            }
-            scene.label(x + 22., y, width - 27., 24., &s.name);
-            if let Some(super::Shape::Text { align_left, .. }) = scene.shapes.last_mut() {
-                *align_left = true;
+        let widths = crate::paper::diagram_axis_widths(names.iter().map(|(_, s)| s.name.as_str()));
+        for (row, entries) in names.chunks(cols).enumerate() {
+            let widths: Vec<_> = widths[row * cols..row * cols + entries.len()]
+                .iter()
+                .map(|w| (w + 24.).min(450. / entries.len() as f64 - 20.))
+                .collect();
+            let mut x =
+                (scene.width - widths.iter().sum::<f64>() - 20. * (entries.len() - 1) as f64) / 2.;
+            let y = foot + 12. + row as f64 * 26.;
+            for (&(i, s), width) in entries.iter().zip(widths) {
+                if s.bars {
+                    scene.box_at(x + 2., y - 4., 14., 8., Border::Square, i + 1);
+                } else {
+                    scene.path(&[(x, y), (x + 18., y)], false, LineStyle::Series(i));
+                    scene.shapes.push(Shape::Marker {
+                        x: x + 9.,
+                        y,
+                        radius: 3.9,
+                        series: i,
+                    });
+                }
+                scene.placed_label((x + 23., y), (width - 23., 24.), &s.name, Label::Left);
+                x += width + 20.;
             }
         }
         scene.height = foot + names.len().div_ceil(cols) as f64 * 26. + 4.;
@@ -610,6 +599,68 @@ mod tests {
             && (a.0..c.0+c.2).contains(&points[0].0) && (b.0..d.0+d.2).contains(&points[1].0))
         ));
         assert_ne!(tick(100_000_000., 4.), tick(100_000_001., 4.));
+    }
+
+    #[test]
+    fn axis_titles_follow_their_scales_and_bars_align_with_line_markers() {
+        for (direction, side, below) in [("", "Count", "Month"), (" horizontal", "Month", "Count")]
+        {
+            let source = format!(
+                "xychart{direction}\ntitle Visits\nx-axis Month [Jan, Feb]\ny-axis Count 0 --> 10\nline A [5,10]\nbar B [8,4]"
+            );
+            let scene = cached(&source).unwrap();
+            let label = |name: &str| {
+                scene
+                    .shapes
+                    .iter()
+                    .find_map(|s| match s {
+                        Shape::Text {
+                            x,
+                            y,
+                            width,
+                            height,
+                            label,
+                            layout,
+                            ..
+                        } if label == name => Some((*x, *y, *width, *height, *layout)),
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let (x, y, length, thickness, layout) = label(side);
+            let (tx, ty, _, _, _) = label("Jan");
+            let (_, by, _, _, _) = label(below);
+            assert_eq!(layout, Label::Vertical);
+            assert!(tx > x + thickness / 2. && ty < by);
+            assert!(y - length / 2. > label("Visits").1 && y + length / 2. < by);
+            let bars: Vec<_> = scene
+                .shapes
+                .iter()
+                .filter_map(|s| match s {
+                    Shape::Box { x, y, w, h, .. } => Some((x + w / 2., y + h / 2.)),
+                    _ => None,
+                })
+                .collect();
+            let points: Vec<_> = scene
+                .shapes
+                .iter()
+                .filter_map(|s| match s {
+                    Shape::Marker { x, y, .. } => Some((*x, *y)),
+                    _ => None,
+                })
+                .collect();
+            // Two data points and the legend sample.
+            assert_eq!(points.len(), 3);
+            assert_eq!(bars.len(), 3);
+            for i in 0..2 {
+                let delta = if direction.is_empty() {
+                    points[i].0 - bars[i].0
+                } else {
+                    points[i].1 - bars[i].1
+                };
+                assert!(delta.abs() < 1e-8);
+            }
+        }
     }
 
     #[test]

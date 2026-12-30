@@ -258,7 +258,7 @@ fn plot(kind: Plot, bars: &[notebook::Bar]) -> crate::mermaid::Scene {
                 width: stride - 2.,
                 height: 21.,
                 label: text.into(),
-                align_left: false,
+                layout: crate::mermaid::Label::Center,
                 on_fill: false,
             });
         }

@@ -67,6 +67,16 @@ impl Routing {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Label {
+    Center,
+    Left,
+    Right,
+    Title,
+    /// Rotate the text about its centre, keeping the logical width along the axis.
+    Vertical,
+}
+
 pub enum Shape {
     Box {
         x: f64,
@@ -82,8 +92,14 @@ pub enum Shape {
         width: f64,
         height: f64,
         label: String,
-        align_left: bool,
+        layout: Label,
         on_fill: bool,
+    },
+    Marker {
+        x: f64,
+        y: f64,
+        radius: f64,
+        series: usize,
     },
     Path {
         points: Vec<(f64, f64)>,
@@ -134,13 +150,23 @@ impl Scene {
     }
 
     fn label(&mut self, x: f64, y: f64, width: f64, height: f64, label: &str) {
+        self.placed_label((x, y), (width, height), label, Label::Center);
+    }
+
+    fn placed_label(
+        &mut self,
+        (x, y): (f64, f64),
+        (width, height): (f64, f64),
+        label: &str,
+        layout: Label,
+    ) {
         self.shapes.push(Shape::Text {
             x,
             y,
             width,
             height,
             label: label.trim().trim_matches('"').into(),
-            align_left: false,
+            layout,
             on_fill: false,
         });
     }
@@ -345,7 +371,10 @@ fn parse(source: &str) -> Result<Scene, DiagramError> {
     if let Some(title) = title {
         for shape in &mut scene.shapes {
             match shape {
-                Shape::Box { y, .. } | Shape::Text { y, .. } | Shape::Wedge { y, .. } => *y += 35.0,
+                Shape::Box { y, .. }
+                | Shape::Text { y, .. }
+                | Shape::Marker { y, .. }
+                | Shape::Wedge { y, .. } => *y += 35.0,
                 Shape::Path { points, .. } => points.iter_mut().for_each(|(_, y)| *y += 35.0),
             }
         }
@@ -777,7 +806,7 @@ fn pie<'a>(lines: &[&'a str], show_values: bool, mut title: &'a str) -> Option<S
                 width: 18.0,
                 height: 17.0,
                 label: (index + 1).to_string(),
-                align_left: false,
+                layout: Label::Center,
                 on_fill: true,
             });
         }
@@ -789,7 +818,7 @@ fn pie<'a>(lines: &[&'a str], show_values: bool, mut title: &'a str) -> Option<S
             width: legend_width,
             height,
             label: text,
-            align_left: true,
+            layout: Label::Left,
             on_fill: false,
         });
         y += height;

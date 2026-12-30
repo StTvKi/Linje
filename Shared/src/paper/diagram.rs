@@ -15,7 +15,7 @@ use super::{
 };
 #[cfg(windows)]
 use super::{Canvas, Face, Ink, Line, Palette, Typesetter, line_height, plain};
-use crate::mermaid::{Border, Kind, LineStyle, Scene, Shape};
+use crate::mermaid::{Border, Kind, Label, LineStyle, Scene, Shape};
 
 pub(super) struct Diagram {
     pub(super) width: f64,
@@ -96,10 +96,7 @@ fn box_radius(kind: Kind, palette: Palette) -> f64 {
 
 fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8; 3] {
     match (kind, color, palette.style.accents) {
-        (Kind::XY, 1.., _) => palette.tint(
-            series_color(color - 1, palette),
-            [0.55, 0.87, 0.32, 0.7, 0.43, 0.96][color - 1],
-        ),
+        (Kind::XY, 1.., _) => palette.tint(series_color(color - 1, palette), 0.92),
         (Kind::Pie, 1.., _) => PIE_COLORS[color - 1],
         (Kind::Gantt, 1.., _) => GANTT_COLORS[color - 1],
         (Kind::Flow | Kind::Sequence, _, Some(accents)) => match border {
@@ -112,14 +109,71 @@ fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8
 }
 
 fn series_color(index: usize, palette: Palette) -> [u8; 3] {
-    [
-        palette.rgb(Ink::Accent),
-        [176, 78, 36],
-        [22, 115, 96],
-        [112, 72, 153],
-        [154, 112, 26],
-        [45, 58, 71],
-    ][index]
+    palette.style.graphics.chart_colors[index]
+}
+
+// The marker is a single closed, filled shape with a paper-coloured edge.
+// Choose the shape at paint time so a cached scene follows the document style.
+fn marker(x: f64, y: f64, r: f64, series: usize, palette: Palette) -> Vec<(f64, f64)> {
+    let square = palette.style.graphics.square_markers;
+    match series {
+        0 | 1 if (series == 0) == square => {
+            let d = r * 0.88;
+            vec![
+                (x - d, y - d),
+                (x + d, y - d),
+                (x + d, y + d),
+                (x - d, y + d),
+            ]
+        }
+        0 | 1 => (0..32)
+            .map(|i| {
+                let a = std::f64::consts::TAU * i as f64 / 32.;
+                (x + r * a.cos(), y + r * a.sin())
+            })
+            .collect(),
+        2 | 4 => {
+            let h = if series == 2 { r } else { -r };
+            vec![
+                (x, y - h * 1.2),
+                (x + r * 1.1, y + h * 0.8),
+                (x - r * 1.1, y + h * 0.8),
+            ]
+        }
+        3 => box_outline(
+            x - r * 1.15,
+            y - r * 1.15,
+            r * 2.3,
+            r * 2.3,
+            Border::Diamond,
+            0.,
+        ),
+        _ => {
+            let d = r * 0.46;
+            vec![
+                (x - d, y - r),
+                (x + d, y - r),
+                (x + d, y - d),
+                (x + r, y - d),
+                (x + r, y + d),
+                (x + d, y + d),
+                (x + d, y + r),
+                (x - d, y + r),
+                (x - d, y + d),
+                (x - r, y + d),
+                (x - r, y - d),
+                (x - d, y - d),
+            ]
+        }
+    }
+}
+
+fn label_offset(layout: Label, space: f64) -> f64 {
+    match layout {
+        Label::Left => 0.,
+        Label::Right => space.max(0.),
+        _ => space.max(0.) / 2.,
+    }
 }
 
 fn stroke(style: LineStyle, palette: Palette) -> [u8; 3] {
@@ -134,7 +188,7 @@ fn rule(style: LineStyle, normal: f64) -> f64 {
     match style {
         LineStyle::Thick => normal * 2.8,
         LineStyle::Grid => 0.45,
-        LineStyle::Series(_) => 1.8,
+        LineStyle::Series(_) => 2.,
         _ => normal,
     }
 }
@@ -155,8 +209,14 @@ impl Diagram {
                     width,
                     height,
                     label,
+                    layout,
                     ..
                 } => {
+                    let (face, size) = if *layout == Label::Title {
+                        (face.with_emphasis(true, false), size * 1.2)
+                    } else {
+                        (face, size)
+                    };
                     let mut lines = typesetter.lines(&[plain(label)], face, size, *width);
                     if lines
                         .iter()
@@ -224,7 +284,9 @@ impl Diagram {
                     if radius == 0. && matches!(border, Border::Square) {
                         let rect = CGRect::new(&CGPoint::new(*x, y(top + h)), &CGSize::new(*w, *h));
                         canvas.fill_rect(rect);
-                        canvas.stroke_rect(rect);
+                        if self.kind != Kind::XY {
+                            canvas.stroke_rect(rect);
+                        }
                     } else {
                         let mut points = box_outline(*x, *top, *w, *h, *border, radius);
                         for point in &mut points {
@@ -240,7 +302,7 @@ impl Diagram {
                     y: top,
                     width,
                     height: max_height,
-                    align_left,
+                    layout,
                     on_fill,
                     label,
                 } => {
@@ -260,7 +322,12 @@ impl Diagram {
                         begin_pdf_alt(canvas, 500, label);
                     }
                     canvas.save();
-                    canvas.translate(*x, y(*top) + height * shrink / 2.0);
+                    canvas.translate(*x, y(*top));
+                    if *layout == Label::Vertical {
+                        canvas.rotate(std::f64::consts::FRAC_PI_2);
+                        canvas.translate(-width / 2., 0.);
+                    }
+                    canvas.translate(0., height * shrink / 2.);
                     canvas.scale(shrink, shrink);
                     if *on_fill {
                         // This text sits directly on the colored sector.
@@ -273,11 +340,7 @@ impl Diagram {
                         let height = line_height(gap, line);
                         let baseline = offset + (height + line.ascent - line.descent) / 2.0;
                         canvas.set_text_position(
-                            if *align_left {
-                                0.0
-                            } else {
-                                (width / shrink - line.width).max(0.0) / 2.0
-                            },
+                            label_offset(*layout, width / shrink - line.width),
                             -baseline,
                         );
                         unsafe { CTLineDraw(line.native.0, canvas.as_ptr().cast()) }
@@ -295,6 +358,13 @@ impl Diagram {
                 } => {
                     let points: Vec<_> = points.iter().map(|&(x, top)| (x, y(top))).collect();
                     canvas.save();
+                    if matches!(style, LineStyle::Series(_)) {
+                        canvas.set_line_join(core_graphics::context::CGLineJoin::CGLineJoinRound);
+                        canvas.set_rgb_stroke_color(1., 1., 1., 1.);
+                        canvas.set_line_width(3.6);
+                        path(canvas, &points);
+                        canvas.stroke_path();
+                    }
                     let [r, g, b] = stroke(*style, palette).map(|v| f64::from(v) / 255.);
                     canvas.set_rgb_stroke_color(r, g, b, 1.);
                     canvas.set_line_width(rule(*style, palette.style.graphics.diagram_rule));
@@ -321,6 +391,24 @@ impl Diagram {
                         );
                         canvas.stroke_path();
                     }
+                    canvas.restore();
+                }
+                Shape::Marker {
+                    x,
+                    y: top,
+                    radius,
+                    series,
+                } => {
+                    canvas.save();
+                    let [r, g, b] = series_color(*series, palette).map(|v| f64::from(v) / 255.);
+                    canvas.set_rgb_fill_color(r, g, b, 1.);
+                    canvas.set_rgb_stroke_color(1., 1., 1., 1.);
+                    canvas.set_line_width(radius * 0.3);
+                    let points = marker(*x, *top, *radius, *series, palette);
+                    let points: Vec<_> = points.iter().map(|&(x, top)| (x, y(top))).collect();
+                    path(canvas, &points);
+                    canvas.close_path();
+                    canvas.draw_path(CGPathDrawingMode::CGPathFillStroke);
                     canvas.restore();
                 }
                 Shape::Wedge {
@@ -363,10 +451,17 @@ impl Diagram {
         let path = |canvas: &mut Canvas, points: &[(f64, f64)], closed: bool, style: LineStyle| {
             let points: Vec<_> = points.iter().map(|&(x, y)| point(x, y)).collect();
             canvas.artifact(|c| {
+                if matches!(style, LineStyle::Series(_)) {
+                    c.path(
+                        &points,
+                        false,
+                        Some((palette.rgb(Ink::Paper), 3.6 * scale, false)),
+                    );
+                }
                 c.path(
                     &points,
                     closed,
-                    Some((
+                    (!(closed && self.kind == Kind::XY)).then_some((
                         stroke(style, palette),
                         rule(style, palette.style.graphics.diagram_rule) * scale,
                         style == LineStyle::Dashed,
@@ -395,7 +490,7 @@ impl Diagram {
                     y: top,
                     width,
                     height: max_height,
-                    align_left,
+                    layout,
                     on_fill,
                     label,
                 } => {
@@ -420,13 +515,15 @@ impl Diagram {
                         let height = line_height(gap, line);
                         let baseline = offset + (height + line.ascent - line.descent) / 2.0;
 
-                        let left = if *align_left {
-                            0.0
+                        let left = label_offset(*layout, width - line.width * shrink);
+                        let down = shrink * (baseline - height_sum / 2.);
+                        if *layout == Label::Vertical {
+                            let (a, b) = point(x + down, top + width / 2. - left);
+                            canvas.vertical_text(line, a, b, scale * shrink);
                         } else {
-                            (width - line.width * shrink).max(0.) / 2.
-                        };
-                        let (a, b) = point(x + left, top + shrink * (baseline - height_sum / 2.));
-                        canvas.text(line, a, b, scale * shrink);
+                            let (a, b) = point(x + left, top + down);
+                            canvas.text(line, a, b, scale * shrink);
+                        }
                         offset += height;
                     }
                     canvas.end_text();
@@ -457,6 +554,25 @@ impl Diagram {
                             },
                         );
                     }
+                }
+                Shape::Marker {
+                    x,
+                    y,
+                    radius,
+                    series,
+                } => {
+                    let points: Vec<_> = marker(*x, *y, *radius, *series, palette)
+                        .into_iter()
+                        .map(|(x, y)| point(x, y))
+                        .collect();
+                    canvas.fill = series_color(*series, palette);
+                    canvas.artifact(|c| {
+                        c.path(
+                            &points,
+                            true,
+                            Some((palette.rgb(Ink::Paper), radius * 0.3 * scale, false)),
+                        )
+                    });
                 }
                 Shape::Wedge {
                     x,
@@ -494,6 +610,62 @@ fn path(canvas: &CGContext, points: &[(f64, f64)]) {
 mod tests {
     use super::*;
     use crate::document::{DocumentStyle, Settings};
+
+    #[test]
+    fn chart_points_and_print_colours_follow_the_style_on_a_cached_scene() {
+        let source = "xychart\ntitle \"Library visits\"\nx-axis Month [Jan, Feb, Mar, Apr]\ny-axis Visitors\nline Visits [25,39,32,52]\nbar Loans [12,13,35,15]";
+        let mut document =
+            crate::document::Document::from_markdown(&format!("```mermaid\n{source}\n```"));
+        let blocks = crate::markdown::parse(&document.text, None);
+        let mut primary = std::collections::HashSet::new();
+        let mut shapes = std::collections::HashSet::new();
+        for style in DocumentStyle::ALL {
+            document.settings.document_style = Some(style);
+            let palette = Palette {
+                style: document.settings.style(),
+            };
+            assert!(primary.insert(series_color(0, palette)), "{style:?}");
+            shapes.insert(marker(0., 0., 3.9, 0, palette).len());
+            let preview = crate::paper::editor_preview(
+                &document.settings,
+                crate::markdown::Element::Diagram,
+                source,
+            )
+            .unwrap();
+            let page = crate::paper::Paper::compose(&document, &blocks, "", None, Some("en"));
+            let image = page.preview(0, 1200);
+            let pdf = page.pdf().unwrap();
+            if let Some(dir) = std::env::var_os("ARK_XY_SAMPLES") {
+                let dir = std::path::PathBuf::from(dir);
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join(format!("{style:?}.pdf")), &pdf).unwrap();
+                image::save_buffer(
+                    dir.join(format!("{style:?}.png")),
+                    preview.as_raw(),
+                    preview.width() as u32,
+                    preview.height() as u32,
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            }
+            for rgb in [
+                series_color(0, palette),
+                fill_color(Kind::XY, 2, Border::Square, palette),
+            ] {
+                for rendered in [&preview, &image] {
+                    assert!(
+                        rendered.pixels().iter().any(|c| c.to_array()[..3] == rgb),
+                        "{style:?} {rgb:?}"
+                    );
+                }
+            }
+            let text = crate::native::pdf_page_text(&pdf, 0);
+            for name in ["Library visits", "Visitors", "Month", "Loans"] {
+                assert_eq!(text.matches(name).count(), 1, "{style:?} · {text}");
+            }
+        }
+        assert_eq!(shapes.len(), 2);
+    }
 
     #[test]
     fn contemporary_boxes_keep_their_bounds_and_distinguish_decisions() {
