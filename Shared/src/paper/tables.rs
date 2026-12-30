@@ -175,7 +175,13 @@ pub(super) struct PreparedTable<'a> {
 }
 
 impl PreparedTable<'_> {
-    fn capacity(&self, space: Space) -> f64 {
+    // A table and its chart may move together only when the whole group,
+    // including any lead-in and notes, can fit on a fresh page or column.
+    // Otherwise retain the normal table break and repeated-header policy.
+    fn reservation(&self, space: Space, notes: f64, chart: f64) -> (f64, f64) {
+        if chart > 0. && self.height + notes + chart <= space.capacity {
+            return (self.height + chart, space.capacity);
+        }
         // A split repeats the column headings. Tables with notes or multiple
         // horizontal bands still need the full reservation when possible.
         if let [group] = &self.groups[..]
@@ -184,11 +190,32 @@ impl PreparedTable<'_> {
                 .after(group.rows[0].height())
                 .prefers_split(&group.data_heights)
         {
-            space.available
+            (self.height, space.available)
         } else {
-            space.capacity
+            (self.height, space.capacity)
         }
     }
+}
+
+// Generated charts in older Markdown are ordinary adjacent Mermaid fences.
+// A manual break or a change of container ends that relationship.
+pub(super) fn chart_after<'a>(
+    row: &Block,
+    next: Option<&'a Block>,
+) -> Option<&'a crate::mermaid::Scene> {
+    let next = next?;
+    if !matches!(row.kind, BlockKind::TableRow { .. })
+        || row.calculation_table
+        || !matches!(next.kind, BlockKind::Code)
+        || row.indent != next.indent
+        || row.quote_depth != next.quote_depth
+        || row.quote_id != next.quote_id
+        || row.list_id != next.list_id
+    {
+        return None;
+    }
+    let scene = next.diagram()?;
+    (scene.kind == crate::mermaid::Kind::XY).then_some(scene)
 }
 
 pub(super) fn end(blocks: &[Block], start: usize) -> usize {
@@ -329,17 +356,33 @@ impl<'a> Composer<'a> {
         }
     }
 
+    pub(super) fn table_chart_height(
+        &self,
+        row: &Block,
+        next: Option<&Block>,
+        width: f64,
+        indent: f64,
+    ) -> f64 {
+        let Some(scene) = chart_after(row, next) else {
+            return 0.;
+        };
+        let (_, scale) = self.diagram_layout(scene, width, indent);
+        let gaps = self.style.blocks;
+        gaps.table.max(gaps.diagram) + scene.height * scale
+    }
+
     pub(super) fn table_opening_height(
         &mut self,
         rows: &'a [Block],
         width: f64,
         space: Space,
+        chart: f64,
     ) -> f64 {
         let table = self.take_table(rows, width);
-        let height = table.height + self.new_notes_height(&table.notes, 0.0);
-        let capacity = table.capacity(space);
-        let opening = if height <= capacity {
-            height
+        let notes = self.new_notes_height(&table.notes, 0.0);
+        let (height, capacity) = table.reservation(space, notes, chart);
+        let opening = if height + notes <= capacity {
+            height + notes
         } else {
             table
                 .groups
@@ -601,6 +644,7 @@ impl<'a> Composer<'a> {
         width: f64,
         before: f64,
         preceding: f64,
+        chart: f64,
     ) {
         let table = self.take_table(rows, width);
         let page = self.geometry.bottom - self.geometry.top;
@@ -611,15 +655,16 @@ impl<'a> Composer<'a> {
                 0.0
             }
         };
-        let fits_here = |composer: &mut Self| {
+        let fits_here = |composer: &mut Self, height: f64| {
             let notes = composer.new_notes_height(&table.notes, composer.note_height);
-            composer.y + gap(composer) + table.height + notes <= composer.body_bottom()
+            composer.y + gap(composer) + height + notes <= composer.body_bottom()
         };
         // Match the opening measurement. A nearly page-sized table must
         // be able to share a page with the heading that introduced it.
         let space = self.group_space(preceding, before);
-        let capacity = table.capacity(space);
-        if !fits_here(self) && table.height + self.new_notes_height(&table.notes, 0.0) <= capacity {
+        let notes = self.new_notes_height(&table.notes, 0.);
+        let (height, capacity) = table.reservation(space, notes, chart);
+        if !fits_here(self, height) && height + notes <= capacity {
             // A continuation column can have a different note area and balancing limit.
             // Advance from occupied flows and let the tall-table path handle a fresh
             // flow whose available height is still smaller than the table.
@@ -641,15 +686,15 @@ impl<'a> Composer<'a> {
                 } else {
                     break;
                 }
-                if fits_here(self) {
+                if fits_here(self, height) {
                     break;
                 }
             }
         }
-        let intact = fits_here(self);
+        let intact = fits_here(self, table.height);
         if intact {
             self.y += gap(self);
-            self.reserve_notes(table.notes, table.height);
+            self.reserve_notes(table.notes, height);
         } else if let Some(first) = table.groups.first() {
             self.space_before(before, first.opening(capacity, space.groups));
         }

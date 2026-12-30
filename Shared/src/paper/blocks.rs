@@ -142,10 +142,19 @@ impl<'a> Composer<'a> {
             BlockKind::Code => self.place_code(blocks, index, position, indent),
             BlockKind::TableRow { .. } => {
                 flow.group_end = tables::end(blocks, index);
+                let chart =
+                    self.table_chart_height(block, blocks.get(flow.group_end), width, indent);
                 let (x, width) = self.table_area(&blocks[index..flow.group_end], x, width, indent);
                 let before =
                     (self.block_gap(block) - self.preceding_gap(&blocks[..index])).max(0.0);
-                self.table(&blocks[index..flow.group_end], x, width, before, preceding);
+                self.table(
+                    &blocks[index..flow.group_end],
+                    x,
+                    width,
+                    before,
+                    preceding,
+                    chart,
+                );
             }
         }
     }
@@ -513,19 +522,18 @@ impl<'a> Composer<'a> {
         let block = &blocks[index];
         let before = (self.block_gap(block) - self.preceding_gap(&blocks[..index])).max(0.0);
         if let Some(scene) = block.diagram() {
-            let (x, width) = self.diagram_area(x, width, scene.width, indent);
+            let (x, scale) = self.diagram_layout(scene, width, indent);
             let diagram = diagram::Diagram::prepare(
                 scene.clone(),
                 &mut self.typesetter,
                 self.secondary_body_face,
                 self.style.graphics.diagram_size,
             );
-            let scale = self.diagram_scale(&diagram, width);
             let height = diagram.height * scale;
             self.space_before(before, height);
             self.record_source(block.source_start, self.y, height);
             self.mark(Mark::Diagram {
-                x: x + (width - diagram.width * scale) / 2.0,
+                x,
                 y: self.y,
                 scale,
                 diagram,

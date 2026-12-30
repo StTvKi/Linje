@@ -1312,6 +1312,130 @@ fn a_table_that_fits_one_page_moves_with_its_caption_and_note() {
 }
 
 #[test]
+fn xy_chart_and_table_move_with_their_heading_caption_and_note() {
+    let data = "| Month | Visits[^n] |\n| --- | ---: |\n| Jan | 10 |\n| Feb | 20 |\n| Mar | 30 |\n| Apr | 40 |\n";
+    let chart = "```mermaid\nxychart\ntitle Results\nx-axis Month [Jan, Feb, Mar, Apr]\nbar Visits [10, 20, 30, 40]\n```";
+    for style in DocumentStyle::ALL {
+        let settings = Settings {
+            document_style: Some(style),
+            ..Settings::default()
+        };
+        for n in [14, 17, 22, 32] {
+            let prefix = "Filler.\n\n".repeat(n);
+            let source = format!(
+                "{prefix}## Report\n\n### Details\n\nMonthly totals:\n\n{data}\n{chart}\n\n[^n]: Sample note."
+            );
+            let paper = compose(&source, settings.clone());
+            let first = source_flow(&paper, prefix.len() + 3);
+            for label in ["Details", "Monthly", "Month", "Apr", "xychart"] {
+                assert_eq!(
+                    source_flow(&paper, source.find(label).unwrap()),
+                    first,
+                    "{style:?} {n} {label}"
+                );
+            }
+            let page = &paper.pages[first.0];
+            assert!(
+                page.0
+                    .iter()
+                    .any(|m| matches!(m, Mark::Diagram { diagram, y, scale, .. }
+                if y + scale * diagram.height <= paper.geometry.bottom + 0.01))
+            );
+            if style == DocumentStyle::Contemporary && n == 17 {
+                assert_eq!(first.0, 1);
+                let text = crate::native::pdf_page_text(&paper.pdf().unwrap(), first.0);
+                for label in [
+                    "Report",
+                    "Monthly",
+                    "Month",
+                    "Apr",
+                    "Results",
+                    "Sample note",
+                ] {
+                    assert!(text.contains(label), "{label} missing from {text}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn xy_chart_reserves_the_linked_table_and_current_data_without_fine_tuning() {
+    let rows: String = (1..=8)
+        .map(|n| format!("| Week{n} | {n} | =B{n}*2 |\n"))
+        .collect();
+    let source = format!(
+        "{}| Period | Goals | Sales |\n| --- | ---: | ---: |\n{rows}\n\
+         ```mermaid\nxychart horizontal\n    %% linje:table A B,C *\n    x-axis Period [Old]\n    line Goals [900]\n    bar Sales [800]\n```",
+        "Previous paragraph.\n\n".repeat(15)
+    );
+    for balance in [-2, 0, 2] {
+        let mut settings = Settings::default();
+        settings.layout.disable_fine_tuning = true;
+        settings.layout.pagination_balance = balance;
+        let paper = compose(&source, settings);
+        assert_eq!(paper.page_count(), 2);
+        for key in ["Period", "Week8", "xychart"] {
+            assert_eq!(source_flow(&paper, source.find(key).unwrap()).0, 1, "{key}");
+        }
+        let text = crate::native::pdf_page_text(&paper.pdf().unwrap(), 1);
+        assert_eq!(text.matches("Week8").count(), 2, "{text}");
+        assert!(!text.contains("Old"));
+    }
+}
+
+#[test]
+fn xy_chart_follows_a_split_table_and_respects_a_manual_break() {
+    let header = "| Month | Visits |\n| --- | ---: |\n";
+    let chart = "```mermaid\nxychart-beta horizontal\n%% linje:table A B *\nx-axis Month [Old]\nline Visits [100]\n```";
+    for style in [DocumentStyle::Contemporary, DocumentStyle::Editorial] {
+        let settings = Settings {
+            document_style: Some(style),
+            ..Settings::default()
+        };
+        let data = "| Jan | 10 |\n| Feb | 20 |\n";
+        let source = format!("{header}{data}\n<!-- linje:pagebreak -->\n\n{chart}");
+        let paper = compose(&source, settings.clone());
+        assert_eq!(paper.page_count(), 2);
+        assert_eq!(source_flow(&paper, source.find("Feb").unwrap()).0, 0);
+        assert_eq!(source_flow(&paper, source.find("xychart").unwrap()).0, 1);
+        let page = crate::native::pdf_page_text(&paper.pdf().unwrap(), 1);
+        assert!(page.contains("Feb") && !page.contains("Old"));
+
+        let rows: String = (1..=64)
+            .map(|n| format!("| Item{n:02} | {n} |\n"))
+            .collect();
+        let values = (1..=64)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let source =
+            format!("## Activity\n\n{header}{rows}\n```mermaid\nxychart\nline [{values}]\n```");
+        let paper = compose(&source, settings);
+        let flow = |label| source_flow(&paper, source.find(label).unwrap()).0;
+        assert_eq!(flow("Item01"), 0);
+        assert!(flow("Item64") > 0 && flow("Item64") <= flow("xychart"));
+        let pdf = paper.pdf().unwrap();
+        for page in 0..=flow("Item64") {
+            let text = crate::native::pdf_page_text(&pdf, page);
+            assert!(
+                text.contains("Month") && text.contains("Item"),
+                "{style:?} {page}"
+            );
+        }
+        assert_eq!(
+            paper
+                .pages
+                .iter()
+                .flat_map(|p| &p.0)
+                .filter(|m| matches!(m, Mark::Diagram { .. }))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn wrapped_table_cells_stay_together_in_the_reading_order() {
     let text = format!(
         "| First | Second |\n| --- | --- |\n| {} | {} |",

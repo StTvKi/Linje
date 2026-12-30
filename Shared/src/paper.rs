@@ -1960,7 +1960,8 @@ impl<'a> Composer<'a> {
             })
         {
             Some(if matches!(blocks[wide].kind, BlockKind::TableRow { .. }) {
-                tables::end(blocks, wide)
+                let end = tables::end(blocks, wide);
+                end + usize::from(tables::chart_after(&blocks[wide], blocks.get(end)).is_some())
             } else {
                 wide + 1
             })
@@ -2207,16 +2208,21 @@ impl<'a> Composer<'a> {
         if block.quote_depth != 0 || block.indent != 0 {
             return false;
         }
+        let wide_diagram = |scene: &crate::mermaid::Scene| {
+            scene.width * (8.8 / self.style.graphics.diagram_size) > width
+        };
         match block.kind {
             BlockKind::Math => self.math_needs_width(block, width),
             BlockKind::TableRow { header: true, .. } => {
+                let end = tables::end(blocks, 0);
                 self.notebook
                     || block.calculation_table
-                    || self.table_needs_width(&blocks[..tables::end(blocks, 0)], width)
+                    || tables::chart_after(block, blocks.get(end)).is_some_and(wide_diagram)
+                    || self.table_needs_width(&blocks[..end], width)
             }
             BlockKind::Code => {
                 if let Some(scene) = block.diagram() {
-                    return scene.width * (8.8 / self.style.graphics.diagram_size) > width;
+                    return wide_diagram(scene);
                 }
                 let code = self.style.code;
                 let capacity = ((width - 2.0 * code.x_pad) / (code.size * 0.602)).max(1.0) as usize;
@@ -2299,15 +2305,6 @@ impl<'a> Composer<'a> {
             0.0
         };
         (x - left, width + left + right)
-    }
-
-    fn diagram_area(&self, x: f64, width: f64, diagram_width: f64, indent: f64) -> (f64, f64) {
-        use crate::document::DocumentStyle::Literary;
-        if self.settings.document_style == Some(Literary) && diagram_width > width {
-            self.wider_area(x, width, indent)
-        } else {
-            (x, width)
-        }
     }
 
     fn reading_width(&self, width: f64) -> f64 {
@@ -2609,17 +2606,29 @@ impl<'a> Composer<'a> {
         (w, h, lines, h + pad + caption_height)
     }
 
-    fn diagram_scale(&self, diagram: &diagram::Diagram, width: f64) -> f64 {
+    // The scene owns its bounds. Measure and place the same rectangle without
+    // shaping every label again for the table, caption and heading lookahead.
+    fn diagram_layout(&self, scene: &crate::mermaid::Scene, width: f64, indent: f64) -> (f64, f64) {
+        let x = self.geometry.left + indent;
+        let (x, width) = if self.settings.document_style
+            == Some(crate::document::DocumentStyle::Literary)
+            && scene.width > width
+        {
+            self.wider_area(x, width, indent)
+        } else {
+            (x, width)
+        };
         let available =
             (self.geometry.bottom - self.geometry.top) * self.style.graphics.diagram_height;
-        let max_scale = if diagram.kind == crate::mermaid::Kind::Flow {
+        let max_scale = if scene.kind == crate::mermaid::Kind::Flow {
             self.style.graphics.flow_scale
         } else {
             1.0
         };
-        (width / diagram.width)
-            .min(available / diagram.height)
-            .min(max_scale)
+        let scale = (width / scene.width)
+            .min(available / scene.height)
+            .min(max_scale);
+        (x + (width - scene.width * scale) / 2., scale)
     }
 
     fn math_needs_width(&mut self, block: &Block, width: f64) -> bool {
@@ -3415,19 +3424,7 @@ impl<'a> Composer<'a> {
                 }
                 BlockKind::Code => {
                     if let Some(scene) = block.diagram() {
-                        let (_, width) = self.diagram_area(
-                            self.geometry.left + indent,
-                            width,
-                            scene.width,
-                            indent,
-                        );
-                        let diagram = diagram::Diagram::prepare(
-                            scene.clone(),
-                            &mut self.typesetter,
-                            self.secondary_body_face,
-                            self.style.graphics.diagram_size,
-                        );
-                        diagram.height * self.diagram_scale(&diagram, width)
+                        scene.height * self.diagram_layout(scene, width, indent).1
                     } else {
                         let code = self.style.code;
                         let lines = self
@@ -3437,10 +3434,12 @@ impl<'a> Composer<'a> {
                     }
                 }
                 BlockKind::TableRow { .. } => {
-                    let rows = &blocks[index..tables::end(blocks, index)];
+                    let end = tables::end(blocks, index);
+                    let rows = &blocks[index..end];
+                    let chart = self.table_chart_height(block, blocks.get(end), width, indent);
                     let (_, width) =
                         self.table_area(rows, self.geometry.left + indent, width, indent);
-                    self.table_opening_height(rows, width, space.after(total + gap))
+                    self.table_opening_height(rows, width, space.after(total + gap), chart)
                 }
             };
             return total + gap + opening;

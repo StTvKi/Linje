@@ -64,6 +64,7 @@ pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
         };
     }
     if matches!(left.kind, BlockKind::Heading(_) | BlockKind::Rule)
+        || tables::chart_after(left, Some(right)).is_some()
         || Block::has_figure_text(left, Some(right)) && Block::image_caption(left, right)
     {
         return 100;
@@ -217,6 +218,20 @@ mod tests {
         assert_eq!((code[1].before, code[2].before), (85, 70));
         let table = weights("Resultat\n\n| Måling | Tid |\n| --- | --- |\n| A | B |", 0);
         assert_eq!(table[1].before, 85);
+        let chart = |body| {
+            weights(
+                &format!(
+                    "| Month | Sales |\n| --- | --- |\n| May | 10 |\n\n~~~mermaid\n{body}\n~~~"
+                ),
+                0,
+            )
+            .last()
+            .unwrap()
+            .before
+        };
+        assert_eq!(chart("xychart\nline [10]"), 100);
+        assert_eq!(chart("xychart\nline [invalid]"), 10);
+        assert_eq!(chart("flowchart TD\nA --> B"), 10);
     }
 
     #[test]
