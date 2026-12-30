@@ -105,6 +105,8 @@ Total = Nord + Sør
 // @chart Nord, Sør, Total
 ```
 
+I **Funksjoner** kan du skrive ferdig argumentet og gå til neste felt. Hvis uttrykket er ufullstendig, ser du hva du må rette nederst i vinduet. Klikk på en forkortet melding for å lese hele teksten.
+
 Bruk opptil 64 verdier i et stolpediagram. Bruk `// @line Jan, Feb, Mar` for en linje eller `// @grouped JanPlan, JanFaktisk, FebPlan, FebFaktisk` for stolper i par. De to siste krever 2–8 verdier. Diagrammet følger beregningene i forhåndsvisning og PDF. Markdown-eksporten inneholder en liste med faste resultater.
 
 ## Finn og forhåndsvis

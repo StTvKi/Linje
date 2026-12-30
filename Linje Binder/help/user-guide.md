@@ -14,6 +14,8 @@ Binder shows Mermaid line and bar charts in the chapter preview, book preview an
 
 In Properties, expand document structure, header and footer independently. Choose **Adjust individual values** to change just the left margin across chapters. Each chapter keeps its other measurements. Choose **Style default** to clear a local measurement. **Apply** updates the draft. **Cancel** returns to your previous choices. Review changes before writing to chapters.
 
+When editing project settings, leave the field to check the value. Look beside the action buttons for errors. Click a shortened message to read it in full.
+
 Choose **Insert pages…** and **Preview latest file** to check placement and the first eight pages. Choose **Use latest file** to accept a changed link. Review the full book before exporting. In Book, click the pagination summary to open the controlling chapter in Writer. In Export, build names and check for missing fields and duplicates.
 
 ## Create and find projects

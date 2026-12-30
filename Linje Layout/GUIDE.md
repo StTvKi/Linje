@@ -97,6 +97,8 @@ Try typing “fill: bl” just below Box to compare black and blue swatches. Pre
 
 The pencil marks the selected object. A plus adds a new one. Select a box in a row to open **Edit Box**. **Edit Row** opens the same window at the row settings. **Size & Position** and **Appearance** go straight to that section for the selected box. Right-click **Edit Box** or the box on the page for **Add beside** and **Add below**.
 
+When entering a measurement, finish the number and move to the next field. Check the bottom of the editor for any errors. Click a shortened message to read it in full.
+
 Use **Row** for independent boxes. Choose **Columns** to continue one story across several columns.
 
 ## Make a row of three boxes

@@ -141,6 +141,8 @@ Choose **Charts**, select the named results and use the arrows to change their o
 
 Choose **Functions** to pick earlier results, edit arguments and preview the answer. Use **Convert** to change a conversion and **Footnote** to edit a note at its calculation. In **Navigator**, choose headings, named values, charts or notes and search the list. Insert a reference to an earlier calculation or copy its current value. Drag the dividers to resize Navigator, the editor and the preview.
 
+In **Functions**, finish the argument and move to the next field to check it. If the expression is incomplete, the footer explains what needs attention. Click a shortened message to read it in full.
+
 For a chart added directly from a result, Linje Solve uses named rows from the same group with matching units. Edit the list of names to adjust the order. You can also add a chart by naming the calculations in the order you want. For example,
 
 ```

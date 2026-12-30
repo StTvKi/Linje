@@ -14,6 +14,8 @@ Binder viser linje- og stolpediagrammer fra Mermaid i forhåndsvisningen av kapi
 
 I Egenskaper kan du åpne dokumentstruktur, topptekst og bunntekst hver for seg. Velg **Juster enkeltverdier** for å endre for eksempel venstre marg i flere kapitler. Hvert kapittel beholder de øvrige målene. Bruk **Fra stil** for å fjerne en lokal verdi. **Bruk** i et verktøy oppdaterer utkastet. **Avbryt** går tilbake til de tidligere valgene. Se gjennom endringene før du skriver til kapitlene.
 
+Når du endrer prosjektinnstillingene, kan du gå ut av feltet for å kontrollere verdien. Du ser eventuelle feil ved knappene nederst i vinduet. Klikk på en forkortet melding for å lese hele teksten.
+
 Velg **Sett inn sider…** og **Vis nyeste fil** for å kontrollere innhold og plassering. Se de første åtte sidene og velg **Bruk nyeste fil** ved en endret kobling. Kontroller hele boka før eksport. I bokvisningen kan du åpne kapitlet som styrer pagineringen i Writer. I eksportvinduet kan du bygge navn og kontrollere manglende felt og like filnavn.
 
 ## Kontroller en bok før publisering

@@ -286,7 +286,7 @@ Velg **Diagrammer** til venstre. Under **Visuell** velger du hva slags diagram d
   - Velg **Stolpe** ved Salg og **Linje** ved Salgsmål for å sammenligne månedstallene. Forhåndsvisningen oppdateres mens du redigerer. Dokumentstilen bestemmer fargene og formen på punktene.
   - Velg **+ Rad** for en måned til eller **+ Serie** for et nytt sett med tall. Velg en verdi og trykk på **Slett rad** eller **Slett serie**. Behold minst én rad og én synlig serie.
   - Når du lager et diagram med flere serier, kan du velge **Utelat**. Serien utelates fra både diagrammet og Mermaid-koden. Originaltabellen beholder kolonnen. I et eksisterende diagram bruker du **Slett serie** for å fjerne den.
-  - Skriv for eksempel «Antall besøkende» i **Tittel på Y-aksen** for å merke skalaen. Velg **Liggende** for vannrett visning. Under **Y-aksegrenser** kan du angi et minimum og et maksimum som omfatter alle verdiene som vises.
+  - Skriv for eksempel «Antall besøkende» i **Tittel på Y-aksen** for å merke skalaen. Velg **Liggende** for vannrett visning. Velg **Y-aksegrenser** for å starte med grensene fra forhåndsvisningen. Skal du endre **Maks** til 50, kan du skrive begge sifrene før du trykker Enter eller Tab. Du kan også klikke utenfor feltet. Hvis en serie når 61, får du beskjed nederst i vinduet om å sette **Maks** til 61 eller høyere.
 
 I en `mermaid`-blokk skriver du `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Salg" [35, 58, 42]` og `line "Mål" [40, 45, 50]` på hver sin linje. Bruk desimalpunktum i kilden. Writer leser også `xychart-beta`.
 
@@ -304,7 +304,7 @@ Velg **Fast kopi** for å redigere verdiene i diagrammet eller flytte det bort f
 
 Startet du i tabellvinduet, tar **Sett inn diagram** også med tabellendringene. **Avbryt** tar deg tilbake til tabellvinduet. **Erstatt tabell** krever at du velger **Fast kopi** og bruker hele tabellen. Har den formler, må du bekrefte at de går tapt. Du kan angre hele endringen i ett steg.
 
-Når du tømmer et obligatorisk felt i **Visuell**, blir den siste gyldige versjonen av diagrammet stående. Hold pekeren over det markerte feltet eller les meldingen ved knappene. Rett feltet før du setter inn eller oppdaterer diagrammet.
+I **Visuell** blir det siste gyldige diagrammet stående mens du skriver. Når du forlater feltet, ser du eventuelle feil nederst i vinduet. Klikk på en forkortet melding for å lese hele teksten. Du kan sette inn eller oppdatere diagrammet når verdiene er gyldige.
 
 Bruk pilene for å flytte rader. Fjern koblinger eller endre avhengigheter før du sletter et trinn, en deltaker eller en oppgave som er i bruk. Kontroller forhåndsvisningen ved siden av feltene eller under dem i smale vinduer.
 

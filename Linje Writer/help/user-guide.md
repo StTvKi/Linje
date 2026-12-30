@@ -315,7 +315,7 @@ Drag the title or the dotted grip to move an editor within Linje Writer. Drag an
 
 - **Math** opens the **Math Editor**. Choose a template or type an expression and check the live preview.
 - **Diagrams** opens the **Diagram Editor**. Choose a diagram type and edit the fields beside the live preview or above it in a narrow window.
-- If the preview reports an error, correct the source before choosing **Insert** or **Update**. Each confirmed change is one document undo step. You can always edit the Markdown directly.
+- Read messages at the bottom of the editor. Click a shortened message to read it in full. Correct any errors before choosing **Insert** or **Update**. Each confirmed change is one document undo step. You can always edit the Markdown directly.
 
 ### Insert a formula
 
@@ -347,7 +347,7 @@ Choose **Diagrams** on the left. In **Visual**, choose the kind of diagram you w
   - Choose **Bar** beside Sales and **Line** beside Target to compare the monthly figures. The preview updates as you edit. The document style sets the colors and point markers.
   - Use **+ Row** for another month or **+ Series** for another set of numbers. Select a value and choose **Delete row** or **Delete series**. Keep at least one row and one visible series.
   - When creating a chart with several series, **Omit** leaves a series out of the chart and its Mermaid source. Your original table keeps that column. When editing an existing chart, use **Delete series** to remove it.
-  - Enter a unit such as “Visitors” in **Y-axis title** to label the scale. Choose **Horizontal** for a sideways chart. **Y-axis range** sets a minimum and maximum that must include all plotted values.
+  - Enter a unit such as “Visitors” in **Y-axis title** to label the scale. Choose **Horizontal** for a sideways chart. Select **Y-axis range** to start with the limits shown in the preview. For example, to change **Max** to 50, type both digits and press Enter or Tab. You can also click outside the field. If a series reaches 61, the message at the bottom tells you to set **Max** to 61 or higher.
 
 In a fenced `mermaid` block, put `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Sales" [35, 58, 42]` and `line "Target" [40, 45, 50]` on separate lines. Use a decimal point in the source. Writer also reads `xychart-beta`.
 
@@ -365,7 +365,7 @@ Choose **Fixed copy** to edit values in the chart or move it away from its table
 
 If you started in the table editor, **Insert Diagram** also applies your table edits. **Cancel** returns to that editor. **Replace table** requires **Fixed copy** and the whole table. Confirm the loss of formulas before replacing a calculated table. Undo restores the previous document in one step.
 
-In **Visual**, clearing a required field keeps the last valid diagram visible. Hover over the highlighted field or read the hint beside the buttons. Correct the field before inserting or updating the diagram.
+In **Visual**, the last valid diagram stays visible while a field is incomplete. Finish the edit to see any error in the footer. You can insert or update the diagram once the values are valid.
 
 Use the arrows to reorder rows. Remove a connection or change a dependency before deleting a step, participant or task that is still referenced. Check the preview before inserting.
 

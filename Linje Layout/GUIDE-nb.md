@@ -61,6 +61,8 @@ Du kan også skrive direkte i kilden. Koden starter med Box. Skriv egenskaper me
 
 Blyanten viser hvilket element du har valgt. Et plusstegn legger til et nytt. Velg en boks i en rad og trykk **Endre boks**. **Endre rad** åpner samme vindu med innstillingene for raden. **Mål og posisjon** og **Utseende** åpner den aktuelle delen for valgt boks.
 
+Skriv ferdig målet før du går til neste felt. Du ser eventuelle feil nederst i redigeringsvinduet. Klikk på en forkortet melding for å lese hele teksten.
+
 Bruk **Rad** for uavhengige bokser og **Spalter** når én tekst skal fortsette i neste spalte. Velg **Flyt** for lengre dokumenter. Del store grupper som ikke får plass på én side.
 
 ## Lag en rad med tre bokser

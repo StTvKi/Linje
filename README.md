@@ -50,6 +50,8 @@ Keep the apps beside each other for direct handoffs. Binder reads Solve notebook
 
 Drag the edge of the tool panel to make room for labels in Writer, Layout and Solve. Select a tool to work on an element. A pencil means you can edit the current one. Try a callout in Writer, a row of boxes in Layout or a chart in Solve. Check the draft and confirm it, or cancel to leave the document unchanged. In Binder, check the affected files before applying changes to a draft and review the proposed chapter edits before saving.
 
+In editing windows, look beside the action buttons for messages. If a message is cut short, click it to read the full text. The fields stay in place while you correct a value.
+
 ## Choose a theme
 
 Open **Settings → Appearance** in each app. Each app remembers its own choice.

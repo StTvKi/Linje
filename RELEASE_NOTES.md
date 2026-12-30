@@ -12,7 +12,11 @@ Each app remembers its own theme. Switching themes keeps the tools in place and 
 
 Writer, Solve and Layout ask about unsaved changes when you close a document, including during the Auto Save delay. Turning Auto Save off cancels a pending write. Writer now asks before closing an edited document on macOS even when another window is active. Binder marks unsaved form edits in the window title and lets you keep a draft before quitting.
 
+Editing windows keep messages in a fixed footer. Finish typing a value and leave the field to see any correction it needs. Click a shortened message to read it in full.
+
 ## Writer 1.15.0
+
+- Manual Y-axis limits start at the scale shown in the chart. Writer keeps the last valid preview while you type and suggests limits that cover all visible series.
 
 - [Open PDFs read-only](Linje%20Writer/README.md#read-a-pdf) to search, select text, follow links and print. Choose **Open PDF** after export or enable automatic opening in **Files and tabs**.
 - Turn pages with the buttons beside the page number or follow the current section in the collapsible bookmarks. **Fit Width** centers the page in wide windows. Manual zoom remains available.
