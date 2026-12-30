@@ -252,11 +252,15 @@ Velg **Prosjektpakke…** (⇧⌘E) for en datert mappe med PDF-er og en lenket 
 
 ## Utkast og filhistorikk
 
+En prikk (•) foran vindustittelen betyr at du har endringer i et skjema. Binder lagrer utkast lokalt på denne maskinen. Åpner du **Prosjektinnstillinger** mens du redigerer **Egenskaper**, har hvert skjema sitt eget utkast. Prikken vises så lenge ett av skjemaene har endringer. For å oppdatere kapitlene går du tilbake til **Egenskaper**, velger **Se gjennom endringer** og bekrefter oppdateringen.
+
+- Se hvilket skjema Binder spør om når du avslutter programmet. Velg **Lagre utkast og avslutt** for å fortsette senere på samme maskin, **Forkast og avslutt** for å slette utkastet til dette skjemaet eller **Fortsett å redigere** for å gå tilbake. Dokumentfilene forblir uendret.
+- Hvis lagringen mislykkes, blir Binder stående åpent. Sjekk ledig diskplass og skrivetilgang til mappen. Velg deretter **Lagre utkast og avslutt** på nytt. Ser du **Utkastet ble ikke lagret** mens du redigerer, velger du **Prøv igjen** når problemet er løst.
+- Ved neste oppstart kan du velge **Fortsett** for å åpne skjemaet eller **Senere** for å beholde utkastet. Binder leser filene på nytt. Kontroller verdiene og bekreft før oppdatering. Godkjenning og eksport må startes på nytt.
+
 Hvis en handling er uleselig, kan du åpne historikkmappen. Kopier .copy-filene til en annen mappe og sammenlign med dagens dokumenter før bruk. Ved skadet kvittering kan du lagre en kontrollert kopi. Direkte gjenoppretting er da sperret. Hvis størrelsen er ukjent, må mappetilgangen kontrolleres før neste oppdatering.
 
 Ved flytting kopierer du prosjektmappen med den skjulte filen .linje-binder.md og lokale bilder. Behold relative stier, sjekk bilder utenfor mappen og kontroller dokumentlisten og samlet visning i kopien. Privat historikk og utkast blir igjen på den opprinnelige maskinen.
-
-Velg **Lagre utkast og avslutt** for å fortsette senere på samme maskin, **Forkast og avslutt** for å slette utkastet eller **Fortsett å redigere** for å bli i Binder. Ingen av valgene oppdaterer dokumentfilene. Når du fortsetter, leser Binder filene på nytt. Kontroller verdiene og bekreft før oppdatering. Godkjenning og eksport må startes på nytt.
 
 Lagre og lukk filer i andre programmer før oppdatering. Binder kontrollerer og lagrer originalen lokalt før en eksisterende fil erstattes. **Avbryt** stopper etter gjeldende fil. Se rapporten for feil og filer som ble hoppet over. **Gjenopprett originaler…** reverserer fullførte dokumentendringer når både kopien og dagens fil stemmer. Gjenoppretting lagrer også versjonen den erstatter.
 

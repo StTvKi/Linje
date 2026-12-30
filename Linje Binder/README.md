@@ -47,7 +47,9 @@ In **My projects**, search by name or path. Star favorites to pin them. Use **�
 | Export a register | **Project Overview** for the document list and chosen fields |
 | Assemble chapters | Check the book preview and use **Combined PDF**. Use **Individual PDFs** for separate files. |
 
-Document control is optional. With it enabled, check linked images and changes before approval. A local recovery draft restores unfinished inputs for review. File History is for saved versions. Neither replaces a portable copy of the project folder.
+Document control is optional. With it enabled, check linked images and changes before approval.
+
+A dot (•) before the window title means a form has pending changes. Binder saves drafts locally on this computer. When closing, choose **Save Draft & Quit** to resume later, **Keep Editing** to return to the form, or **Discard & Quit** to remove that form’s draft. If saving fails, Binder stays open. To apply **Properties** edits to your chapters, choose **Review Changes** and confirm the update.
 
 ## Working with files
 
