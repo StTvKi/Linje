@@ -461,8 +461,33 @@ fn table_settings_review_back_and_confirm_from_the_dialog() {
     click(&mut app, "Status");
     click(&mut app, "Terminology");
     click(&mut app, "Find term");
-    frame(&mut app, vec![egui::Event::Text("Unfinished".into())]);
+    let field = ctx.memory(|m| m.focused()).unwrap();
+    let reason = "Enter a term and a different preferred term.";
+    let y = |out: &egui::FullOutput, label: &str| {
+        out.shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos.y),
+                _ => None,
+            })
+            .min_by(f32::total_cmp)
+    };
+    let before = frame(&mut app, vec![]);
+    let first_row = y(&before, "Preferred term").unwrap();
+    let footer = y(&before, "Save Project").unwrap();
+    for part in ["Un", "finished"] {
+        frame(&mut app, vec![egui::Event::Text(part.into())]);
+        let typing = frame(&mut app, vec![]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+        assert_eq!(y(&typing, "Preferred term"), Some(first_row));
+        assert!(y(&typing, reason).is_none());
+        assert!(y(&typing, "Fix · Terminology · Row 1").is_none());
+        assert!((y(&typing, "Editing…").unwrap() - footer).abs() < 6.);
+    }
     click(&mut app, "General");
+    let invalid = frame(&mut app, vec![]);
+    assert!((y(&invalid, reason).unwrap() - footer).abs() < 6.);
+    assert_eq!(y(&invalid, "Save Project"), Some(footer));
     click(&mut app, "Save Project");
     assert!(!root.0.join(project::FILE).exists());
     click(&mut app, "Fix · Terminology · Row 1");

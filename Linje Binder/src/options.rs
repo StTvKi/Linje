@@ -655,6 +655,7 @@ pub fn filename_preview(
                 }
             });
             let mut seen = std::collections::HashSet::new();
+            let pending = crate::panels::editing(ui, false);
             egui::ScrollArea::vertical()
                 .max_height(140.)
                 .show(ui, |ui| {
@@ -667,7 +668,7 @@ pub fn filename_preview(
                                     if beside { path.parent() } else { None },
                                     name.to_lowercase(),
                                 );
-                                if !seen.insert(key) {
+                                if !pending && !seen.insert(key) {
                                     ui.colored_label(
                                         ui.visuals().error_fg_color,
                                         tr_format!(
@@ -678,6 +679,9 @@ pub fn filename_preview(
                                 } else {
                                     ui.label(format!("{src} → {name}"));
                                 }
+                            }
+                            Err(_) if pending => {
+                                ui.label(format!("{src} → —"));
                             }
                             Err(err) => {
                                 ui.colored_label(
@@ -719,16 +723,23 @@ pub fn filename(
         (tr("Today's Date", "Dagens dato"), filename_date.as_str()),
     ];
     choices.extend(template::fields());
-    page_layout::template_input(ui, label, pattern, &choices);
+    let changed = page_layout::template_input(ui, label, pattern, &choices);
+    let pending = crate::panels::editing(ui, changed);
     if let Some(e) = entry {
-        match template::filename(pattern, &e.source.path, &e.fields, extension) {
-            Ok(name) => {
-                ui.weak(format!("{example}  ·  {name}"));
-            }
+        let name = match template::filename(pattern, &e.source.path, &e.fields, extension) {
+            Ok(name) => name,
             Err(error) => {
-                ui.colored_label(chrome::ink(ui, "error"), error.to_string());
+                if !pending {
+                    ark_desktop::dialog::report_error(ui, &error.to_string());
+                }
+                "—".into()
             }
-        }
+        };
+        ui.add(
+            egui::Label::new(egui::RichText::new(format!("{example}  ·  {name}")).weak())
+                .truncate(),
+        )
+        .on_hover_text(name);
     }
 }
 
@@ -881,6 +892,17 @@ fn label_inputs(
     managed: bool,
 ) -> bool {
     use crate::control::{AUTHOR_ROW, HEADING, STATUS_ROW};
+    // Hidden approval labels must be reachable for repair. Hold their
+    // visibility steady while a label is being erased and retyped.
+    let key = ui.scope_id().with("approval-labels");
+    let approval_rows = managed
+        || if crate::panels::editing(ui, false) {
+            ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false)
+        } else {
+            let invalid = labels.validate().is_err();
+            ui.data_mut(|d| d.insert_temp(key, invalid));
+            invalid
+        };
     let mut visible = labels.visible_rows();
     let mut changed = false;
     let mut input =
@@ -929,6 +951,7 @@ fn label_inputs(
                             .desired_width(ui.available_width().min(320.));
                     let response = ui.add_enabled(enabled == Some(true), edit);
                     if response.changed() {
+                        crate::panels::editing(ui, true);
                         if varies {
                             *value = blank;
                         }
@@ -969,7 +992,6 @@ fn label_inputs(
     } else {
         "Written by"
     };
-    let approval_rows = managed || labels.validate().is_err();
     let prior = labels.status.is_some();
     let mut status = labels.status.take();
     let mut author = labels.written_by.take();
@@ -1032,10 +1054,13 @@ fn label_inputs(
 mod project;
 pub use project::{MarginEditor, ProjectTab};
 
-fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) {
+fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) -> bool {
     let mut remove = None;
+    let mut edited = false;
     let width = ((ui.available_width() - 114.) * 0.5).clamp(60., 220.);
-    let problem = crate::terms::problem(terms);
+    let target = ui
+        .data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("find-term-error")))
+        .and_then(|_| crate::terms::problem(terms).map(|(i, _)| i));
     let mut blank = Default::default();
     let count = terms.len();
     for (i, [old, new]) in terms
@@ -1044,19 +1069,23 @@ fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) {
         .enumerate()
     {
         ui.push_id(i, |ui| {
-            ui.horizontal(|ui| {
+            let row = ui.horizontal(|ui| {
                 ui.weak(format!("{}.", i + 1));
-                ui.add(
-                    egui::TextEdit::singleline(old)
-                        .hint_text(tr("Find term", "Finn uttrykk"))
-                        .desired_width(width),
-                );
+                edited |= ui
+                    .add(
+                        egui::TextEdit::singleline(old)
+                            .hint_text(tr("Find term", "Finn uttrykk"))
+                            .desired_width(width),
+                    )
+                    .changed();
                 ui.label("→");
-                ui.add(
-                    egui::TextEdit::singleline(new)
-                        .hint_text(tr("Preferred term", "Foretrukket uttrykk"))
-                        .desired_width(width),
-                );
+                edited |= ui
+                    .add(
+                        egui::TextEdit::singleline(new)
+                            .hint_text(tr("Preferred term", "Foretrukket uttrykk"))
+                            .desired_width(width),
+                    )
+                    .changed();
                 if i < count
                     && ui
                         .add(egui::Button::new(tr("Remove", "Fjern")).frame(false))
@@ -1066,14 +1095,8 @@ fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) {
                     remove = Some(i);
                 }
             });
-            if let Some((_, message)) = problem.filter(|(index, _)| *index == i) {
-                let response = ui.colored_label(chrome::ink(ui, "error"), message);
-                if ui
-                    .data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("find-term-error")))
-                    .is_some()
-                {
-                    response.scroll_to_me(Some(egui::Align::Center));
-                }
+            if target == Some(i) {
+                row.response.scroll_to_me(Some(egui::Align::Center));
             }
         });
     }
@@ -1083,6 +1106,7 @@ fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) {
     if blank.iter().any(|s| !s.is_empty()) {
         terms.push(blank);
     }
+    edited
 }
 
 fn dimensions(layout: &PageLayout) -> PageLayout {

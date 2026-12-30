@@ -367,7 +367,6 @@ pub fn show(ui: &mut Ui, changes: &mut Changes, files: &[&crate::Entry]) -> Opti
         .iter()
         .any(|f| f.fields.log_rows.as_ref().is_some_and(|r| r.len() > 1));
     let id = ui.scope_id().with(("log", &files[0].source.path, count));
-    let color = crate::chrome::ink(ui, "error");
     let focus_new = ui
         .data_mut(|d| d.remove_temp::<bool>(id))
         .unwrap_or_default();
@@ -411,7 +410,7 @@ pub fn show(ui: &mut Ui, changes: &mut Changes, files: &[&crate::Entry]) -> Opti
         }
     }
     if !error.is_empty() {
-        ui.colored_label(color, &error);
+        ark_desktop::dialog::report_error(ui, &error);
         ui.data_mut(|d| d.insert_temp(id, error));
     }
     ui.add_space(4.);
@@ -530,7 +529,7 @@ pub fn show(ui: &mut Ui, changes: &mut Changes, files: &[&crate::Entry]) -> Opti
         add_revision(changes, files);
         ui.data_mut(|d| d.insert_temp(id, true));
     }
-    warning
+    warning.filter(|_| !crate::panels::editing(ui, false))
 }
 
 // Long imports can contain thousands of rows. Cache the measured height of
@@ -588,6 +587,9 @@ fn inputs(
                 .desired_rows(1)
                 .hint_text(tr("Description", "Beskrivelse")),
         );
+        if field.changed() {
+            crate::panels::editing(ui, true);
+        }
         if new {
             field.request_focus();
             field.scroll_to_me(Some(egui::Align::Center));
@@ -601,12 +603,15 @@ fn inputs(
                     .margin(egui::Margin::symmetric(4, 2))
                     .hint_text(if mixed { tr("Varies", "Varierer") } else { "" }),
             );
-            ui.add_sized(
+            let date_field = ui.add_sized(
                 [date, 23.],
                 TextEdit::singleline(&mut entry.date)
                     .margin(egui::Margin::symmetric(4, 2))
                     .hint_text(crate::locale::dates().hint()),
             );
+            if revision.changed() || date_field.changed() {
+                crate::panels::editing(ui, true);
+            }
             if earlier {
                 revision.request_focus();
                 revision.scroll_to_me(Some(egui::Align::Center));

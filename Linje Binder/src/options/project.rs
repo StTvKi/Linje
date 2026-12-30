@@ -106,7 +106,8 @@ impl ProjectTab {
         first: Option<&Entry>,
         margins: &mut [MarginEditor; 2],
         library: &crate::Library,
-    ) {
+    ) -> bool {
+        let mut edited = false;
         let r = &mut data.rules;
         let controlled_files = || {
             library
@@ -456,10 +457,11 @@ impl ProjectTab {
                     r.log_at_end = placement == Some(Table::End);
                 }
                 if !enabled
+                    && !crate::panels::editing(ui, false)
                     && r.status_names.as_ref().is_none_or(|s| s.validate().is_ok())
                     && !controlled_files()
                 {
-                    return;
+                    return false;
                 }
                 ui.separator();
                 chrome::section(ui, tr("Status names", "Statusnavn"));
@@ -467,14 +469,8 @@ impl ProjectTab {
                     crate::library::StatusNames::localized,
                     crate::library::StatusNames::for_output,
                 );
-                let mut names = r.status_names.as_ref().map_or_else(
-                    || defaults.clone(),
-                    |stored| {
-                        crate::library::StatusNames(std::array::from_fn(|i| {
-                            stored.display(i).to_owned()
-                        }))
-                    },
-                );
+                // Keep spaces between words while the user is still typing.
+                let mut names = r.status_names.clone().unwrap_or(defaults);
                 let mut changed = false;
                 for (label, value) in crate::library::StatusNames::localized()
                     .0
@@ -495,6 +491,7 @@ impl ProjectTab {
                     });
                 }
                 if changed {
+                    edited = true;
                     r.status_names = Some(names);
                 }
                 if ui
@@ -524,7 +521,7 @@ impl ProjectTab {
                     "Whole terms only, case sensitive.",
                     "Bare hele uttrykk. Skiller mellom store og små bokstaver.",
                 ));
-                term_inputs(ui, &mut r.terms);
+                edited = term_inputs(ui, &mut r.terms);
             }
             Self::Labels => {
                 let language = r
@@ -546,7 +543,7 @@ impl ProjectTab {
                     .and_then(|p| p.rules.labels.as_ref())
                     .cloned()
                     .unwrap_or_else(|| Labels::for_output(language));
-                if label_inputs(
+                edited = label_inputs(
                     ui,
                     &mut labels,
                     &original,
@@ -554,12 +551,13 @@ impl ProjectTab {
                     &Default::default(),
                     &mut Default::default(),
                     r.document_control.unwrap_or(true) || controlled_files(),
-                ) || reset
-                {
+                );
+                if edited || reset {
                     r.labels = Some(labels);
                 }
             }
         }
+        edited
     }
 }
 

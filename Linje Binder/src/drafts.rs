@@ -522,9 +522,36 @@ impl Session {
             (!self.write_error.is_empty()).then(|| Instant::now() + Duration::from_secs(5));
     }
 
+    pub fn footer_status(&self, ui: &mut egui::Ui, message: &str, error: bool) {
+        if self.write_error.is_empty() {
+            dialog::footer_status(ui, message, error);
+            return;
+        }
+        let failure = tr_format!(
+            "Draft not saved · {}",
+            "Utkastet ble ikke lagret · {}",
+            self.write_error
+        );
+        if ui
+            .button(tr("Retry", "Prøv igjen"))
+            .on_hover_text(&failure)
+            .clicked()
+        {
+            // Retry at the end of the frame, after checkpointing the current inputs.
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique("retry-form"), true));
+        }
+        if error && !message.is_empty() {
+            dialog::report_error(ui, message);
+        }
+        dialog::footer_status(ui, &failure, true);
+    }
+
     pub fn retry(&mut self, ctx: &Context) {
+        let retry = ctx
+            .data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("retry-form")))
+            .is_some();
         if let Some(at) = self.retry_at {
-            if at <= Instant::now() {
+            if retry || at <= Instant::now() {
                 self.save();
             }
             if let Some(next) = self.retry_at {
@@ -929,7 +956,10 @@ impl Studio {
 impl Studio {
     pub fn form_prompt(&mut self, ctx: &Context) -> bool {
         let Some(prompt) = self.drafts.prompt else {
-            if !self.drafts.write_error.is_empty() {
+            // The main Properties panel has no dialog footer of its own.
+            if !self.drafts.write_error.is_empty()
+                && matches!(self.panel, None | Some(Panel::Properties(_)))
+            {
                 egui::Area::new(egui::Id::unique("form warning"))
                     .order(egui::Order::Tooltip)
                     .anchor(egui::Align2::CENTER_TOP, [0., 8.])
@@ -1031,13 +1061,10 @@ impl Studio {
                             ));
                         }
                     }
-                    if !self.drafts.error.is_empty() {
-                        ui.colored_label(chrome::ink(ui, "error"), &self.drafts.error);
-                    }
                 });
             },
             |ui, ()| {
-                (
+                let actions = (
                     ui.add(chrome::primary(primary)).clicked(),
                     ui.button(secondary).clicked(),
                     match prompt {
@@ -1047,7 +1074,9 @@ impl Studio {
                             .clicked(),
                         _ => false,
                     },
-                )
+                );
+                dialog::footer_status(ui, &self.drafts.error, !self.drafts.error.is_empty());
+                actions
             },
         );
         if r.inner.2 && prompt == Prompt::Quit {

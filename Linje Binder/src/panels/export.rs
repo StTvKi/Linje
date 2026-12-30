@@ -336,23 +336,6 @@ impl Studio {
                         "Utenfor eksporten · {outside}"
                     ));
                 }
-                if !missing.is_empty() {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        tr_format!(
-                            "Missing and excluded · {}",
-                            "Mangler og utelates · {}",
-                            missing.len()
-                        ),
-                    )
-                    .on_hover_text(
-                        missing
-                            .iter()
-                            .map(|g| g.path.display().to_string())
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    );
-                }
                 if pdf {
                     outcome.load = images::notice(
                         ui,
@@ -405,11 +388,29 @@ impl Studio {
                 } else {
                     tr_format!("Choose Folder · {count}", "Velg mappe · {count}")
                 };
-                (
+                let actions = (
                     ui.add_enabled(ok, chrome::primary(&action)).clicked(),
                     ui.button(tr("Cancel", "Avbryt")).clicked(),
                     self.batch.is_some() && ui.button(tr("Change Files", "Bytt filer")).clicked(),
-                )
+                );
+                let mut message = String::new();
+                if !missing.is_empty() {
+                    message = tr_format!(
+                        "Missing and excluded · {}",
+                        "Mangler og utelates · {}",
+                        missing.len()
+                    );
+                    for gap in &missing {
+                        message.push('\n');
+                        message.push_str(&gap.path.display().to_string());
+                    }
+                }
+                let error = !message.is_empty();
+                if !error && pdf && self.image_session().loading() {
+                    message = tr("Loading external images…", "Laster eksterne bilder…").into();
+                }
+                self.drafts.footer_status(ui, &message, error);
+                actions
             },
         );
         if showing && r.should_close() {
@@ -506,10 +507,16 @@ impl Studio {
                     )
                     .clicked();
                 let cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
-                ui.label(crate::locale::tr_format!(
+                let included = crate::locale::tr_format!(
                     "{items} of {count} included",
                     "{items} av {count} inkludert"
-                ));
+                );
+                let hint = if self.images.loading() {
+                    tr("Loading external images…", "Laster eksterne bilder…")
+                } else {
+                    &included
+                };
+                self.drafts.footer_status(ui, hint, false);
                 (choose, cancel)
             },
         );

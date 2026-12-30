@@ -425,16 +425,14 @@ impl Manager {
             review,
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
-                    if !self.error.is_empty() {
-                        ui.label(&self.error);
-                    }
                     if let Err(e) = self.body(ui, app) {
                         self.error = e.to_string()
                     }
                 });
+                self.error.clone()
             },
-            |ui, ()| {
-                (
+            |ui, error| {
+                let actions = (
                     ui.button(if review {
                         tr("Back", "Tilbake")
                     } else {
@@ -447,7 +445,9 @@ impl Manager {
                         && ui
                             .button(tr("View file history", "Vis filhistorikk"))
                             .clicked(),
-                )
+                );
+                dialog::footer_status(ui, &error, !error.is_empty());
+                actions
             },
         );
         if response.inner.0 || response.should_close() {

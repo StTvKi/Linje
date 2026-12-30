@@ -8,6 +8,20 @@ mod export;
 mod organize;
 mod review;
 
+// Track text input per form, independently of the current document or draft.
+// Callers still check validity before enabling a write or review.
+pub(super) fn editing(ui: &Ui, changed: bool) -> bool {
+    let key = ui.layer_id().id.with("pending-validation");
+    let mut pending = ui
+        .data_mut(|d| d.remove_temp::<dialog::PendingEdit>(key))
+        .unwrap_or_default();
+    let active = pending.active(ui.ctx(), changed);
+    if active {
+        ui.data_mut(|d| d.insert_temp(key, pending));
+    }
+    active
+}
+
 pub struct ReviewPages {
     pub reload: bool,
     index: usize,
@@ -71,7 +85,8 @@ impl ReviewPages {
         });
         match &self.result {
             Err(message) => {
-                ui.colored_label(chrome::ink(ui, "error"), message);
+                dialog::report_error(ui, message);
+                ui.weak(tr("Preview unavailable", "Forhåndsvisning utilgjengelig"));
             }
             Ok(preview) => {
                 if let Some((_, summary)) = &preview.pagination_source {
@@ -98,12 +113,7 @@ impl ReviewPages {
                     );
                 }
                 if !preview.issues.is_empty() {
-                    egui::ScrollArea::vertical()
-                        .id_salt("preview-warnings")
-                        .max_height(82.)
-                        .show(ui, |ui| {
-                            ui.colored_label(chrome::ink(ui, "error"), preview.problems());
-                        });
+                    dialog::report_error(ui, &preview.problems());
                 }
                 let height = (ui.clip_rect().bottom() - ui.cursor().top() - 23.).max(140.);
                 ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
@@ -658,7 +668,11 @@ impl Studio {
                     }
                 });
             },
-            |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
+            |ui, ()| {
+                let done = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
+                dialog::footer_status(ui, "", false);
+                done
+            },
         );
         if before.1 != self.preferences.locale {
             self.preferences.locale.install();
@@ -763,7 +777,7 @@ impl Studio {
             (changes.batch.tab, *task),
             |ui| {
                 let mut ready = false;
-                let mut conflict = None;
+                let mut hint = String::new();
                 dialog::body_frame().show(ui, |ui| match task {
                     Task::Cells => {
                         let mut shared = changes.shared();
@@ -771,9 +785,27 @@ impl Studio {
                         changes
                             .batch
                             .table(ui, &entries, &library.entries, &mut shared);
+                        hint = tr(
+                            "Cell edits take priority over shared values.",
+                            "Celleendringer har prioritet over felles verdier.",
+                        )
+                        .into();
                     }
-                    Task::Search => ready = search::replacement(ui, changes, &entries),
-                    Task::Log => conflict = change_log::show(ui, changes, &entries),
+                    Task::Search => {
+                        ready = search::replacement(ui, changes, &entries);
+                        if !changes.find.is_empty() && changes.replacement.is_empty() {
+                            hint = tr(
+                                "An empty replacement deletes the matches.",
+                                "Et tomt erstatningsfelt sletter treffene.",
+                            )
+                            .into();
+                        }
+                    }
+                    Task::Log => {
+                        if let Some(message) = change_log::show(ui, changes, &entries) {
+                            dialog::report_error(ui, &message);
+                        }
+                    }
                     Task::Table => options::table_labels(ui, changes, &entries),
                     Task::Header | Task::Footer => {
                         let project = entries.first().is_some_and(|e| e.source.project.is_some());
@@ -790,7 +822,7 @@ impl Studio {
                         } else {
                             &changes.footer
                         };
-                        if let Some(hint) = margin.as_ref().and_then(|m| {
+                        if let Some(message) = margin.as_ref().and_then(|m| {
                             template::empty_project_field(
                                 m,
                                 changes,
@@ -798,17 +830,17 @@ impl Studio {
                                 self.batch.is_some(),
                             )
                         }) {
-                            ui.weak(hint);
+                            hint = message;
                         }
                     }
                 });
                 (
                     (*task == Task::Search && changes.batch.scope == batch::Scope::Search)
                         .then_some(ready),
-                    conflict,
+                    hint,
                 )
             },
-            |ui, (search, conflict)| {
+            |ui, (search, hint)| {
                 if let Some(ready) = search {
                     let review = ui
                         .add_enabled(
@@ -817,6 +849,7 @@ impl Studio {
                         )
                         .clicked();
                     outcome.cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
+                    self.drafts.footer_status(ui, &hint, false);
                     return review;
                 }
                 let back = ui.add(chrome::primary(tr("Apply", "Bruk"))).clicked();
@@ -824,20 +857,7 @@ impl Studio {
                 if can_edit_project {
                     outcome.project_settings = project_fields_button(ui);
                 }
-                if let Some(message) = conflict {
-                    let text = egui::RichText::new(&message).color(chrome::ink(ui, "error"));
-                    ui.add(egui::Label::new(text).truncate())
-                        .on_hover_text(message);
-                }
-                if *task == Task::Cells {
-                    ui.add(
-                        egui::Label::new(tr(
-                            "Cell edits take priority over shared values.",
-                            "Celleendringer har prioritet over felles verdier.",
-                        ))
-                        .truncate(),
-                    );
-                }
+                self.drafts.footer_status(ui, &hint, false);
                 back
             },
         );

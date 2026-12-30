@@ -95,9 +95,6 @@ impl NewProject {
                 "Velg hvilke filer som skal med. Binder varsler om manglende filer når du åpner prosjektet igjen.",
             )
         });
-        if !error.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, error.as_str());
-        }
     }
 
     pub fn show(&mut self, ctx: &Context, studio: &mut Studio, error: &mut String) -> (bool, bool) {
@@ -111,17 +108,22 @@ impl NewProject {
                 dialog::body_frame().show(ui, |ui| {
                     self.fields(ui, error);
                 });
-                !self.name.trim().is_empty() && self.parent.is_some()
-            },
-            |ui, ready| {
                 (
+                    !self.name.trim().is_empty() && self.parent.is_some(),
+                    error.clone(),
+                )
+            },
+            |ui, (ready, error)| {
+                let actions = (
                     ui.add_enabled(
                         ready,
                         chrome::primary(tr("Create Project", "Opprett prosjekt")),
                     )
                     .clicked(),
                     ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                );
+                studio.drafts.footer_status(ui, &error, !error.is_empty());
+                actions
             },
         );
         if r.inner.0 {

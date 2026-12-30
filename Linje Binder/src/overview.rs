@@ -776,15 +776,7 @@ impl Editor {
                     .add_enabled(ready, chrome::primary(tr("Export PDF", "Eksporter PDF")))
                     .clicked();
                 let cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
-                if !error.is_empty() {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&error).color(chrome::ink(ui, "error")),
-                        )
-                        .truncate(),
-                    )
-                    .on_hover_text(error);
-                }
+                app.drafts.footer_status(ui, &error, !error.is_empty());
                 (save, cancel)
             },
         );

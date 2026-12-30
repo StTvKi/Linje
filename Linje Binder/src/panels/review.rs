@@ -233,7 +233,7 @@ impl Studio {
                 });
             },
             |ui, ()| {
-                (
+                let actions = (
                     !ready.is_empty()
                         && ui
                             .add_enabled(
@@ -272,7 +272,14 @@ impl Studio {
                             .clicked(),
                     ui.button(tr("Back", "Tilbake")).clicked(),
                     project.is_none() && ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                );
+                let hint = if showing && self.image_session().loading() {
+                    tr("Loading external images…", "Laster eksterne bilder…")
+                } else {
+                    ""
+                };
+                self.drafts.footer_status(ui, hint, false);
+                actions
             },
         );
         if (confirm_renew != *renew || old_name != *renewal_name)

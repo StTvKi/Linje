@@ -561,18 +561,14 @@ impl Browser {
             |_| {},
             id,
             |ui| {
-                dialog::body_frame()
-                    .show(ui, |ui| {
-                        if !self.error.is_empty() {
-                            ui.label(&self.error);
-                        }
-                        if let Err(e) = self.body(ui, app) {
-                            self.error = e.to_string()
-                        }
-                    })
-                    .inner
+                dialog::body_frame().show(ui, |ui| {
+                    if let Err(e) = self.body(ui, app) {
+                        self.error = e.to_string()
+                    }
+                });
+                self.error.clone()
             },
-            |ui, ()| {
+            |ui, error| {
                 let close = ui.button(tr("Done", "Ferdig")).clicked();
                 let back = (sub || comparing) && ui.button(tr("Back", "Tilbake")).clicked();
                 let action = if importing {
@@ -586,6 +582,7 @@ impl Browser {
                     && ui
                         .add(chrome::primary(&format!("{action} · {}", checked)))
                         .clicked();
+                dialog::footer_status(ui, &error, !error.is_empty());
                 (close, back, run)
             },
         );

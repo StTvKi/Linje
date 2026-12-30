@@ -496,7 +496,7 @@ impl ProjectEditor {
     pub(super) fn show(&mut self, ctx: &Context, studio: &mut Studio) -> (bool, bool) {
         if let Some(mut organizer) = self.organizer.take() {
             let order = studio.reading_indices();
-            if !organizer.show(ctx, &mut self.data, &studio.library, &order, &studio.date) {
+            if !organizer.show(ctx, &mut self.data, studio, &order) {
                 self.organizer = Some(organizer);
             }
             return (false, false);
@@ -559,10 +559,8 @@ impl ProjectEditor {
             },
             (active, summary, showing),
             |ui| {
+                let mut edited = false;
                 dialog::body_frame().show(ui, |ui| {
-                    if self.error.contains('\n') {
-                        ui.colored_label(chrome::ink(ui, "error"),&self.error);
-                    }
                     if let Some(pages) = &mut self.book {
                         if let Some(first) = self.first {
                             pages.show(
@@ -589,7 +587,7 @@ impl ProjectEditor {
                         tab.navigate(ui, |ui| {
                             ui.push_id(active, |ui| {
                                 if active==options::ProjectTab::Book && ui.button(tr("Insert pages…","Sett inn sider…")).clicked(){self.organizer=Some(crate::inserts::Organizer::new(&self.data));}
-                                active.show(
+                                edited = active.show(
                                     ui,
                                     &mut self.data,
                                     &mut self.sections,
@@ -601,6 +599,12 @@ impl ProjectEditor {
                         });
                     }
                 });
+                let pending = editing(ui, edited);
+                if edited {
+                    self.error.clear();
+                } else if !self.error.is_empty() {
+                    dialog::report_error(ui, &self.error);
+                }
                 let rules = &self.data.rules;
                 let invalid = rules
                     .labels
@@ -609,7 +613,8 @@ impl ProjectEditor {
                     .map(|e| {
                         (
                             options::ProjectTab::Labels,
-                            tr_format!("Rows and labels · {e}", "Rader og etiketter · {e}"),
+                            tr("Rows and labels", "Rader og etiketter").to_owned(),
+                            e.to_string(),
                         )
                     })
                     .or_else(|| {
@@ -620,28 +625,31 @@ impl ProjectEditor {
                             .map(|e| {
                                 (
                                     options::ProjectTab::Status,
-                                    tr_format!("Status names · {e}", "Statusnavn · {e}"),
+                                    tr("Status names", "Statusnavn").to_owned(),
+                                    e.to_string(),
                                 )
                             })
                     })
                     .or_else(|| {
-                        terms::problem(&rules.terms).map(|(i, _)| {
+                        terms::problem(&rules.terms).map(|(i, reason)| {
                             (
                                 options::ProjectTab::Terms,
                                 tr_format!("Terminology · Row {}", "Terminologi · Rad {}", i + 1),
+                                reason.to_owned(),
                             )
                         })
                     });
-                (invalid, self.plan.as_ref().is_some_and(SavePlan::updates))
+                (
+                    invalid,
+                    pending,
+                    self.plan.as_ref().is_some_and(SavePlan::updates),
+                )
             },
-            |ui, (invalid, update)| {
+            |ui, (invalid, pending, update)| {
                 if showing {
-                    return (
-                        false,
-                        ui.add(chrome::primary(tr("Back", "Tilbake"))).clicked(),
-                        false,
-                        false,
-                    );
+                    let back = ui.add(chrome::primary(tr("Back", "Tilbake"))).clicked();
+                    studio.drafts.footer_status(ui, "", false);
+                    return (false, back, false, false);
                 }
                 let label = if update {
                     tr("Review Changes", "Se gjennom endringer")
@@ -664,27 +672,26 @@ impl ProjectEditor {
                     .clicked();
                 let back = summary && ui.button(tr("Back", "Tilbake")).clicked();
                 let cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
-                if let Some((target, message)) = invalid
-                    && ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(tr_format!("Fix · {message}", "Rett · {message}"))
-                                    .color(chrome::ink(ui, "error")),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(&message)
+                if pending && invalid.is_some() {
+                    studio
+                        .drafts
+                        .footer_status(ui, tr("Editing…", "Redigerer…"), false);
+                } else if let Some((target, field, message)) = invalid {
+                    let label = if ui.available_width() < 290. {
+                        tr("Fix", "Rett").to_owned()
+                    } else {
+                        tr_format!("Fix · {field}", "Rett · {field}")
+                    };
+                    if ui
+                        .button(label)
+                        .on_hover_text(format!("{field}\n{message}"))
                         .clicked()
-                {
-                    fix = Some(target);
-                }
-                let message = &self.error;
-                if !message.is_empty() && !message.contains('\n') {
-                    ui.add(
-                        egui::Label::new(RichText::new(message).color(chrome::ink(ui, "error")))
-                            .truncate(),
-                    )
-                    .on_hover_text(message);
+                    {
+                        fix = Some(target);
+                    }
+                    studio.drafts.footer_status(ui, &message, true);
+                } else {
+                    studio.drafts.footer_status(ui, "", false);
                 }
                 (save, back, cancel, update)
             },

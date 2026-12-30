@@ -63,34 +63,60 @@ pub fn notice<'a>(
             Status::Loaded => {}
         }
     }
-    if loading {
+    let modal = ui
+        .stack()
+        .iter()
+        .any(|s| s.kind() == Some(egui::UiKind::Modal));
+    let notice = |ui: &mut egui::Ui, message: &str| {
+        if modal {
+            ark_desktop::dialog::report_error(ui, message);
+        } else {
+            ui.label(message);
+        }
+    };
+    let load = tr("Load External Images", "Last eksterne bilder");
+    if loading && !modal {
         ui.label(tr("Loading external images…", "Laster eksterne bilder…"));
     }
     if failed > 0 {
-        ui.label(tr_format!(
-            "External images unavailable · {failed}. Check the direct HTTPS addresses.",
-            "Eksterne bilder utilgjengelige · {failed}. Sjekk de direkte HTTPS-adressene."
-        ));
+        notice(
+            ui,
+            &tr_format!(
+                "External images unavailable · {failed}. Check the direct HTTPS addresses.",
+                "Eksterne bilder utilgjengelige · {failed}. Sjekk de direkte HTTPS-adressene."
+            ),
+        );
     }
-    if blocked == 0 || loading {
-        return vec![];
+    let external = !unique.is_empty();
+    let missing = if blocked > 0 && !loading {
+        images.missing(unique.into_iter())
+    } else {
+        Vec::new()
+    };
+    if blocked > 0 && !loading && missing.is_empty() {
+        notice(
+            ui,
+            tr(
+                "Image limit reached. Reopen this folder or use a smaller batch.",
+                "Bildegrensen er nådd. Åpne mappen på nytt eller velg færre filer.",
+            ),
+        );
     }
-    let missing = images.missing(unique.into_iter());
     if missing.is_empty() {
-        ui.label(tr(
-            "Image limit reached. Reopen this folder or use a smaller batch.",
-            "Bildegrensen er nådd. Åpne mappen på nytt eller velg færre filer.",
-        ));
+        // Keep the same header slot while image requests finish.
+        if modal && external {
+            ui.add_enabled(false, egui::Button::new(load));
+        }
         return vec![];
     }
-    ui.label(tr_format!(
-        "External images blocked · {blocked}",
-        "Eksterne bilder blokkert · {blocked}"
-    ));
-    if ui
-        .button(tr("Load External Images", "Last eksterne bilder"))
-        .clicked()
-    {
+    notice(
+        ui,
+        &tr_format!(
+            "External images blocked · {blocked}",
+            "Eksterne bilder blokkert · {blocked}"
+        ),
+    );
+    if ui.button(load).clicked() {
         let hosts = missing
             .iter()
             .filter_map(|s| {

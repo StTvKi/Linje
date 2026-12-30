@@ -595,16 +595,19 @@ impl Studio {
 
 pub fn replacement(ui: &mut Ui, c: &mut update::Changes, entries: &[&Entry]) -> bool {
     let mut found = false;
+    let mut changed = false;
     for (name, slot) in [
         (tr("Find", "Finn"), &mut c.find),
         (tr("Replace with", "Erstatt med"), &mut c.replacement),
     ] {
         ui.label(name);
-        ui.add(
-            egui::TextEdit::singleline(slot)
-                .id_salt(name)
-                .desired_width(f32::INFINITY),
-        );
+        changed |= ui
+            .add(
+                egui::TextEdit::singleline(slot)
+                    .id_salt(name)
+                    .desired_width(f32::INFINITY),
+            )
+            .changed();
     }
     let mut exact = !c.ignore_case;
     if ui
@@ -640,12 +643,6 @@ pub fn replacement(ui: &mut Ui, c: &mut update::Changes, entries: &[&Entry]) -> 
         };
         found = total > 0;
         ui.strong(summary(total, files));
-        if c.replacement.is_empty() {
-            ui.label(tr(
-                "An empty replacement deletes the matches.",
-                "Et tomt erstatningsfelt sletter treffene.",
-            ));
-        }
         ui.weak(tr("Includes Markdown code, links and formulas. Check the changes before updating files.",
             "Omfatter også kode, lenker og formler i Markdown. Sjekk endringene før filene oppdateres."));
     }
@@ -674,8 +671,11 @@ pub fn replacement(ui: &mut Ui, c: &mut update::Changes, entries: &[&Entry]) -> 
             ui.label(format!("{old}  →  {new}"));
         }
     }
+    let pending = crate::panels::editing(ui, changed);
     if let Err(err) = c.validate() {
-        ui.colored_label(chrome::ink(ui, "error"), err.to_string());
+        if !pending {
+            ark_desktop::dialog::report_error(ui, &err.to_string());
+        }
         return false;
     }
     found || !c.terms.is_empty()

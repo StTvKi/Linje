@@ -836,6 +836,65 @@ fn close_with_changes(
     out
 }
 
+fn text_top(frame: &egui::FullOutput, label: &str) -> Option<f32> {
+    frame.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(t) if t.galley.text().starts_with(label) => Some(t.pos.y),
+        _ => None,
+    })
+}
+
+#[test]
+fn export_dialog_separates_external_image_permission_from_its_warning() {
+    let ctx = Context::default();
+    let root = Folder::new("Image warning");
+    root.put(
+        "Images.md",
+        "# Test\n\n![example](https://example.org/picture.png)",
+    );
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.library = root.scan();
+    app.root = Some(root.0.clone());
+    app.filter();
+    app.action(&ctx, native::STUDIO_EXPORT_SELECTION);
+    draw_workspace(&ctx, &mut app, vec![]);
+    let shown = draw_workspace(&ctx, &mut app, vec![]);
+    let warning = text_top(&shown, "External images blocked").unwrap();
+    assert!(text_top(&shown, "Load External Images").unwrap() < warning - 100.);
+    assert!((text_top(&shown, "Cancel").unwrap() - warning).abs() < 6.);
+    assert!(!app.images.loading());
+}
+
+#[test]
+fn folder_dialog_keeps_failed_draft_and_retry_in_the_footer() {
+    let ctx = Context::default();
+    let data = Folder::new("Form footer retry");
+    let blocked = data.put("Unavailable", "Not a directory");
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.drafts = drafts::Session::open(Some(&blocked), &mut app.notice);
+    app.panel = Some(Panel::NewFolder(String::new(), String::new()));
+    click_label(&ctx, &mut app, "Folder name", 0.);
+    let focused = ctx.memory(|m| m.focused()).unwrap();
+    let before = draw_workspace(&ctx, &mut app, vec![]);
+    let footer = text_top(&before, "Choose Location").unwrap();
+    draw_workspace(&ctx, &mut app, vec![egui::Event::Text("Åpen".into())]);
+    let failed = draw_workspace(&ctx, &mut app, vec![]);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(focused));
+    assert_eq!(text_top(&failed, "Choose Location"), Some(footer));
+    for label in ["Draft not saved", "Retry"] {
+        assert!((text_top(&failed, label).unwrap() - footer).abs() < 6.);
+    }
+    fs::remove_file(&blocked).unwrap();
+    fs::create_dir(&blocked).unwrap();
+    click_label(&ctx, &mut app, "Retry", 0.);
+    let saved = draw_workspace(&ctx, &mut app, vec![]);
+    assert_eq!(text_top(&saved, "Choose Location"), Some(footer));
+    assert!(text_top(&saved, "Draft not saved").is_none());
+    assert!(text_top(&saved, "Retry").is_none());
+    drop(app);
+    let recovered = drafts::Session::open(Some(&blocked), &mut String::new());
+    assert!(recovered.prompt == Some(drafts::Prompt::Resume));
+}
+
 #[test]
 fn quitting_includes_the_first_keystrokes_received_with_the_close_request() {
     let ctx = Context::default();

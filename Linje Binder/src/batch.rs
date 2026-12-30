@@ -716,8 +716,9 @@ impl Editor {
         });
         if !self.error.is_empty() {
             self.series = None;
-            ui.colored_label(chrome::ink(ui, "error"), &self.error);
-        } else if self.series.is_some() {
+            ark_desktop::dialog::report_error(ui, &self.error);
+        }
+        if self.series.is_some() {
             return self.series_panel(ui, entries, library, shared);
         } else {
             ui.horizontal_wrapped(|ui| {
@@ -976,6 +977,7 @@ impl Editor {
                                 egui::StrokeKind::Outside,
                             );
                         }
+                        let invalid = invalid && !response.has_focus();
                         if invalid || edited {
                             let color = chrome::ink(ui, if invalid { "error" } else { "accent" });
                             ui.painter().hline(

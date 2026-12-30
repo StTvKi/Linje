@@ -382,7 +382,7 @@ fn controls(
                 }
             });
         if !error.is_empty() {
-            ui.label(&error);
+            ark_desktop::dialog::report_error(ui, &error);
         }
         ui.data_mut(|d| d.insert_temp(id, error));
     });
@@ -483,10 +483,10 @@ impl Organizer {
         &mut self,
         ctx: &egui::Context,
         project: &mut Project,
-        library: &Library,
+        studio: &crate::Studio,
         order: &[usize],
-        date: &str,
     ) -> bool {
+        let library = &studio.library;
         let mut review = None;
         let root = project.path.parent().unwrap();
         let mut latest = None;
@@ -550,16 +550,17 @@ impl Organizer {
                         }
                     }
                 });
-                if !self.error.is_empty() {
-                    ui.colored_label(ui.visuals().error_fg_color, &self.error);
-                }
             },
             |ui, ()| {
-                (
+                let actions = (
                     ui.add(ark_desktop::chrome::primary(tr("Apply", "Bruk")))
                         .clicked(),
                     ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                );
+                studio
+                    .drafts
+                    .footer_status(ui, &self.error, !self.error.is_empty());
+                actions
             },
         );
         if result.inner.1 || result.should_close() {
@@ -569,7 +570,7 @@ impl Organizer {
         if let Some(i) = review {
             self.sample = None;
             self.error.clear();
-            match Self::preview(ctx, project, i, date) {
+            match Self::preview(ctx, project, i, &studio.date) {
                 Ok(s) => self.sample = Some(s),
                 Err(e) => self.error = e.to_string(),
             }

@@ -81,24 +81,29 @@ impl Studio {
                         });
                     if with_name {
                         ui.label(tr("Name", "Navn"));
-                        ui.add(
-                            egui::TextEdit::singleline(&mut editor.name)
-                                .desired_width(f32::INFINITY),
-                        );
+                        if ui
+                            .add(
+                                egui::TextEdit::singleline(&mut editor.name)
+                                    .desired_width(f32::INFINITY),
+                            )
+                            .changed()
+                        {
+                            editor.error.clear();
+                        }
                         if can_assign && matches!(editor.action, Action::New) {
                             ui.checkbox(&mut editor.assign, &description);
                         }
                     }
-                    if !editor.error.is_empty() {
-                        ui.colored_label(chrome::ink(ui, "error"), &editor.error);
-                    }
                 });
+                editor.error.clone()
             },
-            |ui, ()| {
-                (
+            |ui, error| {
+                let actions = (
                     ui.add(chrome::primary(button)).clicked(),
                     ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                );
+                self.drafts.footer_status(ui, &error, !error.is_empty());
+                actions
             },
         );
         if r.inner.0 {
@@ -151,26 +156,30 @@ impl Studio {
                         "Name the new folder, then choose where to create it.",
                         "Gi den nye mappen et navn og velg hvor den skal opprettes.",
                     ));
-                    ui.add(
-                        egui::TextEdit::singleline(name)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(tr("Folder name", "Mappenavn")),
-                    );
-                    if !error.is_empty() {
-                        ui.colored_label(chrome::ink(ui, "error"), error.as_str());
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(name)
+                                .desired_width(f32::INFINITY)
+                                .hint_text(tr("Folder name", "Mappenavn")),
+                        )
+                        .changed()
+                    {
+                        error.clear();
                     }
                 });
-                !name.trim().is_empty()
+                (!name.trim().is_empty(), error.clone())
             },
-            |ui, ok| {
-                (
+            |ui, (ok, error)| {
+                let actions = (
                     ui.add_enabled(
                         ok,
                         chrome::primary(tr("Choose Location", "Velg plassering")),
                     )
                     .clicked(),
                     ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                );
+                self.drafts.footer_status(ui, &error, !error.is_empty());
+                actions
             },
         );
         if r.inner.0 {
