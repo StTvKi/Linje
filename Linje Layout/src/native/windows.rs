@@ -295,6 +295,9 @@ struct Typography {
     fields: [String; 9],
     hints: [String; 9],
     status: String,
+    error: bool,
+    field_error: bool,
+    typing: ark_desktop::dialog::PendingEdit,
     ready: bool,
     apply: bool,
 }
@@ -317,6 +320,9 @@ impl Menu {
             fields: fields.clone(),
             hints,
             status: String::new(),
+            error: false,
+            field_error: false,
+            typing: Default::default(),
             ready: false,
             apply: false,
         }));
@@ -329,7 +335,7 @@ impl Menu {
         let form = panel.as_mut()?;
         Some((form.fields.clone(), std::mem::take(&mut form.apply)))
     }
-    pub fn type_status(&self, sizes: [String; 9], error: &str, ready: bool) {
+    pub fn type_status(&self, sizes: [String; 9], error: &str, ready: bool, field_error: bool) {
         if let Some(form) = self.typography.borrow_mut().as_mut() {
             form.status = if error.is_empty() {
                 sizes.join("  ")
@@ -337,6 +343,8 @@ impl Menu {
                 error.into()
             };
             form.ready = ready;
+            form.error = !error.is_empty();
+            form.field_error = field_error;
         }
     }
     pub fn panels(&self, ctx: &Context) {
@@ -368,6 +376,7 @@ impl Menu {
                 .open(&mut open)
                 .show(ctx, |ui| {
                     let mut body = dialog::editor_body(ui);
+                    let mut changed = false;
                     egui::ScrollArea::vertical().show(&mut body, |ui| {
                         for (i, name) in [
                             "Body size",
@@ -385,21 +394,37 @@ impl Menu {
                         {
                             ui.horizontal(|ui| {
                                 ui.label(label(name));
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut form.fields[i])
-                                        .hint_text(&form.hints[i]),
-                                );
+                                changed |= ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut form.fields[i])
+                                            .hint_text(&form.hints[i]),
+                                    )
+                                    .changed();
                             });
                         }
-                        ui.label(&form.status);
                     });
-                    if ui
-                        .add_enabled(form.ready, ark_desktop::chrome::primary(label("Apply")))
-                        .clicked()
-                    {
-                        form.apply = true;
-                        ctx.request_repaint();
-                    }
+                    let editing = form.typing.active(ctx, changed);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(
+                                form.ready && !changed,
+                                ark_desktop::chrome::primary(label("Apply")),
+                            )
+                            .clicked()
+                        {
+                            form.apply = true;
+                            ctx.request_repaint();
+                        }
+                        if form.field_error && editing || changed {
+                            dialog::footer_status(
+                                ui,
+                                ark_desktop::locale::pick("Editing…", "Redigerer…"),
+                                false,
+                            );
+                        } else {
+                            dialog::footer_status(ui, &form.status, form.error);
+                        }
+                    });
                 });
         }
         if !open {

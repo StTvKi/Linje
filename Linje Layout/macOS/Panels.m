@@ -20,6 +20,15 @@ static NSTextField *note(NSString *text) {
     return field;
 }
 
+static NSTextField *statusLabel(void) {
+    NSTextField *field = label(@"");
+    field.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    field.lineBreakMode = NSLineBreakByTruncatingTail;
+    [field setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [field setContentCompressionResistancePriority:500 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    return field;
+}
+
 static void inset(NSView *parent, NSView *view, CGFloat margin) {
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [parent addSubview:view];
@@ -174,12 +183,14 @@ static BOOL validKey(NSString *key, NSEventModifierFlags flags) {
     self.recording = nil;
     self.status.textColor = NSColor.secondaryLabelColor;
     self.status.stringValue = localized(@"Click a shortcut to change it. Delete clears it. Escape cancels.", @"Klikk på en snarvei for å endre den. Delete fjerner den. Esc avbryter.");
+    self.status.toolTip = self.status.stringValue;
     [self.table reloadData];
 }
 
 - (void)warning:(NSString *)message {
     self.status.textColor = NSColor.systemRedColor;
     self.status.stringValue = message;
+    self.status.toolTip = message;
 }
 
 - (BOOL)assign:(FolioBinding *)binding key:(NSString *)key flags:(NSEventModifierFlags)flags {
@@ -221,6 +232,7 @@ static BOOL validKey(NSString *key, NSEventModifierFlags flags) {
     self.recording = binding;
     [self.view.window makeFirstResponder:self.table];
     self.status.stringValue = localized(@"Press the new shortcut. Delete clears it. Escape cancels.", @"Trykk på den nye snarveien. Delete fjerner den. Esc avbryter.");
+    self.status.toolTip = self.status.stringValue;
     [self.table reloadData];
     // A local monitor receives events only in this app. It runs before
     // menu dispatch so a conflicting key cannot quit or modify a document.
@@ -322,13 +334,11 @@ static BOOL validKey(NSString *key, NSEventModifierFlags flags) {
     scroll.hasVerticalScroller = YES;
     scroll.borderType = NSBezelBorder;
     scroll.documentView = self.table;
-    self.status = note(@"");
+    self.status = statusLabel();
     self.restore = [NSButton buttonWithTitle:localized(@"Restore All Defaults", @"Gjenopprett standardvalg") target:self action:@selector(resetAll:)];
     self.restore.enabled = [self.defaults dictionaryForKey:shortcutKey].count > 0;
     [self stopRecording];
     NSStackView *footer = stack(@[self.status, self.restore], NO);
-    [self.status setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
-    [self.status setContentCompressionResistancePriority:500 forOrientation:NSLayoutConstraintOrientationHorizontal];
     [self.restore.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor].active = YES;
     return stack(@[self.search, scroll, footer], YES);
 }
@@ -371,20 +381,41 @@ NSString *FolioShortcut(NSPanel *panel, NSInteger tag) {
 @interface FolioTypography : NSViewController <NSComboBoxDelegate, NSWindowDelegate>
 @property NSArray<NSTextField *> *fields, *sizes;
 @property NSTextField *message;
+@property (copy) NSString *problem;
 @property NSButton *apply;
 @property Notify notify;
-@property BOOL applying, closed;
+@property BOOL applying, closed, editing, fieldError;
 @end
 
 @implementation FolioTypography
-- (void)controlTextDidChange:(NSNotification *)notification { self.notify(); }
-- (void)comboBoxSelectionDidChange:(NSNotification *)notification { self.notify(); }
+- (void)showStatus {
+    BOOL pending = self.fieldError && self.editing;
+    BOOL visible = self.problem.length && !pending;
+    self.message.textColor = visible ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
+    self.message.stringValue = visible ? self.problem : pending ? localized(@"Editing…", @"Redigerer…") : localized(@"Ready", @"Klar");
+    self.message.toolTip = self.message.stringValue;
+}
+- (void)controlTextDidChange:(NSNotification *)notification {
+    self.editing = YES;
+    [self showStatus];
+    self.notify();
+}
+- (void)controlTextDidEndEditing:(NSNotification *)notification {
+    self.editing = NO;
+    [self showStatus];
+}
+- (void)comboBoxSelectionDidChange:(NSNotification *)notification {
+    self.editing = NO;
+    self.notify();
+}
 - (void)windowWillClose:(NSNotification *)notification { self.closed = YES; self.notify(); }
 - (void)automatic:(NSButton *)sender {
+    self.editing = NO;
     self.fields[sender.tag].stringValue = @"auto";
     self.notify();
 }
 - (void)accept:(id)sender {
+    self.editing = NO;
     self.applying = YES;
     self.notify();
 }
@@ -427,6 +458,7 @@ NSString *FolioShortcut(NSPanel *panel, NSInteger tag) {
         NSTextField *sample = label(@"Aa");
         sample.alignment = NSTextAlignmentCenter;
         [sample.widthAnchor constraintEqualToConstant:64].active = YES;
+        [sample.heightAnchor constraintEqualToConstant:30].active = YES;
         [fields addObject:input];
         [sizes addObject:sample];
         [fontRows addObject:@[label(name), input, sample]];
@@ -436,13 +468,15 @@ NSString *FolioShortcut(NSPanel *panel, NSInteger tag) {
     fontGrid.rowSpacing = 8;
     self.fields = fields;
     self.sizes = sizes;
-    self.message = note(@"");
-    self.message.textColor = NSColor.systemRedColor;
+    self.message = statusLabel();
+    [self showStatus];
     self.apply = [NSButton buttonWithTitle:localized(@"Apply", @"Bruk") target:self action:@selector(accept:)];
     self.apply.keyEquivalent = @"\r";
     self.apply.enabled = NO;
     NSButton *cancel = [NSButton buttonWithTitle:localized(@"Cancel", @"Avbryt") target:self action:@selector(cancel:)];
     cancel.keyEquivalent = @"\e";
+    NSStackView *footer = stack(@[self.message, cancel, self.apply], NO);
+    [self.apply.trailingAnchor constraintEqualToAnchor:footer.trailingAnchor].active = YES;
     NSGridView *grid = [NSGridView gridViewWithViews:rows];
     grid.yPlacement = NSGridCellPlacementCenter;
     grid.rowSpacing = 10;
@@ -451,7 +485,7 @@ NSString *FolioShortcut(NSPanel *panel, NSInteger tag) {
     inset(self.view, stack(@[header,
         fontGrid,
         note(localized(@"Clear a field to inherit. Auto follows the body font or size. Enter sizes from 5 to 120 points.", @"Tøm feltet for å arve verdien. Auto følger brødtekstens skrift eller størrelse. Bruk 5 til 120 punkter.")),
-        grid, self.message, spacer(), stack(@[spacer(), cancel, self.apply], NO)
+        grid, spacer(), footer
     ], YES), 20);
     panel.contentViewController = self;
     panel.delegate = self;
@@ -482,7 +516,7 @@ bool FolioTypeApply(NSPanel *panel) {
     return apply;
 }
 
-void FolioTypeStatus(NSPanel *panel, NSArray *sizes, NSString *message, bool ready) {
+void FolioTypeStatus(NSPanel *panel, NSArray *sizes, NSString *message, bool ready, bool fieldError) {
     FolioTypography *type = (FolioTypography *)panel.contentViewController;
     for (NSInteger i = 0; i < 7; i++) type.sizes[i].stringValue = sizes[i];
     for (NSInteger i = 7; i < 9; i++) {
@@ -490,6 +524,8 @@ void FolioTypeStatus(NSPanel *panel, NSArray *sizes, NSString *message, bool rea
         type.sizes[i].stringValue = font ? @"Aa" : @"";
         type.sizes[i].font = font;
     }
-    type.message.stringValue = message;
+    type.problem = message;
+    type.fieldError = fieldError;
+    [type showStatus];
     type.apply.enabled = ready;
 }

@@ -25,6 +25,7 @@ pub(super) struct Draft {
     parts: Vec<Part>,
     preview: Option<Preview>,
     pending: Option<std::time::Instant>,
+    typing: dialog::PendingEdit,
     tab: usize,
     edit_part: usize,
     sources: fields::Sources,
@@ -68,6 +69,7 @@ impl Draft {
             base,
             preview: None,
             pending: None,
+            typing: Default::default(),
             tab: match a {
                 Action::Shape | Action::Appearance => 2,
                 Action::Geometry => 1,
@@ -409,6 +411,7 @@ impl Editor {
             let mut body = dialog::editor_body(ui);
             let h = body.available_height();
             let mut selected = None;
+            let mut changed = false;
             let w = (body.available_width() * 0.49)
                 .max(268.)
                 .min(body.available_width() - 100.);
@@ -422,7 +425,8 @@ impl Editor {
                         .id_salt(("fields", d.edit_part, d.tab))
                         .show(ui, |ui| {
                             ui.set_max_width(ui.available_width());
-                            if d.form(ui) {
+                            changed = d.form(ui);
+                            if changed {
                                 let delay = std::time::Duration::from_millis(80);
                                 d.pending = Some(std::time::Instant::now() + delay);
                                 ctx.request_repaint_after(delay);
@@ -455,6 +459,7 @@ impl Editor {
             } else {
                 d.preview.as_ref().unwrap().error.as_deref()
             };
+            let editing = d.typing.active(ctx, changed);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let valid = error.is_none() && d.pending.is_none();
                 let name = if defaults {
@@ -468,10 +473,13 @@ impl Editor {
                     .add_enabled(valid, ark_desktop::chrome::primary(name))
                     .clicked();
                 cancel |= ui.button(tr("Cancel", "Avbryt")).clicked();
-                let hint = if d.pending.is_some() {
-                    tr("Updating preview…", "Oppdaterer forhåndsvisningen…")
-                } else if let Some(e) = error {
+                let shown_error = error.filter(|_| stale || !editing && d.pending.is_none());
+                let hint = if let Some(e) = shown_error {
                     e
+                } else if d.pending.is_some() {
+                    tr("Updating preview…", "Oppdaterer forhåndsvisningen…")
+                } else if error.is_some() {
+                    tr("Editing…", "Redigerer…")
                 } else if defaults {
                     tr(
                         "Changes apply throughout the document.",
@@ -493,13 +501,7 @@ impl Editor {
                         "Kontroller forhåndsvisningen før du bekrefter.",
                     )
                 };
-                let color = if error.is_some() {
-                    ui.visuals().error_fg_color
-                } else {
-                    crate::chrome::secondary_ink(ui)
-                };
-                ui.add(egui::Label::new(RichText::new(hint).size(12.).color(color)).truncate())
-                    .on_hover_text(hint);
+                dialog::footer_status(ui, hint, shown_error.is_some());
             });
         });
         if cancel {

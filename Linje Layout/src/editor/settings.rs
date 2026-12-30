@@ -282,7 +282,11 @@ impl Editor {
                     );
                 });
             },
-            |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
+            |ui, ()| {
+                let done = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
+                dialog::footer_status(ui, "", false);
+                done
+            },
         );
         self.apply_preferences(ctx, before);
         if modal.inner || modal.should_close() {

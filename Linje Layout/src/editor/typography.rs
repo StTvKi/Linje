@@ -231,7 +231,8 @@ impl Dialog {
 
     fn report(&self, menu: &native::Menu) {
         let (labels, error, ready) = self.status();
-        menu.type_status(labels, &error, ready);
+        let field_error = !self.stale && self.error.is_none() && !error.is_empty();
+        menu.type_status(labels, &error, ready, field_error);
     }
 
     pub(super) fn status(&self) -> ([String; 9], String, bool) {
@@ -278,7 +279,7 @@ impl Dialog {
             {
                 invalid_body |= level == 0;
                 error.get_or_insert(message);
-                tr("Invalid", "Ugyldig").into()
+                "—".into()
             } else if level > 0 && invalid_body && sizes.headings[level - 1].is_none() {
                 "—".into()
             } else {

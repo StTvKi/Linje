@@ -8,6 +8,7 @@ pub(super) struct Picker {
     fit: String,
     height: String,
     preview: Option<egui::TextureHandle>,
+    preview_space: bool,
     sampled: Option<(String, String)>,
     selected: Option<Selection>,
     existing: Option<String>,
@@ -23,6 +24,7 @@ impl Picker {
             fit: String::new(),
             height: String::new(),
             preview: None,
+            preview_space: false,
             sampled: None,
             selected: None,
             existing: None,
@@ -424,14 +426,16 @@ impl Editor {
             "pictures-list",
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
-                    if let Some(e) = &p.error {
-                        ui.colored_label(ui.visuals().error_fg_color, e);
-                    }
-
                     if !linked.is_empty() {
                         egui::CollapsingHeader::new(tr("Linked images", "Koblede bilder"))
-                            .default_open(!has_image || self.paper.issues.iter()
-                                .any(|e| linked.iter().any(|(_, l, _)| *l == e.line)))
+                            .default_open(
+                                !has_image
+                                    || self
+                                        .paper
+                                        .issues
+                                        .iter()
+                                        .any(|e| linked.iter().any(|(_, l, _)| *l == e.line)),
+                            )
                             .show(ui, |ui| {
                                 for &(owner, line, name) in &linked {
                                     let missing = self.paper.issues.iter().any(|e| e.line == line);
@@ -454,10 +458,30 @@ impl Editor {
                             });
                         ui.separator();
                     }
-                    if let Some(t) = p.preview.as_ref().or_else(|| p.selected.as_ref().map(|s| &s.preview)) {
-                        let size = t.resolution_vec2();
-                        let scale = (ui.available_width() / size.x).min(170. / size.y).min(1.);
-                        ui.add(egui::Image::new((t.id(), size * scale)).bg_fill(egui::Color32::WHITE));
+                    let preview = p
+                        .preview
+                        .as_ref()
+                        .or_else(|| p.selected.as_ref().map(|s| &s.preview));
+                    // Keep the height field below the preview at the same position
+                    // when a partial measurement cannot produce a page yet.
+                    p.preview_space |= preview.is_some();
+                    if p.preview_space {
+                        ui.allocate_ui_with_layout(
+                            vec2(ui.available_width(), 170.),
+                            egui::Layout::top_down(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_height(170.);
+                                if let Some(t) = preview {
+                                    let size = t.resolution_vec2();
+                                    let scale =
+                                        (ui.available_width() / size.x).min(170. / size.y).min(1.);
+                                    ui.add(
+                                        egui::Image::new((t.id(), size * scale))
+                                            .bg_fill(egui::Color32::WHITE),
+                                    );
+                                }
+                            },
+                        );
                     }
                     if let Some(s) = &p.selected {
                         ui.label(if s.copy {
@@ -478,35 +502,58 @@ impl Editor {
                         ));
                     }
                     if has_image || selected {
+                        let mut changed = false;
                         ui.horizontal_wrapped(|ui| {
                             let fit = matches!(p.fit.as_str(), "" | "contain");
                             if ui.selectable_label(fit, tr("Fit", "Tilpass")).clicked() && !fit {
                                 p.fit = "contain".into();
+                                changed = true;
                             }
-                            ui.selectable_value(&mut p.fit, "cover".into(), tr("Fill", "Fyll"));
+                            changed |= ui
+                                .selectable_value(&mut p.fit, "cover".into(), tr("Fill", "Fyll"))
+                                .changed();
                             let label = ui.label(tr("Height (mm)", "Høyde (mm)"));
-                            ui.add(egui::TextEdit::singleline(&mut p.height)
-                                .desired_width(70.)
-                                .hint_text(actions::choice("auto"))).labelled_by(label.id);
+                            changed |= ui
+                                .add(
+                                    egui::TextEdit::singleline(&mut p.height)
+                                        .desired_width(70.)
+                                        .hint_text(actions::choice("auto")),
+                                )
+                                .labelled_by(label.id)
+                                .changed();
                         });
                         ui.separator();
                         let label = ui.label(tr("Alternative text", "Alternativ tekst"));
-                        ui.add_enabled(!p.decorative, egui::TextEdit::singleline(&mut p.alt)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(tr("Describe what the image conveys", "Beskriv hva bildet formidler")))
-                            .labelled_by(label.id);
+                        changed |= ui
+                            .add_enabled(
+                                !p.decorative,
+                                egui::TextEdit::singleline(&mut p.alt)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text(tr(
+                                        "Describe what the image conveys",
+                                        "Beskriv hva bildet formidler",
+                                    )),
+                            )
+                            .labelled_by(label.id)
+                            .changed();
                         p.alt.retain(|c| !matches!(c, '\n' | '\r' | '\0'));
-                        ui.checkbox(&mut p.decorative, tr("Decorative image", "Dekorativt bilde"));
-                        if p.alternative().is_none() {
-                            ui.weak(tr(
-                                "Add a description for screen readers or mark the image as decorative. You can still export.",
-                                "Legg til en beskrivelse for skjermlesere eller merk bildet som dekorativt. Du kan fortsatt eksportere.",
-                            ));
+                        changed |= ui
+                            .checkbox(
+                                &mut p.decorative,
+                                tr("Decorative image", "Dekorativt bilde"),
+                            )
+                            .changed();
+                        if changed {
+                            p.error = None;
                         }
                     }
                 });
+                (
+                    p.error.as_deref(),
+                    (has_image || selected) && p.alternative().is_none(),
+                )
             },
-            |ui, ()| {
+            |ui, (error, needs_alt)| {
                 let label = if !selected && has_image {
                     tr("Apply", "Bruk")
                 } else if copy {
@@ -516,11 +563,20 @@ impl Editor {
                 } else {
                     tr("Insert", "Sett inn")
                 };
-                (
-                    ui.add_enabled(has_image || selected, ark_desktop::chrome::primary(label))
-                        .clicked(),
-                    ui.button(tr("Cancel", "Avbryt")).clicked(),
-                )
+                let apply = ui
+                    .add_enabled(has_image || selected, ark_desktop::chrome::primary(label))
+                    .clicked();
+                let cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
+                let hint = if needs_alt {
+                    tr(
+                        "Add alt text or mark as decorative. You can still export.",
+                        "Legg til alternativ tekst eller merk som dekorativt. Du kan fortsatt eksportere.",
+                    )
+                } else {
+                    ""
+                };
+                dialog::footer_status(ui, error.unwrap_or(hint), error.is_some());
+                (apply, cancel)
             },
         );
         if modal.inner.1 || modal.should_close() {

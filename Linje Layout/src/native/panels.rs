@@ -23,7 +23,13 @@ unsafe extern "C" {
     fn FolioTypeValue(panel: &NSPanel, index: usize) -> *const NSString;
     fn FolioTypeClosed(panel: &NSPanel) -> bool;
     fn FolioTypeApply(panel: &NSPanel) -> bool;
-    fn FolioTypeStatus(panel: &NSPanel, sizes: &Strings, message: &NSString, ready: bool);
+    fn FolioTypeStatus(
+        panel: &NSPanel,
+        sizes: &Strings,
+        message: &NSString,
+        ready: bool,
+        field_error: bool,
+    );
 }
 
 fn strings(values: impl IntoIterator<Item = String>) -> Retained<Strings> {
@@ -215,13 +221,14 @@ impl Menu {
         Some((fields, unsafe { FolioTypeApply(panel) }))
     }
 
-    pub fn type_status(&self, sizes: [String; 9], error: &str, ready: bool) {
+    pub fn type_status(&self, sizes: [String; 9], error: &str, ready: bool, field_error: bool) {
         unsafe {
             FolioTypeStatus(
                 self.type_panel(),
                 &strings(sizes),
                 &NSString::from_str(error),
                 ready,
+                field_error,
             )
         };
     }

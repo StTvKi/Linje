@@ -148,7 +148,8 @@ int main(void) {
         FolioSetupType(panel, @"Box  ·  Line 39", @[@"13", @"30", @"", @"", @"", @"", @"", @"Avenir Next", @"Baskerville"],
             @[@"11", @"auto", @"auto", @"auto", @"auto", @"auto", @"auto", @"Helvetica Neue", @"auto"],
             @[@"Avenir Next", @"Baskerville", @"Georgia"], changed);
-        FolioTypeStatus(panel, @[@"13 pt", @"30 pt", @"18.32 pt", @"14.18 pt", @"13 pt", @"13 pt", @"13 pt", @"AvenirNext-Regular", @"Baskerville-SemiBold"], @"", false);
+        NSArray *sizes = @[@"13 pt", @"30 pt", @"18.32 pt", @"14.18 pt", @"13 pt", @"13 pt", @"13 pt", @"AvenirNext-Regular", @"Baskerville-SemiBold"];
+        FolioTypeStatus(panel, sizes, @"", false, false);
         capture(panel, @"Typography");
         FolioTypography *type = (FolioTypography *)panel.contentViewController;
         for (NSValue *value in @[[NSValue valueWithSize:NSMakeSize(760, 560)],
@@ -157,6 +158,20 @@ int main(void) {
             [panel.contentView layoutSubtreeIfNeeded];
             NSRect buttonFrame = [type.apply convertRect:type.apply.bounds toView:panel.contentView];
             assert(NSContainsRect(NSInsetRect(panel.contentView.bounds, 6, 6), buttonFrame));
+            NSRect fieldFrame = [type.fields[0] convertRect:type.fields[0].bounds toView:panel.contentView];
+            NSString *problem = @"Use a number between 5 and 120 points. Clear this field to inherit the default body size.";
+            [type controlTextDidChange:[NSNotification notificationWithName:NSControlTextDidChangeNotification object:type.fields[0]]];
+            NSMutableArray *invalid = [sizes mutableCopy];
+            invalid[0] = @"—";
+            invalid[7] = @"";
+            FolioTypeStatus(panel, invalid, problem, false, true);
+            assert(!type.apply.enabled && ![type.message.stringValue isEqual:problem]);
+            [type controlTextDidEndEditing:[NSNotification notificationWithName:NSControlTextDidEndEditingNotification object:type.fields[0]]];
+            [panel.contentView layoutSubtreeIfNeeded];
+            assert([type.message.stringValue isEqual:problem]);
+            assert(NSEqualRects(buttonFrame, [type.apply convertRect:type.apply.bounds toView:panel.contentView]));
+            assert(NSEqualRects(fieldFrame, [type.fields[0] convertRect:type.fields[0].bounds toView:panel.contentView]));
+            FolioTypeStatus(panel, sizes, @"", false, false);
         }
         NSComboBox *body = (NSComboBox *)type.fields[7];
         assert(body.completes && body.numberOfItems == 3);

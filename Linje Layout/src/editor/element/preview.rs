@@ -137,7 +137,8 @@ impl Preview {
         let mut selected = None;
         let group = draft.group();
         let Some(texture) = &self.texture else {
-            ui.weak(tr("Preview unavailable", "Forhåndsvisning utilgjengelig"));
+            // Keep the preview heading stable. The footer explains any error.
+            ui.strong(tr("Preview", "Forhåndsvisning"));
             return None;
         };
         let n = self.number + 1;

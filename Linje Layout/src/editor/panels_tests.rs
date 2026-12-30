@@ -1864,6 +1864,35 @@ fn language_switch_preserves_source_and_updates_settings_and_diagnostics() {
 }
 
 #[test]
+fn a_decimal_comma_in_a_size_field_keeps_both_editors_and_the_caret() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(950., 700.);
+    let text = "Box\n  size: 83, 26\n\nText";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            saved: text.into(),
+            ..Default::default()
+        },
+    );
+    frame(&ctx, &mut e, size, vec![]);
+    e.open_element(Action::Geometry, Some(1));
+    let width = label(&ctx, &mut e, size, "83");
+    let height = label(&ctx, &mut e, size, "26");
+    click_at(&ctx, &mut e, size, width + vec2(13., 0.));
+    let focused = ctx.memory(|m| m.focused().unwrap());
+    frame(&ctx, &mut e, size, vec![Event::Text(",".into())]);
+    assert_eq!(label(&ctx, &mut e, size, "26"), height);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(focused));
+    frame(&ctx, &mut e, size, vec![Event::Text("5".into())]);
+    label(&ctx, &mut e, size, "83,5");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(focused));
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
 fn picture_links_panel_lists_missing_images_and_cancels_cleanly() {
     let ctx = Context::default();
     let mut e = Editor::new(&ctx, None, None);
@@ -1888,8 +1917,18 @@ fn picture_links_panel_lists_missing_images_and_cancels_cleanly() {
         assert!(image.x < 72. && image.y < line.y && line.y < columns.y);
         click_at(&ctx, &mut e, size, image);
         click(&ctx, &mut e, size, "Check image · 2 · missing.png");
-        label(&ctx, &mut e, size, "Alternative text");
+        let field = label(&ctx, &mut e, size, "Alternative text");
+        let cancel = label(&ctx, &mut e, size, "Cancel");
+        let hint = label(
+            &ctx,
+            &mut e,
+            size,
+            "Add alt text or mark as decorative. You can still export.",
+        );
+        assert!((hint.y - cancel.y).abs() < 4.);
         click(&ctx, &mut e, size, "Decorative image");
+        assert_eq!(label(&ctx, &mut e, size, "Alternative text"), field);
+        assert_eq!(label(&ctx, &mut e, size, "Cancel"), cancel);
         click(&ctx, &mut e, size, "Cancel");
         assert!(e.pictures.is_none() && !e.doc.dirty());
     }

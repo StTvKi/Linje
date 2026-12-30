@@ -135,6 +135,10 @@ pub(super) fn field(
 fn pair(ui: &mut Ui, val: &mut String, key: &str, labels: [&str; 2]) -> bool {
     let values = if val.is_empty() {
         ("", "")
+    } else if let Some(pair) = val.split_once(", ") {
+        // The fields below always write this separator. Keep both editors
+        // mounted while a decimal comma at either caret is still incomplete.
+        pair
     } else if let Ok(pair) = source::measurements(val) {
         pair
     } else {
