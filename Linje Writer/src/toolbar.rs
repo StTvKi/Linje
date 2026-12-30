@@ -17,7 +17,7 @@ pub enum InsertAction {
 }
 
 const PAGE_BREAK: Insertion = Block("<!-- linje:pagebreak -->\n\n", "", "");
-pub(crate) fn diagrams() -> [(&'static str, Insertion); 6] {
+pub(crate) fn diagrams() -> [(&'static str, Insertion); 5] {
     [
         (
             tr("Flowchart", "Flytskjema"),
@@ -64,24 +64,13 @@ pub(crate) fn diagrams() -> [(&'static str, Insertion); 6] {
             ),
         ),
         (
-            tr("Line chart", "Linjediagram"),
+            tr("Line & bar chart", "Linje og stolpe"),
             Block(
                 "```mermaid\nxychart\n    title \"",
                 tr("Visits", "Besøk"),
                 tr(
                     "\"\n    x-axis \"Month\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    line \"Visits\" [25, 39, 32, 52]\n```",
                     "\"\n    x-axis \"Måned\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    line \"Besøk\" [25, 39, 32, 52]\n```",
-                ),
-            ),
-        ),
-        (
-            tr("Bar chart", "Stolpediagram"),
-            Block(
-                "```mermaid\nxychart\n    title \"",
-                tr("Sales", "Salg"),
-                tr(
-                    "\"\n    x-axis \"Month\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    bar \"Sales\" [35, 58, 42, 65]\n```",
-                    "\"\n    x-axis \"Måned\" [\"Jan\", \"Feb\", \"Mar\", \"Apr\"]\n    bar \"Salg\" [35, 58, 42, 65]\n```",
                 ),
             ),
         ),

@@ -81,13 +81,20 @@ impl Sheet {
                     if let Model::Flow(g) = model {
                         self.forms.flow_actions(ui, g);
                     }
+                    if matches!(model, Model::XY(_))
+                        && let Some(error) = &self.error
+                    {
+                        ui.colored_label(ui.visuals().error_fg_color, error);
+                        ui.separator();
+                    }
                     let header = ui.cursor().top() - top;
                     egui::ScrollArea::vertical()
                         .id_salt("diagram-fields")
                         .auto_shrink([false, false])
                         .max_height((h - 22. - header).max(30.))
                         .show(ui, |ui| {
-                            self.forms.show(ui, model, h);
+                            self.forms
+                                .show(ui, model, h - header, draft.range.is_none());
                         });
                 });
             if old != self.model {
@@ -166,7 +173,7 @@ pub(super) fn from_table(
         None,
     )?;
     let mut tools = draft.diagram.take().unwrap();
-    tools.index = 5;
+    tools.index = 4;
     tools.output = Some(Output {
         back,
         partial: a != b
@@ -215,7 +222,7 @@ impl Tools {
         (!o.replace || !o.partial && (!o.formulas || o.confirm)).then_some(o.replace)
     }
     fn switch(&mut self, draft: &mut Draft, next: usize) {
-        let (sheet, source) = self.saved[next.min(4)].take().unwrap_or_else(|| {
+        let (sheet, source) = self.saved[next].take().unwrap_or_else(|| {
             let Insertion::Block(start, value, end) = toolbar::diagrams()[next].1 else {
                 unreachable!()
             };
@@ -233,9 +240,7 @@ impl Tools {
             }
             (Sheet::new(&body), body)
         });
-        // Both XY starters share the same dataset and undo history.
-        let slot = self.index.min(4);
-        self.saved[slot] = Some((
+        self.saved[self.index] = Some((
             std::mem::replace(&mut self.sheet, sheet),
             std::mem::replace(&mut draft.body, source),
         ));
@@ -259,7 +264,18 @@ impl Tools {
         let title = tr("Diagram Editor", "Diagramredigering");
         let mut done = None;
         dialog::editor(ctx, title, dialog::Size::Large, |ui| {
-            dialog::editor_title(ui, title, "");
+            let locked = draft.range.is_some() || self.output.is_some();
+            let editing_chart =
+                locked && (matches!(self.sheet.model, Some(Model::XY(_))) || self.index == 4);
+            dialog::editor_title(
+                ui,
+                title,
+                if editing_chart {
+                    tr("Chart data", "Diagramdata")
+                } else {
+                    ""
+                },
+            );
             ui.horizontal(|ui| {
                 let sheet = &mut self.sheet;
                 let old = sheet.visual;
@@ -329,55 +345,36 @@ impl Tools {
                     });
                 }
             }
-            let locked = draft.range.is_some() || self.output.is_some();
-            let xy = self.sheet.visual && matches!(self.sheet.model, Some(Model::XY(_)));
-            let selected = match &self.sheet.model {
-                Some(Model::XY(data)) => data.uniform_type().map(|bars| if bars { 5 } else { 4 }),
-                _ if locked => kind(&draft.body),
-                _ => Some(self.index),
-            };
-            let columns = if ui.available_width() < 355. {
-                2
-            } else if ui.available_width() < 720. {
-                3
-            } else {
-                6
-            };
-            for (row, tiles) in toolbar::diagrams().chunks(columns).enumerate() {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.;
-                    let w = ((ui.available_width() + 5.) / columns as f32 - 5.).floor();
-                    for (i, &(label, _)) in tiles.iter().enumerate() {
-                        let i = row * columns + i;
-                        let active = selected == Some(i);
-                        let convert = xy && i >= 4;
-                        let same_slot = i.min(4) == self.index.min(4);
-                        if tile(ui, i, label, w, active, (locked || same_slot) && !convert)
-                            && !active
-                        {
-                            if !convert {
+            if !editing_chart {
+                let selected = if locked {
+                    kind(&draft.body)
+                } else {
+                    Some(self.index)
+                };
+                let tiles = toolbar::diagrams();
+                let columns = if ui.available_width() < 355. {
+                    2
+                } else if ui.available_width() < 595. {
+                    3
+                } else {
+                    tiles.len()
+                };
+                for (row, tiles) in tiles.chunks(columns).enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 5.;
+                        let w = ((ui.available_width() + 5.) / columns as f32 - 5.).floor();
+                        for (i, &(label, _)) in tiles.iter().enumerate() {
+                            let i = row * columns + i;
+                            let active = selected == Some(i);
+                            if tile(ui, i, label, w, active, locked || self.index == i) && !active {
                                 self.switch(draft, i);
+                                ui.ctx().request_repaint();
                             }
-                            // Restore a mixed chart as-is when returning from another starter.
-                            if i >= 4
-                                && self.sheet.visual
-                                && let Some(Model::XY(data)) = &mut self.sheet.model
-                                && (convert || data.uniform_type().is_some())
-                                && data.uniform_type() != Some(i == 5)
-                            {
-                                data.set_bars(i == 5);
-                                draft.body = data.write();
-                                self.sheet.validate(draft);
-                                self.sheet
-                                    .history
-                                    .command(&draft.body, self.sheet.model.clone());
-                            }
-                            ui.ctx().request_repaint();
                         }
-                    }
-                });
+                    });
+                }
+                ui.add_space(4.);
             }
-            ui.add_space(4.);
             let mut body = dialog::editor_body(ui);
             let height = body.available_height();
             // Keep the action buttons reachable when the fixed flowchart
@@ -464,13 +461,7 @@ fn kind(body: &str) -> Option<usize> {
         Kind::Sequence => 1,
         Kind::Pie => 2,
         Kind::Gantt => 3,
-        Kind::XY => {
-            if crate::mermaid::xy::Chart::read(body).is_some_and(|chart| !chart.series[0].bars) {
-                4
-            } else {
-                5
-            }
-        }
+        Kind::XY => 4,
     })
 }
 
@@ -535,16 +526,13 @@ fn tile(ui: &mut Ui, index: usize, name: &str, width: f32, selected: bool, locke
             line(0., 0., -8., 8.);
         }
         4 => {
-            line(-13., 9., -5., -5.);
-            line(-5., -5., 4., 2.);
-            line(4., 2., 13., -10.);
-            for (x, y) in [(-13., 9.), (-5., -5.), (4., 2.), (13., -10.)] {
-                p.circle_filled(at(x, y), 2., ink);
-            }
-        }
-        5 => {
-            for (x, h) in [(-12., 10.), (-3., 21.), (6., 15.)] {
+            for (x, h) in [(-12., 6.), (-3., 11.), (6., 8.)] {
                 bar(x, 10. - h, 6., h);
+            }
+            line(-10., -1., -1., -6.);
+            line(-1., -6., 10., -10.);
+            for (x, y) in [(-10., -1.), (-1., -6.), (10., -10.)] {
+                p.circle_filled(at(x, y), 1.8, ink);
             }
         }
         _ => {

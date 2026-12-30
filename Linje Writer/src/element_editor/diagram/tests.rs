@@ -48,12 +48,15 @@ fn all_starters_edit_and_export_with_the_document_renderer() {
         "+ Slice",
         "+ Task",
         "Visits",
-        "Sales",
+        "Visits",
     ]
     .into_iter()
     .enumerate()
     {
-        let mut w = window(i, i % 2 == 1, 1200., 1120.);
+        let mut w = window(i.min(4), i % 2 == 1, 1200., 1120.);
+        if i == 5 {
+            w.click("Bar");
+        }
         assert!(w.draft.diagram.as_ref().unwrap().sheet.visual);
         w.click(button);
         if i >= 4 {
@@ -565,7 +568,8 @@ fn optional_text_stays_optional_and_gantt_dates_use_the_document_pattern() {
 #[test]
 fn chart_grid_pastes_replaces_and_undoes_one_operation_at_a_time() {
     for dark in [false, true] {
-        let mut w = window(5, dark, 1200., 910.);
+        let mut w = window(4, dark, 1200., 910.);
+        w.click("Bar");
         let initial = w.draft.body.clone();
         w.frame(vec![egui::Event::Paste(
             "Month\tVisits\tBudget\nJan\t12,5\t17\nFeb\t-6\t21".into(),
@@ -579,14 +583,14 @@ fn chart_grid_pastes_replaces_and_undoes_one_operation_at_a_time() {
         w.key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT);
         assert_eq!(w.draft.body, pasted);
         w.click("Horizontal");
-        w.click("Line chart");
+        w.click_n("Line", 0);
+        w.click_n("Line", 1);
         let lines = w.draft.body.clone();
         assert!(lines.starts_with("xychart horizontal"));
         assert_eq!(lines.matches("line \"").count(), 2);
         w.click("Pie chart");
-        w.click("Bar chart");
-        assert!(w.draft.body.contains("bar \"Budget\" [17, 21]"));
-        w.click("Line chart");
+        w.click("Line & bar chart");
+        assert!(w.draft.body.contains("line \"Budget\" [17, 21]"));
         assert_eq!(w.draft.body, lines);
         let preview = preview_id(&w);
         w.click("+ Row");
@@ -637,8 +641,13 @@ fn table_chart_preserves_original_source_and_guards_formula_replacement() {
     let Editor::Table(_, Some(draft)) = &mut ed else {
         panic!()
     };
-    let mut w = window(5, false, 1200., 930.);
+    let mut w = window(4, false, 1200., 930.);
     std::mem::swap(&mut w.draft, draft);
+    w.click("Omit");
+    assert!(!w.draft.body.contains("Antall"));
+    assert!(w.draft.body.contains("bar \"Sum\" [7.5, 6]"));
+    w.click("Bar");
+    assert!(w.draft.body.contains("bar \"Antall\" [3, 1]"));
     w.click("Replace table");
     assert_eq!(w.draft.diagram.as_ref().unwrap().replace_table(), None);
     assert_eq!(w.click("Replace Table"), None);
@@ -709,12 +718,19 @@ fn chart_uses_only_selected_results_and_keeps_external_references() {
 
 #[test]
 fn chart_grid_refuses_blank_values_formula_errors_and_incompatible_units() {
-    for (column, bad) in [
-        ("1 kr\n2 kr", false),
-        ("10%\n-3%", false),
-        ("1\n", true),
-        ("=1/0\n1", true),
-        ("1 kr\n1%", true),
+    for (column, error) in [
+        ("1 kr\n2 kr", None),
+        ("10%\n-3%", None),
+        ("1\n", Some("Row 2 · Series 1 · Enter a number.")),
+        ("=1/0\n1", Some("Row 1 · Series 1 · Cannot divide by zero.")),
+        (
+            "1,250\n1",
+            Some("Row 1 · Series 1 · Ambiguous number. Use spaces for thousands."),
+        ),
+        (
+            "1 kr\n1%",
+            Some("Row 2 · Series 1 · Use the same unit for all series."),
+        ),
     ] {
         let (a, b) = column.split_once('\n').unwrap();
         let raw = format!("Place|Value\n---|---\nOslo|{a}\nÅs|{b}");
@@ -723,7 +739,11 @@ fn chart_grid_refuses_blank_values_formula_errors_and_incompatible_units() {
             crate::sheet::Sheet::parse(&raw).unwrap(),
         )));
         let draft = from_table(&table, true).unwrap();
-        assert_eq!(draft.diagram.unwrap().sheet.error.is_some(), bad, "{raw}");
+        assert_eq!(
+            draft.diagram.unwrap().sheet.error.as_deref(),
+            error,
+            "{raw}"
+        );
     }
 }
 
@@ -741,5 +761,170 @@ fn compact_charts_keep_actions_visible_and_special_sources_intact() {
         assert!(!w.draft.diagram.as_ref().unwrap().sheet.visual);
         assert_eq!(w.click("Update Diagram"), Some(true));
         assert_eq!(w.draft.markdown(), raw);
+    }
+}
+
+#[test]
+fn chart_named_series_mix_and_protect_the_last_visible_series() {
+    let mut w = window(4, false, 1160., 870.);
+    let initial = w.draft.body.clone();
+    // A header selection must never delete the first data row by accident.
+    w.click("Delete row");
+    w.click("Delete series");
+    assert_eq!(w.draft.body, initial);
+    w.frame(vec![egui::Event::Paste(
+        "Month\tIncome\tTarget\nJan\t98\t100\nFeb\t105\t110".into(),
+    )]);
+    w.click("Bar");
+    let mixed = w.draft.body.clone();
+    assert!(mixed.contains("bar \"Income\" [98, 105]"));
+    assert!(mixed.contains("line \"Target\" [100, 110]"));
+    w.click("Omit");
+    let only_target = w.draft.body.clone();
+    assert!(!only_target.contains("Income"));
+    assert!(only_target.contains("Target"));
+    assert!(w.frame(vec![]).0.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Text(t) if t.galley.text() == "Only visible series are saved in the chart and its source."
+    )));
+    w.click_n("Omit", 1);
+    assert_eq!(w.draft.body, only_target);
+    w.click("110");
+    w.click("Delete series");
+    assert_eq!(w.draft.body, only_target);
+    assert!(w.draft.diagram.as_ref().unwrap().sheet.error.is_none());
+    w.click("Source");
+    w.click("Visual");
+    w.click("Bar");
+    assert_eq!(w.draft.body, mixed);
+    w.click("110");
+    w.click("Delete row");
+    assert!(w.draft.body.contains("bar \"Income\" [98]"));
+    assert!(w.draft.body.contains("line \"Target\" [100]"));
+    assert!(!w.draft.body.contains("Feb"));
+    w.click("Delete series");
+    assert!(!w.draft.body.contains("Target"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, mixed);
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn updating_a_chart_requires_explicit_deletion_to_remove_values() {
+    let mut w = window(4, false, 1120., 820.);
+    let raw = "```mermaid\nxychart\nbar \"Visits\" [44, 82]\nline \"Target\" [50, 65]\n```";
+    w.draft = Draft::new(Element::Diagram, raw, Some(0..raw.len()), None).unwrap();
+    let frame = w.frame(vec![]).0;
+    assert!(!frame.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Text(t) if t.galley.text() == "Omit"
+    )));
+    assert_eq!(w.draft.markdown(), raw);
+    w.click("82");
+    w.click("Delete series");
+    assert!(!w.draft.body.contains("Visits"));
+    assert!(w.draft.body.contains("line \"Target\" [50, 65]"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), raw);
+    assert_eq!(w.click("Update Diagram"), Some(true));
+}
+
+#[test]
+fn chart_invalid_series_shows_the_exact_cell_and_corrects_without_losing_other_values() {
+    let mut w = window(4, true, 1140., 800.);
+    let previous = preview_id(&w);
+    w.click("+ Series");
+    check_frozen_preview(&mut w, previous);
+    let reason = "Row 1 · Series 2 · Enter a number.";
+    let frame = w.frame(vec![]).0;
+    assert!(frame.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Text(t) if t.galley.text() == reason && s.clip_rect.contains_rect(t.visual_bounding_rect())
+    )));
+    assert_eq!(w.click("Insert Diagram"), None);
+    w.frame(vec![egui::Event::Paste("Target\n25\n30\n35\n40".into())]);
+    assert!(
+        w.draft.body.contains("line \"Target\" [25, 30, 35, 40]"),
+        "{}",
+        w.draft.body
+    );
+    assert!(w.draft.body.contains("line \"Visits\" [25, 39, 32, 52]"));
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn pasting_fewer_columns_reactivates_a_visible_series() {
+    let mut w = window(4, false, 1060., 810.);
+    w.frame(vec![egui::Event::Paste(
+        "Year\tPlan\tResult\n2024\t5\t8".into(),
+    )]);
+    w.click("Omit");
+    w.click_n("Bar", 1);
+    w.frame(vec![egui::Event::Paste("Year\tNew\n2026\t11".into())]);
+    assert!(
+        w.draft.body.contains("bar \"New\" [11]"),
+        "{}",
+        w.draft.body
+    );
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+}
+
+#[test]
+fn visual_chart_preview_uses_the_document_style() {
+    use crate::document::DocumentStyle;
+    let w = window(4, false, 980., 780.);
+    let render = |style| {
+        w.draft
+            .render(&Settings {
+                document_style: Some(style),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    let contemporary = render(DocumentStyle::Contemporary);
+    let literary = render(DocumentStyle::Literary);
+    assert!(contemporary.pixels() != literary.pixels());
+}
+
+#[test]
+fn chart_buttons_and_descriptive_grid_labels_fit_the_two_column_layout() {
+    for width in [880., 1120.] {
+        let mut w = window(4, false, width, 870.);
+        w.frame(vec![egui::Event::Paste(
+            "Quarter\tSales\tExpected revenue for this quarter\nQ1\t15\t20\nQ2\t30\t40".into(),
+        )]);
+        let frame = w.frame(vec![]).0;
+        for caption in ["Line", "Bar", "Omit"] {
+            let positions: Vec<_> = frame
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == caption => Some(t.pos.x),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(positions.len(), 2, "{caption}");
+            assert_eq!(positions[0], positions[1], "{caption}");
+        }
+        for label in [
+            "Line & bar chart",
+            "Chart title",
+            "Y-axis title",
+            "Line",
+            "Bar",
+            "Omit",
+            "+ Row",
+            "Delete row",
+            "+ Series",
+            "Delete series",
+            "Categories",
+            "Series 1",
+            "Series 2",
+            "Name",
+            "X-axis title",
+            "Insert Diagram",
+        ] {
+            assert!(frame.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Text(t) if t.galley.text() == label && s.clip_rect.contains_rect(t.visual_bounding_rect())
+            )), "{label} at {width}");
+        }
     }
 }

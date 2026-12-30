@@ -306,14 +306,14 @@ impl Forms {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, model: &mut Model, height: f32) {
+    pub fn show(&mut self, ui: &mut Ui, model: &mut Model, height: f32, creating: bool) {
         ui.spacing_mut().item_spacing = vec2(5., 6.);
         match model {
             Model::Flow(g) => self.graph(ui, g, true),
             Model::Sequence(g) => self.graph(ui, g, false),
             Model::Pie(p) => self.pie(ui, p),
             Model::Gantt(p) => self.gantt(ui, p),
-            Model::XY(data) => data.show(ui, &mut self.grid, height),
+            Model::XY(data) => data.show(ui, &mut self.grid, height, creating),
         }
     }
 

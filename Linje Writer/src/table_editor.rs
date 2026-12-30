@@ -707,11 +707,15 @@ impl CellGrid {
     fn grid(&mut self, ui: &mut Ui, height: f32) {
         let cols = self.state.sheet.align.len();
         let rows = self.state.sheet.rows.len();
-        let width =
-            ((ui.available_width() - 50.0) / cols as f32).max(if cols >= 7 { 96.0 } else { 120.0 });
+        let gutter = if self.chart { 54. } else { 40. };
+        let width = ((ui.available_width() - gutter - 10.) / cols as f32).max(if cols >= 7 {
+            96.0
+        } else {
+            120.0
+        });
         self.widths.resize(cols, None);
         let mut edges = Vec::with_capacity(cols + 1);
-        edges.push(40.);
+        edges.push(gutter);
         for w in &self.widths {
             edges.push(edges.last().unwrap() + w.unwrap_or(width));
         }
@@ -722,7 +726,6 @@ impl CellGrid {
                 .min(cols - 1)
         };
         let cell_h = 33.0;
-        let gutter = 40.0;
         let font = FontId::proportional(14.0);
         let accent = ui.visuals().hyperlink_color;
         let rule = ui.visuals().window_stroke;
@@ -776,6 +779,7 @@ impl CellGrid {
                 ui.painter().rect_filled(gutter_rect, 0, heading);
                 let title = match y {
                     0 => String::new(),
+                    1 if self.chart => tr("Name", "Navn").into(),
                     1 => "H".into(),
                     _ => format!("{}", y - 1),
                 };
@@ -798,11 +802,21 @@ impl CellGrid {
                     );
                     if y == 0 {
                         ui.painter().rect_filled(rect, 0, heading);
-                        ui.painter().text(
+                        let (name, label_font) = if self.chart {
+                            let name = if c == 0 {
+                                tr("Categories", "Kategorier").to_owned()
+                            } else {
+                                ark_desktop::tr_format!("Series {c}", "Serie {c}")
+                            };
+                            (name, FontId::proportional(13.))
+                        } else {
+                            (sheet::letter(c), FontId::monospace(12.))
+                        };
+                        ui.painter_at(rect).text(
                             rect.center(),
                             Align2::CENTER_CENTER,
-                            sheet::letter(c),
-                            FontId::monospace(12.0),
+                            name,
+                            label_font,
                             if c == self.state.active.1 {
                                 accent
                             } else {
@@ -936,8 +950,8 @@ impl CellGrid {
         });
     }
 
-    pub fn active_row(&self) -> usize {
-        self.state.active.0
+    pub fn active_cell(&self) -> Cell {
+        self.state.active
     }
 
     pub fn for_chart(sheet: &Sheet) -> Self {
@@ -970,7 +984,12 @@ impl CellGrid {
         }
         ui.horizontal(|ui| {
             let (r, c) = self.state.active;
-            ui.label(sheet::address((r, c)));
+            ui.label(match (r, c) {
+                (0, 0) => tr("X-axis title", "Tittel på X-aksen").to_owned(),
+                (0, c) => ark_desktop::tr_format!("Series {c} name", "Navn på serie {c}"),
+                (r, 0) => ark_desktop::tr_format!("Category {r}", "Kategori {r}"),
+                (r, c) => ark_desktop::tr_format!("Row {r} · Series {c}", "Rad {r} · Serie {c}"),
+            });
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
             self.edit_field(ui, rect, false);
         });
