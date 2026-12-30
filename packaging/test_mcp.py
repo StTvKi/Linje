@@ -590,6 +590,15 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
             detached = source.replace("```mermaid", "Separate section.\n\n```mermaid")
             issues = call("validate", path=path, source=detached)["issues"]
             assert any("Mermaid" in issue for issue in issues), issues
+            # The stored values fit the axis, but the linked table has two
+            # larger values. A single correction should cover both.
+            limited = (source.replace("Jan | 3 | 4", "Jan | 12 | 4")
+                       .replace("Mar | 5 |", "Mar | 61 |")
+                       .replace('    bar "Sales"', '    y-axis -5 --> 5\n    bar "Sales"'))
+            issues = call("validate", path=path, source=limited)["issues"]
+            assert any("Mermaid" in issue and "B3" in issue and "61" in issue for issue in issues), issues
+            corrected = limited.replace("y-axis -5 --> 5", "y-axis -5 --> 61")
+            assert call("validate", path=path, source=corrected)["valid"]
             logo = call("validate", path=path, source="![Logo](Logo.png)")
             assert logo["valid"], (folder, logo["path"], logo["issues"])
             (folder / ".private.png").write_bytes((folder / "Logo.png").read_bytes())
