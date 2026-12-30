@@ -334,7 +334,7 @@ Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** off
 
 ### Insert a diagram
 
-Choose **Diagrams** on the left. In **Visual**, choose one of the six illustrated buttons. Line and bar charts share a data grid so you can change the chart type without retyping your values. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
+Choose **Diagrams** on the left. In **Visual**, choose the kind of diagram you want. **Insert Diagram** adds only the selected diagram. **Cancel** discards the drafts.
 
 - **Flowchart**. Use **+ Step** to insert a step between Start and Done. Choose **Decision** from the shape list for a question, **Start / End** for a terminal or **Circle** for a connector. **Rounded** gives a rectangle rounded corners.
   - Below **Direction**, choose **Orthogonal**, **Rounded** or **Curved** for the whole flowchart. New flowcharts use rounded corners on connections. Straight connections stay straight. Use the menu on each connection to choose a regular, dashed or thick arrow, or a line without an arrowhead.
@@ -343,7 +343,11 @@ Choose **Diagrams** on the left. In **Visual**, choose one of the six illustrate
 - **Sequence diagram**. Enter a name and choose **Actor** for a stick figure with the name below it or **Participant** for a box with the name inside. Use **+ Message** to select a sender, recipient and line style. Enter the message and optionally turn on **Number messages**.
 - **Pie chart**. Replace the example categories and values. Use **+ Slice** for another category. Enter positive values. Writer calculates each share and **Show values** adds the original numbers to the legend.
 - **Gantt chart**. Set a start date in the displayed format or choose an earlier task under **Start**. Enter a duration in days or weeks, or choose **End date**. Set status and mark critical tasks or milestones. Keep each task below those it depends on. To start a section, choose **+ Section** on its first task and enter a name. Repeat for each section. Use **×** beside a section name to remove just the heading.
-- **Line chart** and **Bar chart**. Put the category names in column A and one series in each remaining column. The header row (H) holds the X-axis title and series names. Paste tab-separated headings and rows into the top-left cell to replace the example. Choose **Line**, **Bar** or **Skip** for each series. Combine bars and a line to compare sales with a target. **Horizontal** turns the chart sideways. **Y-axis range** sets a minimum and maximum that must include all values.
+- **Line & bar chart**. Enter a chart title. Each row in the grid represents a category, such as a month. Each further column contains numbers for one series, such as sales. Type the X-axis title and series names in the **Name** row, or paste a table with headings into the top-left cell.
+  - Choose **Bar** beside Sales and **Line** beside Target to compare the monthly figures. The preview updates as you edit. The document style sets the colors and point markers.
+  - Use **+ Row** for another month or **+ Series** for another set of numbers. Select a value and choose **Delete row** or **Delete series**. Keep at least one row and one visible series.
+  - When creating a chart with several series, **Omit** leaves a series out of the chart and its Mermaid source. Your original table keeps that column. When editing an existing chart, use **Delete series** to remove it.
+  - Enter a unit such as “Visitors” in **Y-axis title** to label the scale. Choose **Horizontal** for a sideways chart. **Y-axis range** sets a minimum and maximum that must include all plotted values.
 
 In a fenced `mermaid` block, put `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Sales" [35, 58, 42]` and `line "Target" [40, 45, 50]` on separate lines. Use a decimal point in the source. Writer also reads `xychart-beta`.
 

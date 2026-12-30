@@ -273,7 +273,7 @@ Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Ma
 
 ### Sett inn et diagram
 
-Velg **Diagrammer** til venstre. Under **Visuell** velger du mellom seks knapper med ikoner. Linje- og stolpediagrammer deler et rutenett, slik at du kan bytte diagramtype og beholde verdiene. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
+Velg **Diagrammer** til venstre. Under **Visuell** velger du hva slags diagram du vil lage. **Sett inn diagram** setter inn det valgte diagrammet. **Avbryt** forkaster utkastene.
 
 - **Flytskjema**. Velg **+ Trinn** for å sette inn et trinn mellom Start og Ferdig. Velg **Beslutning** i listen over former for et spørsmål, **Start / slutt** for et endepunkt eller **Sirkel** for et koblingspunkt. **Avrundet** gir et rektangel med avrundede hjørner.
   - Under **Retning** velger du **Rettvinklet**, **Avrundet** eller **Buet** for hele flytskjemaet. Nye flytskjemaer får avrundede hjørner på koblingene. Rette koblinger forblir rette. I menyen på hver kobling kan du velge vanlig, stiplet eller tykk pil, eller en linje uten pilspiss.
@@ -282,7 +282,11 @@ Velg **Diagrammer** til venstre. Under **Visuell** velger du mellom seks knapper
 - **Sekvensdiagram**. Skriv inn et navn og velg **Aktør** for en strekmann med navnet under eller **Deltaker** for en boks med navnet inni. Bruk **+ Melding** for å velge avsender, mottaker og linjetype. Skriv meldingen og velg eventuelt **Nummerer meldinger**.
 - **Sektordiagram**. Bytt ut kategoriene og verdiene i eksempelet. Legg til en kategori med **+ Sektor**. Skriv positive tall. Writer regner ut prosentandelene. Velg **Vis verdier** for å vise tallene i tegnforklaringen.
 - **Gantt-diagram**. Skriv en startdato i formatet som vises, eller velg en tidligere oppgave under **Start**. Angi varighet i dager eller uker, eller velg **Sluttdato**. Velg status og merk kritiske oppgaver eller milepæler. Plasser oppgavene under dem de avhenger av. Velg **+ Seksjon** på den første oppgaven i hver seksjon og skriv inn et navn. Bruk **×** ved seksjonsnavnet for å fjerne bare overskriften.
-- **Linjediagram** og **Stolpediagram**. Skriv kategoriene i kolonne A og én dataserie i hver av de andre kolonnene. Overskriftsraden (H) inneholder tittelen på X-aksen og navnene på seriene. Lim inn tabulatordelte overskrifter og rader i øverste venstre celle for å erstatte eksempelet. Velg **Linje**, **Stolpe** eller **Utelat** for hver serie. Du kan for eksempel vise salg som stolper og salgsmål som en linje. Velg **Liggende** for vannrett visning. Under **Y-aksegrenser** kan du angi et minimum og et maksimum som omfatter alle verdiene.
+- **Linje og stolpe**. Gi diagrammet en tittel. Hver rad i rutenettet er en kategori, for eksempel en måned. Kolonnene til høyre inneholder tall for hver sin serie, for eksempel salg og salgsmål. Skriv tittelen på X-aksen og serienavnene i raden **Navn**, eller lim inn en tabell med overskrifter i cellen øverst til venstre.
+  - Velg **Stolpe** ved Salg og **Linje** ved Salgsmål for å sammenligne månedstallene. Forhåndsvisningen oppdateres mens du redigerer. Dokumentstilen bestemmer fargene og formen på punktene.
+  - Velg **+ Rad** for en måned til eller **+ Serie** for et nytt sett med tall. Velg en verdi og trykk på **Slett rad** eller **Slett serie**. Behold minst én rad og én synlig serie.
+  - Når du lager et diagram med flere serier, kan du velge **Utelat**. Serien utelates fra både diagrammet og Mermaid-koden. Originaltabellen beholder kolonnen. I et eksisterende diagram bruker du **Slett serie** for å fjerne den.
+  - Skriv for eksempel «Antall besøkende» i **Tittel på Y-aksen** for å merke skalaen. Velg **Liggende** for vannrett visning. Under **Y-aksegrenser** kan du angi et minimum og et maksimum som omfatter alle verdiene som vises.
 
 I en `mermaid`-blokk skriver du `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Salg" [35, 58, 42]` og `line "Mål" [40, 45, 50]` på hver sin linje. Bruk desimalpunktum i kilden. Writer leser også `xychart-beta`.
 

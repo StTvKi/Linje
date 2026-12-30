@@ -79,7 +79,7 @@ Choose **Link**, **Code block** or **Callouts** on the left to work with a selec
 
 - **Tables.** Use the [Table Editor](help/user-guide.md#table-editor) for rows, columns and formulas. Check results before sharing a fixed copy.
 - **Formulas.** Writer includes Latin Modern Math and typesets formulas locally. No TeX installation is needed. Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Choose **Own line** for a display formula. The [math editor](help/user-guide.md#insert-a-formula) keeps the formula in Markdown.
-- **Diagrams.** Try **Diagrams → Line chart** or **Bar chart**. Paste headings and values into the grid, or select cells in the table editor and choose **Create chart from table…**. Writer copies the current values into a separate diagram below the table by default. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams, pie charts and Gantt charts. Use **Source** to edit Mermaid directly.
+- **Diagrams.** Choose **Diagrams → Line & bar chart**. Pick **Line** or **Bar** beside each series name. Paste headings and values into the grid, or select cells in the table editor and choose **Create chart from table…**. Writer copies the current values into a separate diagram below the table by default. The [diagram editor](help/user-guide.md#insert-a-diagram) also handles flowcharts, sequence diagrams, pie charts and Gantt charts. Use **Source** to edit Mermaid directly.
 - **Images.** Preview PNG, JPEG or WebP files in **Images**. Set width and position, add a caption and alternative text, and use the pencil to edit an inserted image. Check [image limits and links](help/user-guide.md#insert-an-image).
 
 ## Share a Markdown copy

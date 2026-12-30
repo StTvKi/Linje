@@ -238,7 +238,7 @@ pie showData title Time spent
 
 ### Line and bar charts
 
-Use `xychart` or `xychart-beta`. Add `horizontal` after the diagram type for horizontal bars. Use up to six series of 1–64 numbers each. Every series must match the category count. Use decimal points in Mermaid. Series names are optional and appear in the legend.
+Choose **Diagrams → Line & bar chart** for a grid, or use `xychart` or `xychart-beta` in the source. The document style sets series colors and markers. The Y-axis title sits beside the value scale. Add `horizontal` after the diagram type for horizontal bars. Use up to six series of 1–64 numbers each. Every series must match the category count. Use decimal points in Mermaid. Series names are optional and appear in the legend.
 
 ````text
 ```mermaid

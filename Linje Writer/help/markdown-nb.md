@@ -129,7 +129,7 @@ Linje Writer støtter også pie og gantt. Velg **Diagrammer → Sektordiagram** 
 
 ### Linje- og stolpediagrammer
 
-Bruk `xychart` eller `xychart-beta`. Legg til `horizontal` etter diagramtypen for liggende stolper. Bruk opptil seks serier med 1–64 tall i hver serie. Hver serie må ha ett tall per kategori. Skriv desimaltall med punktum i Mermaid. Serienavn er valgfrie og vises i tegnforklaringen.
+Velg **Diagrammer → Linje og stolpe** for å bruke rutenettet, eller skriv `xychart` eller `xychart-beta` i kilden. Dokumentstilen bestemmer fargene og formen på punktene. Tittelen på Y-aksen står ved verdiskalaen. Legg til `horizontal` etter diagramtypen for liggende stolper. Bruk opptil seks serier med 1–64 tall i hver serie. Hver serie må ha ett tall per kategori. Skriv desimaltall med punktum i Mermaid. Serienavn er valgfrie og vises i tegnforklaringen.
 
 ````text
 ```mermaid
