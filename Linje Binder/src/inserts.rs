@@ -469,13 +469,7 @@ impl Organizer {
         paper.install_sheets(batch.sheets)?;
         let count = paper.page_count();
         let pages = (0..count.min(8))
-            .map(|n| {
-                ctx.load_texture(
-                    "insert-page",
-                    paper.preview(n, false, 300),
-                    Default::default(),
-                )
-            })
+            .map(|n| ctx.load_texture("insert-page", paper.preview(n, 300), Default::default()))
             .collect();
         Ok(Sample {
             item,

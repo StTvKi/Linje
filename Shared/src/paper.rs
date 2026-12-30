@@ -59,7 +59,7 @@ use core_foundation::{
     string::{CFString, CFStringRef},
     url::{CFURL, CFURLCreateWithString, CFURLRef},
 };
-use eframe::egui::{Color32, ColorImage};
+use eframe::egui::ColorImage;
 #[cfg(target_os = "macos")]
 use foreign_types::ForeignType;
 #[cfg(target_os = "macos")]
@@ -97,7 +97,6 @@ enum PreviewGraphic {
 /// Notebook charts already have a scene and no Mermaid source.
 pub(crate) fn diagram_preview(
     settings: &Settings,
-    dark: bool,
     scene: std::sync::Arc<crate::mermaid::Scene>,
 ) -> Result<ColorImage, String> {
     let style = settings.style();
@@ -111,12 +110,11 @@ pub(crate) fn diagram_preview(
         style.secondary.regular(),
         style.graphics.diagram_size,
     );
-    graphic_preview(settings, dark, PreviewGraphic::Diagram(diagram))
+    graphic_preview(settings, PreviewGraphic::Diagram(diagram))
 }
 
 pub fn editor_preview(
     settings: &Settings,
-    dark: bool,
     kind: crate::markdown::Element,
     source: &str,
 ) -> Result<ColorImage, String> {
@@ -125,7 +123,7 @@ pub fn editor_preview(
     if kind == Element::Diagram {
         let scene = crate::mermaid::cached(source)
             .map_err(|e| tr_format!("Line {} · {}", "Linje {} · {}", e.line + 1, e.message))?;
-        return diagram_preview(settings, dark, scene);
+        return diagram_preview(settings, scene);
     }
     let math = crate::math::editor_expression(source).ok_or(tr(
         "Check the brackets, commands and line breaks in this expression.",
@@ -148,7 +146,7 @@ pub fn editor_preview(
         &mut typesetter,
         display,
     ));
-    graphic_preview(settings, dark, PreviewGraphic::Formula(graphic))
+    graphic_preview(settings, PreviewGraphic::Formula(graphic))
 }
 #[cfg(windows)]
 use shaping::Run;
@@ -266,45 +264,18 @@ pub enum Ink {
     QuoteRail,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Appearance {
-    Preview,
-    Dark,
-    Print,
-}
-
+/// A document has a single palette for preview, print and export.
 #[derive(Clone, Copy)]
 struct Palette {
     style: &'static Style,
-    appearance: Appearance,
 }
 
 impl Palette {
-    fn preview(style: &'static Style, dark: bool) -> Self {
-        Self {
-            style,
-            appearance: if dark {
-                Appearance::Dark
-            } else {
-                Appearance::Preview
-            },
-        }
-    }
-
-    fn dark(self) -> bool {
-        self.appearance == Appearance::Dark
-    }
-
     fn tint(self, color: [u8; 3], weight: f64) -> [u8; 3] {
         let paper = self.rgb(Ink::Paper);
         std::array::from_fn(|i| {
             let color = f64::from(color[i]);
-            let target = if self.dark() {
-                0.66 * color + 0.34 * 255.
-            } else {
-                color
-            };
-            (f64::from(paper[i]) * (1. - weight) + target * weight).round() as u8
+            (f64::from(paper[i]) * (1. - weight) + color * weight).round() as u8
         })
     }
 
@@ -333,17 +304,12 @@ impl Palette {
             _ => {}
         }
         if let Ink::Alert(title) | Ink::AlertRail(title) | Ink::AlertFill(title) = ink {
-            let color = match (title, self.dark()) {
-                ("Tip", false) => [55, 105, 76],
-                ("Important", false) => [98, 72, 131],
-                ("Warning", false) => [137, 91, 30],
-                ("Caution", false) => [149, 60, 55],
-                (_, false) => [54, 94, 137],
-                ("Tip", true) => [137, 193, 154],
-                ("Important", true) => [191, 163, 219],
-                ("Warning", true) => [220, 181, 118],
-                ("Caution", true) => [226, 150, 142],
-                (_, true) => [145, 182, 224],
+            let color = match title {
+                "Tip" => [55, 105, 76],
+                "Important" => [98, 72, 131],
+                "Warning" => [137, 91, 30],
+                "Caution" => [149, 60, 55],
+                _ => [54, 94, 137],
             };
             let strength = self.style.quote.alert_strength;
             let (base, weight) = match ink {
@@ -356,22 +322,6 @@ impl Palette {
             return std::array::from_fn(|i| {
                 (f64::from(base[i]) * (1.0 - weight) + f64::from(color[i]) * weight).round() as u8
             });
-        }
-        if self.dark() {
-            let colors = self.style.colors;
-            let tint = |rgb: [u8; 3], light: f64, strength: f64| {
-                let mean = rgb.iter().map(|channel| f64::from(*channel)).sum::<f64>() / 3.0;
-                rgb.map(|channel| (light + (f64::from(channel) - mean) * strength).round() as u8)
-            };
-            return match ink {
-                Ink::Body => tint(colors.body, 230.0, 0.85),
-                Ink::Muted => tint(colors.muted, 174.0, 0.95),
-                Ink::Rule => tint(colors.rule, 103.0, 0.8),
-                Ink::Accent => tint(colors.accent, 185.0, 0.65),
-                Ink::Paper => tint(colors.body, 39.0, 0.75),
-                Ink::Code => tint(colors.code, 49.0, 0.95),
-                _ => unreachable!(),
-            };
         }
         let colors = self.style.colors;
         match ink {
@@ -394,11 +344,7 @@ impl Palette {
 
 /// RGB on printed paper, independent of the application's light or dark theme.
 pub fn print_color(style: &'static Style, ink: Ink) -> [u8; 3] {
-    Palette {
-        style,
-        appearance: Appearance::Print,
-    }
-    .rgb(ink)
+    Palette { style }.rgb(ink)
 }
 
 /// Number of paragraphs belonging to the callout starting at the first block.
@@ -441,14 +387,6 @@ pub fn paragraph_indent(style: &Style, body_size: f64, preceding: &[Block], bloc
     }
 }
 
-pub fn paper_color(settings: &Settings, dark: bool) -> Color32 {
-    style_color(settings.style(), dark, Ink::Paper)
-}
-pub(crate) fn style_color(style: &'static Style, dark: bool, ink: Ink) -> Color32 {
-    let [r, g, b] = Palette::preview(style, dark).rgb(ink);
-    Color32::from_rgb(r, g, b)
-}
-
 #[cfg(target_os = "macos")]
 mod bindings;
 #[cfg(target_os = "macos")]
@@ -469,8 +407,6 @@ struct Line {
     logical_text: String,
     #[cfg(target_os = "macos")]
     native: TextObject,
-    #[cfg(target_os = "macos")]
-    dark_native: Option<TextObject>,
     width: f64,
     inset: f64,
     ascent: f64,

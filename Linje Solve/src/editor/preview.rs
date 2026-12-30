@@ -169,7 +169,7 @@ mod tests {
                     let pdf = p.paper.pdf().unwrap();
                     let mut text = String::new();
                     for page in 0..p.paper.page_count() {
-                        assert!(p.paper.preview(page, false, 512).width() > 0);
+                        assert!(p.paper.preview(page, 512).width() > 0);
                         text.push_str(&crate::native::pdf_page_text(&pdf, page));
                     }
                     assert_eq!(text.contains("Calculation"), shown);

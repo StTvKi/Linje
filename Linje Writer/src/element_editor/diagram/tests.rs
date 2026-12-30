@@ -296,12 +296,12 @@ fn sequence_role_changes_the_preview_and_survives_reopening() {
         let mut w = window(1, dark, 1100., 800.);
         let original = w.draft.body.clone();
         assert!(original.contains("actor A as Customer\nparticipant B as Store"));
-        let actor = w.draft.render(&Settings::default(), dark).unwrap();
+        let actor = w.draft.render(&Settings::default()).unwrap();
         w.click("Actor");
         w.frame(vec![]);
         w.click_n("Participant", 1);
         assert_eq!(w.draft.body, original.replace("actor A", "participant A"));
-        let boxes = w.draft.render(&Settings::default(), dark).unwrap();
+        let boxes = w.draft.render(&Settings::default()).unwrap();
         assert!(actor.pixels() != boxes.pixels());
         w.key(Key::Z, Modifiers::COMMAND);
         assert_eq!(w.draft.body, original);
@@ -322,12 +322,12 @@ fn circle_and_thick_arrow_are_distinct_in_the_actual_preview() {
     w.frame(vec![]);
     w.click("Circle");
     assert!(w.draft.body.contains("A((Start))"), "{}", w.draft.body);
-    let normal = w.draft.render(&Settings::default(), false).unwrap();
+    let normal = w.draft.render(&Settings::default()).unwrap();
     w.click("Arrow");
     w.frame(vec![]);
     w.click("Thick");
     assert!(w.draft.body.contains("A ==> B"));
-    let thick = w.draft.render(&Settings::default(), false).unwrap();
+    let thick = w.draft.render(&Settings::default()).unwrap();
     assert_eq!(normal.resolution(), thick.resolution());
     assert!(
         normal
@@ -383,12 +383,12 @@ fn routing_is_a_diagram_choice_and_preserves_individual_arrows() {
     };
     assert_eq!(initial.routing, Routing::Orthogonal);
     assert_eq!(w.draft.markdown(), raw);
-    let straight = w.draft.render(&Settings::default(), false).unwrap();
+    let straight = w.draft.render(&Settings::default()).unwrap();
     w.click("Rounded");
-    let rounded = w.draft.render(&Settings::default(), false).unwrap();
+    let rounded = w.draft.render(&Settings::default()).unwrap();
     assert!(straight.pixels() != rounded.pixels());
     w.click("Curved");
-    let curved = w.draft.render(&Settings::default(), false).unwrap();
+    let curved = w.draft.render(&Settings::default()).unwrap();
     assert!(rounded.pixels() != curved.pixels());
     w.click("Source");
     w.click("Visual");

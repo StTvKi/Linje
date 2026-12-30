@@ -33,7 +33,7 @@ Velg **Rediger → Finn** med Command-F. Enter eller Command-G går til neste tr
 
 ## Utseende og språk
 
-I Innstillinger kan du følge systemets utseende eller velge lys eller mørk visning. Under Redigering kan du endre tekststørrelsen i kildefeltet og vise ordtelling, linjenumre og innrykkslinjer. Ordtellingen for kilden tar med oppsettet. Visning teller teksten i det ferdige dokumentet.
+I Innstillinger kan du følge systemets utseende eller velge lys eller mørk visning. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger i begge temaene. Under Redigering kan du endre tekststørrelsen i kildefeltet og vise ordtelling, linjenumre og innrykkslinjer. Ordtellingen for kilden tar med oppsettet. Visning teller teksten i det ferdige dokumentet.
 
 I kilden viser blågrønne kommandoer som `Box` og `End Box` hvor et element begynner og slutter. Fargene i redigeringsfeltet er uavhengige av fargene du velger for siden.
 

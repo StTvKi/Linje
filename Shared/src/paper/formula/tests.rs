@@ -148,10 +148,9 @@ fn all_styles_keep_the_complete_equation_set_and_embed_the_math_font() {
                 .iter()
                 .any(|name| name.as_str().unwrap().contains("LatinModernMath"))
         );
-        for dark in [false, true] {
-            let preview = paper.preview(0, dark, 640);
-            let background = preview.pixels()[0];
-            assert!(preview.pixels().iter().any(|p| *p != background));
-        }
+        let preview = paper.preview(0, 640);
+        let background = preview.pixels()[0];
+        assert_eq!(background, eframe::egui::Color32::WHITE);
+        assert!(preview.pixels().iter().any(|p| *p != background));
     }
 }

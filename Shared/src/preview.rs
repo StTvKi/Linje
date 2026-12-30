@@ -426,7 +426,7 @@ pub struct PageView {
     pub zoom: Zoom,
     geometry: Option<PreviewGeometry>,
     scroll_limit: Vec2,
-    raster: (usize, bool),
+    raster: usize,
     resize_until: f64,
     pages: HashMap<usize, egui::TextureHandle>,
 }
@@ -438,7 +438,7 @@ impl PageView {
             zoom: Zoom::default(),
             geometry: None,
             scroll_limit: Vec2::ZERO,
-            raster: (0, false),
+            raster: 0,
             resize_until: 0.,
             pages: HashMap::new(),
         }
@@ -472,7 +472,6 @@ impl PageView {
         let geometry = PreviewGeometry::new(viewport.size(), size, self.zoom, 16. + spacing);
         let width = geometry.sheet.x;
         let height = geometry.sheet.y;
-        let dark = ui.visuals().dark_mode;
         let mut pixels = raster_width(
             width * ui.ctx().pixels_per_point(),
             page_width / page_height,
@@ -487,17 +486,13 @@ impl PageView {
         {
             self.resize_until = now + 0.1;
         }
-        if now < self.resize_until
-            && !self.pages.is_empty()
-            && self.raster.1 == dark
-            && self.raster.0 != pixels
-        {
-            pixels = self.raster.0;
+        if now < self.resize_until && !self.pages.is_empty() && self.raster != pixels {
+            pixels = self.raster;
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(self.resize_until - now));
         }
-        if self.raster != (pixels, dark) {
-            self.raster = (pixels, dark);
+        if self.raster != pixels {
+            self.raster = pixels;
             self.clear();
         }
         let stride = geometry.stride;
@@ -594,7 +589,7 @@ impl PageView {
                         let texture = self.pages.entry(page).or_insert_with(|| {
                             ui.ctx().load_texture(
                                 tr_format!("PDF page {}", "PDF-side {}", page + 1),
-                                paper.preview(page, dark, pixels),
+                                paper.preview(page, pixels),
                                 egui::TextureOptions::LINEAR,
                             )
                         });
@@ -614,7 +609,7 @@ impl PageView {
                                 band.min.y += position.y as f32 * scale;
                                 band.max.y =
                                     (band.min.y + line_height * scale).min(response.rect.bottom());
-                                let color = ui.visuals().selection.stroke.color;
+                                let color = crate::chrome::color("focus", false);
                                 ui.painter()
                                     .rect_filled(band, 0., color.gamma_multiply(0.14));
                                 band.max.x = band.min.x + 4.;
@@ -742,6 +737,43 @@ mod tests {
     };
 
     #[test]
+    fn paper_pixels_are_identical_in_both_themes() {
+        let text =
+            "# On paper\n\n```rust\nlet sample = 42;\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |";
+        let document = Document::from_markdown(text);
+        let blocks = markdown::parse_shared(text, None);
+        let paper = Paper::compose(&document, &blocks, "", None, None);
+        let render = |dark| {
+            let ctx = egui::Context::default();
+            crate::chrome::install(&ctx, dark);
+            let mut view = PageView::new("paper");
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(720., 600.),
+                    )),
+                    ..Default::default()
+                },
+                |root| {
+                    full_page(root, |ui| {
+                        assert_eq!(ui.visuals().dark_mode, dark);
+                        view.show(ui, &paper, &mut ScrollSync::default(), true, true);
+                    });
+                },
+            );
+            let id = view.pages[&0].id();
+            let egui::ImageData::Color(image) = &out.textures_delta.set[&id][0].image;
+            let image = image.clone();
+            out.textures_delta.clear();
+            assert_eq!(image.pixels()[0], egui::Color32::WHITE);
+            assert!(image.pixels().iter().any(|p| p.r() < 128));
+            image
+        };
+        assert!(render(true).pixels() == render(false).pixels());
+    }
+
+    #[test]
     fn pages_are_reused_during_zoom_and_resize_until_settled() {
         let text = "# Page\n\nText\n\n<!-- linje:pagebreak -->\n\n".repeat(24);
         let document = Document::from_template(Default::default(), text);
@@ -805,8 +837,12 @@ mod tests {
             "the next page is entirely below the viewport"
         );
         assert_eq!(sharp[&0], frame(false, None, 260., 0.5, zoom(0.9))[&0]);
-        let dark = frame(true, None, 260., 0.52, zoom(1.));
-        assert_ne!(sharp[&0], dark[&0]);
+        let dark = frame(true, None, 260., 0.52, zoom(0.9));
+        assert_eq!(
+            sharp[&0], dark[&0],
+            "theme changes never invalidate printed pages"
+        );
+        assert_eq!(sharp[&0], frame(true, None, 260., 0.54, zoom(1.))[&0]);
         assert_ne!(first[&0], dark[&0]);
         let last = frame(
             true,

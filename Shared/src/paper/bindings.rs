@@ -93,7 +93,6 @@ unsafe extern "C" {
     pub(super) fn CFLocaleCreate(allocator: Native, identifier: CFStringRef) -> Native;
     pub(super) fn CFStringIsHyphenationAvailableForLocale(locale: Native) -> u8;
     pub(super) fn CFAttributedStringGetString(string: Native) -> CFStringRef;
-    pub(super) fn CFAttributedStringCreateCopy(allocator: Native, string: Native) -> Native;
     pub(super) fn CFStringGetCharacterAtIndex(string: CFStringRef, index: isize) -> u16;
     pub(super) fn CFStringGetRangeOfComposedCharactersAtIndex(
         string: CFStringRef,

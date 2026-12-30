@@ -404,7 +404,7 @@ impl Draft {
         let (rect, _) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4., ui.visuals().extreme_bg_color);
+        painter.rect_filled(rect, 4., egui::Color32::WHITE);
         painter.rect_stroke(
             rect,
             4.,
@@ -429,9 +429,9 @@ impl Draft {
         };
         if let Some(message) = message {
             let color = if (self.stale || !self.remote) && self.error.is_some() {
-                ui.visuals().error_fg_color
+                crate::chrome::color("error", false)
             } else {
-                crate::secondary_ink(ui)
+                crate::chrome::color("muted", false)
             };
             let galley = painter.layout(
                 message.into(),
@@ -453,14 +453,14 @@ impl Draft {
                 egui::Align2::CENTER_BOTTOM,
                 detail,
                 egui::FontId::proportional(12.),
-                crate::secondary_ink(ui),
+                crate::chrome::color("muted", false),
             );
             let caption = if self.caption.is_empty() {
                 &self.alt
             } else {
                 &self.caption
             };
-            let color = ui.visuals().text_color();
+            let color = crate::chrome::color("text", false);
             let text = painter.layout(
                 caption.clone(),
                 egui::FontId::proportional(13.),

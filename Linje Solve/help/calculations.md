@@ -44,7 +44,7 @@ To reuse a formula, select its text and copy, cut or paste with ⌘C, ⌘X or �
 
 ## Language and dates
 
-Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
+Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. The preview keeps the paper white and shows the document’s own colors in both themes. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
 
 Look for blue-green lines to find chart and column settings. In a formula, blue marks a reference to another result, green marks a function and brown marks a unit.
 

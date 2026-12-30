@@ -409,10 +409,8 @@ impl Editor {
                 dialog::body_frame().show(ui, |ui| {
                     if let Some(t)=p.preview.as_ref().or_else(||p.selected.as_ref().map(|s|&s.preview)){
                         let size=t.resolution_vec2();
-                        ui.image((
-                            t.id(),
-                            size * (ui.available_width() / size.x).min(170. / size.y).min(1.),
-                        ));
+                        let scale = (ui.available_width() / size.x).min(170. / size.y).min(1.);
+                        ui.add(egui::Image::new((t.id(), size * scale)).bg_fill(egui::Color32::WHITE));
                     }
                     if let Some(s)=&p.selected{
                         ui.label(if s.copy {

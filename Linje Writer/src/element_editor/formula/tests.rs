@@ -42,7 +42,7 @@ fn every_template_round_trips_through_the_document_and_preview() {
                 panic!()
             };
             assert!(d.formula.as_ref().unwrap().visual);
-            d.render(&doc.settings, false).unwrap();
+            d.render(&doc.settings).unwrap();
             assert!(editor.finish(&text).is_none());
         }
     }

@@ -27,7 +27,7 @@ Choose **File → New Document** (⌘N), write a heading and a paragraph, then o
 
 ## Language and dates
 
-Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
+Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. The preview keeps the paper white and shows the document’s own colors in both themes. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
 
 In **Source** and **Split**, blue-green lines such as `<!-- linje:pagebreak -->` control the layout. The same line inside a code block is an example and uses the code colour. The editor colours stay out of the PDF.
 

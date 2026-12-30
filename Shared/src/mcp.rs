@@ -426,7 +426,7 @@ pub fn preview(paper: &crate::paper::Paper, mut report: Value, args: &Value) -> 
     }
     let width = args["width"].as_u64().unwrap_or(900) as usize;
     report["page"] = json!(page);
-    image(report, paper.preview(page - 1, false, width))
+    image(report, paper.preview(page - 1, width))
 }
 
 pub fn press_schema() -> Value {

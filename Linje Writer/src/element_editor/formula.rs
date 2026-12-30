@@ -369,11 +369,7 @@ impl Tools {
                             vec2(ui.available_width(), ph),
                             egui::Sense::hover(),
                         );
-                        ui.painter().rect_filled(
-                            area,
-                            5,
-                            crate::paper::paper_color(settings, ui.visuals().dark_mode),
-                        );
+                        ui.painter().rect_filled(area, 5, egui::Color32::WHITE);
                         let message = if empty {
                             tr(
                                 "Type a formula or choose a template above.",
@@ -390,7 +386,7 @@ impl Tools {
                             egui::Align2::CENTER_CENTER,
                             message,
                             egui::FontId::proportional(13.),
-                            crate::secondary_ink(ui),
+                            crate::chrome::color("muted", false),
                         );
                     } else {
                         draft.show_preview(ui, ph, settings, None);

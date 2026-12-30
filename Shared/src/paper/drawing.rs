@@ -168,12 +168,7 @@ impl Canvas<'_, '_> {
         for run in runs {
             let color = run
                 .token
-                .and_then(|token| {
-                    self.palette
-                        .style
-                        .code
-                        .token_color(token, self.palette.dark())
-                })
+                .and_then(|token| self.palette.style.code.token_color(token))
                 .unwrap_or(self.fill);
             let mut left = x + run.x * scale;
             let y = baseline - run.shift * scale;
@@ -266,14 +261,14 @@ impl Canvas<'_, '_> {
 }
 
 impl Paper {
-    fn raster(&self, page: usize, palette: Palette, width: usize) -> sk::Pixmap {
+    fn raster(&self, page: usize, width: usize) -> sk::Pixmap {
         let scale = width as f64 / self.geometry.width;
         let mut pixmap =
             sk::Pixmap::new(width as u32, (self.geometry.height * scale).ceil() as u32).unwrap();
         pixmap.fill(sk::Color::WHITE);
         let mut canvas = Canvas {
             output: Output::Raster(&mut pixmap, scale as f32),
-            palette,
+            palette: Palette { style: self.style },
             fill: [255; 3],
             links: vec![],
             tags: Default::default(),
@@ -281,24 +276,13 @@ impl Paper {
         self.draw(&mut canvas, page);
         pixmap
     }
-    pub fn preview(&self, page: usize, dark: bool, pixels: usize) -> ColorImage {
-        let p = self.raster(
-            page,
-            Palette::preview(self.style, dark),
-            pixels.clamp(64, 1600),
-        );
+    pub fn preview(&self, page: usize, pixels: usize) -> ColorImage {
+        let p = self.raster(page, pixels.clamp(64, 1600));
         ColorImage::from_rgba_premultiplied([p.width() as usize, p.height() as usize], p.data())
     }
     #[cfg(windows)]
     pub fn print_bitmap(&self, page: usize) -> sk::Pixmap {
-        self.raster(
-            page,
-            Palette {
-                style: self.style,
-                appearance: Appearance::Print,
-            },
-            (self.geometry.width * 300. / 72.).round() as usize,
-        )
+        self.raster(page, (self.geometry.width * 300. / 72.).round() as usize)
     }
     pub(super) fn render_pdf(&self) -> std::io::Result<(Vec<u8>, crate::pdf::ReadingOrder)> {
         let mut order = crate::pdf::ReadingOrder::default();
@@ -321,10 +305,7 @@ impl Paper {
                 let mut surface = page.surface();
                 let mut canvas = Canvas {
                     output: Output::Pdf(&mut surface),
-                    palette: Palette {
-                        style: self.style,
-                        appearance: Appearance::Print,
-                    },
+                    palette: Palette { style: self.style },
                     fill: [255; 3],
                     links: vec![],
                     tags: Default::default(),
@@ -410,11 +391,7 @@ impl Paper {
                     ink,
                 } => {
                     for d in line.decorations.iter().filter(|d| d.highlight) {
-                        canvas.fill = if palette.dark() {
-                            [96, 79, 40]
-                        } else {
-                            [244, 232, 203]
-                        };
+                        canvas.fill = [244, 232, 203];
                         canvas.artifact(|c| {
                             c.rect(
                                 x + d.left,
@@ -527,10 +504,11 @@ impl Paper {
 // Use the same shaper and paint primitives as document preview and PDF.
 pub(super) fn graphic_preview(
     settings: &Settings,
-    dark: bool,
     graphic: PreviewGraphic,
 ) -> Result<ColorImage, String> {
-    let palette = Palette::preview(settings.style(), dark);
+    let palette = Palette {
+        style: settings.style(),
+    };
     fn raster(
         width: f64,
         height: f64,

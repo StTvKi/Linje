@@ -118,7 +118,7 @@ fn call(
             return mcp::export_pdf(root, &paper, report, args);
         }
         let width = args["width"].as_u64().unwrap_or(1600) as usize;
-        let picture = trim(paper.preview(0, false, width))?;
+        let picture = trim(paper.preview(0, width))?;
         if let Some(name) = args["png_path"].as_str() {
             let target = mcp::resolve(root, name, &["png"])?;
             let data = mcp::png(&picture)?;

@@ -4,10 +4,11 @@ use crate::locale::pick as tr;
 // bounded and let egui fit it to the live viewport without repaginating.
 pub(super) fn graphic_preview(
     settings: &Settings,
-    dark: bool,
     graphic: PreviewGraphic,
 ) -> Result<ColorImage, String> {
-    let palette = Palette::preview(settings.style(), dark);
+    let palette = Palette {
+        style: settings.style(),
+    };
     let bitmap = |width: f64, height: f64| {
         let scale = 3.0_f64
             .min(1800. / width.max(1.))
@@ -51,7 +52,7 @@ pub(super) fn graphic_preview(
 }
 
 impl Paper {
-    pub fn preview(&self, page: usize, dark: bool, pixels: usize) -> ColorImage {
+    pub fn preview(&self, page: usize, pixels: usize) -> ColorImage {
         let w = pixels.clamp(64, 1600);
         let scale = w as f64 / self.geometry.width;
         let h = (self.geometry.height * scale).ceil() as usize;
@@ -61,12 +62,7 @@ impl Paper {
             w as f64 / self.geometry.width,
             h as f64 / self.geometry.height,
         );
-        self.draw(
-            &canvas,
-            page,
-            Palette::preview(self.style, dark),
-            &mut Default::default(),
-        );
+        self.draw(&canvas, page, false, &mut Default::default());
         ColorImage::from_rgba_premultiplied([w, h], canvas.data())
     }
 
@@ -111,15 +107,7 @@ impl Paper {
             let canvas = CGContext::from_ptr(canvas.cast());
             for page in 0..self.pages.len() {
                 CGPDFContextBeginPage(canvas.as_ptr().cast(), null());
-                self.draw(
-                    &canvas,
-                    page,
-                    Palette {
-                        style: self.style,
-                        appearance: Appearance::Print,
-                    },
-                    &mut order,
-                );
+                self.draw(&canvas, page, true, &mut order);
                 CGPDFContextEndPage(canvas.as_ptr().cast());
             }
             install_bookmarks(&canvas, self.geometry.height, &self.outline);
@@ -132,7 +120,7 @@ impl Paper {
         &self,
         canvas: &CGContext,
         index: usize,
-        palette: Palette,
+        pdf: bool,
         order: &mut crate::pdf::ReadingOrder,
     ) {
         #[cfg(feature = "pdf-covers")]
@@ -141,7 +129,7 @@ impl Paper {
             cover.page.draw(canvas, self.dimensions());
             return;
         }
-        let pdf = palette.appearance == Appearance::Print;
+        let palette = Palette { style: self.style };
         let mut tags = QuartzTags::new(pdf.then_some(canvas), order);
         tags.artifact();
         palette.set(canvas, Ink::Paper);
@@ -193,11 +181,7 @@ impl Paper {
                     palette.set(canvas, *ink);
                     canvas.set_text_position(*x, self.geometry.height - baseline);
                     // Core Text can change graphics state while drawing glyphs.
-                    let native = if palette.dark() {
-                        line.dark_native.as_ref().unwrap_or(&line.native)
-                    } else {
-                        &line.native
-                    };
+                    let native = &line.native;
                     if line.formulas.is_empty() {
                         unsafe { CTLineDraw(native.0, canvas.as_ptr().cast()) };
                     } else {
@@ -449,6 +433,10 @@ pub struct QuartzTags<'a> {
 }
 
 impl<'a> QuartzTags<'a> {
+    pub(super) fn is_pdf(&self) -> bool {
+        self.canvas.is_some()
+    }
+
     pub fn new(canvas: Option<&'a CGContext>, order: &'a mut crate::pdf::ReadingOrder) -> Self {
         Self {
             canvas,

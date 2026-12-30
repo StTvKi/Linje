@@ -46,7 +46,7 @@ Endre `7,5` til `8`. Totalen øker fra **9 250,00 kr** til **9 762,50 kr**. Klik
 
 Under **Filer** kan du velge standardmappe og foreslått filnavn for nye notatbøker. Bruk den første overskriften med eller uten dagens dato, eller behold **Uten navn.solve**. Du kan endre både navn og mappe når du lagrer. Under **Nye notatbøker** velger du stil, papirformat, sideretning, desimaler og om beregningene skal vises. Valgene påvirker bare nye notatbøker.
 
-Velg **System**, **Lys** eller **Mørk**. Endret tekststørrelse i redigeringsfeltet påvirker ikke PDF-en.
+Velg **System**, **Lys** eller **Mørk**. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger i begge temaene. Endret tekststørrelse i redigeringsfeltet påvirker ikke PDF-en.
 
 Se etter blågrønne linjer for å finne innstillinger for diagrammer og kolonner. I en formel viser blått en referanse til et annet resultat, grønt en funksjon og brunt en enhet.
 

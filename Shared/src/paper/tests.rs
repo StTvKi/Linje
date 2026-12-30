@@ -1,6 +1,7 @@
 use super::*;
 use crate::document::{DocumentStyle, MarginFields, TitlePage};
 use FieldPosition::{Center, Left, Right};
+use eframe::egui::Color32;
 
 const WIDTH: f64 = 595.276;
 const HEIGHT: f64 = 841.89;
@@ -72,22 +73,20 @@ fn contemporary_hierarchy_and_table_bands_survive_page_breaks() {
     });
     assert!(matches!(headings.next(), Some((19., Ink::Accent))));
     assert!(matches!(headings.next(), Some((14., Ink::Body))));
-    for dark in [false, true] {
-        let palette = Palette::preview(paper.style, dark);
-        let gray = |ink| {
-            let [r, g, b] = palette.rgb(ink).map(f64::from);
-            0.299 * r + 0.587 * g + 0.114 * b
-        };
-        let background = gray(Ink::Paper);
-        let band = gray(Ink::TableBand);
-        let header = gray(Ink::TableHeader);
-        assert!((background - band).abs() > 8.);
-        assert!((header - band).abs() > 12.);
-        assert!((gray(Ink::Body) - header).abs() > 100.);
-        for ink in [Ink::TableHeader, Ink::TableBand] {
-            let [r, g, b] = palette.rgb(ink);
-            assert!(g > r && g > b);
-        }
+    let palette = Palette { style: paper.style };
+    let gray = |ink| {
+        let [r, g, b] = palette.rgb(ink).map(f64::from);
+        0.299 * r + 0.587 * g + 0.114 * b
+    };
+    let background = gray(Ink::Paper);
+    let band = gray(Ink::TableBand);
+    let header = gray(Ink::TableHeader);
+    assert!((background - band).abs() > 8.);
+    assert!((header - band).abs() > 12.);
+    assert!((gray(Ink::Body) - header).abs() > 100.);
+    for ink in [Ink::TableHeader, Ink::TableBand] {
+        let [r, g, b] = palette.rgb(ink);
+        assert!(g > r && g > b);
     }
     let mut rows = 0;
     for page in &paper.pages {
@@ -822,7 +821,6 @@ fn cube_root_has_a_continuous_bar_and_a_separate_raised_degree_in_every_style() 
         };
         let image = editor_preview(
             &settings,
-            false,
             crate::markdown::Element::InlineMath,
             r"$\sqrt[{3}]{9}$",
         )
@@ -1231,8 +1229,8 @@ fn editorial_balances_the_feature_and_tracks_source_positions_in_each_column() {
     assert!(last.page > 0);
     assert_eq!(last.page, longer.page_count() - 1);
     assert_ne!(
-        longer.preview(0, false, 256).pixels(),
-        paper.preview(0, false, 256).pixels()
+        longer.preview(0, 256).pixels(),
+        paper.preview(0, 256).pixels()
     );
 }
 
@@ -1802,7 +1800,7 @@ fn notebook_columns_keep_the_same_edges_across_sections_and_pages() {
             let pdf = paper.pdf().unwrap();
             for i in 0..3 {
                 assert!(crate::native::pdf_page_text(&pdf, i).contains("Result"));
-                assert!(paper.preview(i, false, 320).width() > 0);
+                assert!(paper.preview(i, 320).width() > 0);
             }
         }
     }
@@ -2397,8 +2395,8 @@ fn title_page_centers_its_own_fields_and_suppresses_margin_text() {
     assert_eq!(margin_marks(&paper.pages[1], HEADER).len(), 1);
     assert_eq!(margin_marks(&paper.pages[1], FOOTER).len(), 1);
     assert!(paper.pdf().unwrap().starts_with(b"%PDF-"));
-    let compact = paper.preview(0, false, 256);
-    let large = paper.preview(0, false, 512);
+    let compact = paper.preview(0, 256);
+    let large = paper.preview(0, 512);
     assert_eq!((compact.width(), large.width()), (256, 512));
     assert!(compact.pixels().len() < large.pixels().len() / 3);
     assert_eq!(compose("", settings).page_count(), 1);
@@ -3625,7 +3623,17 @@ Term
                         formula |= !line.formulas.is_empty();
                         #[cfg(target_os = "macos")]
                         {
-                            tokens |= line.dark_native.is_some();
+                            let runs = unsafe {
+                                CFArray::<CFType>::wrap_under_get_rule(CTLineGetGlyphRuns(
+                                    line.native.0,
+                                ))
+                            };
+                            tokens |= runs.iter().any(|run| unsafe {
+                                CFDictionaryContainsKey(
+                                    CTRunGetAttributes(run.as_CFTypeRef()),
+                                    kCTForegroundColorAttributeName.cast(),
+                                ) != 0
+                            });
                         }
                         #[cfg(windows)]
                         {
@@ -3646,9 +3654,14 @@ Term
             }
             assert!(diagram && formula && tokens, "{style:?}");
             assert!(paper.warnings.header.is_empty());
-            let light = paper.preview(0, false, 180);
-            assert_eq!(light.pixels()[0], Color32::WHITE);
-            assert_ne!(paper.preview(0, true, 180).pixels()[0], Color32::WHITE);
+            let preview = paper.preview(0, 180);
+            assert_eq!(preview.pixels()[0], Color32::WHITE);
+            assert!(
+                preview
+                    .pixels()
+                    .iter()
+                    .any(|pixel| *pixel != Color32::WHITE)
+            );
             assert!(paper.pdf().unwrap().starts_with(b"%PDF-"));
         }
     }
@@ -3862,9 +3875,12 @@ fn pdf_cover_is_one_full_page_and_checked_again_at_output() {
     assert_eq!(paper.generated_pages.cover_count, 1);
     assert_eq!(paper.generated_pages.contents, 1..2);
     assert!(paper.pages[0].0.is_empty());
-    assert_eq!(
-        paper.preview(0, true, 500).pixels(),
-        paper.preview(0, false, 500).pixels()
+    let cover_preview = paper.preview(0, 500);
+    assert!(
+        cover_preview
+            .pixels()
+            .iter()
+            .any(|p| *p != cover_preview.pixels()[0])
     );
     let output = lopdf::Document::load_mem(&pdf).unwrap();
     let pages = output.get_pages();
@@ -3898,8 +3914,8 @@ fn pdf_cover_is_one_full_page_and_checked_again_at_output() {
     for page in [1, 3] {
         assert!(moved.pages[page].0.is_empty());
         assert_eq!(
-            moved.preview(page, false, 500).pixels(),
-            paper.preview(0, false, 500).pixels()
+            moved.preview(page, 500).pixels(),
+            paper.preview(0, 500).pixels()
         );
         let text = crate::native::pdf_page_text(&output, page);
         assert!(!text.contains("Extra header") && !text.contains("Page "));
@@ -3940,8 +3956,8 @@ fn pdf_cover_is_one_full_page_and_checked_again_at_output() {
     );
     for index in [0, 3] {
         assert_eq!(
-            repeated.preview(index, false, 500).pixels(),
-            paper.preview(0, false, 500).pixels()
+            repeated.preview(index, 500).pixels(),
+            paper.preview(0, 500).pixels()
         );
         assert!(!crate::native::pdf_page_text(&output, index).contains("Header"));
     }
@@ -4243,7 +4259,7 @@ fn fine_tuning_fills_intermediate_lines_without_changing_words_or_indents() {
     assert_eq!(original.first_rewrapped_page(&normal), None);
     let fixed = compose(&format!("<!-- linje:tracking 0% -->\n\n{text}"), settings);
     assert_eq!(fixed.adjusted_paragraphs, 0);
-    assert!(original.preview(0, false, 720).pixels() == fixed.preview(0, false, 720).pixels());
+    assert!(original.preview(0, 720).pixels() == fixed.preview(0, 720).pixels());
 }
 
 #[cfg(target_os = "macos")]

@@ -4,6 +4,8 @@ Linje Writer 1.15.0 · Linje Solve 0.20.0 · Linje Layout 0.16.2 · Linje Binder
 
 These source versions are in development. The changes below cover work since the first Linje source snapshot.
 
+Page previews keep white paper and document colors in both light and dark themes across all four applications.
+
 ## Writer 1.15.0
 
 - Turn PDF pages with larger buttons next to the page number. Fit Width centers the page at a comfortable reading width in very wide windows. Manual zoom remains available.

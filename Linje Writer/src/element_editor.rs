@@ -281,7 +281,7 @@ impl Draft {
     fn markdown(&self) -> String {
         format!("{}{}{}", self.prefix, self.body, self.suffix)
     }
-    fn render(&self, settings: &Settings, dark: bool) -> Result<egui::ColorImage, String> {
+    fn render(&self, settings: &Settings) -> Result<egui::ColorImage, String> {
         let diagram = self.kind == Element::Diagram;
         if diagram
             && self
@@ -300,7 +300,7 @@ impl Draft {
         } else {
             self.markdown()
         };
-        paper::editor_preview(settings, dark, self.kind, &source)
+        paper::editor_preview(settings, self.kind, &source)
     }
     fn diagram_tools(&mut self, ui: &mut Ui, id: Id) {
         let Ok(scene) = crate::mermaid::cached(&self.body) else {
@@ -385,16 +385,14 @@ impl Draft {
         settings: &Settings,
         fallback: Option<&egui::TextureHandle>,
     ) {
-        let dark = ui.visuals().dark_mode;
         if self.preview.is_none() {
-            self.preview = Some(self.render(settings, dark).map(|image| {
+            self.preview = Some(self.render(settings).map(|image| {
                 ui.ctx()
                     .load_texture("draft-preview", image, egui::TextureOptions::LINEAR)
             }));
         }
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
-        ui.painter()
-            .rect_filled(rect, 4, paper::paper_color(settings, dark));
+        ui.painter().rect_filled(rect, 4, egui::Color32::WHITE);
         ui.painter().rect_stroke(
             rect,
             4,
@@ -421,9 +419,10 @@ impl Draft {
                         } else {
                             tr("Check the source", "Kontroller koden")
                         })
-                        .strong(),
+                        .strong()
+                        .color(chrome::color("text", false)),
                     );
-                    ui.label(message);
+                    ui.label(RichText::new(message).color(chrome::color("muted", false)));
                 });
             }
         }
@@ -494,10 +493,9 @@ mod tests {
             let Editor::Graphic(d) = &mut editor else {
                 panic!()
             };
-            for dark in [true, false] {
-                let image = d.render(&Settings::default(), dark).unwrap();
-                assert!(image.pixels().iter().any(|p| *p != image.pixels()[0]));
-            }
+            let image = d.render(&Settings::default()).unwrap();
+            assert_eq!(image.pixels()[0], egui::Color32::WHITE);
+            assert!(image.pixels().iter().any(|p| *p != image.pixels()[0]));
             d.body = d.body.replace("x", "y").replace("A --> B", "A --> C");
             let mut updated = text.to_owned();
             editor
@@ -546,7 +544,7 @@ mod tests {
             panic!()
         };
         assert_eq!(draft.body, r"\frac{12}{b}");
-        assert!(draft.render(&settings, false).is_ok());
+        assert!(draft.render(&settings).is_ok());
         let mut text = "Ø ".to_owned();
         editor
             .finish(&text)

@@ -1242,20 +1242,16 @@ impl Style {
 }
 
 impl Code {
-    pub fn token_color(self, token: crate::syntax::Token, dark: bool) -> Option<[u8; 3]> {
+    pub fn token_color(self, token: crate::syntax::Token) -> Option<[u8; 3]> {
         use crate::syntax::Token;
-        let color = match (token, dark) {
-            (Token::Keyword, false) => [89, 74, 117],
-            (Token::String, false) => [65, 92, 73],
-            (Token::Comment, false) => [71, 78, 86],
-            (Token::Number, false) => [113, 77, 57],
-            (Token::Keyword, true) => [205, 187, 227],
-            (Token::String, true) => [177, 204, 181],
-            (Token::Comment, true) => [187, 195, 203],
-            (Token::Number, true) => [220, 189, 169],
-            (Token::Plain, _) => return None,
+        let color = match token {
+            Token::Keyword => [89, 74, 117],
+            Token::String => [65, 92, 73],
+            Token::Comment => [71, 78, 86],
+            Token::Number => [113, 77, 57],
+            Token::Plain => return None,
         };
-        let neutral = if dark { 212.0 } else { 58.0 };
+        let neutral = 58.0;
         Some(color.map(|channel| {
             (neutral + (f64::from(channel) - neutral) * self.color_strength).round() as u8
         }))

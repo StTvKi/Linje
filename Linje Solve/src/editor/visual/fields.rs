@@ -2,6 +2,7 @@ use super::*;
 pub(super) fn chart(
     ui: &mut Ui,
     rows: &[Line],
+    settings: &ark_desktop::document::Settings,
     kind: &mut Plot,
     labels: &mut Vec<String>,
 ) -> Option<String> {
@@ -124,14 +125,19 @@ pub(super) fn chart(
         vec2(ui.available_width(), ui.available_height().max(104.)),
         egui::Sense::hover(),
     );
+    let painter = ui.painter();
+    painter.rect_filled(rect, 4., egui::Color32::WHITE);
     let mut rect = rect.shrink(7.);
     let captions = rect.width() / bars.len() as f32 >= 54.;
     if captions {
         rect.max.y -= 18.;
     }
-    let ink = ui.visuals().text_color();
-    let accent = ui.visuals().hyperlink_color;
-    let painter = ui.painter();
+    let color = |ink| {
+        let [r, g, b] = ark_desktop::paper::print_color(settings.style(), ink);
+        egui::Color32::from_rgb(r, g, b)
+    };
+    let ink = color(ark_desktop::paper::Ink::Body);
+    let accent = color(ark_desktop::paper::Ink::Accent);
     let w = rect.width() / bars.len() as f32;
     let y = |v: f64| rect.bottom() - rect.height() * v as f32;
     let mut previous = None;

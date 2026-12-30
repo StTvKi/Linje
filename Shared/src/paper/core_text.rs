@@ -10,17 +10,11 @@ const LOOKAHEAD_UNITS: isize = 64;
 struct TextWindow {
     start: isize,
     end: isize,
-    light: TextObject,
-    dark: Option<TextObject>,
+    typesetter: TextObject,
 }
 
 impl TextWindow {
-    fn new(
-        string: &CFMutableAttributedString,
-        light_copy: Option<&TextObject>,
-        start: isize,
-        size: isize,
-    ) -> Self {
+    fn new(string: &CFMutableAttributedString, start: isize, size: isize) -> Self {
         let length = string.char_len();
         let content = unsafe { CFAttributedStringGetString(string.as_CFTypeRef()) };
         let mut end = (start + size).min(length);
@@ -44,18 +38,17 @@ impl TextWindow {
         Self {
             start,
             end,
-            light: create(light_copy.map_or(string.as_CFTypeRef(), |copy| copy.0)),
-            dark: light_copy.map(|_| create(string.as_CFTypeRef())),
+            typesetter: create(string.as_CFTypeRef()),
         }
     }
 
     fn suggest(&self, start: isize, width: f64) -> isize {
         let local = start - self.start;
-        let suggested = unsafe { CTTypesetterSuggestLineBreak(self.light.0, local, width) };
+        let suggested = unsafe { CTTypesetterSuggestLineBreak(self.typesetter.0, local, width) };
         if suggested > 0 {
             suggested
         } else {
-            unsafe { CTTypesetterSuggestClusterBreak(self.light.0, local, width) }
+            unsafe { CTTypesetterSuggestClusterBreak(self.typesetter.0, local, width) }
         }
     }
 }
@@ -139,7 +132,6 @@ impl Typesetter {
         let mut source_runs = Vec::new();
         let mut formulas = Vec::new();
         let mut unbreakable = Vec::new();
-        let mut token_ranges = Vec::new();
         let can_hyphenate = hyphenate && self.hyphenation_locale.is_some() && wrap_width.is_some();
         for span in spans {
             let attachment = span.math.as_ref().and_then(|math| {
@@ -225,9 +217,8 @@ impl Typesetter {
                         location: start + location as isize,
                         length: length as isize,
                     };
-                    if let Some(rgb) = self.style.code.token_color(*token, false) {
+                    if let Some(rgb) = self.style.code.token_color(*token) {
                         set_text_color(&mut string, range, rgb.map(|v| f64::from(v) / 255.0));
-                        token_ranges.push((range, *token));
                     }
                 }
                 if let Some(tracking) = tracking
@@ -278,15 +269,8 @@ impl Typesetter {
             return Vec::new();
         }
         // The typesetter retains the attributed string and each line retains its runs.
-        let light_string = (!token_ranges.is_empty()).then(|| {
-            TextObject::new(unsafe { CFAttributedStringCreateCopy(null(), string.as_CFTypeRef()) })
-        });
-        for (range, token) in token_ranges {
-            let rgb = self.style.code.token_color(token, true).unwrap();
-            set_text_color(&mut string, range, rgb.map(|v| f64::from(v) / 255.0));
-        }
         let content = unsafe { CFAttributedStringGetString(string.as_CFTypeRef()) };
-        let window_at = |start, size| TextWindow::new(&string, light_string.as_ref(), start, size);
+        let window_at = |start, size| TextWindow::new(&string, start, size);
         let mut window = window_at(
             0,
             if wrap_width.is_some() && length > 8 * WINDOW_UNITS {
@@ -345,7 +329,7 @@ impl Typesetter {
                     window = window_at(start, WINDOW_UNITS.max((window.end - start) * 2));
                 }
             });
-            let typesetter = &window.light;
+            let typesetter = &window.typesetter;
             let local = start - window.start;
             if code && proposed > 0 && start + proposed < length {
                 proposed = code_wrap_boundary(content, start, start + proposed) - start;
@@ -508,17 +492,6 @@ impl Typesetter {
             }
             let hyphen = break_at.and(hyphen.clone());
             let width = line_width + hyphen.as_ref().map_or(0.0, |line| line.width);
-            let dark_native = window.dark.as_ref().map(|typesetter| {
-                TextObject::new(unsafe {
-                    CTTypesetterCreateLine(
-                        typesetter.0,
-                        CFRange {
-                            location: local,
-                            length: count,
-                        },
-                    )
-                })
-            });
             // Core Text indices refer to UTF-16, including attachment markers.
             // Keep a replacement for mixed formula lines as well. Quartz loses
             // the parent's text when a Formula tag is nested inside a paragraph.
@@ -543,7 +516,6 @@ impl Typesetter {
                 logical_text,
                 utf16_len: count as usize,
                 native,
-                dark_native,
                 width,
                 inset,
                 ascent,

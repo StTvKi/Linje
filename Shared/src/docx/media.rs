@@ -131,8 +131,7 @@ impl<'a> Media<'a> {
         // Render on light paper independently of the desktop theme. The
         // bitmap is oversampled and padded, so use its aspect ratio but
         // constrain the natural size to the scene's dimensions in points.
-        let raster =
-            paper::diagram_preview(settings, false, scene.clone()).map_err(Error::other)?;
+        let raster = paper::diagram_preview(settings, scene.clone()).map_err(Error::other)?;
         let [w, h] = raster.resolution().map(|pixels| pixels as f64);
         let scale = (scene.width / w).min(scene.height / h);
         let png = crate::mcp::png(&raster)?;

@@ -610,12 +610,7 @@ mod tests {
                     warm.inspect_layout(page + 1).unwrap(),
                     fresh.inspect_layout(page + 1).unwrap()
                 );
-                for dark in [false, true] {
-                    assert!(
-                        warm.preview(page, dark, 256).pixels()
-                            == fresh.preview(page, dark, 256).pixels()
-                    );
-                }
+                assert!(warm.preview(page, 256).pixels() == fresh.preview(page, 256).pixels());
             }
             assert_eq!(warm.source_positions.len(), fresh.source_positions.len());
             for anchor in &fresh.source_positions {

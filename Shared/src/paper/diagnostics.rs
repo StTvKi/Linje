@@ -191,7 +191,7 @@ fn performance_baseline() {
             let body = paper
                 .position_for_source(0)
                 .map_or(0, |position| position.page);
-            std::hint::black_box(paper.preview(body, false, 1024));
+            std::hint::black_box(paper.preview(body, 1024));
             let preview = start.elapsed();
             let start = Instant::now();
             std::hint::black_box(paper.pdf().unwrap());
@@ -221,7 +221,7 @@ fn performance_baseline() {
             for (_, doc) in &cases {
                 let blocks = markdown::parse_shared(&doc.text, Some(&path));
                 let paper = Paper::compose(doc, &blocks, "9. des. 2026", None, None);
-                std::hint::black_box(paper.preview(0, false, 1024));
+                std::hint::black_box(paper.preview(0, 1024));
             }
             #[cfg(target_os = "macos")]
             if round % 5 == 0 {

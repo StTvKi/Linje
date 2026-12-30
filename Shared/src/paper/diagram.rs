@@ -10,7 +10,7 @@ use foreign_types::ForeignType;
 
 #[cfg(target_os = "macos")]
 use super::{
-    Appearance, CGPDFContextEndTag, CTLineDraw, Face, Ink, Line, Palette, QuartzTags, Typesetter,
+    CGPDFContextEndTag, CTLineDraw, Face, Ink, Line, Palette, QuartzTags, Typesetter,
     begin_pdf_alt, line_height, plain,
 };
 #[cfg(windows)]
@@ -97,14 +97,7 @@ fn box_radius(kind: Kind, palette: Palette) -> f64 {
 fn fill_color(kind: Kind, color: usize, border: Border, palette: Palette) -> [u8; 3] {
     match (kind, color, palette.style.accents) {
         (Kind::Pie, 1.., _) => PIE_COLORS[color - 1],
-        (Kind::Gantt, 1.., _) => {
-            let rgb = GANTT_COLORS[color - 1];
-            if palette.dark() {
-                rgb.map(|v| (f64::from(v) * 0.73).round() as u8)
-            } else {
-                rgb
-            }
-        }
+        (Kind::Gantt, 1.., _) => GANTT_COLORS[color - 1],
         (Kind::Flow | Kind::Sequence, _, Some(accents)) => match border {
             Border::Diamond => palette.tint(accents.ochre, 0.28),
             Border::Rounded | Border::Terminal | Border::Circle => palette.tint(accents.clay, 0.18),
@@ -235,7 +228,7 @@ impl Diagram {
                     } else {
                         1.0
                     };
-                    let tagged = palette.appearance == Appearance::Print && !lines.is_empty();
+                    let tagged = tags.is_pdf() && !lines.is_empty();
                     if tagged {
                         // Keep a wrapped label together for speech. Core Text can
                         // already emit ActualText for individual digits or ligatures.
@@ -246,7 +239,7 @@ impl Diagram {
                     canvas.translate(*x, y(*top) + height * shrink / 2.0);
                     canvas.scale(shrink, shrink);
                     if *on_fill {
-                        // This text sits directly on the colored sector even in Dark mode.
+                        // This text sits directly on the colored sector.
                         canvas.set_rgb_fill_color(0.10, 0.11, 0.12, 1.0);
                     } else {
                         palette.set(canvas, Ink::Body);
@@ -478,29 +471,31 @@ mod tests {
 
     #[test]
     fn contemporary_boxes_keep_their_bounds_and_distinguish_decisions() {
-        for dark in [false, true] {
-            let palette = Palette::preview(Settings::default().style(), dark);
-            let radius = box_radius(Kind::Flow, palette);
-            assert_eq!(radius, 4.);
-            assert_eq!(box_radius(Kind::Sequence, palette), radius);
-            assert_eq!(box_radius(Kind::Pie, palette), 0.);
-            let color = |border| fill_color(Kind::Flow, 0, border, palette);
-            let [red, green, blue] = color(Border::Square);
-            assert!(green > red && green > blue);
-            let [red, green, blue] = color(Border::Diamond);
-            assert!(red > green && green > blue);
-            assert_ne!(color(Border::Rounded), color(Border::Diamond));
-            let previous = Settings {
-                document_style: Some(DocumentStyle::Signature),
-                ..Default::default()
-            };
-            let previous = Palette::preview(previous.style(), dark);
-            assert_eq!(box_radius(Kind::Flow, previous), 0.);
-            assert_eq!(
-                fill_color(Kind::Flow, 0, Border::Square, previous),
-                previous.rgb(Ink::Code)
-            );
-        }
+        let palette = Palette {
+            style: Settings::default().style(),
+        };
+        let radius = box_radius(Kind::Flow, palette);
+        assert_eq!(radius, 4.);
+        assert_eq!(box_radius(Kind::Sequence, palette), radius);
+        assert_eq!(box_radius(Kind::Pie, palette), 0.);
+        let color = |border| fill_color(Kind::Flow, 0, border, palette);
+        let [red, green, blue] = color(Border::Square);
+        assert!(green > red && green > blue);
+        let [red, green, blue] = color(Border::Diamond);
+        assert!(red > green && green > blue);
+        assert_ne!(color(Border::Rounded), color(Border::Diamond));
+        let previous = Settings {
+            document_style: Some(DocumentStyle::Signature),
+            ..Default::default()
+        };
+        let previous = Palette {
+            style: previous.style(),
+        };
+        assert_eq!(box_radius(Kind::Flow, previous), 0.);
+        assert_eq!(
+            fill_color(Kind::Flow, 0, Border::Square, previous),
+            previous.rgb(Ink::Code)
+        );
         for (w, h) in [(90., 28.), (1., 12.)] {
             for border in [Border::Square, Border::Rounded] {
                 let points = box_outline(0., 0., w, h, border, 4.);

@@ -354,7 +354,9 @@ impl Workspace {
                         return;
                     }
                     change = match &mut d.draft {
-                        Draft::Chart { plot, labels } => chart(ui, &self.rows, plot, labels),
+                        Draft::Chart { plot, labels } => {
+                            chart(ui, &self.rows, &self.note.layout.page, plot, labels)
+                        }
                         Draft::Note { key, body, .. } => {
                             ui.label(format!("[^{key}]   {}", self.rows[d.row].label));
                             ui.add(

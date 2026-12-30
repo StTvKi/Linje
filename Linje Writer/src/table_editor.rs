@@ -1326,7 +1326,7 @@ mod tests {
         for style in DocumentStyle::ALL {
             saved.settings.document_style = Some(style);
             let paper = Paper::compose(&saved, &blocks, "", None, None);
-            assert!(!paper.preview(0, false, 512).pixels().is_empty());
+            assert!(!paper.preview(0, 512).pixels().is_empty());
             let pdf = paper.pdf().unwrap();
             let text = crate::native::pdf_page_text(&pdf, 0);
             for value in ["1000", "960", "1960"] {

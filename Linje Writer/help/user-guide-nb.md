@@ -83,7 +83,7 @@ Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje
 
 ## Innstillinger og språk
 
-Åpne **Innstillinger** (⌘,). Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Under Redigering kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
+Åpne **Innstillinger** (⌘,). Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger i begge temaene. Under Redigering kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
 
 I **Kilde** og **Delt** viser blågrønne linjer som `<!-- linje:pagebreak -->` hvor du har lagt inn kommandoer for sideoppsett. I en kodeblokk vises samme linje som et kodeeksempel. Fargene i redigeringsfeltet påvirker ikke PDF-en.
 
