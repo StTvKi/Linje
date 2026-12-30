@@ -31,6 +31,7 @@ pub(super) struct Editor {
     draft: Draft,
     initial: Draft,
     candidate: Option<(String, Line)>,
+    typing: dialog::PendingEdit,
 }
 fn line_span(s: &str, row: usize) -> Range<usize> {
     let a = s
@@ -292,6 +293,7 @@ impl Workspace {
             draft,
             edit,
             candidate: None,
+            typing: Default::default(),
         });
         self.dialog = Some(Dialog::Visual);
     }
@@ -342,21 +344,35 @@ impl Workspace {
             dialog::editor_title(ui, title, "");
             let stale = self.revision != d.revision
                 || self.note.text.get(d.range.clone()) != Some(d.original.as_str());
+            let mut hint = "";
+            let mut error = None;
             let mut body = dialog::editor_body(ui);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(&mut body, |ui| {
                     if stale {
-                        ui.label(tr(
-                            "Notebook changed. Reopen the tool.",
-                            "Notatet er endret. Åpne verktøyet på nytt.",
-                        ));
+                        error = Some(
+                            tr(
+                                "Notebook changed. Reopen the tool.",
+                                "Notatet er endret. Åpne verktøyet på nytt.",
+                            )
+                            .to_owned(),
+                        );
                         return;
                     }
                     change = match &mut d.draft {
-                        Draft::Chart { plot, labels } => {
-                            chart(ui, &self.rows, &self.note.layout.page, plot, labels)
-                        }
+                        Draft::Chart { plot, labels } => chart(
+                            ui,
+                            &self.rows,
+                            &self.note.layout.page,
+                            plot,
+                            labels,
+                            &mut hint,
+                        )
+                        .unwrap_or_else(|reason| {
+                            error = Some(reason.to_owned());
+                            None
+                        }),
                         Draft::Note { key, body, .. } => {
                             ui.label(format!("[^{key}]   {}", self.rows[d.row].label));
                             ui.add(
@@ -364,35 +380,22 @@ impl Workspace {
                                     .desired_width(f32::INFINITY)
                                     .hint_text(tr("Note text", "Notetekst")),
                             );
-                            (!body.trim().is_empty() && !body.contains(['\n', '\r']))
-                                .then(|| format!(" {}", body.trim()))
+                            if body.trim().is_empty() || body.contains(['\n', '\r']) {
+                                hint =
+                                    tr("Enter the note on one line.", "Skriv noten på én linje.");
+                                None
+                            } else {
+                                Some(format!(" {}", body.trim()))
+                            }
                         }
                         Draft::Function {
                             function,
                             args,
                             raw,
                         } => {
-                            let formula =
+                            let (formula, changed) =
                                 function_fields(ui, function, args, raw, &self.rows[..d.row]);
-                            if raw.is_none() && args.iter().any(|s| s.trim().is_empty()) {
-                                ui.weak(tr(
-                                    "Enter a value or choose an earlier result.",
-                                    "Skriv inn en verdi eller velg et tidligere resultat.",
-                                ));
-                                return;
-                            }
-                            if d.candidate.as_ref().is_none_or(|(f, _)| f != &formula) {
-                                let mut text = self.note.text
-                                    [..line_span(&self.note.text, d.row).end]
-                                    .to_owned();
-                                text.replace_range(d.range.clone(), &formula);
-                                if let Some(r) = notebook::calculate(&text, self.note.layout.digits)
-                                    .into_iter()
-                                    .nth(d.row)
-                                {
-                                    d.candidate = Some((formula.clone(), r));
-                                }
-                            }
+                            let editing = d.typing.active(ctx, changed);
                             ui.separator();
                             ui.label(
                                 egui::RichText::new(tr("Preview", "Forhåndsvisning"))
@@ -400,6 +403,24 @@ impl Workspace {
                                     .size(12.),
                             );
                             ui.monospace(&formula);
+                            if raw.is_none() && args.iter().any(|s| s.trim().is_empty()) {
+                                hint = tr(
+                                    "Enter a value or choose an earlier result.",
+                                    "Skriv inn en verdi eller velg et tidligere resultat.",
+                                );
+                                ui.heading("—");
+                                return;
+                            }
+                            if d.candidate.as_ref().is_none_or(|(f, _)| f != &formula) {
+                                let mut text = self.note.text
+                                    [..line_span(&self.note.text, d.row).end]
+                                    .to_owned();
+                                text.replace_range(d.range.clone(), &formula);
+                                d.candidate = notebook::calculate(&text, self.note.layout.digits)
+                                    .into_iter()
+                                    .nth(d.row)
+                                    .map(|r| (formula.clone(), r));
+                            }
                             if !formula.contains(['\r', '\n'])
                                 && let Some((_, r)) = &d.candidate
                                 && r.calculation()
@@ -408,23 +429,34 @@ impl Workspace {
                                 ui.heading(r.display_result());
                                 Some(formula)
                             } else {
-                                ui.colored_label(
-                                    ui.visuals().error_fg_color,
-                                    d.candidate
-                                        .as_ref()
-                                        .map(|(_, r)| r.problem.as_str())
-                                        .filter(|s| !s.is_empty())
-                                        .unwrap_or(tr(
-                                            "Check the expression.",
-                                            "Kontroller uttrykket.",
-                                        )),
-                                );
+                                ui.heading("—");
+                                if editing {
+                                    hint = tr("Editing…", "Redigerer…");
+                                } else {
+                                    error = Some(
+                                        d.candidate
+                                            .as_ref()
+                                            .map(|(_, r)| r.problem.as_str())
+                                            .filter(|s| !s.is_empty())
+                                            .unwrap_or(tr(
+                                                "Check the expression.",
+                                                "Kontroller uttrykket.",
+                                            ))
+                                            .to_owned(),
+                                    );
+                                }
                                 None
                             }
                         }
                     };
                 });
-            if let Some(confirmed) = dialog::editor_actions(ui, action, change.is_some(), "") {
+            if let Some(confirmed) = dialog::editor_actions_with_status(
+                ui,
+                action,
+                change.is_some(),
+                error.as_deref().unwrap_or(hint),
+                error.is_some(),
+            ) {
                 apply = confirmed;
                 close |= !confirmed;
             }
@@ -614,6 +646,96 @@ impl Workspace {
 mod tests {
     use super::*;
     #[test]
+    fn incomplete_operand_keeps_focus_until_return_then_reports_in_the_footer() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let source = "A = round(5; 2)";
+        app.note.text = source.into();
+        app.changed(&ctx);
+        app.select(&ctx, 0..0);
+        app.begin_visual(&ctx, Tool::Function(""));
+        let frame = |app: &mut Workspace, events| {
+            ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(710., 460.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |_| app.show_visual(&ctx),
+            )
+        };
+        let pos = |output: &egui::FullOutput, text: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing {text}"))
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        let valid = frame(&mut app, vec![]);
+        let operand = pos(&valid, "5");
+        let action = pos(&valid, "Update Formula");
+        let pointer = operand + vec2(10., 5.);
+        for pressed in [true, false] {
+            frame(
+                &mut app,
+                vec![
+                    egui::Event::PointerMoved(pointer),
+                    egui::Event::PointerButton {
+                        pos: pointer,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        let focus = ctx.memory(|m| m.focused().unwrap());
+        frame(&mut app, vec![egui::Event::Text("+".into())]);
+        let partial = frame(&mut app, vec![]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(focus));
+        assert_eq!(pos(&partial, "5+"), operand);
+        assert_eq!(pos(&partial, "Update Formula"), action);
+        assert!((pos(&partial, "Editing…").y - action.y).abs() < 4.);
+        let problem = &app
+            .visual
+            .as_ref()
+            .unwrap()
+            .candidate
+            .as_ref()
+            .unwrap()
+            .1
+            .problem;
+        let problem = if problem.is_empty() {
+            "Check the expression.".to_owned()
+        } else {
+            problem.clone()
+        };
+        let reported = frame(
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert_eq!(pos(&reported, "5+"), operand);
+        assert_eq!(pos(&reported, "Update Formula"), action);
+        assert!((pos(&reported, &problem).y - action.y).abs() < 4.);
+        assert_eq!(app.note.text, source);
+    }
+
+    #[test]
     fn tool_buttons_fit_entirely_inside_the_window() {
         for (size, scale) in [(vec2(690., 460.), 1.), (vec2(1280., 880.), 2.)] {
             for (tool, title, action) in [
@@ -681,7 +803,13 @@ mod tests {
         app.changed(&ctx);
         app.select(&ctx, 0..0);
         app.begin_visual(&ctx, Tool::Chart(""));
-        for pass in 0..3 {
+        for pass in 0..4 {
+            if pass == 3 {
+                app.visual.as_mut().unwrap().draft = Draft::Chart {
+                    plot: Plot::Grouped,
+                    labels: vec!["North".into(), "South".into(), "East".into()],
+                };
+            }
             let out = ark_desktop::desktop::test_frame(
                 &ctx,
                 egui::RawInput {
@@ -700,6 +828,17 @@ mod tests {
                             && t.pos.y > 240. && s.clip_rect.contains_rect(t.visual_bounding_rect()))
                     }), "Hidden chart caption {name}");
                 }
+            } else if pass == 3 {
+                let y = |label| {
+                    out.shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos.y),
+                            _ => None,
+                        })
+                        .unwrap()
+                };
+                assert!((y("Group bars in pairs.") - y("Insert Chart")).abs() < 4.);
             }
         }
     }

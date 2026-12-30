@@ -5,19 +5,14 @@ pub(super) fn chart(
     settings: &ark_desktop::document::Settings,
     kind: &mut Plot,
     labels: &mut Vec<String>,
-) -> Option<String> {
+    hint: &mut &'static str,
+) -> Result<Option<String>, &'static str> {
     ui.horizontal_wrapped(|ui| {
         ui.selectable_value(kind, Plot::Bars, tr("Bars", "Stolper"));
         ui.selectable_value(kind, Plot::Line, tr("Line", "Linje"));
         ui.selectable_value(kind, Plot::Grouped, tr("Pairs", "Par"));
     });
     let index = notebook::named(rows);
-    if index.is_empty() {
-        ui.label(tr(
-            "Name a result first, for example North = 45.",
-            "Gi et resultat navn først, for eksempel Nord = 45.",
-        ));
-    }
     ui.separator();
     let mut swap = None;
     let mut remove = None;
@@ -45,27 +40,25 @@ pub(super) fn chart(
                             .chain([r.label.as_str()]),
                     )
                     .err();
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled(
-                                chosen || error.is_none(),
-                                egui::Checkbox::new(
-                                    &mut chosen,
-                                    format!("{}    {}", r.label, r.display_result()),
-                                ),
-                            )
-                            .changed()
-                        {
-                            if chosen {
-                                labels.push(r.label.clone())
-                            } else {
-                                labels.retain(|s| engine::key(s) != id)
-                            }
+                    let response = ui.add_enabled(
+                        chosen || error.is_none(),
+                        egui::Checkbox::new(
+                            &mut chosen,
+                            format!("{}    {}", r.label, r.display_result()),
+                        ),
+                    );
+                    if response.changed() {
+                        if chosen {
+                            labels.push(r.label.clone())
+                        } else {
+                            labels.retain(|s| engine::key(s) != id)
                         }
-                        if let Some(e) = error {
-                            ui.weak(e);
-                        }
-                    });
+                    }
+                    if let Some(reason) = error
+                        && response.contains_pointer()
+                    {
+                        *hint = reason;
+                    }
                 }
             });
         let ui = &mut cols[1];
@@ -103,24 +96,23 @@ pub(super) fn chart(
         labels.swap(i, j);
     }
     if labels.is_empty() {
-        ui.weak(tr(
-            "Select the results to include.",
-            "Velg resultatene som skal være med.",
-        ));
-        return None;
-    }
-    let result = notebook::bars(&index, labels.iter().map(String::as_str)).and_then(|bars| {
-        let mut sample = rows[0].clone();
-        sample.set_chart(*kind, bars)?;
-        Ok(sample.bars)
-    });
-    let bars = match result {
-        Ok(v) => v,
-        Err(e) => {
-            ui.colored_label(ui.visuals().error_fg_color, e);
-            return None;
+        if index.is_empty() {
+            *hint = tr(
+                "Name a result first, for example North = 45.",
+                "Gi et resultat navn først, for eksempel Nord = 45.",
+            );
+        } else if hint.is_empty() {
+            *hint = tr(
+                "Select the results to include.",
+                "Velg resultatene som skal være med.",
+            );
         }
-    };
+        return Ok(None);
+    }
+    let values = notebook::bars(&index, labels.iter().map(String::as_str))?;
+    let mut sample = rows[0].clone();
+    sample.set_chart(*kind, values)?;
+    let bars = sample.bars;
     let (rect, _) = ui.allocate_exact_size(
         vec2(ui.available_width(), ui.available_height().max(104.)),
         egui::Sense::hover(),
@@ -179,7 +171,7 @@ pub(super) fn chart(
         }
     }
     painter.hline(rect.x_range(), y(bars[0].zero), (1., ink));
-    Some(chart_source(*kind, labels))
+    Ok(Some(chart_source(*kind, labels)))
 }
 
 pub(super) fn function_fields(
@@ -188,7 +180,7 @@ pub(super) fn function_fields(
     args: &mut Vec<String>,
     raw: &mut Option<String>,
     previous: &[Line],
-) -> String {
+) -> (String, bool) {
     let convert = name == "convert";
     if !convert {
         egui::ComboBox::from_id_salt("function")
@@ -218,22 +210,30 @@ pub(super) fn function_fields(
         ui.weak(h);
     }
     if let Some(source) = raw {
-        ui.add(egui::TextEdit::singleline(source).desired_width(f32::INFINITY));
+        let changed = ui
+            .add(egui::TextEdit::singleline(source).desired_width(f32::INFINITY))
+            .changed();
         let formula = source.clone();
-        if let Some((n, v)) = call(&formula)
-            && (n == "convert") == convert
-            && ui.button(tr("Show fields", "Vis felt")).clicked()
+        let fields = call(&formula).filter(|(n, _)| (*n == "convert") == convert);
+        if ui
+            .add_enabled(
+                fields.is_some(),
+                egui::Button::new(tr("Show fields", "Vis felt")),
+            )
+            .clicked()
+            && let Some((n, v)) = fields
         {
             *name = n.into();
             *args = v;
             *raw = None;
         }
-        return formula;
+        return (formula, changed);
     }
     if args.is_empty() {
         ui.label(tr("Use the current group", "Bruk gjeldende gruppe"));
     }
     let from = if convert { args.get(1).cloned() } else { None };
+    let mut changed = false;
     for (i, value) in args.iter_mut().enumerate() {
         ui.push_id(i, |ui| {
             let label = match (name.as_str(), i) {
@@ -244,10 +244,12 @@ pub(super) fn function_fields(
             };
             ui.horizontal(|ui| {
                 ui.add_sized([80., 20.], egui::Label::new(label));
-                ui.add(
-                    egui::TextEdit::singleline(value)
-                        .desired_width((ui.available_width() - 135.).max(110.)),
-                );
+                changed |= ui
+                    .add(
+                        egui::TextEdit::singleline(value)
+                            .desired_width((ui.available_width() - 135.).max(110.)),
+                    )
+                    .changed();
                 if convert && i > 0 {
                     ui.menu_button(tr("Units", "Enheter"), |ui| {
                         let key = ui.scope_id().with("unit-filter");
@@ -324,5 +326,5 @@ pub(super) fn function_fields(
     {
         *raw = Some(formula.clone());
     }
-    formula
+    (formula, changed)
 }
