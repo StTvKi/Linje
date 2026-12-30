@@ -322,7 +322,16 @@ pub fn design(
                 }
             }
             Reply::Failed(message) => {
-                ui.colored_label(ui.visuals().error_fg_color, message);
+                if product == Product::Linje
+                    || ui
+                        .stack()
+                        .iter()
+                        .any(|s| s.kind() == Some(egui::UiKind::Modal))
+                {
+                    crate::dialog::report_error(ui, &message);
+                } else {
+                    ui.colored_label(ui.visuals().error_fg_color, message);
+                }
             }
             _ => {
                 ui.label(tr("Designing in Linje Layout", "Redigerer i Linje Layout"));

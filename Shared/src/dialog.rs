@@ -316,25 +316,133 @@ fn rule(ui: &mut egui::Ui) {
         .hline(rect.x_range(), rect.center().y, ui.visuals().window_stroke);
 }
 
+/// Track edits in one field, not just focus anywhere in the dialog. A Tab
+/// between two text edits ends the first edit even when both accept typing.
+/// Validation still runs so that Apply can never accept an incomplete draft.
+#[derive(Clone, Debug, Default)]
+pub struct PendingEdit(Option<Id>);
+
+impl PendingEdit {
+    pub fn is_active(&self) -> bool {
+        self.0.is_some()
+    }
+
+    pub fn active(&mut self, ctx: &egui::Context, changed: bool) -> bool {
+        let focus = ctx.memory(|m| m.focused());
+        if self.0 != focus {
+            self.0 = None;
+        }
+        if changed {
+            self.0 = focus.filter(|&id| egui::text_edit::TextEditState::load(ctx, id).is_some());
+        }
+        self.0.is_some()
+    }
+}
+
+// Nested controls such as the MCP sharing switch can be several scroll areas
+// away from the footer. Only report errors from this layer and this pass.
+pub fn report_error(ui: &egui::Ui, message: &str) {
+    let id = ui.layer_id().id.with("dialog-error");
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        let (last, messages) = d.get_temp_mut_or_default::<(u64, String)>(id);
+        if *last != pass {
+            messages.clear();
+            *last = pass;
+        }
+        if !messages.is_empty() {
+            messages.push('\n');
+        }
+        messages.push_str(message);
+    });
+}
+
+/// Fill the remaining space after the actions. A long message can be read
+/// in full without resizing the body or moving any of the buttons.
+pub fn footer_status(ui: &mut egui::Ui, message: &str, error: bool) {
+    let id = ui.layer_id().id.with("dialog-error");
+    let reported = ui
+        .data_mut(|d| d.remove_temp::<(u64, String)>(id))
+        .filter(|(pass, _)| *pass == ui.ctx().cumulative_pass_nr());
+    let message = match &reported {
+        Some((_, nested)) if error && !message.is_empty() && nested != message => {
+            format!("{message}\n{nested}")
+        }
+        Some((_, nested)) => nested.clone(),
+        None if message.is_empty() => tr("Ready", "Klar").to_owned(),
+        None => message.to_owned(),
+    };
+    let error = error || reported.is_some();
+    let color = if error {
+        crate::chrome::ink(ui, "error")
+    } else {
+        crate::secondary_ink(ui)
+    };
+    let width = ui.available_width().max(0.);
+    let height = action_height(ui);
+    ui.allocate_ui_with_layout(
+        vec2(width, height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.shrink_clip_rect(ui.max_rect());
+            if error && width > 50. {
+                let (area, _) = ui.allocate_exact_size(vec2(14., 14.), Sense::hover());
+                let center = area.center();
+                let painter = ui.painter();
+                painter.circle_stroke(center, 6., egui::Stroke::new(1.3, color));
+                painter.line_segment(
+                    [center - vec2(0., 3.4), center + vec2(0., 0.8)],
+                    egui::Stroke::new(1.5, color),
+                );
+                painter.circle_filled(center + vec2(0., 3.), 0.9, color);
+            }
+            let text = RichText::new(message.replace(['\r', '\n'], " "))
+                .size(12.5)
+                .color(color);
+            let response = ui
+                .add(
+                    egui::Label::new(text)
+                        .truncate()
+                        .show_tooltip_when_elided(false)
+                        .sense(Sense::click()),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            egui::Popup::from_toggle_button_response(&response)
+                .align(egui::RectAlign::TOP_START)
+                .width((ui.ctx().content_rect().width() - 32.).clamp(1., 408.))
+                .show(|ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(ui.ctx().content_rect().height() * 0.45)
+                        .show(ui, |ui| {
+                            ui.add(egui::Label::new(&message).wrap().selectable(true));
+                        });
+                });
+        },
+    );
+}
+
 pub fn editor_actions(ui: &mut egui::Ui, label: &str, valid: bool, hint: &str) -> Option<bool> {
-    use crate::chrome;
-    ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui.add_enabled(valid, chrome::primary(label)).clicked() {
-            return Some(true);
+    editor_actions_with_status(ui, label, valid, hint, !valid && !hint.is_empty())
+}
+
+pub fn editor_actions_with_status(
+    ui: &mut egui::Ui,
+    label: &str,
+    valid: bool,
+    message: &str,
+    error: bool,
+) -> Option<bool> {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let apply = ui
+            .add_enabled(valid, crate::chrome::primary(label))
+            .clicked();
+        let cancel = ui.button(tr("Cancel", "Avbryt")).clicked();
+        footer_status(ui, message, error);
+        if cancel {
+            Some(false)
+        } else {
+            apply.then_some(true)
         }
-        if ui.button(tr("Cancel", "Avbryt")).clicked() {
-            return Some(false);
-        }
-        ui.add(
-            egui::Label::new(
-                RichText::new(hint)
-                    .size(12.)
-                    .color(crate::secondary_ink(ui)),
-            )
-            .truncate(),
-        )
-        .on_hover_text(hint);
-        None
     })
     .inner
 }
@@ -411,6 +519,86 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn footer_keeps_controls_fixed_and_reveals_long_nested_messages() {
+        let ctx = egui::Context::default();
+        crate::chrome::install(&ctx, true);
+        let long = "Kontroller den valgte verdien. ".repeat(18);
+        let frame = |error: bool, events| {
+            crate::desktop::test_frame(
+                &ctx,
+                RawInput {
+                    events,
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(520., 420.))),
+                    ..Default::default()
+                },
+                |root| {
+                    show(
+                        root.ctx(),
+                        ("fixed-footer", "Settings"),
+                        Size::Small,
+                        |_| {},
+                        (),
+                        |ui| {
+                            ui.label("Field");
+                            if error {
+                                report_error(ui, &long);
+                                report_error(ui, "Second message");
+                            }
+                        },
+                        |ui, ()| {
+                            ui.button("Done").clicked();
+                            footer_status(ui, "Ready", false);
+                        },
+                    );
+                },
+            )
+        };
+        let find = |out: &egui::FullOutput, text: &str| {
+            out.shapes.iter().find_map(|item| match &item.shape {
+                egui::Shape::Text(t) if t.galley.text().contains(text) => {
+                    Some((t.pos, t.galley.elided))
+                }
+                _ => None,
+            })
+        };
+        frame(false, vec![]);
+        let before = frame(false, vec![]);
+        let alert = frame(true, vec![]);
+        for label in ["Field", "Done"] {
+            assert_eq!(find(&before, label).unwrap(), find(&alert, label).unwrap());
+        }
+        let (start, truncated) = find(&alert, "Kontroller").unwrap();
+        assert!(truncated);
+        assert!((start.y - find(&before, "Ready").unwrap().0.y).abs() < 1.);
+        let pos = start + vec2(12., 6.);
+        for pressed in [true, false] {
+            frame(
+                true,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        let expanded = frame(true, vec![]);
+        assert!(
+            expanded
+                .shapes
+                .iter()
+                .any(|item| matches!(&item.shape, egui::Shape::Text(t)
+            if t.galley.text().contains("Second message") && !t.galley.elided))
+        );
+        let clean = frame(false, vec![]);
+        assert!(find(&clean, "Kontroller").is_none());
+        assert_eq!(find(&clean, "Ready"), find(&before, "Ready"));
     }
 
     #[test]

@@ -147,7 +147,7 @@ impl Live {
             }
         }
         if let Some(e) = &self.error {
-            ui.colored_label(ui.visuals().error_fg_color, e);
+            crate::dialog::report_error(ui, e);
         }
     }
     fn poll(
@@ -216,12 +216,6 @@ impl Live {
             let ui = &mut dialog::bounded_content(ui);
             let mut body = dialog::editor_body(ui);
             egui::ScrollArea::vertical().show(&mut body, |ui| {
-                if !valid {
-                    ui.label(tr(
-                        "The text has changed. Request a new suggestion.",
-                        "Teksten er endret. Be om et nytt forslag.",
-                    ));
-                }
                 for (title, key) in [
                     (tr("Current", "Nå"), "find"),
                     (tr("Suggested", "Forslag"), "replace"),
@@ -236,11 +230,20 @@ impl Live {
                     ui.separator();
                 }
             });
-            ui.horizontal(|ui| {
-                dismiss = ui.button(tr("Dismiss", "Avvis")).clicked();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 apply = ui
                     .add_enabled(valid, egui::Button::new(tr("Apply edit", "Bruk endring")))
                     .clicked();
+                dismiss = ui.button(tr("Dismiss", "Avvis")).clicked();
+                let status = if valid {
+                    tr("Review the suggested edit.", "Se gjennom forslaget.")
+                } else {
+                    tr(
+                        "The text has changed. Request a new suggestion.",
+                        "Teksten er endret. Be om et nytt forslag.",
+                    )
+                };
+                dialog::footer_status(ui, status, !valid);
             });
         });
         if apply || dismiss {

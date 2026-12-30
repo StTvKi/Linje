@@ -227,14 +227,12 @@ pub fn document_settings(
             dialog::body_frame().show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 4.;
                 action.choose_folder = body(ui);
-                if let Some(error) = save_error {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
-                }
             });
         },
         |ui, ()| {
             let done = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
             let retry = save_error.is_some() && ui.button(tr("Retry", "Prøv igjen")).clicked();
+            dialog::footer_status(ui, save_error.unwrap_or_default(), save_error.is_some());
             (done, retry)
         },
     );
