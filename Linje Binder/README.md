@@ -53,6 +53,8 @@ A dot (•) before the window title means a form has pending changes. Binder sav
 
 ## Working with files
 
+In saved Writer chapters, a linked Mermaid chart follows the values in the table above it. Edit the table in Writer and save to update the chapter and book previews. Binder tries to keep the table and its first line or bar chart together in the PDF.
+
 New documents follow the project style. Empty projects start in **Contemporary**. To check a change across several files, select them and open **Properties → Page layout**. Review page settings, document structure, headers and footers together. Check overrides before updating files.
 
 For shared fields such as **Company** or **Client**, open **Project Settings → General** from the header or footer editor, the gear, or a review that reports a missing project value. Binder keeps your Properties edits as a draft while you save the project. Review the document changes separately.

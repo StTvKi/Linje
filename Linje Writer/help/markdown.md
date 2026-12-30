@@ -251,7 +251,9 @@ xychart
 ```
 ````
 
-Omit the Y-axis limits for automatic scaling. A numeric X range such as `x-axis 0 --> 12` places the points at equal intervals. Edit numeric X ranges in **Source**. Use **Create chart from table…** to copy the current table values into a chart.
+Omit the Y-axis limits for automatic scaling. A numeric X range such as `x-axis 0 --> 12` places the points at equal intervals. Edit numeric X ranges in **Source**. Use **Create chart from table…** to link a chart to the table directly above it.
+
+For the example above, use a table with headings `Month`, `Sales` and `Target`. Put `%% linje:table A B,C *` on its own line after `xychart`. A supplies categories, B and C supply the series in order, and `*` includes all data rows. Use `2:3` for rows 2 and 3 only, or `-` instead of A for row numbers. Keep the axis and series names consistent with the column headings. Leave the ordinary Mermaid arrays in place for other readers. **Fixed copy** removes the link.
 
 ### Gantt charts
 

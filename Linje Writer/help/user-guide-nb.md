@@ -294,9 +294,15 @@ I en `mermaid`-blokk skriver du `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Salg"
 
 Sett markøren i en tabell og velg **Diagrammer**. Vil du bruke en del av tabellen, åpner du **Tabell**, merker et område og velger **Lag diagram fra tabell…**. Når bare én celle er aktiv, bruker Writer hele tabellen. Merker du bare tallkolonner til høyre for A, henter Writer kategoriene fra A. En tabell med én tallkolonne får radnumre som kategorier.
 
-Kontroller forhåndsvisningen. Bruk opptil 64 datarader og seks serier med samme enhet. Fyll ut tomme celler eller utelat serien. Writer beregner formler i originaltabellen, også når de viser til celler utenfor utvalget. Diagrammet lagrer resultatene slik de er nå. Senere endringer i tabellen oppdaterer ikke diagrammet.
+Kontroller forhåndsvisningen. Bruk opptil 64 datarader og seks serier med samme enhet. Fyll ut tomme celler eller utelat serien. Writer beregner formler i originaltabellen, også når de viser til celler utenfor utvalget. La **Koblet til tabell** være valgt og trykk **Sett inn diagram**. Prøv å endre det første tallet i tabellen. Diagrammet oppdateres samtidig. Bruker du alle radene, kommer nye rader automatisk med. Velger du et mindre radområde, følger diagrammet de samme radnumrene.
 
-**Sett inn diagram** beholder tabellen og legger en egen Mermaid-blokk under den. Startet du i tabellvinduet, blir også tabellendringene tatt med. **Avbryt** tar deg tilbake til tabellvinduet. Du kan bare velge **Erstatt tabell** når du bruker hele tabellen. Har den formler, må du bekrefte at de går tapt. Du kan angre hele endringen i ett steg.
+La diagrammet stå rett under tabellen. Du kan samle flere linje- og stolpediagrammer der. Writer prøver å holde tabellen og det første diagrammet på samme side eller i samme spalte. Trenger de mer plass, kan de skilles. Et manuelt sideskift gjelder alltid og beholder koblingen.
+
+Endre kategorier og tall i tabellen. Bruk **Rediger diagram** for å endre tittel, aksegrenser eller serietype. Følg Mermaid-varselet hvis en kolonne forsvinner, en formel feiler eller en verdi faller utenfor faste aksegrenser. Gjenopprett kolonneoverskriften eller rett dataene. **Bruk som fast kopi** henter de sist lagrede diagramverdiene. De kan være utdaterte.
+
+Velg **Fast kopi** for å redigere verdiene i diagrammet eller flytte det bort fra tabellen. Eldre diagrammer forblir selvstendige. Hvis overskrifter og verdier stemmer med tabellen over, kan du velge **Rediger diagram → Koble til tabell**.
+
+Startet du i tabellvinduet, tar **Sett inn diagram** også med tabellendringene. **Avbryt** tar deg tilbake til tabellvinduet. **Erstatt tabell** krever at du velger **Fast kopi** og bruker hele tabellen. Har den formler, må du bekrefte at de går tapt. Du kan angre hele endringen i ett steg.
 
 Når du tømmer et obligatorisk felt i **Visuell**, blir den siste gyldige versjonen av diagrammet stående. Hold pekeren over det markerte feltet eller les meldingen ved knappene. Rett feltet før du setter inn eller oppdaterer diagrammet.
 
@@ -352,7 +358,7 @@ Velg **Fil → Eksporter Markdown…** eller klikk på pilen ved **Eksporter PDF
 
 Velg **Rediger → Kopier dokument som Markdown** for å kopiere hele dokumentet til utklippstavlen, også når du har markert tekst. Begge handlingene tar med ulagrede endringer og lar originalen stå åpen. Lagre originalen som vanlig for å beholde redigerbare formler og sideoppsett.
 
-Hvis B1 inneholder 5 og C1 inneholder 10, viser kopien `50` i stedet for `=B1*C1`. Les eventuelle varsler før du fortsetter. Beregninger med feil vises som feilkoder. Matematiske uttrykk beholder LaTeX-koden og diagrammer beholder Mermaid-koden. Mottakerens program avgjør hvordan de vises.
+Hvis B1 inneholder 5 og C1 inneholder 10, viser kopien `50` i stedet for `=B1*C1`. Les eventuelle varsler før du fortsetter. Beregninger med feil vises som feilkoder. Matematiske uttrykk beholder LaTeX-koden og diagrammer beholder Mermaid-koden. Koblede diagrammer blir selvstendige Mermaid-blokker med oppdaterte verdier. Rett eventuelle brudd i koblingene før du deler. Mottakerens program avgjør hvordan de vises.
 
 Tittelsider med tekst blir til overskrifter og avsnitt. Writer fjerner egne innstillinger, sideskift, overskriftsmarkører, bildebredder og kommentarer om linjeføring i flytskjemaer. Genererte innholdsfortegnelser, automatisk nummerering av overskrifter, topptekst, bunntekst og tilkoblede PDF-forsider utelates. Lokale bilder beholdes som lenker. Ta med bildemappen sammen med kopien. Se gjennom egne kommentarer og lenker før deling.
 

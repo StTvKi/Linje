@@ -8,7 +8,7 @@ Nye dokumenter og tomme prosjekter starter med **Contemporary**, med blekkblå k
 
 Marker tekst i et felt og bruk ⌘C for å kopiere eller ⌘X for å klippe ut. Lim inn med ⌘V, også i andre programmer. Velg **Rediger i Linje Writer** for å endre selve kapittelteksten.
 
-Binder viser linje- og stolpediagrammer fra Mermaid i forhåndsvisningen av kapitlet og boka og i eksportert PDF. Åpne kapitlet i Writer for å redigere diagrammet. Et diagram som er laget fra en tabell, inneholder en kopi av verdiene.
+Binder viser linje- og stolpediagrammer fra Mermaid i forhåndsvisningen av kapitlet og boka og i eksportert PDF. For koblede diagrammer henter Binder gjeldende verdier fra tabellen over i samme lagrede kapittel. Rediger tabellen i Writer og lagre kapitlet. Binder prøver å holde tabellen og det første diagrammet sammen. Faste kopier beholder sine egne verdier.
 
 ## Kontroller endringer før lagring
 

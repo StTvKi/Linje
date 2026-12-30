@@ -355,9 +355,15 @@ In a fenced `mermaid` block, put `xychart`, `x-axis [Jan, Feb, Mar]`, `bar "Sale
 
 Place the caret in a table and choose **Diagrams**. To use part of a table, open **Table**, select a range and choose **Create chart from table…**. With a single cell active, Writer uses the whole table. When you select just the numeric columns to the right of column A, Writer takes the categories from A. A table with a single numeric column uses row numbers.
 
-Check the preview. Use up to 64 data rows and six series with the same unit. Fill empty cells or omit the series. Writer evaluates formulas in the original table, including references outside the selection. The chart stores the current results. Later changes to the table do not update it.
+Check the preview. Use up to 64 data rows and six series with the same unit. Fill empty cells or omit the series. Writer evaluates formulas in the original table, including references outside the selection. Leave **Linked to table** selected and choose **Insert Diagram**. Try changing the first value in the table. The chart updates with it. A chart that uses all rows includes new rows automatically. A smaller selection keeps its row numbers.
 
-**Insert Diagram** keeps the table and adds a separate Mermaid block below it. If you started in the table editor, this also applies your table edits. **Cancel** returns to that editor. **Replace table** is available for the whole table only. Confirm the loss of formulas before replacing a calculated table. Undo restores the previous document in one step.
+Keep the chart directly below its table. You can put several line or bar charts together there. Writer tries to fit the table and the first chart on the same page or column. If they need more room, they can separate. An explicit page break always wins and keeps the data link.
+
+Edit labels and numbers in the table. Use **Edit Diagram** to change the title, axis limits or series types. If a column disappears, a formula fails or a value falls outside a fixed axis range, follow the Mermaid warning. Restore the column heading or correct the data. **Use as fixed copy** recovers the last stored chart values, which may be out of date.
+
+Choose **Fixed copy** to edit values in the chart or move it away from its table. Older charts stay independent. If their headings and values match the table above, **Edit Diagram → Link to table** connects them.
+
+If you started in the table editor, **Insert Diagram** also applies your table edits. **Cancel** returns to that editor. **Replace table** requires **Fixed copy** and the whole table. Confirm the loss of formulas before replacing a calculated table. Undo restores the previous document in one step.
 
 In **Visual**, clearing a required field keeps the last valid diagram visible. Hover over the highlighted field or read the hint beside the buttons. Correct the field before inserting or updating the diagram.
 
@@ -430,7 +436,7 @@ Choose **File → Export Markdown…** or open the arrow beside **Export PDF** i
 
 Choose **Edit → Copy Document as Markdown** to copy the whole document to the clipboard, even when text is selected. Both actions include unsaved edits and leave the original open. Save the original as usual to keep the editable formulas and page settings.
 
-For example, if B1 contains 5 and C1 contains 10, the copy shows `50` in place of `=B1*C1`. Check any warnings before continuing. Failed calculations appear as error codes. Mathematical expressions keep their LaTeX source and diagrams keep their Mermaid source. The reader's software controls how they appear.
+For example, if B1 contains 5 and C1 contains 10, the copy shows `50` in place of `=B1*C1`. Check any warnings before continuing. Failed calculations appear as error codes. Mathematical expressions keep their LaTeX source and diagrams keep their Mermaid source. Linked charts become independent Mermaid blocks with current values. Fix any broken links before sharing. The reader's software controls how they appear.
 
 Text title pages become headings and paragraphs. Writer removes its settings, page breaks, heading markers, image widths and flowchart routing comments. Generated contents, automatic heading numbers, headers, footers and linked PDF covers are omitted. Local images remain links. Keep their folder with the copy. Review authored comments and links before sharing.
 

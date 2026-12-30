@@ -142,7 +142,9 @@ xychart
 ```
 ````
 
-Utelat grensene for Y-aksen for automatisk skalering. Et tallintervall som `x-axis 0 --> 12` fordeler punktene jevnt. Rediger slike intervaller under **Kilde**. Velg **Lag diagram fra tabell…** for å kopiere gjeldende tabellverdier til et diagram.
+Utelat grensene for Y-aksen for automatisk skalering. Et tallintervall som `x-axis 0 --> 12` fordeler punktene jevnt. Rediger slike intervaller under **Kilde**. Velg **Lag diagram fra tabell…** for å koble diagrammet til tabellen rett over.
+
+Til eksempelet over kan du bruke en tabell med overskriftene `Måned`, `Salg` og `Mål`. Sett `%% linje:table A B,C *` på en egen linje etter `xychart`. A gir kategorier, B og C gir seriene i rekkefølge, og `*` tar med alle dataradene. Bruk `2:3` for bare rad 2 og 3, eller `-` i stedet for A for å bruke radnumre. Bruk kolonneoverskriftene som navn på kategoriaksen og seriene. Behold de vanlige Mermaid-listene slik at andre programmer kan vise diagrammet. **Fast kopi** fjerner koblingen.
 
 ## Tittelsider og innhold
 

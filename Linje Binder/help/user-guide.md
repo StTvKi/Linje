@@ -8,7 +8,7 @@ New documents and empty projects start in **Contemporary**, with ink-blue chapte
 
 In a text field, select text and press ⌘C to copy or ⌘X to cut. Press ⌘V to paste, including in another app. To change the chapter text itself, choose **Edit in Linje Writer**.
 
-Binder shows Mermaid line and bar charts in the chapter preview, book preview and exported PDF. To change a chart, open the chapter in Writer and edit the diagram. A chart created from a table stores a copy of its values.
+Binder shows Mermaid line and bar charts in the chapter preview, book preview and exported PDF. For linked charts, Binder reads the current values from the preceding table in the same saved chapter. Edit the table in Writer and save the chapter. Binder tries to keep the table and the first chart together. Fixed copies keep their own values.
 
 ## Review changes before saving
 
