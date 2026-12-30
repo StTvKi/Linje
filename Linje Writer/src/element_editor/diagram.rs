@@ -1,7 +1,7 @@
 //! One draft per starter, with an independent local undo timeline. The
 //! document receives only the visible draft, on Insert or Update.
 use super::{Draft, Insertion, Settings, dialog, tr, tr_format};
-use crate::{history::History, toolbar};
+use crate::{history::History, markdown, mermaid::xy::TableLink, toolbar};
 use eframe::egui::{self, Id, Key, Modifiers, RichText, Ui, vec2};
 use model::Model;
 
@@ -9,8 +9,17 @@ mod data;
 mod forms;
 mod model;
 
+struct BrokenLink {
+    original: String,
+    message: String,
+    snapshot: Option<String>,
+    preview: Option<Result<egui::TextureHandle, String>>,
+}
+
 struct Sheet {
     model: Option<Model>,
+    binding: Option<data::Binding>,
+    broken_link: Option<Box<BrokenLink>>,
     visual: bool,
     history: History<Option<Model>>,
     forms: forms::Forms,
@@ -23,6 +32,8 @@ impl Sheet {
         let model = Model::read(body);
         Self {
             visual: model.is_some(),
+            binding: None,
+            broken_link: None,
             history: History::new(body, model.clone()),
             model,
             forms: Default::default(),
@@ -31,7 +42,64 @@ impl Sheet {
         }
     }
 
+    fn broken(&self, body: &str) -> Option<&BrokenLink> {
+        self.broken_link.as_deref().filter(|b| b.original == body)
+    }
+
+    fn linked(&self) -> bool {
+        matches!(self.model.as_ref(), Some(Model::XY(data)) if data.linked)
+    }
+
+    fn linked_source(&self) -> Option<String> {
+        let Model::XY(data) = self.model.as_ref()? else {
+            return None;
+        };
+        self.binding.as_ref()?.source(data)
+    }
+
+    fn bind(&mut self, draft: &mut Draft, link: TableLink, data: data::Data) {
+        self.binding = Some(data::Binding::new(link, &data));
+        self.model = Some(Model::XY(data));
+        self.history = History::new(&draft.body, self.model.clone());
+        self.visual = true;
+        self.validate(draft);
+    }
+
+    fn link_controls(&mut self, ui: &mut Ui, draft: &mut Draft) {
+        let (Some(binding), Some(Model::XY(data))) = (&self.binding, &mut self.model) else {
+            return;
+        };
+        let linked = data.linked;
+        ui.separator();
+        ui.add_enabled_ui(binding.matches(data), |ui| {
+            let caption = if linked {
+                tr("Linked to table", "Koblet til tabell")
+            } else {
+                tr("Link to table", "Koble til tabell")
+            };
+            ui.selectable_value(&mut data.linked, true, caption);
+        })
+        .response
+        .on_disabled_hover_text(tr(
+            "Undo changes to the cells to link this chart without losing your edits.",
+            "Angre celleendringene for å koble til tabellen uten å miste endringene.",
+        ));
+        ui.selectable_value(&mut data.linked, false, tr("Fixed copy", "Fast kopi"));
+        if linked != data.linked {
+            self.forms = Default::default();
+            self.history.command(&draft.body, self.model.clone());
+            ui.memory_mut(|m| m.stop_text_input());
+            ui.ctx().request_repaint();
+        }
+    }
+
     fn validate(&mut self, draft: &mut Draft) {
+        if let Some(broken) = self.broken(&draft.body) {
+            draft.preview = Some(Err(broken.message.clone()));
+            self.visual = false;
+            self.error = None;
+            return;
+        }
         self.error = self
             .model
             .as_ref()
@@ -84,7 +152,7 @@ impl Sheet {
                     if matches!(model, Model::XY(_))
                         && let Some(error) = &self.error
                     {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
+                        ui.colored_label(crate::chrome::ink(ui, "error"), error);
                         ui.separator();
                     }
                     let header = ui.cursor().top() - top;
@@ -109,6 +177,20 @@ impl Sheet {
                 draft.body = self.model.as_ref().unwrap().write();
                 self.validate(draft);
             }
+        } else if self.linked() || self.broken(&draft.body).is_some() {
+            // Show the actual Mermaid directive, including column choices, without
+            // letting paste, cut or typing turn a live chart into a fixed copy.
+            ui.weak(tr("Mermaid · read-only", "Mermaid · skrivebeskyttet"));
+            let source = self.linked_source().unwrap_or_else(|| draft.body.clone());
+            egui::ScrollArea::both()
+                .max_height((h - 26.).max(48.))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(source).monospace())
+                            .selectable(true)
+                            .extend(),
+                    );
+                });
         } else {
             let id = Id::unique("diagram-source");
             ui.horizontal(|ui| {
@@ -137,9 +219,35 @@ impl Sheet {
         }
     }
 
-    fn preview(&self, ui: &mut Ui, draft: &mut Draft, h: f32, settings: &Settings) {
-        let fallback = self.last_valid.as_ref().filter(|_| self.visual);
-        let caption = if fallback.is_some() {
+    fn preview(&mut self, ui: &mut Ui, draft: &mut Draft, h: f32, settings: &Settings) {
+        // The snapshot only paints the old values. Keep draft.preview in
+        // the error state until the user explicitly chooses a fixed copy.
+        let saved = self
+            .broken_link
+            .as_deref_mut()
+            .filter(|b| b.original == draft.body)
+            .and_then(|b| {
+                let source = b.snapshot.as_ref()?;
+                b.preview
+                    .get_or_insert_with(|| {
+                        crate::paper::editor_preview(settings, draft.kind, source).map(|image| {
+                            ui.ctx().load_texture(
+                                "chart-snapshot",
+                                image,
+                                egui::TextureOptions::LINEAR,
+                            )
+                        })
+                    })
+                    .as_ref()
+                    .ok()
+            });
+        let fallback = saved.or_else(|| self.last_valid.as_ref().filter(|_| self.visual));
+        let caption = if saved.is_some() {
+            tr(
+                "Saved values – may be out of date",
+                "Lagrede verdier – kan være utdaterte",
+            )
+        } else if fallback.is_some() {
             tr(
                 "Preview · last valid version",
                 "Forhåndsvisning · siste gyldige versjon",
@@ -161,6 +269,47 @@ struct Output {
     changed: bool,
 }
 
+/// Resolve the table on every open. An ordinary chart directly below a matching
+/// table remains byte-for-byte unchanged until the user explicitly links it.
+pub(super) fn bind_table(
+    draft: &mut Draft,
+    source: &str,
+    blocks: &[markdown::Block],
+    start: usize,
+) {
+    let mut tools = draft.diagram.take().unwrap();
+    match markdown::chart_binding(source, blocks, start) {
+        Ok(Some((link, chart, linked))) => {
+            tools.index = 4;
+            if linked {
+                draft.body = chart.source();
+            }
+            let cells = markdown::chart_table_cells(source, blocks, start, &link);
+            tools
+                .sheet
+                .bind(draft, link, data::Data::from_chart(chart, linked, cells));
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tools.index = 4;
+            let snapshot = TableLink::read(&draft.body)
+                .ok()
+                .flatten()
+                .map(|(_, chart)| chart.source());
+            tools.sheet.broken_link = Some(Box::new(BrokenLink {
+                original: draft.body.clone(),
+                message: error.clone(),
+                snapshot,
+                preview: None,
+            }));
+            tools.sheet.visual = false;
+            tools.sheet.model = None;
+            draft.preview = Some(Err(error));
+        }
+    }
+    draft.diagram = Some(tools);
+}
+
 pub(super) fn from_table(
     table: &crate::table_editor::TableEditor,
     back: bool,
@@ -172,7 +321,7 @@ pub(super) fn from_table(
             "Skriv inn minst én kolonneoverskrift.",
         ));
     }
-    let data = data::Data::table(table)?;
+    let (data, link) = data::Data::table(table)?;
     let body = data.write();
     let mut draft = Draft::new(
         crate::markdown::Element::Diagram,
@@ -196,10 +345,7 @@ pub(super) fn from_table(
         confirm: false,
         changed: table.changed(),
     });
-    tools.sheet.model = Some(Model::XY(data));
-    tools.sheet.history = History::new(&body, tools.sheet.model.clone());
-    tools.sheet.visual = true;
-    tools.sheet.validate(&mut draft);
+    tools.sheet.bind(&mut draft, link, data);
     draft.diagram = Some(tools);
     Ok(draft)
 }
@@ -225,9 +371,17 @@ impl Tools {
     pub(super) fn return_to_table(&self) -> bool {
         self.output.as_ref().is_some_and(|o| o.back)
     }
+    pub(super) fn can_apply_chart(&self, body: &str) -> bool {
+        self.sheet.broken(body).is_none()
+            && (!self.sheet.linked() || self.linked_source().is_some())
+    }
+    pub(super) fn linked_source(&self) -> Option<String> {
+        self.sheet.linked_source()
+    }
     pub(super) fn replace_table(&self) -> Option<bool> {
         let o = self.output.as_ref()?;
-        (!o.replace || !o.partial && (!o.formulas || o.confirm)).then_some(o.replace)
+        (!o.replace || !self.sheet.linked() && !o.partial && (!o.formulas || o.confirm))
+            .then_some(o.replace)
     }
     fn switch(&mut self, draft: &mut Draft, next: usize) {
         let (sheet, source) = self.saved[next].take().unwrap_or_else(|| {
@@ -284,7 +438,7 @@ impl Tools {
                     ""
                 },
             );
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let sheet = &mut self.sheet;
                 let old = sheet.visual;
                 ui.add_enabled_ui(sheet.model.is_some(), |ui| {
@@ -301,7 +455,10 @@ impl Tools {
                         ui.selectable_value(&mut sheet.visual, false, tr("Source", "Kilde"));
                     },
                 );
-                if let Some(out) = &mut self.output {
+                sheet.link_controls(ui, draft);
+                if let Some(out) = &mut self.output
+                    && !sheet.linked()
+                {
                     ui.separator();
                     ui.add_enabled_ui(!out.partial, |ui| {
                         if ui
@@ -325,7 +482,52 @@ impl Tools {
                 }
             });
             ui.add_space(3.);
-            if let Some(out) = &mut self.output {
+            if let Some(broken) = self.sheet.broken(&draft.body) {
+                ui.colored_label(crate::chrome::ink(ui, "error"), &broken.message);
+                if let Some(source) = &broken.snapshot {
+                    let use_copy = ui
+                        .horizontal_wrapped(|ui| {
+                            ui.label(tr(
+                                "The values stored in the chart may be out of date.",
+                                "Verdiene som er lagret i diagrammet kan være utdaterte.",
+                            ));
+                            ui.button(tr("Use as fixed copy", "Bruk som fast kopi"))
+                                .clicked()
+                        })
+                        .inner;
+                    if use_copy {
+                        draft.body.clone_from(source);
+                        self.sheet.model = Model::read(&draft.body);
+                        self.sheet.visual = true;
+                        self.sheet
+                            .history
+                            .command(&draft.body, self.sheet.model.clone());
+                        self.sheet.validate(draft);
+                        ui.ctx().request_repaint();
+                    }
+                }
+            } else if self.sheet.linked() {
+                if let Some(out) = &mut self.output {
+                    out.replace = false;
+                    out.confirm = false;
+                }
+                ui.weak(if self.output.as_ref().is_some_and(|o| o.changed) {
+                    tr(
+                        "Insert applies your table edits. Change values in the table to update this chart.",
+                        "Innsetting tar med tabellendringene. Endre verdiene i tabellen for å oppdatere diagrammet.",
+                    )
+                } else if self.output.as_ref().is_some_and(|o| !o.partial) {
+                    tr(
+                        "Edit values in the table to update this chart. Choose Fixed copy to edit here or replace the table.",
+                        "Endre verdiene i tabellen for å oppdatere diagrammet. Velg Fast kopi for å redigere her eller erstatte tabellen.",
+                    )
+                } else {
+                    tr(
+                        "Edit values in the table above to update this chart. Choose Fixed copy to edit them here.",
+                        "Endre verdiene i tabellen over for å oppdatere diagrammet. Velg Fast kopi for å redigere dem her.",
+                    )
+                });
+            } else if let Some(out) = &mut self.output {
                 if out.replace && out.formulas {
                     ui.checkbox(
                         &mut out.confirm,
@@ -352,6 +554,11 @@ impl Tools {
                         )
                     });
                 }
+            } else if self.sheet.binding.is_some() {
+                ui.weak(tr(
+                    "This chart has its own values. Changes to the table above will not update it.",
+                    "Diagrammet har egne verdier. Endringer i tabellen over påvirker ikke diagrammet.",
+                ));
             }
             if !editing_chart {
                 let selected = if locked {
@@ -433,12 +640,24 @@ impl Tools {
                         });
                 }
             });
-            let hint = if self.sheet.model.is_none() {
+            let hint = if let Some(broken) = self.sheet.broken(&draft.body) {
+                if broken.snapshot.is_some() {
+                    tr(
+                        "To update, fix the link or choose Use as fixed copy.",
+                        "Rett koblingen eller velg Bruk som fast kopi for å oppdatere.",
+                    )
+                } else {
+                    tr(
+                        "Check the table and the link in Markdown.",
+                        "Kontroller tabellen og koblingen i Markdown.",
+                    )
+                }
+            } else if self.sheet.model.is_none() {
                 tr(
                     "This diagram uses source editing.",
                     "Dette diagrammet redigeres i Kilde.",
                 )
-            } else if !self.sheet.visual {
+            } else if !self.sheet.visual && !self.sheet.linked() {
                 tr(
                     "Writer adds the code fences.",
                     "Writer legger til kodegjerdet.",
@@ -449,6 +668,11 @@ impl Tools {
                 tr(
                     "Select a step or connection to insert after it.",
                     "Velg et trinn eller en kobling for å sette inn etter valget.",
+                )
+            } else if self.sheet.linked() {
+                tr(
+                    "Keep the chart directly below its table.",
+                    "La diagrammet stå rett under tabellen.",
                 )
             } else if self.output.is_some() {
                 tr(

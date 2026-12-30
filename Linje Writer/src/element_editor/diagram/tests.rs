@@ -629,6 +629,7 @@ fn table_chart_preserves_original_source_and_guards_formula_replacement() {
     let change = ed.finish(&text).unwrap();
     change.apply(&mut text, crate::writing::cursors(0..0));
     assert!(text.starts_with(TABLE.trim_end_matches("Slutt")));
+    assert!(text.contains("%% linje:table"));
     assert!(text.contains("bar \"Sum\" [7.5, 6]"), "{text}");
     assert!(text.ends_with("\n\nSlutt"));
     assert!(
@@ -648,6 +649,7 @@ fn table_chart_preserves_original_source_and_guards_formula_replacement() {
     assert!(w.draft.body.contains("bar \"Sum\" [7.5, 6]"));
     w.click("Bar");
     assert!(w.draft.body.contains("bar \"Antall\" [3, 1]"));
+    w.click("Fixed copy");
     w.click("Replace table");
     assert_eq!(w.draft.diagram.as_ref().unwrap().replace_table(), None);
     assert_eq!(w.click("Replace Table"), None);
@@ -659,6 +661,7 @@ fn table_chart_preserves_original_source_and_guards_formula_replacement() {
         .unwrap()
         .apply(&mut text, crate::writing::cursors(0..0));
     assert!(!text.contains("=B1"));
+    assert!(!text.contains("%% linje:table"));
     assert!(text.contains("bar \"Sum\" [7.5, 6]"));
 }
 
@@ -710,10 +713,193 @@ fn chart_uses_only_selected_results_and_keeps_external_references() {
         draft.body
     );
     assert_eq!(draft.body.matches("bar ").count(), 1);
+    let body = draft.diagram.as_ref().unwrap().linked_source().unwrap();
+    let (link, _) = TableLink::read(&body).unwrap().unwrap();
+    assert_eq!(link.category, Some(0));
+    assert_eq!(link.columns, [3]);
     let mut tools = draft.diagram.unwrap();
     assert!(tools.return_to_table());
     tools.output.as_mut().unwrap().replace = true;
     assert_eq!(tools.replace_table(), None);
+}
+
+fn edit_chart(source: &str, dark: bool) -> Window {
+    let doc = Document::from_markdown(source);
+    let blocks = markdown::parse(&doc.text, None);
+    let targets = markdown::editor_targets(&doc.text, &blocks);
+    let target = targets.iter().find(|t| t.kind == Element::Diagram).unwrap();
+    let super::super::Editor::Graphic(draft) = super::super::Editor::open(
+        Element::Diagram,
+        None,
+        &doc,
+        &blocks,
+        target.start(),
+        Some(target),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    let mut w = window(4, dark, 1100., 840.);
+    w.draft = draft;
+    w.frame(vec![]);
+    w
+}
+
+#[test]
+fn linked_table_preserves_selected_columns_and_refreshes_formulas_when_opened() {
+    let super::super::Editor::Table(_, Some(draft)) = open_table_chart() else {
+        panic!()
+    };
+    let mut w = window(4, false, 1120., 880.);
+    w.draft = *draft;
+    w.click_n("Omit", 1);
+    w.click_n("Line", 2);
+    w.click("Horizontal");
+    let body = w.draft.diagram.as_ref().unwrap().linked_source().unwrap();
+    let (link, chart) = TableLink::read(&body).unwrap().unwrap();
+    assert_eq!(link.columns, [1, 3]);
+    assert_eq!(link.rows, None);
+    assert!(chart.horizontal);
+    assert_eq!(w.click("Insert Diagram"), Some(true));
+    let text = TABLE
+        .replace("Slutt", &w.draft.markdown())
+        .replace("2,5", "5");
+    let mut edited = edit_chart(&text, true);
+    assert!(
+        edited.draft.body.contains("line \"Sum\" [15, 6]"),
+        "{}",
+        edited.draft.body
+    );
+    assert!(!edited.draft.body.contains("Pris"));
+    edited.click("Line");
+    let current = edited
+        .draft
+        .diagram
+        .as_ref()
+        .unwrap()
+        .linked_source()
+        .unwrap();
+    let (updated, chart) = TableLink::read(&current).unwrap().unwrap();
+    assert_eq!(updated, link);
+    assert!(chart.series.iter().all(|s| !s.bars));
+    assert_eq!(edited.click("Update Diagram"), Some(true));
+}
+
+#[test]
+fn linked_chart_keeps_units_after_reopening_and_editing_the_axis_title() {
+    let source = "Month | Sales\n--- | ---\nJan | 4 kr\nFeb | 8 kr";
+    let table = crate::table_editor::TableEditor::new(Some((
+        0..source.len(),
+        crate::sheet::Sheet::parse(source).unwrap(),
+    )));
+    let chart = from_table(&table, false).unwrap().markdown();
+    let mut w = edit_chart(&format!("{source}\n\n{chart}"), true);
+    w.click("kr");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("Income");
+    let updated = w.draft.markdown();
+    assert!(updated.contains("y-axis \"Income (kr)\""), "{updated}");
+    let mut reopened = edit_chart(&format!("{source}\n\n{updated}"), true);
+    assert_eq!(reopened.click("Update Diagram"), Some(true));
+}
+
+#[test]
+fn linked_grid_and_source_are_read_only_and_detachment_is_undoable() {
+    let super::super::Editor::Table(_, Some(draft)) = open_table_chart() else {
+        panic!()
+    };
+    let text = TABLE.replace("Slutt", &draft.markdown());
+    let mut w = edit_chart(&text, false);
+    let start = w.draft.markdown();
+    for label in ["3", "Source"] {
+        w.click(label);
+        w.frame(vec![egui::Event::Paste("42".into())]);
+        w.key(Key::Delete, Modifiers::NONE);
+        w.type_in("9");
+        assert_eq!(w.draft.markdown(), start);
+    }
+    w.click("Visual");
+    w.click("Fixed copy");
+    assert!(!w.draft.markdown().contains("%% linje:table"));
+    w.click("3");
+    w.frame(vec![egui::Event::Paste("42".into())]);
+    assert!(w.draft.body.contains("bar \"Antall\" [42, 1]"));
+    // A click cannot silently replace local edits with the table contents.
+    w.click("Link to table");
+    assert!(w.draft.body.contains("bar \"Antall\" [42, 1]"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert!(!w.draft.markdown().contains("%% linje:table"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), start);
+}
+
+#[test]
+fn compact_charts_keep_the_link_and_fixed_copy_choices_reachable() {
+    for dark in [false, true] {
+        let super::super::Editor::Table(_, Some(draft)) = open_table_chart() else {
+            panic!()
+        };
+        let mut w = window(4, dark, 640., 430.);
+        w.draft = *draft;
+        w.click("Fixed copy");
+        w.click("Replace table");
+        assert_eq!(w.click("Replace Table"), None);
+        w.click("Link to table");
+        assert_eq!(
+            w.draft.diagram.as_ref().unwrap().replace_table(),
+            Some(false)
+        );
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+    }
+}
+
+#[test]
+fn matching_older_charts_require_an_explicit_link() {
+    let super::super::Editor::Table(_, Some(draft)) = open_table_chart() else {
+        panic!()
+    };
+    let raw = format!("```mermaid\n{}\n```", draft.body);
+    let mut w = edit_chart(&TABLE.replace("Slutt", &raw), false);
+    assert_eq!(w.draft.markdown(), raw);
+    w.click("Link to table");
+    assert!(w.draft.markdown().contains("%% linje:table"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), raw);
+    let unrelated = edit_chart(&TABLE.replace("Slutt", &raw).replace("2,5", "5"), false);
+    assert!(
+        unrelated
+            .draft
+            .diagram
+            .as_ref()
+            .unwrap()
+            .sheet
+            .binding
+            .is_none()
+    );
+    assert_eq!(unrelated.draft.markdown(), raw);
+}
+
+#[test]
+fn broken_link_keeps_the_original_source_until_a_fixed_copy_is_confirmed() {
+    let super::super::Editor::Table(_, Some(draft)) = open_table_chart() else {
+        panic!()
+    };
+    let raw = draft.markdown();
+    let mut w = edit_chart(&raw, true);
+    assert!(w.frame(vec![]).0.shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Text(t) if t.galley.text() == "Saved values – may be out of date"
+    )));
+    assert!(matches!(w.draft.preview, Some(Err(_))));
+    assert_eq!(w.draft.markdown(), raw);
+    assert_eq!(w.click("Update Diagram"), None);
+    w.click("Use as fixed copy");
+    assert!(!w.draft.markdown().contains("%% linje:table"));
+    assert!(w.draft.body.contains("bar \"Sum\" [7.5, 6]"));
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), raw);
+    assert_eq!(w.click("Update Diagram"), None);
+    w.click("Use as fixed copy");
+    assert_eq!(w.click("Update Diagram"), Some(true));
 }
 
 #[test]

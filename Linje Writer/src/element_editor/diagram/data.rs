@@ -1,9 +1,8 @@
-//! XY charts store fixed data. Table formulas are evaluated in the parent
-//! sheet before copying, even if their inputs are outside the selection.
+//! Table formulas are always evaluated in the parent sheet, including references
+//! outside the selection. Only a fixed copy allows local changes to these cells.
 use super::{tr, tr_format};
 use crate::{
-    calculation::ChartCells,
-    mermaid::xy::{Chart, MAX_POINTS, MAX_SERIES, Series, number},
+    mermaid::xy::{Chart, MAX_POINTS, MAX_SERIES, Series, TableLink, cell, number},
     sheet::{Align, Sheet},
     table_editor::{CellGrid, TableEditor},
 };
@@ -18,12 +17,46 @@ enum Plot {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Data {
+    pub(super) linked: bool,
     title: String,
     y_title: String,
     horizontal: bool,
     bounds: Option<[String; 2]>,
     sheet: Sheet,
     plots: Vec<Plot>,
+}
+
+/// Retain the original positions even if the user temporarily omits a series.
+pub(super) struct Binding {
+    link: TableLink,
+    rows: Vec<Vec<String>>,
+}
+
+impl Binding {
+    pub(super) fn new(link: TableLink, data: &Data) -> Self {
+        Self {
+            link,
+            rows: data.sheet.rows.clone(),
+        }
+    }
+
+    pub(super) fn matches(&self, data: &Data) -> bool {
+        self.rows == data.sheet.rows
+    }
+
+    pub(super) fn source(&self, data: &Data) -> Option<String> {
+        if !data.linked || !self.matches(data) {
+            return None;
+        }
+        let mut link = self.link.clone();
+        link.columns = link
+            .columns
+            .into_iter()
+            .zip(&data.plots)
+            .filter_map(|(column, plot)| (*plot != Plot::Skip).then_some(column))
+            .collect();
+        Some(link.source(&data.chart().ok()?))
+    }
 }
 
 fn decimal(text: &str) -> String {
@@ -37,6 +70,10 @@ impl Data {
         if chart.x_range.is_some() {
             return None;
         }
+        Some(Self::from_chart(chart, false, None))
+    }
+
+    pub(super) fn from_chart(chart: Chart, linked: bool, cells: Option<Vec<Vec<String>>>) -> Self {
         let mut rows: Vec<Vec<_>> = std::iter::once(chart.x_title)
             .chain(chart.labels)
             .map(|s| vec![s])
@@ -51,89 +88,27 @@ impl Data {
                 row.push(text);
             }
         }
-        Some(Self {
+        Self {
+            linked,
             title: chart.title,
             y_title: chart.y_title,
             horizontal: chart.horizontal,
             bounds: chart.y_range,
             sheet: Sheet {
                 align: vec![Align::Auto; plots.len() + 1],
-                rows,
+                // Mermaid arrays contain plain numbers. Keep the original units
+                // from the table when the user changes the value axis title.
+                rows: cells.unwrap_or(rows),
             },
             plots,
-        })
+        }
     }
 
-    pub(super) fn table(table: &TableEditor) -> Result<Self, &'static str> {
-        let (sheet, ((r, c), (end, last))) = table.selection();
-        let selected = (r, c) != (end, last);
-        let (start, end, first, last) = if selected {
-            (r.max(1), end, c, last)
-        } else {
-            (1, sheet.rows.len() - 1, 0, sheet.align.len() - 1)
-        };
-        if start > end || end - start >= MAX_POINTS {
-            return Err(tr(
-                "Select 1–64 data rows in the table.",
-                "Merk 1–64 datarader i tabellen.",
-            ));
-        }
-        let mut values = ChartCells::new(sheet);
-        // A selection of numeric columns can reuse the original labels in A.
-        let external = first > 0
-            && (first == last
-                || (start..=end).any(|r| {
-                    sheet.rows[r][first].trim_start().starts_with('=')
-                        || values.value((r, first)).is_ok()
-                }));
-        let single = first == last && !external;
-        let category = if external { 0 } else { first };
-        let from = if single || external { first } else { first + 1 };
-        if last - from >= MAX_SERIES {
-            return Err(tr(
-                "Select up to six data columns.",
-                "Merk høyst seks datakolonner.",
-            ));
-        }
-        let mut rows = Vec::new();
-        for r in std::iter::once(0).chain(start..=end) {
-            let name = if single {
-                if r == 0 {
-                    String::new()
-                } else {
-                    (r - start + 1).to_string()
-                }
-            } else if r > 0 && sheet.rows[r][category].trim_start().starts_with('=') {
-                values
-                    .value((r, category))
-                    .map(|(n, u)| format!("{n} {u}").trim().to_owned())
-                    .map_err(|_| {
-                        tr(
-                            "Fix the formula in the category column.",
-                            "Rett formelen i kategorikolonnen.",
-                        )
-                    })?
-            } else {
-                sheet.rows[r][category].clone()
-            };
-            let mut row = vec![name];
-            for col in from..=last {
-                let raw = &sheet.rows[r][col];
-                row.push(if r == 0 {
-                    raw.clone()
-                } else {
-                    match values.value((r, col)) {
-                        Ok((n, unit)) => format!("{n}{unit}"),
-                        Err(code) if raw.trim_start().starts_with('=') || code == "#AMBIG!" => {
-                            code.to_owned()
-                        }
-                        Err(_) => raw.clone(),
-                    }
-                });
-            }
-            rows.push(row);
-        }
-        let mut plots = vec![Plot::Bar; last - from + 1];
+    pub(super) fn table(table: &TableEditor) -> Result<(Self, TableLink), &'static str> {
+        let (sheet, selection) = table.selection();
+        let link = TableLink::selection(sheet, selection)?;
+        let rows = link.cells(sheet)?;
+        let mut plots = vec![Plot::Bar; link.columns.len()];
         for (c, plot) in plots.iter_mut().enumerate() {
             if rows[1..].iter().all(|row| {
                 let s = row[c + 1].trim();
@@ -145,17 +120,21 @@ impl Data {
         if plots.iter().all(|p| *p == Plot::Skip) {
             plots[0] = Plot::Bar;
         }
-        Ok(Self {
-            title: String::new(),
-            y_title: String::new(),
-            horizontal: false,
-            bounds: None,
-            sheet: Sheet {
-                align: vec![Align::Auto; plots.len() + 1],
-                rows,
+        Ok((
+            Self {
+                linked: true,
+                title: String::new(),
+                y_title: String::new(),
+                horizontal: false,
+                bounds: None,
+                sheet: Sheet {
+                    align: vec![Align::Auto; plots.len() + 1],
+                    rows,
+                },
+                plots,
             },
-            plots,
-        })
+            link,
+        ))
     }
 
     fn chart(&self) -> Result<Chart, String> {
@@ -324,7 +303,8 @@ impl Data {
     fn series(&mut self, ui: &mut Ui, creating: bool) {
         // Updating overwrites the chart's only copy of the data. Require an explicit
         // deletion there, while allowing column selection for new charts and imports.
-        let can_omit = creating && self.plots.len() > 1;
+        let can_omit =
+            (creating || self.linked || self.plots.contains(&Plot::Skip)) && self.plots.len() > 1;
         let visible = self.visible();
         let button = egui::vec2(56., 24.);
         let controls = if can_omit { 3. } else { 2. } * (button.x + ui.spacing().item_spacing.x);
@@ -488,44 +468,26 @@ impl Data {
             .find(|p| *p != Plot::Skip)
             .unwrap_or(Plot::Bar);
         let grid = grid.get_or_insert_with(|| CellGrid::for_chart(&self.sheet));
-        self.data_actions(ui, grid, default);
-        ui.weak(tr(
-            "Paste a table with headings at the top left. To delete a row or series, select a value in it.",
-            "Lim inn en tabell med overskrifter øverst til venstre. Velg en verdi i raden eller serien du vil slette.",
-        ));
-        let remaining = height - (ui.cursor().top() - top) - 60.;
+        if !self.linked {
+            self.data_actions(ui, grid, default);
+            ui.weak(tr(
+                "Paste a table with headings at the top left. To delete a row or series, select a value in it.",
+                "Lim inn en tabell med overskrifter øverst til venstre. Velg en verdi i raden eller serien du vil slette.",
+            ));
+        }
+        let remaining = height - (ui.cursor().top() - top) - if self.linked { 28. } else { 60. };
         // Fit the four starter rows and both headers without a second
         // vertical scroll inside the compact form.
-        grid.chart_data(ui, &mut self.sheet, remaining.clamp(206., 400.));
+        let height = remaining.clamp(206., 400.);
+        if self.linked {
+            grid.linked_chart_data(ui, height);
+            return;
+        }
+        grid.chart_data(ui, &mut self.sheet, height);
         self.plots.resize(self.sheet.align.len() - 1, default);
         // A smaller pasted dataset can truncate the only visible series.
         if self.visible() == 0 {
             self.plots[0] = default;
         }
     }
-}
-
-fn cell(input: &str) -> Option<(String, f64, &'static str)> {
-    let mut raw = input.trim();
-    let mut unit = "";
-    for (marker, u) in ark_core::decimal::CURRENCIES
-        .into_iter()
-        .chain([("%", "%")])
-    {
-        if let Some(amount) = raw
-            .strip_suffix(marker)
-            .or_else(|| raw.strip_prefix(marker))
-        {
-            raw = amount.trim();
-            unit = u;
-            break;
-        }
-    }
-    let text = decimal(raw);
-    if text.contains(char::is_whitespace) {
-        ark_core::decimal::parse(&text, ark_core::decimal::Input::TableCell).ok()?;
-    }
-    let text = text.replace([' ', '\u{a0}', '\u{202f}'], "");
-    let value = number(&text)?;
-    Some((text, value, unit))
 }

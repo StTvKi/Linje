@@ -98,12 +98,11 @@ impl Editor {
         }) {
             let range = target.bytes.clone();
             let raw = &source[range.clone()];
-            return Ok(Self::Graphic(Draft::new(
-                target.kind,
-                raw,
-                Some(range),
-                None,
-            )?));
+            let mut draft = Draft::new(target.kind, raw, Some(range), None)?;
+            if target.kind == Element::Diagram {
+                diagram::bind_table(&mut draft, source, blocks, target.bytes.start);
+            }
+            return Ok(Self::Graphic(draft));
         }
         if equation && template.is_none() {
             let raw = if kind == Element::InlineMath {
@@ -171,7 +170,7 @@ impl Editor {
             Self::Note(d) => return d.finish(text),
             Self::Structure(d) => return d.finish(text),
             Self::Table(t, Some(draft)) => {
-                if !t.matches(text) {
+                if !t.matches(text) || !draft.can_apply_chart() {
                     return None;
                 }
                 let replace = draft.diagram.as_ref()?.replace_table()?;
@@ -206,6 +205,7 @@ impl Editor {
                     block: true,
                 }
             }
+            Self::Graphic(d) if !d.can_apply_chart() => return None,
             Self::Graphic(d) => Change {
                 title: None,
                 notes: None,
@@ -347,8 +347,18 @@ impl Draft {
             preview: None,
         })
     }
+    fn can_apply_chart(&self) -> bool {
+        self.diagram
+            .as_ref()
+            .is_none_or(|tools| tools.can_apply_chart(&self.body))
+    }
     fn markdown(&self) -> String {
-        format!("{}{}{}", self.prefix, self.body, self.suffix)
+        let linked = self
+            .diagram
+            .as_ref()
+            .and_then(|tools| tools.linked_source());
+        let body = linked.as_deref().unwrap_or(&self.body);
+        format!("{}{body}{}", self.prefix, self.suffix)
     }
     fn render(&self, settings: &Settings) -> Result<egui::ColorImage, String> {
         let diagram = self.kind == Element::Diagram;

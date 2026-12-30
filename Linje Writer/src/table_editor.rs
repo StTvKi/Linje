@@ -1000,6 +1000,21 @@ impl CellGrid {
         if !self.message.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.message);
         }
+        self.chart_frame(ui, h);
+        if *sheet != self.state.sheet {
+            sheet.clone_from(&self.state.sheet);
+        }
+    }
+
+    // No keyboard input, inline edit field or write-back for linked values.
+    // The grid remains scrollable and column widths can still be adjusted.
+    pub fn linked_chart_data(&mut self, ui: &mut Ui, h: f32) {
+        self.editing = false;
+        self.picking = None;
+        self.chart_frame(ui, h);
+    }
+
+    fn chart_frame(&mut self, ui: &mut Ui, h: f32) {
         egui::Frame::new()
             .stroke(ui.visuals().window_stroke)
             .show(ui, |ui| {
@@ -1008,9 +1023,6 @@ impl CellGrid {
                 ui.set_height(h);
                 self.grid(ui, h);
             });
-        if *sheet != self.state.sheet {
-            sheet.clone_from(&self.state.sheet);
-        }
     }
 }
 
