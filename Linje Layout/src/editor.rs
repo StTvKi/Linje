@@ -32,6 +32,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const SELECTED_FRAME: Color32 = Color32::from_rgb(27, 151, 202);
+
 #[derive(Default)]
 struct Document {
     recovered: bool,
@@ -1004,7 +1006,7 @@ impl Editor {
                             || active == Some(f.line)
                             || active == Some(block.group_line)
                         {
-                            Color32::from_rgb(27, 151, 202)
+                            SELECTED_FRAME
                         } else {
                             Color32::from_rgb(147, 174, 193)
                         };

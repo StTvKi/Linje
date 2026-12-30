@@ -10,8 +10,7 @@ pub(super) struct Part {
     body: std::ops::Range<usize>,
 }
 impl Part {
-    fn read(text: &str, line: usize) -> Result<Self, String> {
-        let rows: Vec<_> = scan(text).collect();
+    fn read(rows: &[source::structure::Line<'_>], line: usize) -> Result<Self, String> {
         let header = rows.get(line.wrapping_sub(1)).ok_or_else(unsupported)?;
         if !matches!(
             header.kind,
@@ -136,6 +135,55 @@ impl Part {
         }
         Ok(())
     }
+    // Keep source addresses in their slots. Exchange the entire payload once,
+    // including keys present on both boxes, and explicitly remove stale keys.
+    pub(super) fn exchange(&mut self, other: &mut Self) {
+        for key in self.props.keys() {
+            other.props.entry(key.clone()).or_default();
+        }
+        for key in other.props.keys() {
+            self.props.entry(key.clone()).or_default();
+        }
+        std::mem::swap(&mut self.props, &mut other.props);
+        std::mem::swap(&mut self.story, &mut other.story);
+        std::mem::swap(&mut self.style, &mut other.style);
+    }
+
+    pub(super) fn fixed_height(&self) -> bool {
+        let height =
+            source::measurements(self.get("size")).map_or(self.get("height"), |(_, h)| h.trim());
+        !matches!(height, "" | "auto")
+    }
+
+    // A size pair controls both axes. Keep the other axis when reverting one.
+    pub(super) fn follow_row(&mut self, axis: &str) {
+        if let Ok((w, h)) = source::measurements(self.get("size")) {
+            let (keep, value) = if axis == "width" {
+                ("height", h)
+            } else {
+                ("width", w)
+            };
+            let value = value.trim().to_owned();
+            self.props.insert("size".into(), String::new());
+            // Even 'auto' overrides a non-uniform row distribution.
+            if !value.is_empty() || keep == "width" {
+                self.props.insert(
+                    keep.into(),
+                    if value.is_empty() {
+                        "auto".into()
+                    } else {
+                        value
+                    },
+                );
+            }
+        }
+        for (key, value) in &mut self.props {
+            if key == axis || (key == "weight" && axis == "width") {
+                value.clear();
+            }
+        }
+    }
+
     pub(super) fn get(&self, k: &str) -> &str {
         self.props.get(k).map_or("", String::as_str)
     }
@@ -169,7 +217,7 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
             if a == Action::Shape {
                 "\n  Box\n    shape: circle\n    width: 30\n    fill: teal\n\n"
             } else {
-                "\n  Box\n\n\n"
+                "\n  Box\n\n"
             },
         );
         if let Some(offset) = widths {
@@ -210,15 +258,17 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
 }
 
 pub(super) fn parts(text: &str, line: usize, a: Action) -> Result<Vec<Part>, String> {
-    let mut list = vec![Part::read(text, line)?];
+    let rows: Vec<_> = scan(text).collect();
+    let mut list = vec![Part::read(&rows, line)?];
     if matches!(a, Action::Row | Action::Layers) {
-        for (i, r) in scan(text)
+        for (i, r) in rows
+            .iter()
             .enumerate()
             .skip(line)
             .take_while(|(_, r)| r.group == Some(line))
         {
             if r.kind == Kind::Box {
-                list.push(Part::read(text, i + 1)?);
+                list.push(Part::read(&rows, i + 1)?);
             }
         }
     }
@@ -271,7 +321,7 @@ pub(in crate::editor) fn image_size(
     fit: &str,
     height: &str,
 ) -> io::Result<String> {
-    let orig = Part::read(text, line).map_err(io::Error::other)?;
+    let orig = Part::read(&scan(text).collect::<Vec<_>>(), line).map_err(io::Error::other)?;
     let mut part = orig.clone();
     part.props.insert("fit".into(), fit.into());
     part.props.insert("image height".into(), height.into());

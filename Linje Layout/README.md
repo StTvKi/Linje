@@ -55,6 +55,8 @@ Use **Size & Position** for dimensions and distances from the page edges. **Appe
 
 Use a **Row** for neighbouring boxes with independent content. Use columns inside one box when text should continue down the next column. Use **Layers** to overlap items in source order. Start with automatic sizes and set a fixed height only when the content has a fixed space. Click a box in Preview to find it in the source.
 
+Try [a row of three boxes](GUIDE.md#make-a-row-of-three-boxes). Pick the distribution and gap under **Row layout**. Use **Shared settings** for common padding, colors and alignment. Click a box in the preview to edit only that box. The pencil in the left panel marks the current object. **Edit Row** and **Edit Box** open the same draft at different levels.
+
 Use **Source**, **Split** or **PDF** to change the view. **Fit** follows the available space, while a percentage preserves the chosen scale. Set the starting paper and page mode in Settings for new designs. Edit **Defaults** to change the current file.
 
 ## Working with files

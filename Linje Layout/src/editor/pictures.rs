@@ -251,6 +251,15 @@ fn rewrite(
 }
 
 impl Editor {
+    fn image_target(&self, line: usize) -> bool {
+        self.explicit(line)
+            && !self
+                .paper
+                .blocks
+                .iter()
+                .any(|b| b.frame.line == line && b.frame.line_style.is_some())
+    }
+
     pub(super) fn open_pictures(&mut self, ctx: &Context) {
         if self.doc.path.is_none() {
             self.begin_panel(ctx);
@@ -264,17 +273,7 @@ impl Editor {
             }
         }
         let target = self.owner();
-        let target = if self.explicit(target)
-            && !self
-                .paper
-                .blocks
-                .iter()
-                .any(|b| b.frame.line == target && b.frame.line_style.is_some())
-        {
-            target
-        } else {
-            0
-        };
+        let target = if self.image_target(target) { target } else { 0 };
         self.completion = None;
         self.pictures = Some(Picker::new(&self.doc.text, target));
     }
@@ -341,6 +340,7 @@ impl Editor {
         let target = p.target;
         let mut choose = false;
         let mut remove = false;
+        let mut destination = target;
         let mut switch = None;
         let linked = source::structure::scan(&self.doc.text)
             .enumerate()
@@ -392,13 +392,30 @@ impl Editor {
         let modal = dialog::show(
             ctx,
             ("folio-pictures", tr("Images", "Bilder")),
-            dialog::Size::Large,
+            dialog::Size::Small,
             |ui| {
-                if target == 0 {
-                    ui.label(tr("New box at the end", "Ny boks til slutt"));
+                ui.label(tr("Destination", "Plassering"));
+                let new = tr("New image box", "Ny bildeboks");
+                let title = if target == 0 {
+                    new.to_owned()
                 } else {
-                    ui.label(tr_format!("Box · line {target}", "Boks · linje {target}"));
-                }
+                    self.element_target(target)
+                };
+                egui::ComboBox::from_id_salt("image-box")
+                    .selected_text(title)
+                    .width(194.)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut destination, 0, new);
+                        for line in 1..=self.outline.len() {
+                            if self.image_target(line) {
+                                ui.selectable_value(
+                                    &mut destination,
+                                    line,
+                                    self.element_target(line),
+                                );
+                            }
+                        }
+                    });
                 choose = ui.button(tr("Choose Image…", "Velg bilde…")).clicked();
                 if has_image {
                     remove = ui.button(tr("Remove link", "Fjern kobling")).clicked();
@@ -407,12 +424,42 @@ impl Editor {
             "pictures-list",
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
-                    if let Some(t)=p.preview.as_ref().or_else(||p.selected.as_ref().map(|s|&s.preview)){
-                        let size=t.resolution_vec2();
+                    if let Some(e) = &p.error {
+                        ui.colored_label(ui.visuals().error_fg_color, e);
+                    }
+
+                    if !linked.is_empty() {
+                        egui::CollapsingHeader::new(tr("Linked images", "Koblede bilder"))
+                            .default_open(!has_image || self.paper.issues.iter()
+                                .any(|e| linked.iter().any(|(_, l, _)| *l == e.line)))
+                            .show(ui, |ui| {
+                                for &(owner, line, name) in &linked {
+                                    let missing = self.paper.issues.iter().any(|e| e.line == line);
+                                    let label = if missing {
+                                        tr_format!(
+                                            "Check image · {line} · {name}",
+                                            "Sjekk bilde · {line} · {name}"
+                                        )
+                                    } else {
+                                        format!("{line}  {name}")
+                                    };
+                                    let mut label = RichText::new(label);
+                                    if missing {
+                                        label = label.color(ui.visuals().warn_fg_color);
+                                    }
+                                    if ui.selectable_label(owner == target, label).clicked() {
+                                        switch = Some(owner);
+                                    }
+                                }
+                            });
+                        ui.separator();
+                    }
+                    if let Some(t) = p.preview.as_ref().or_else(|| p.selected.as_ref().map(|s| &s.preview)) {
+                        let size = t.resolution_vec2();
                         let scale = (ui.available_width() / size.x).min(170. / size.y).min(1.);
                         ui.add(egui::Image::new((t.id(), size * scale)).bg_fill(egui::Color32::WHITE));
                     }
-                    if let Some(s)=&p.selected{
+                    if let Some(s) = &p.selected {
                         ui.label(if s.copy {
                             tr_format!(
                                 "Copy to the document folder as {}",
@@ -431,6 +478,18 @@ impl Editor {
                         ));
                     }
                     if has_image || selected {
+                        ui.horizontal_wrapped(|ui| {
+                            let fit = matches!(p.fit.as_str(), "" | "contain");
+                            if ui.selectable_label(fit, tr("Fit", "Tilpass")).clicked() && !fit {
+                                p.fit = "contain".into();
+                            }
+                            ui.selectable_value(&mut p.fit, "cover".into(), tr("Fill", "Fyll"));
+                            let label = ui.label(tr("Height (mm)", "Høyde (mm)"));
+                            ui.add(egui::TextEdit::singleline(&mut p.height)
+                                .desired_width(70.)
+                                .hint_text(actions::choice("auto"))).labelled_by(label.id);
+                        });
+                        ui.separator();
                         let label = ui.label(tr("Alternative text", "Alternativ tekst"));
                         ui.add_enabled(!p.decorative, egui::TextEdit::singleline(&mut p.alt)
                             .desired_width(f32::INFINITY)
@@ -438,45 +497,11 @@ impl Editor {
                             .labelled_by(label.id);
                         p.alt.retain(|c| !matches!(c, '\n' | '\r' | '\0'));
                         ui.checkbox(&mut p.decorative, tr("Decorative image", "Dekorativt bilde"));
-                        ui.horizontal_wrapped(|ui|{
-                            ui.selectable_value(&mut p.fit,"contain".into(),tr("Fit","Tilpass"));
-                            ui.selectable_value(&mut p.fit,"cover".into(),tr("Fill","Fyll"));
-                            ui.label(tr("Height (mm)","Høyde (mm)"));
-                            ui.add(egui::TextEdit::singleline(&mut p.height).desired_width(55.).hint_text("auto"));
-                        });
                         if p.alternative().is_none() {
                             ui.weak(tr(
                                 "Add a description for screen readers or mark the image as decorative. You can still export.",
                                 "Legg til en beskrivelse for skjermlesere eller merk bildet som dekorativt. Du kan fortsatt eksportere.",
                             ));
-                        }
-                    }
-                    if let Some(e) = &p.error {
-                        ui.colored_label(ui.visuals().error_fg_color, e);
-                    }
-                    ui.separator();
-                    if ui
-                        .selectable_label(target == 0, tr("New image box", "Ny bildeboks"))
-                        .clicked()
-                    {
-                        switch = Some(0);
-                    }
-                    for &(owner, line, name) in &linked {
-                        let missing = self.paper.issues.iter().any(|e| e.line == line);
-                        let label = if missing {
-                            tr_format!(
-                                "Check image · {line} · {name}",
-                                "Sjekk bilde · {line} · {name}"
-                            )
-                        } else {
-                            format!("{line}  {name}")
-                        };
-                        let mut label = RichText::new(label);
-                        if missing {
-                            label = label.color(ui.visuals().warn_fg_color);
-                        }
-                        if ui.selectable_label(owner == target, label).clicked() {
-                            switch = Some(owner);
                         }
                     }
                 });
@@ -506,7 +531,7 @@ impl Editor {
                 Ok(()) => return,
                 Err(e) => p.error = Some(e.to_string()),
             }
-        } else if let Some(next) = switch {
+        } else if let Some(next) = switch.or((destination != target).then_some(destination)) {
             if next != target {
                 let old = Picker::new(&self.doc.text, target);
                 if !selected

@@ -436,17 +436,6 @@ fn entry(ui: &mut Ui, name: &str, line: usize, uses: &[usize], text: &str) -> Op
 }
 
 impl Editor {
-    fn style_target(&self, owner: usize) -> String {
-        let name = match self.outline.get(owner.wrapping_sub(1)).map(|e| e.kind) {
-            Some(Kind::Box) => tr("Box", "Boks"),
-            Some(Kind::Row) => tr("Row", "Rad"),
-            Some(Kind::Layers) => tr("Layers", "Lag"),
-            Some(Kind::Style) => tr("Style", "Stil"),
-            _ => return tr("Document defaults", "Standardinnstillinger").to_owned(),
-        };
-        ark_desktop::tr_format!("{name} · line {owner}", "{name} · linje {owner}")
-    }
-
     fn use_menu(
         &self,
         ui: &mut Ui,
@@ -471,7 +460,7 @@ impl Editor {
                 i + 1
             };
             let target = &self.outline[owner - 1];
-            ui.strong(self.style_target(owner));
+            ui.strong(self.element_target(owner));
             let scope = completion::Scope::for_header(self, owner);
             let member = target.kind == Kind::Box && target.group.is_some();
             let mut any = false;
@@ -528,7 +517,7 @@ impl Editor {
                 ),
             );
         }
-        ui.weak(self.style_target(owner));
+        ui.weak(self.element_target(owner));
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(

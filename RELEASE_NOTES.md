@@ -40,6 +40,8 @@ Open **Document Errors** from the status bar, select a calculation to correct it
 
 ## Layout 0.16.2
 
+Preview every box while creating a row or layer group. Choose a distribution, set shared values and click a box to edit its content or appearance in the same window. The tools panel marks the selected object with a single pencil. Moving a box keeps its local settings with its content.
+
 Choose a shape, set its size and position and preview boxes and groups before inserting them. Adjust image fitting, sort **Navigator** by name or source order and set document fonts under **Type**.
 
 Use the arrow beside **Export PDF** to [export one page](Linje%20Layout/README.md#export-a-page-as-an-image) as PNG, JPEG, lossless WebP or SVG. The viewer supplies the fonts for SVG text.

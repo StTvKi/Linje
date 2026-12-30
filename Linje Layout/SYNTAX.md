@@ -107,6 +107,8 @@ Row
 End Row
 ```
 
+**Row layout** writes the distribution on Row. **Wide left** with three boxes gives “widths: 2, 1, 1”. An individual width, weight or size replaces that box’s share. **Shared settings** writes appearance and text properties on Row or Layers. Named styles and local values still take priority.
+
 Put widths on Row. Give one entry per box. Use a decimal point in lists. Fixed lengths and percentages reserve space after gaps. Weights divide the rest. Auto is one share.
 
 ```folio

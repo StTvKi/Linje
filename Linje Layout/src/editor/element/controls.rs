@@ -8,20 +8,52 @@ pub(super) fn input(
     val: &mut String,
     options: &[&str],
 ) -> bool {
+    field(ui, key, name, val, options, None)
+}
+
+pub(super) fn field(
+    ui: &mut Ui,
+    key: &str,
+    name: &str,
+    val: &mut String,
+    options: &[&str],
+    inherited: Option<(&str, &str)>,
+) -> bool {
     let mut changed = false;
     let color = matches!(key, "ink" | "fill" | "border" | "accent");
-    let hint = match key {
+    let fallback = match key {
         "x" | "y" | "width" | "height" | "size" | "at" => tr("Automatic", "Automatisk"),
         "offset" => "0",
         _ if key.starts_with("pdf ") => "",
-        _ => tr("Inherit", "Arv"),
+        "widths" => tr("Equal shares", "Like andeler"),
+        "space" | "gap" | "font" | "ink" | "fill" | "pad" | "border" | "border style"
+        | "border width" | "align" | "valign" => tr("Automatic", "Automatisk"),
+        "columns" => "1",
+        "rotation" | "radius" | "text rotation" => "0",
+        "opacity" => "100%",
+        _ => tr("Default", "Standard"),
     };
+    let hint = inherited.map_or(fallback, |(hint, _)| hint);
     ui.push_id(key, |ui| {
-        let label = ui.label(name);
+        let label = ui
+            .horizontal(|ui| {
+                let label = ui.label(name);
+                if !val.is_empty() && inherited.is_some() {
+                    let reset = tr_format!("× restores {hint}", "× henter {hint}");
+                    ui.add(egui::Label::new(RichText::new(&reset).small().weak()).truncate())
+                        .on_hover_text(reset);
+                }
+                label
+            })
+            .inner;
         ui.horizontal(|ui| {
             if color {
-                let tint = source::values::swatch(val)
-                    .map_or(Color32::TRANSPARENT, |[r, g, b]| Color32::from_rgb(r, g, b));
+                let tint = source::values::swatch(if val.is_empty() {
+                    inherited.map_or("", |(_, raw)| raw)
+                } else {
+                    val
+                })
+                .map_or(Color32::TRANSPARENT, |[r, g, b]| Color32::from_rgb(r, g, b));
                 let button = egui::Button::new("")
                     .min_size(vec2(24., 22.))
                     .fill(tint)
@@ -52,11 +84,12 @@ pub(super) fn input(
                     | "border style"
                     | "text direction"
             ) && (val.is_empty() || options.contains(&val.as_str()));
-            let w = (ui.available_width() - 38.).clamp(80., 298.);
+            let gap = ui.spacing().item_spacing.x;
+            let w = (ui.available_width() - 24. - gap).max(62.);
             if !closed {
                 let edit = egui::TextEdit::singleline(val)
                     .hint_text(hint)
-                    .desired_width(if options.is_empty() { w } else { w - 40. });
+                    .desired_width(w - 12. - if options.is_empty() { 0. } else { 28. + gap });
                 changed |= ui.add(edit).labelled_by(label.id).changed();
             }
             if !options.is_empty() {
@@ -80,8 +113,15 @@ pub(super) fn input(
                 menu.response.labelled_by(label.id).on_hover_text(name);
             }
             if ui
-                .add_enabled(!val.is_empty(), egui::Button::new("×"))
-                .on_hover_text(tr("Remove local value", "Fjern lokal verdi"))
+                .add_enabled(
+                    !val.is_empty(),
+                    egui::Button::new("×").min_size(vec2(22., 20.)),
+                )
+                .on_hover_text(if key.starts_with("pdf ") {
+                    tr("Clear field", "Tøm felt").to_owned()
+                } else {
+                    tr_format!("Clear and use {hint}", "Fjern og bruk {hint}")
+                })
                 .clicked()
             {
                 val.clear();
@@ -131,15 +171,24 @@ pub(super) fn geometry(
     original: &Part,
     group_header: bool,
     measured: Option<source::Rect>,
+    pad: Option<(&str, &str)>,
 ) -> bool {
     let mut changed = false;
+    let single_size = part.get("size").is_empty();
+    let weighted = !part.get("weight").is_empty();
     let mut field = |ui: &mut Ui, k: &str, name: &str, opts: &[&str]| {
-        input(ui, k, name, part.props.entry(k.into()).or_default(), opts)
+        let value = part.props.entry(k.into()).or_default();
+        let hint = match k {
+            "width" => tr("Row distribution", "Radens fordeling"),
+            _ => tr("Row height", "Radens høyde"),
+        };
+        let row = original.group == Some(Kind::Row) && k != "weight";
+        self::field(ui, k, name, value, opts, row.then_some((hint, "")))
     };
     let width = tr("Width (mm)", "Bredde (mm)");
     let height = tr("Height (mm)", "Høyde (mm)");
-    if original.get("size").is_empty() {
-        if !original.get("weight").is_empty() {
+    if single_size {
+        if weighted {
             changed |= field(
                 ui,
                 "weight",
@@ -166,12 +215,13 @@ pub(super) fn geometry(
         );
     }
     if !group_header {
-        changed |= input(
+        changed |= self::field(
             ui,
             "pad",
             tr("Inner padding (mm)", "Innvendig avstand (mm)"),
             part.props.entry("pad".into()).or_default(),
             actions::PADDING,
+            pad,
         );
     }
     if original.group == Some(Kind::Layers) {
@@ -192,7 +242,9 @@ pub(super) fn geometry(
             ],
         );
     } else if original.group.is_none() {
+        ui.add_space(5.);
         ui.separator();
+        ui.strong(tr("Placement", "Plassering"));
         let fixed =
             !part.get("at").is_empty() || !part.get("x").is_empty() || !part.get("y").is_empty();
         ui.horizontal_wrapped(|ui| {
@@ -230,9 +282,9 @@ pub(super) fn geometry(
             tr("From left (mm)", "Fra venstre (mm)"),
             tr("From top (mm)", "Fra toppen (mm)"),
         ];
-        if !original.get("at").is_empty() {
+        if fixed && !original.get("at").is_empty() {
             changed |= pair(ui, part.props.get_mut("at").unwrap(), "at", labels);
-        } else {
+        } else if fixed {
             ui.columns(2, |cols| {
                 for (i, k) in ["x", "y"].into_iter().enumerate() {
                     changed |= input(

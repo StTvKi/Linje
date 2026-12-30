@@ -95,9 +95,20 @@ Try typing “fill: bl” just below Box to compare black and blue swatches. Pre
 
 ## Arrange the page
 
-A plus adds a group. A pencil edits it. Right-click Edit Box or the box in the preview for quick actions. Add beside creates a neighbor. Add below starts a box after the group.
+The pencil marks the selected object. A plus adds a new one. Select a box in a row to open **Edit Box**. **Edit Row** opens the same window at the row settings. **Size & Position** and **Appearance** go straight to that section for the selected box. Right-click **Edit Box** or the box on the page for **Add beside** and **Add below**.
 
-Use Row for independent boxes and Edit Row to change shared spacing. Choose Columns to spread one continuous story across several columns.
+Use **Row** for independent boxes. Choose **Columns** to continue one story across several columns.
+
+## Make a row of three boxes
+
+1. Choose **Row** and select **3** under **Row layout**. Try **Wide left** and set a gap of 6 mm. The widths below the preview show how much room each box gets. Leave height automatic to follow the tallest box.
+2. Open **Shared settings**. Set inner padding to 2 mm and center the text. The group stores each setting once.
+3. Click a box in the preview or choose its number. Write under **Content** and set its fill under **Appearance**. Switching boxes keeps your edits. **Move left** and **Move right** move the content and its local settings together.
+4. Choose **Insert** for a new row or **Update** for an existing one. Undo reverses the whole edit. **Cancel** leaves the document untouched.
+
+A box follows document defaults, then the group, then its named style. Local settings take priority. An empty field such as **Row · 2** shows where the value comes from. Clear a local field with **×** to follow the group or style again.
+
+**Shared settings** lists exceptions by number. To reuse a repeated value, choose **Use 2 for all**, for example. If the values differ, choose **Use value from…** and pick a box. If you have already set the group value, **Use for all** removes just that property's local exceptions. Named styles stay in place. Use **Row layout** to reset individual widths or heights to the row settings.
 
 Set the paper and margins in Defaults. Use Flow for multiple pages. Rows, Layers groups, images and shapes stay together. Long stories can continue on the next page.
 
@@ -105,9 +116,9 @@ Set the paper and margins in Defaults. Use Flow for multiple pages. Rows, Layers
 
 Choose Layers on the left or press Shift-Command-L to insert a group. To add a label to an existing picture, right-click its automatically placed box and choose Add layer. The last Box before End Layers appears in front.
 
-Click a layer and choose Edit Box. Use Anchor to pin it to a corner, edge or the center. Offset moves it from there in millimeters. For example, “offset: -4, 2” moves it left 4 mm and down 2 mm. Set Layer width to 30% so the label follows the group width.
+Click a layer in the preview or choose its number in **Edit Layers**. Switch to **Size & Position**. Use the layer anchor to pin it to a corner, edge or the center. Offset moves it from there in millimeters. For example, “offset: -4, 2” moves it left 4 mm and down 2 mm. Set the width to 30% so the label follows the group width.
 
-Choose Send backward or Bring forward to change the order. Open Navigator with Command-3 to find a covered box. Use Edit Layers to add another layer, duplicate the group or change shared settings.
+Choose **Move back** or **Move forward** to change the order. Select a covered layer by number or open Navigator with Command-3. **Shared settings** works like it does for a row. Right-click **Edit Layers** to add another layer or duplicate the group.
 
 Opacity affects the entire box, including pictures and text. The default is 100%. For solid type on a translucent panel, put the lettering in its own box on top. Check legibility in Preview. Text hidden behind a layer may still be searchable in the PDF.
 
@@ -139,11 +150,11 @@ For a local picture, save the document first. Keep the PNG, JPEG or WebP in the 
 
 ## Insert or repair an image
 
-Save your design first. Place the caret in a box and click **Image** above **Line** in the left panel, or choose **Insert → Image…**. Choose **New image box** to append a separate box. Select **Choose Image…** and preview the PNG, JPEG or WebP. **Copy & Insert** copies files from outside the document folder to an unused name beside the design. **Insert** links an existing local file.
+Save your design first. Place the caret in a box and click **Image** above **Line** in the left panel, or choose **Insert → Image…**. Check **Destination**. Choose another box by line number or **New image box** to append a separate box. Select **Choose Image…** and preview the PNG, JPEG or WebP. **Copy & Insert** copies files from outside the document folder to an unused name beside the design. **Insert** links an existing local file.
 
 In **Images**, enter **Alternative text** in the document language. Describe the information a reader needs. For example, “The eastern footbridge is closed until May” is more useful than “Map”. Choose **Decorative image** when the picture adds no information. If you leave both blank, the dialog reminds you and export remains available.
 
-To edit a description later, select the linked image and choose **Apply** after editing. Check the description when replacing the picture. In the **Images** dialog, select a flagged link to replace the image or remove the link. Removing a link or undoing an insertion leaves the image file on disk. Keep linked files with the design when moving it.
+To edit a description later, select the linked image and choose **Apply** after editing. Check the description when replacing the picture. In **Linked images**, select a flagged link to replace the image or remove the link. Removing a link or undoing an insertion leaves the image file on disk. Keep linked files with the design when moving it.
 
 ## Navigate and review
 

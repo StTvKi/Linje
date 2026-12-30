@@ -46,6 +46,37 @@ pub(super) fn outline(text: &str, pending: Option<usize>) -> Vec<Entry> {
 }
 
 impl Editor {
+    // Match the one-based names in the group editor, even for empty boxes.
+    pub(super) fn element_target(&self, owner: usize) -> String {
+        let name = match self.outline.get(owner.wrapping_sub(1)) {
+            Some(Entry {
+                kind: Box,
+                group: Some(group),
+                ..
+            }) => {
+                let i = self.outline[*group..owner]
+                    .iter()
+                    .filter(|e| e.kind == Box)
+                    .count();
+                if self.outline[group - 1].kind == Layers {
+                    ark_desktop::tr_format!("Layer {i}", "Lag {i}")
+                } else {
+                    ark_desktop::tr_format!("Row · Box {i}", "Rad · Boks {i}")
+                }
+            }
+            Some(entry) => match entry.kind {
+                Box => tr("Box", "Boks"),
+                Row => tr("Row", "Rad"),
+                Layers => tr("Layers", "Lag"),
+                Style => tr("Style", "Stil"),
+                _ => return tr("Document defaults", "Standardinnstillinger").to_owned(),
+            }
+            .to_owned(),
+            None => return tr("Document defaults", "Standardinnstillinger").to_owned(),
+        };
+        ark_desktop::tr_format!("{name} · line {owner}", "{name} · linje {owner}")
+    }
+
     pub(super) fn selection(&self) -> (usize, Option<usize>) {
         if let Some(e) = self.outline.get(self.line.saturating_sub(1)) {
             return (e.owner, e.group);

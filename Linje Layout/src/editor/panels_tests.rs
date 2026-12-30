@@ -1971,9 +1971,9 @@ fn visual_tools_insert_and_edit_a_shape_in_one_undo_step() {
     assert!(editor.paper.issues.is_empty());
     let first = editor.doc.text.clone();
     click(&ctx, &mut editor, size, "Size & Position");
+    click(&ctx, &mut editor, size, "Set position");
     label(&ctx, &mut editor, size, "From left (mm)");
     label(&ctx, &mut editor, size, "From top (mm)");
-    click(&ctx, &mut editor, size, "Set position");
     std::thread::sleep(std::time::Duration::from_millis(105));
     click(&ctx, &mut editor, size, "Update");
     assert!(editor.doc.text.contains("  x: ") && editor.doc.text.contains("  y: "));
@@ -2069,4 +2069,165 @@ fn native_menu_actions_cannot_change_the_document_behind_a_modal_editor() {
         e.perform(&ctx, Action::Close).unwrap();
         assert!(!e.closing && e.element.is_none() && e.image_export.is_none());
     }
+}
+
+#[test]
+fn new_row_edits_every_box_from_the_preview_before_insert() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    e.replace(&ctx, Document::default());
+    ctx.set_theme(egui::ThemePreference::Dark);
+    let size = vec2(1090., 785.);
+    for title in ["Row", "3", "Wide left", "Box 1"] {
+        click(&ctx, &mut e, size, title);
+    }
+    for (x, value) in [(0., "Første"), (0.625, "Andre"), (0.875, "Tredje")] {
+        if x > 0. {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            frame(&ctx, &mut e, size, vec![]);
+            let out = frame(&ctx, &mut e, size, vec![]);
+            let rect = out
+                .shapes
+                .iter()
+                .find_map(|s| {
+                    let r = s.shape.visual_bounding_rect();
+                    if s.shape.texture_id() == egui::TextureId::default() {
+                        return None;
+                    }
+                    (r.width() > 340. && r.height() < 120. && r.left() > size.x * 0.48).then_some(r)
+                })
+                .expect("row detail");
+            click_at(
+                &ctx,
+                &mut e,
+                size,
+                egui::pos2(rect.left() + x * rect.width(), rect.center().y),
+            );
+        }
+        label(&ctx, &mut e, size, "Content");
+        frame(&ctx, &mut e, size, vec![Event::Text(value.into())]);
+        assert!(e.doc.text.is_empty());
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    click(&ctx, &mut e, size, "Insert");
+    let text = e.doc.text.clone();
+    let boxes: Vec<_> = text.split("  Box\n").skip(1).collect();
+    assert_eq!(boxes.len(), 3, "{text}");
+    for (i, value) in ["Første", "Andre", "Tredje"].iter().enumerate() {
+        assert!(boxes[i].contains(value), "{text}");
+    }
+    assert!(e.paper.issues.is_empty());
+    let blocks = &e.paper.blocks;
+    assert!((blocks[0].frame.rect.w - 2. * blocks[2].frame.rect.w).abs() < 0.01);
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert!(e.doc.text.is_empty());
+    history_tests::drive(&ctx, &mut e, Action::Redo);
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
+fn row_shared_setting_removes_only_the_chosen_exception_and_moves_keep_appearance() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    ctx.set_theme(egui::ThemePreference::Light);
+    let size = vec2(1030., 740.);
+    let text = "Row\n  pad: 4\n\n  Box\n    pad: 1\n    fill: mist\n\n    Første\n\n  Box\n    fill: slate\n\n    Andre\nEnd Row\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            saved: text.into(),
+            ..Default::default()
+        },
+    );
+    frame(&ctx, &mut e, size, vec![]);
+    assert_eq!(e.element_target(10), "Row · Box 2 · line 10");
+    e.open_element(Action::Appearance, Some(10));
+    label(&ctx, &mut e, size, "Corner radius (mm)");
+    click(&ctx, &mut e, size, "Shared settings");
+    label(&ctx, &mut e, size, "Local values · 1");
+    click(&ctx, &mut e, size, "Use for all");
+    click(&ctx, &mut e, size, "Box 1");
+    click(&ctx, &mut e, size, "Move right");
+    assert_eq!(e.doc.text, text);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    click(&ctx, &mut e, size, "Update");
+    assert_eq!(
+        e.doc.text,
+        "Row\n  pad: 4\n\n  Box\n    fill: slate\n\n    Andre\n\n  Box\n    fill: mist\n\n    Første\nEnd Row\n"
+    );
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+    let compact = vec2(700., 495.);
+    e.open_element(Action::Add, Some(10));
+    click(&ctx, &mut e, compact, "Move left");
+    click(&ctx, &mut e, compact, "Cancel");
+    assert!(e.element.is_none());
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
+fn row_can_share_repeated_values_or_choose_an_existing_box() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(1070., 800.);
+    let text = "Row\n\n  Box\n    fill: mist\n    pad: 2\n\n    A\n\n  Box\n    fill: mint\n    pad: 2\n\n    B\nEnd Row\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            ..Default::default()
+        },
+    );
+    e.open_element(Action::Row, Some(1));
+    for title in [
+        "Shared settings",
+        "Use 2 for all",
+        "Use value from…",
+        "Box 2 · mint",
+    ] {
+        click(&ctx, &mut e, size, title);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    click(&ctx, &mut e, size, "Update");
+    assert_eq!(
+        e.doc.text,
+        "Row\n  pad: 2\n  fill: mint\n\n  Box\n\n    A\n\n  Box\n\n    B\nEnd Row\n"
+    );
+    assert!(e.paper.issues.is_empty());
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
+fn image_destination_identifies_a_nested_box_and_protects_pending_edits() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(860., 640.);
+    let text = "Row\n\n  Box\n\n    A\n\n  Box\n    image: missing.png\n\n    B\nEnd Row\n";
+    e.replace(
+        &ctx,
+        Document {
+            path: Some(std::env::temp_dir().join("linje-row-images.layout")),
+            text: text.into(),
+            saved: text.into(),
+            ..Default::default()
+        },
+    );
+    e.jump = Some(3);
+    label(&ctx, &mut e, size, "Edit Box");
+    click(&ctx, &mut e, size, "Image");
+    click(&ctx, &mut e, size, "Row · Box 1 · line 3");
+    click(&ctx, &mut e, size, "Row · Box 2 · line 7");
+    click(&ctx, &mut e, size, "Decorative image");
+    click(&ctx, &mut e, size, "Row · Box 2 · line 7");
+    click(&ctx, &mut e, size, "New image box");
+    label(
+        &ctx,
+        &mut e,
+        size,
+        "Apply or cancel your changes before choosing another box.",
+    );
+    click(&ctx, &mut e, size, "Cancel");
+    assert_eq!(e.doc.text, text);
 }

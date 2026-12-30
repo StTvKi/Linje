@@ -10,14 +10,11 @@ pub(super) use model::image_size;
 #[cfg(test)]
 use model::render;
 use model::{Part, parts, seed};
-struct Preview {
-    source: String,
-    texture: Option<egui::TextureHandle>,
-    error: Option<String>,
-    number: usize,
-    count: usize,
-    focus: Option<(source::Rect, source::Page, source::Shape)>,
-}
+mod fields;
+mod group;
+mod preview;
+
+use preview::Preview;
 pub(super) struct Draft {
     source: String,
     seed: String,
@@ -29,19 +26,42 @@ pub(super) struct Draft {
     preview: Option<Preview>,
     pending: Option<std::time::Instant>,
     tab: usize,
-    count: usize,
     edit_part: usize,
-    styles: Vec<String>,
+    sources: fields::Sources,
+    columns: bool,
+    adding_member: bool,
+    focus_story: bool,
 }
 impl Draft {
     fn new(text: &str, a: Action, target: Option<usize>, caret: usize) -> Result<Self, String> {
         let (seed, line) =
             target.map_or_else(|| seed(text, a, caret, 2), |line| (text.to_owned(), line));
-        let base = parts(&seed, line, a)?;
+        let mut base = parts(&seed, line, a)?;
+        let mut action = a;
+        let mut edit_part = 0;
+        // Adding a neighbour is still an insertion, but the existing group
+        // determines its widths and inherited values. Keep that context.
+        if target.is_none()
+            && let Some(kind) = base[0].group
+            && let Some(group) = scan(&seed).nth(line - 1).and_then(|r| r.group)
+        {
+            let parent = if kind == Kind::Row {
+                Action::Row
+            } else {
+                Action::Layers
+            };
+            if let Ok(group_parts) = parts(&seed, group, parent)
+                && let Some(i) = group_parts.iter().position(|p| p.line == line)
+            {
+                edit_part = i;
+                action = parent;
+                base = group_parts;
+            }
+        }
         Ok(Self {
             source: text.to_owned(),
             seed,
-            action: a,
+            action,
             target,
             caret,
             parts: base.clone(),
@@ -53,202 +73,82 @@ impl Draft {
                 Action::Geometry => 1,
                 _ => 0,
             },
-            styles: scan(text)
-                .filter(|e| e.kind == Kind::Style)
-                .filter_map(|e| e.content.split_whitespace().nth(1).map(String::from))
-                .collect(),
-            count: 2,
-            edit_part: 0,
+            sources: fields::Sources::read(text),
+            columns: false,
+            focus_story: true,
+            edit_part,
+            adding_member: edit_part > 0,
         })
     }
-    fn refresh(&mut self, editor: &Editor, ctx: &Context) {
-        self.pending = None;
-        let result = model::render_with_lines(&self.seed, &self.base, &self.parts, self.action)
-            .and_then(|(source, lines)| {
-                let page = editor.layout(&source);
-                let line = lines[self.edit_part];
-                let block = page
-                    .blocks
-                    .iter()
-                    .find(|b| b.frame.line == line || b.group_line == line);
-                if block.is_none() && self.action != Action::Defaults {
-                    return Err(page.issues.first().map(ToString::to_string).unwrap_or_else(
-                        || {
-                            tr(
-                                "Add content to preview.",
-                                "Legg til innhold for å se forhåndsvisningen.",
-                            )
-                            .into()
-                        },
-                    ));
-                }
-                let number = block.map_or(0, |b| b.page);
-                let texture = (page.pages > 0).then(|| {
-                    ctx.load_texture(
-                        "layout-draft",
-                        page.preview_page(number, 620),
-                        Default::default(),
-                    )
-                });
-                Ok(Preview {
-                    focus: block.map(|b| {
-                        (
-                            if b.group_line == line && b.frame.line != line {
-                                b.group_rect
-                            } else {
-                                b.frame.rect
-                            },
-                            page.sheet,
-                            b.frame.shape,
-                        )
-                    }),
-                    source,
-                    texture,
-                    number,
-                    count: page.pages,
-                    error: page.issues.first().map(ToString::to_string),
-                })
-            });
-        self.preview = Some(result.unwrap_or_else(|err| Preview {
-            source: String::new(),
-            texture: None,
-            focus: None,
-            number: 0,
-            count: 0,
-            error: Some(err),
-        }));
-    }
+
     fn form(&mut self, ui: &mut Ui) -> bool {
         let mut changed = false;
-        let previous_part = self.edit_part;
         let a = self.action;
-        let group = matches!(a, Action::Layers | Action::Row);
-        if group {
-            ui.label(if a == Action::Row {
-                tr(
-                    "Separate boxes side by side",
-                    "Selvstendige bokser ved siden av hverandre",
-                )
-            } else {
-                tr(
-                    "Overlapping boxes, back to front",
-                    "Overlappende bokser, bakerst først",
-                )
-            });
-            if self.target.is_none() {
-                let mut count = self.count;
-                ui.horizontal(|ui| {
-                    ui.label(tr("Boxes", "Bokser"));
-                    ui.add(egui::DragValue::new(&mut count).range(2..=8));
-                });
-                if count != self.count {
-                    let (text, line) = seed(&self.source, a, self.caret, count);
-                    if let Ok(new) = parts(&text, line, a) {
-                        self.seed = text;
-                        self.count = count;
-                        self.edit_part = self.edit_part.min(count);
-                        self.base = new;
-                        for p in self.base.iter().skip(self.parts.len()) {
-                            self.parts.push(p.clone());
-                        }
-                        changed = true;
-                    }
-                }
+        let doc = a == Action::Defaults;
+        if self.group() {
+            if self.edit_part == 0 {
+                return if self.tab == 1 {
+                    self.shared(ui)
+                } else {
+                    self.group_layout(ui)
+                };
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.edit_part, 0, tr("Group", "Gruppe"));
-                for i in 1..self.base.len() {
-                    ui.selectable_value(&mut self.edit_part, i, i.to_string());
-                }
-            });
-        }
-        if group && self.edit_part > 0 {
-            ui.horizontal(|ui| {
-                for (delta, label) in [
-                    (-1, tr("Move earlier", "Flytt bakover")),
-                    (1, tr("Move later", "Flytt fremover")),
-                ] {
-                    let i = self.edit_part;
-                    let j = i.saturating_add_signed(delta);
-                    if ui
-                        .add_enabled(j > 0 && j < self.base.len(), egui::Button::new(label))
-                        .clicked()
-                    {
-                        // Move complete per-box settings, including unknown local properties.
-                        let keys = self.parts[i]
-                            .props
-                            .keys()
-                            .chain(self.parts[j].props.keys())
-                            .cloned()
-                            .collect::<Vec<_>>();
-                        for k in keys {
-                            let x = self.parts[i].get(&k).to_owned();
-                            let y = self.parts[j].get(&k).to_owned();
-                            self.parts[i].props.insert(k.clone(), y);
-                            self.parts[j].props.insert(k, x);
-                        }
-                        let style = std::mem::take(&mut self.parts[i].style);
-                        self.parts[i].style = std::mem::replace(&mut self.parts[j].style, style);
-                        let story = std::mem::take(&mut self.parts[i].story);
-                        self.parts[i].story = std::mem::replace(&mut self.parts[j].story, story);
-                        self.edit_part = j;
-                        changed = true;
-                    }
-                }
-            });
+            changed |= self.move_buttons(ui);
         }
         let idx = self.edit_part;
-        changed |= idx != previous_part;
-        let resolved = self
-            .preview
-            .as_ref()
-            .and_then(|p| p.focus)
-            .map(|(_, _, s)| s)
-            .unwrap_or_default();
-        let measured = self
-            .preview
-            .as_ref()
-            .and_then(|p| p.focus)
-            .map(|(rect, _, _)| rect);
-        let block = &mut self.parts[idx];
-        let doc = a == Action::Defaults;
-        let fields = if doc {
-            vec![
-                tr("Page", "Side"),
-                tr("Colors", "Farger"),
-                tr("PDF metadata", "PDF-metadata"),
-            ]
-        } else if a == Action::Divider || (group && idx == 0) {
-            vec![tr("Layout", "Oppsett")]
+        let line = a == Action::Divider || !self.parts[idx].get("line style").is_empty();
+        if !line {
+            let tabs = if doc {
+                [
+                    tr("Page", "Side"),
+                    tr("Colors", "Farger"),
+                    tr("PDF metadata", "PDF-metadata"),
+                ]
+            } else {
+                [
+                    if a == Action::Shape {
+                        tr("Label", "Tekst")
+                    } else {
+                        tr("Content", "Innhold")
+                    },
+                    tr("Size & Position", "Mål og posisjon"),
+                    tr("Appearance", "Utseende"),
+                ]
+            };
+            ui.horizontal_wrapped(|ui| {
+                for (i, tab) in tabs.into_iter().enumerate() {
+                    ui.selectable_value(&mut self.tab, i, tab);
+                }
+            });
+            ui.separator();
         } else {
-            vec![
-                if a == Action::Shape {
-                    tr("Label", "Tekst")
-                } else {
-                    tr("Content", "Innhold")
-                },
-                tr("Size & position", "Størrelse og plassering"),
-                tr("Appearance", "Utseende"),
-            ]
-        };
-        if self.tab >= fields.len() {
-            self.tab = 0;
+            ui.strong(tr("Line", "Linje"));
         }
-        ui.horizontal_wrapped(|ui| {
-            for (i, label) in fields.iter().enumerate() {
-                ui.selectable_value(&mut self.tab, i, *label);
-            }
-        });
-        ui.separator();
         ui.push_id((idx, self.tab), |ui| {
+            if !doc && !line {
+                changed |= self.box_fields(ui);
+                return;
+            }
+            let block = &mut self.parts[idx];
             let original = &self.base[idx];
             let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
-                changed |= controls::input(
+                let default = match k {
+                    "paper" => source::Page::default().name,
+                    "mode" => actions::choice("single"),
+                    "orientation" => tr("As on paper", "Følger papiret"),
+                    "margin" => "18",
+                    "space" | "gap" => "6",
+                    "fill" if doc => actions::choice("none"),
+                    "ink" => actions::choice("auto"),
+                    _ => "",
+                };
+                changed |= controls::field(
                     ui,
                     k,
                     name,
                     block.props.entry(k.into()).or_default(),
                     options,
+                    (!default.is_empty()).then_some((default, "")),
                 );
             };
             let widths: &[&str] = if original.group.is_some() {
@@ -301,21 +201,7 @@ impl Draft {
                         }
                     }
                 }
-            } else if group && idx == 0 {
-                if a == Action::Row {
-                    field(
-                        ui,
-                        "widths",
-                        tr(
-                            "Widths in order (mm, % or auto)",
-                            "Bredder i rekkefølge (mm, % eller auto)",
-                        ),
-                        &[],
-                    );
-                    field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
-                }
-                changed |= controls::geometry(ui, block, original, true, measured);
-            } else if a == Action::Divider {
+            } else {
                 field(
                     ui,
                     "line style",
@@ -342,117 +228,12 @@ impl Draft {
                 if !block.nested {
                     field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
                 }
-            } else if self.tab == 0 {
-                if a == Action::Columns || !original.get("columns").is_empty() {
-                    ui.weak(tr("One continuous story", "Én sammenhengende tekst"));
-                    field(
-                        ui,
-                        "columns",
-                        tr("Columns", "Spalter"),
-                        &["1", "2", "3", "4", "5", "6"],
-                    );
-                    field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
-                }
-                field(
-                    ui,
-                    "align",
-                    tr("Text alignment", "Tekstjustering"),
-                    &["left", "center", "right"],
-                );
-                field(
-                    ui,
-                    "valign",
-                    tr("Vertical alignment", "Loddrett justering"),
-                    &["top", "middle", "bottom"],
-                );
-                changed |= story(ui, &mut block.story);
-            } else if self.tab == 1 {
-                changed |= controls::geometry(ui, block, original, false, measured);
-            } else {
-                changed |= controls::shapes(ui, block, resolved);
-                let rectangle = match block.get("shape") {
-                    "" => resolved == source::Shape::Rectangle,
-                    s if s.starts_with('$') => resolved == source::Shape::Rectangle,
-                    s => s == "rectangle",
-                };
-                if !self.styles.is_empty() || !block.style.is_empty() {
-                    let none = tr("No style", "Ingen stil");
-                    ui.label(tr("Box style", "Boksstil"));
-                    egui::ComboBox::from_id_salt("style")
-                        .selected_text(if block.style.is_empty() {
-                            none
-                        } else {
-                            &block.style
-                        })
-                        .show_ui(ui, |ui| {
-                            changed |= ui
-                                .selectable_value(&mut block.style, String::new(), none)
-                                .changed();
-                            for name in &self.styles {
-                                changed |= ui
-                                    .selectable_value(&mut block.style, name.clone(), name)
-                                    .changed();
-                            }
-                        });
-                }
-                let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
-                    changed |= controls::input(
-                        ui,
-                        k,
-                        name,
-                        block.props.entry(k.into()).or_default(),
-                        options,
-                    );
-                };
-                field(ui, "fill", tr("Fill", "Fyllfarge"), &[]);
-                if rectangle {
-                    field(
-                        ui,
-                        "radius",
-                        tr("Corner radius (mm)", "Hjørneradius (mm)"),
-                        &["0", "1", "2", "4", "8"],
-                    );
-                }
-                field(
-                    ui,
-                    "rotation",
-                    tr("Rotation (°)", "Rotasjon (°)"),
-                    actions::ROTATIONS,
-                );
-                field(ui, "opacity", tr("Opacity", "Dekkevne"), actions::OPACITIES);
-                field(ui, "border", tr("Border", "Kantlinje"), &[]);
-                field(
-                    ui,
-                    "border width",
-                    tr("Border width (mm)", "Kantbredde (mm)"),
-                    actions::THICKNESSES,
-                );
-                field(
-                    ui,
-                    "border style",
-                    tr("Border style", "Kantlinjetype"),
-                    actions::STROKES,
-                );
-                field(ui, "ink", tr("Text color", "Tekstfarge"), &[]);
-                field(
-                    ui,
-                    "font",
-                    tr("Font size (pt)", "Skriftstørrelse (pt)"),
-                    &[],
-                );
-                field(
-                    ui,
-                    "text rotation",
-                    tr("Label rotation (°)", "Tekstrotasjon (°)"),
-                    &["upright", "0", "45", "90", "-90", "180"],
-                );
             }
         });
         changed
     }
 }
-
-fn story(ui: &mut Ui, text: &mut String) -> bool {
+fn story(ui: &mut Ui, text: &mut String, focus: bool) -> bool {
     let id = ui.make_persistent_id("story");
     let mut changed = false;
     ui.horizontal(|ui| {
@@ -484,9 +265,8 @@ fn story(ui: &mut Ui, text: &mut String) -> bool {
             .desired_width(f32::INFINITY)
             .hint_text(tr("Write here…", "Skriv her…")),
     );
-    if ui.data(|d| d.get_temp::<bool>(id.with("focus"))).is_none() {
+    if focus {
         r.request_focus();
-        ui.data_mut(|d| d.insert_temp(id.with("focus"), true));
     }
     changed || r.changed()
 }
@@ -500,7 +280,38 @@ impl Editor {
         } else {
             target
         };
-        match Draft::new(&self.doc.text, action, target, self.line) {
+
+        // A nested box and its parent share a single draft. Enter on the
+        // requested box and section, with the group's other scopes in reach.
+        let parent = target
+            .filter(|&line| self.explicit(line))
+            .and_then(|line| self.outline.get(line - 1)?.group)
+            .and_then(|line| match self.outline.get(line - 1)?.kind {
+                Kind::Row => Some((line, Action::Row)),
+                Kind::Layers => Some((line, Action::Layers)),
+                _ => None,
+            });
+        let draft = if let Some((line, group)) = parent {
+            Draft::new(&self.doc.text, group, Some(line), self.line)
+                .and_then(|mut d| {
+                    if let Some(index) = d.base.iter().position(|p| Some(p.line) == target) {
+                        let tab = match action {
+                            Action::Shape | Action::Appearance => 2,
+                            Action::Geometry => 1,
+                            _ => 0,
+                        };
+                        d.select(index, tab);
+                        d.columns = action == Action::Columns;
+                        Ok(d)
+                    } else {
+                        Draft::new(&self.doc.text, action, target, self.line)
+                    }
+                })
+                .or_else(|_| Draft::new(&self.doc.text, action, target, self.line))
+        } else {
+            Draft::new(&self.doc.text, action, target, self.line)
+        };
+        match draft {
             Ok(d) => {
                 self.completion = None;
                 self.element = Some(d);
@@ -546,95 +357,96 @@ impl Editor {
         let Some(mut d) = self.element.take() else {
             return;
         };
-        let title = match d.action {
-            Action::Defaults => tr("Document defaults", "Standardinnstillinger"),
-            Action::Shape => tr("Shape", "Figur"),
-            Action::Appearance => tr("Box appearance", "Boksens utseende"),
-            Action::Geometry => tr("Size & position", "Størrelse og plassering"),
-            Action::Columns => tr("Columns", "Spalter"),
-            Action::Row => tr("Row", "Rad"),
-            Action::Divider => tr("Line", "Linje"),
-            Action::Layers => tr("Layers", "Lag"),
-            _ => tr("Box", "Boks"),
-        };
-        let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        let mut apply = false;
-        let defaults = d.action == Action::Defaults;
 
+        let edit = d.target.is_some();
+        let defaults = d.action == Action::Defaults;
+        let title = match (d.action, edit) {
+            (Action::Defaults, _) => tr("Document defaults", "Standardinnstillinger"),
+            (Action::Row, false) if d.adding_member => tr("Add to row", "Legg til i rad"),
+            (Action::Layers, false) if d.adding_member => tr("Add layer", "Legg til lag"),
+            (Action::Row, false) => tr("New row", "Ny rad"),
+            (Action::Row, true) => tr("Edit row", "Rediger rad"),
+            (Action::Layers, false) => tr("New layer group", "Ny laggruppe"),
+            (Action::Layers, true) => tr("Edit layer group", "Rediger laggruppe"),
+            (Action::Columns, false) => tr("New text columns", "Nye tekstspalter"),
+            (Action::Divider, false) => tr("New line", "Ny linje"),
+            (Action::Divider, true) => tr("Edit line", "Rediger linje"),
+            (Action::Shape, false) => tr("New shape", "Ny figur"),
+            (Action::Shape, true) => tr("Edit shape", "Rediger figur"),
+            (_, true) => tr("Edit box", "Rediger boks"),
+            _ => tr("New box", "Ny boks"),
+        };
+        let mut cancel = !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut apply = false;
         if d.preview.is_none() || d.pending.is_some_and(|t| std::time::Instant::now() >= t) {
             d.refresh(self, ctx);
         }
         let stale = self.doc.text != d.source;
-        let edit = d.target.is_some();
-
         dialog::editor(ctx, title, dialog::Size::Large, |ui| {
-            dialog::editor_title(
-                ui,
-                title,
-                if edit {
-                    tr("Edit", "Rediger")
-                } else {
-                    tr("New", "Ny")
-                },
-            );
-            let mut body = dialog::editor_body(ui);
-            let mut h = body.available_height();
-            if stale || d.preview.as_ref().is_some_and(|p| p.error.is_some()) {
-                h -= body.text_style_height(&egui::TextStyle::Body) + body.spacing().item_spacing.y;
+            let detail = match d.action {
+                Action::Row => tr_format!(
+                    "{} boxes · side by side",
+                    "{} bokser · side ved side",
+                    d.count()
+                ),
+                Action::Layers => tr_format!(
+                    "{} layers · back to front",
+                    "{} lag · bakerst først",
+                    d.count()
+                ),
+                Action::Defaults => tr("Entire document", "Hele dokumentet").into(),
+                _ if edit => tr_format!("Line {}", "Linje {}", d.base[0].line),
+                _ if d.base[0].group.is_some() => {
+                    tr("Inside the selected group", "I valgt gruppe").into()
+                }
+                _ => tr("At the end of the document", "Sist i dokumentet").into(),
+            };
+            dialog::editor_title(ui, title, &detail);
+            if d.group() {
+                d.navigation(ui);
             }
+            let mut body = dialog::editor_body(ui);
+            let h = body.available_height();
+            let mut selected = None;
+            let w = (body.available_width() * 0.49)
+                .max(268.)
+                .min(body.available_width() - 100.);
             body.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.;
+                ui.allocate_ui_with_layout(vec2(w, h), Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.;
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height(h)
+                        .id_salt(("fields", d.edit_part, d.tab))
+                        .show(ui, |ui| {
+                            ui.set_max_width(ui.available_width());
+                            if d.form(ui) {
+                                let delay = std::time::Duration::from_millis(80);
+                                d.pending = Some(std::time::Instant::now() + delay);
+                                ctx.request_repaint_after(delay);
+                            }
+                        });
+                });
                 ui.allocate_ui_with_layout(
-                    vec2((ui.available_width() * 0.51).max(254.), h),
+                    vec2(ui.available_width(), h),
                     Layout::top_down(Align::Min),
                     |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(h)
-                            .id_salt("fields")
-                            .show(ui, |ui| {
-                                if d.form(ui) {
-                                    let delay = std::time::Duration::from_millis(90);
-                                    d.pending = Some(std::time::Instant::now() + delay);
-                                    ctx.request_repaint_after(delay);
-                                }
-                            });
+                        ui.shrink_clip_rect(ui.max_rect());
+                        ui.spacing_mut().item_spacing.x = 6.;
+                        let p = d.preview.as_ref().unwrap();
+                        selected = p.show(ui, &d, stale || d.pending.is_some());
                     },
                 );
-                if let Some(p) = &d.preview
-                    && let Some(t) = &p.texture
-                {
-                    ui.vertical(|ui| {
-                        let (n, total) = (p.number + 1, p.count);
-                        ui.weak(tr_format!("Page {n} of {total}", "Side {n} av {total}"));
-                        let size = t.resolution_vec2();
-                        let response = ui.image((
-                            t.id(),
-                            size * (ui.available_width() / size.x).min((h - 58.).max(1.) / size.y),
-                        ));
-                        if let Some((r, sheet, _)) = p.focus {
-                            let scale = response.rect.width() / sheet.width as f32;
-                            let top = response.rect.min + vec2(r.x as f32, r.y as f32) * scale;
-                            let rect = egui::Rect::from_min_size(
-                                top,
-                                vec2(r.w as f32, r.h as f32) * scale,
-                            );
-                            ui.painter().rect_stroke(
-                                rect.expand(2.),
-                                1,
-                                (1.5, Color32::from_rgb(59, 136, 210)),
-                                StrokeKind::Outside,
-                            );
-                            let mm = source::MM;
-                            ui.weak(format!(
-                                "{:.1} × {:.1} mm   ·   X {:.1}   Y {:.1}",
-                                r.w / mm,
-                                r.h / mm,
-                                r.x / mm,
-                                r.y / mm
-                            ));
-                        }
-                    });
-                }
             });
+            if let Some(i) = selected
+                && i != d.edit_part
+            {
+                d.select(i, d.member_tab());
+                ui.memory_mut(|m| m.stop_text_input());
+                ctx.request_repaint();
+            }
             let error = if stale {
                 Some(tr(
                     "Source changed. Select the element again.",
@@ -643,13 +455,6 @@ impl Editor {
             } else {
                 d.preview.as_ref().unwrap().error.as_deref()
             };
-            if let Some(e) = error {
-                body.add(
-                    egui::Label::new(RichText::new(e).color(body.visuals().error_fg_color))
-                        .truncate(),
-                )
-                .on_hover_text(e);
-            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let valid = error.is_none() && d.pending.is_none();
                 let name = if defaults {
@@ -663,21 +468,54 @@ impl Editor {
                     .add_enabled(valid, ark_desktop::chrome::primary(name))
                     .clicked();
                 cancel |= ui.button(tr("Cancel", "Avbryt")).clicked();
+                let hint = if d.pending.is_some() {
+                    tr("Updating preview…", "Oppdaterer forhåndsvisningen…")
+                } else if let Some(e) = error {
+                    e
+                } else if defaults {
+                    tr(
+                        "Changes apply throughout the document.",
+                        "Endringene gjelder hele dokumentet.",
+                    )
+                } else if d.group() && d.edit_part > 0 {
+                    tr(
+                        "Settings here apply only to the selected item.",
+                        "Disse innstillingene gjelder bare valgt element.",
+                    )
+                } else if d.group() {
+                    tr(
+                        "All edits are applied together.",
+                        "Alle endringer tas i bruk samtidig.",
+                    )
+                } else {
+                    tr(
+                        "Check the preview before confirming.",
+                        "Kontroller forhåndsvisningen før du bekrefter.",
+                    )
+                };
+                let color = if error.is_some() {
+                    ui.visuals().error_fg_color
+                } else {
+                    crate::chrome::secondary_ink(ui)
+                };
+                ui.add(egui::Label::new(RichText::new(hint).size(12.).color(color)).truncate())
+                    .on_hover_text(hint);
             });
         });
         if cancel {
             return;
         }
         if apply {
-            let next = d.preview.unwrap().source;
+            let preview = d.preview.unwrap();
+            let next = preview.source;
             if next != self.doc.text {
                 let page = self.layout(&next);
-                self.transaction(
-                    ctx,
-                    next,
-                    page,
-                    if edit { None } else { Some(d.base[0].line) },
-                );
+                let jump = if !edit || matches!(d.action, Action::Row | Action::Layers) {
+                    preview.lines.get(d.edit_part).copied()
+                } else {
+                    None
+                };
+                self.transaction(ctx, next, page, jump);
             }
         } else {
             self.element = Some(d);

@@ -178,6 +178,19 @@ impl Editor {
             .and_then(|i| self.outline.get(i))
             .is_some_and(|l| l.kind == source::Kind::Defaults)
             .then_some(owner);
+        // The pencil marks the object under the caret. Other tools are
+        // shortcuts into that object, or its parent, not more selections.
+        let primary = if divider.is_some() {
+            Action::Divider
+        } else if current_box.is_some() {
+            Action::Add
+        } else if row.is_some() {
+            Action::Row
+        } else if layers.is_some() {
+            Action::Layers
+        } else {
+            Action::Defaults
+        };
         let mut command = None;
         let narrow = (self.values_open || self.outline_open) && root.available_width() < 970.;
         let (id, width, caption) = if narrow {
@@ -256,10 +269,17 @@ impl Editor {
                     } else {
                         tr("Row", "Rad")
                     },
-                    tr(
-                        "Place independent boxes side by side",
-                        "Plasser selvstendige bokser ved siden av hverandre",
-                    ),
+                    if row.is_some() {
+                        tr(
+                            "Edit the whole row, shared settings or a single box",
+                            "Endre hele raden, fellesverdier eller en enkelt boks",
+                        )
+                    } else {
+                        tr(
+                            "Place independent boxes side by side",
+                            "Plasser selvstendige bokser ved siden av hverandre",
+                        )
+                    },
                 ),
                 (
                     Action::Layers,
@@ -269,10 +289,17 @@ impl Editor {
                     } else {
                         tr("Layers", "Lag")
                     },
-                    tr(
-                        "Stack boxes back to front",
-                        "Plasser bokser oppå hverandre, bakerst først",
-                    ),
+                    if layers.is_some() {
+                        tr(
+                            "Edit the layer group, shared settings or a single layer",
+                            "Endre laggruppen, fellesverdier eller ett lag",
+                        )
+                    } else {
+                        tr(
+                            "Stack boxes back to front",
+                            "Plasser bokser oppå hverandre, bakerst først",
+                        )
+                    },
                 ),
                 (
                     Action::Columns,
@@ -370,16 +397,16 @@ impl Editor {
                     Action::Typography => Icon::Type,
                     _ => unreachable!(),
                 };
-                let mark = if editing {
+                let mark = if editing && action == primary {
                     Mark::Edit
-                } else if matches!(action, Action::Defaults | Action::Typography) {
+                } else if editing || matches!(action, Action::Defaults | Action::Typography) {
                     Mark::None
                 } else {
                     Mark::Add
                 };
                 ark_desktop::sidebar::paint_button(ui, &response, icon, mark, title);
                 // Insert shortcuts always insert, even over an Edit tool.
-                let help = if editing {
+                let help = if target.is_some() {
                     format!(
                         "{} · {}",
                         hint,

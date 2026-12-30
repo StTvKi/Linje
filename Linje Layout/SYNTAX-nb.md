@@ -107,6 +107,8 @@ Row
 End Row
 ```
 
+**Radoppsett** legger fordelingen på Row. **Bred venstre** med tre bokser gir «widths: 2, 1, 1». En egen width, weight eller size i en boks erstatter boksens andel. **Fellesverdier** legger utseende og tekstinnstillinger på Row eller Layers. Navngitte stiler og lokale verdier har fortsatt forrang.
+
 Angi widths på Row med én verdi per boks. Bruk desimalpunktum i lister. Faste lengder og prosenter tar plass etter at mellomrommene er trukket fra. Vekter fordeler resten. auto er én andel.
 
 ```folio

@@ -99,7 +99,7 @@ impl Editor {
                         .map_or_else(|| "auto".into(), |n| n.to_string())
                 }
             });
-            menu.open_type(&dialog.title(&self.doc.text), &dialog.fields, hints);
+            menu.open_type(&dialog.title(self), &dialog.fields, hints);
             dialog.report(menu);
         }
     }
@@ -209,12 +209,16 @@ impl Dialog {
         }
     }
 
-    fn title(&self, text: &str) -> String {
+    fn title(&self, editor: &Editor) -> String {
+        let text = &editor.doc.text;
         let line = self.line;
         if line > 0
             && let Some(header) = scan(text).nth(line - 1)
             && header.kind != Kind::Defaults
         {
+            if header.kind == Kind::Box && header.group.is_some() {
+                return editor.element_target(line);
+            }
             ark_desktop::tr_format!(
                 "{}  ·  Line {line}",
                 "{}  ·  Linje {line}",
