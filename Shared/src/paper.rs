@@ -136,12 +136,17 @@ pub fn editor_preview(
         style,
         ..Default::default()
     };
+    let display = kind == Element::DisplayMath;
     let graphic = Rc::new(formula::Graphic::prepare(
         &math,
         style.body.regular(),
-        18.,
+        if display {
+            18. * style.graphics.formula_scale
+        } else {
+            18.
+        },
         &mut typesetter,
-        kind == Element::DisplayMath,
+        display,
     ));
     graphic_preview(settings, dark, PreviewGraphic::Formula(graphic))
 }

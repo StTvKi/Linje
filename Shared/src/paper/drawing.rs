@@ -162,7 +162,10 @@ impl Canvas<'_, '_> {
         }
     }
     pub(super) fn text(&mut self, line: &Line, x: f64, baseline: f64, scale: f64) {
-        for run in &line.runs {
+        self.runs(&line.runs, x, baseline, scale);
+    }
+    pub(super) fn runs(&mut self, runs: &[Run], x: f64, baseline: f64, scale: f64) {
+        for run in runs {
             let color = run
                 .token
                 .and_then(|token| {

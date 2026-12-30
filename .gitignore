@@ -125,6 +125,7 @@
 # Product artwork, guides, published examples and test inputs.
 !/*/assets/
 !/Shared/assets/sRGB-v2-magic.icc
+!/Shared/assets/latinmodern-math.otf
 !/Shared/assets/Adobe-*-UCS2.cmap.z
 !/Shared/assets/Writer.png
 !/Shared/assets/Writer-16.png
@@ -138,6 +139,7 @@
 !/Shared/tests/inspect-pdf-fonts.swift
 !/Shared/tests/fixtures/
 !/Shared/tests/fixtures/font-audit.md
+!/Shared/tests/fixtures/math.md
 !/Shared/tests/fixtures/pagination.md
 !/Linje Solve/assets/Linje Solve.png
 !/Linje Solve/assets/Linje Solve-16.png

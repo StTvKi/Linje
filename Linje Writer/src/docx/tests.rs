@@ -1522,3 +1522,25 @@ fn writer_adjustments_in_word_use_signed_run_spacing_without_global_inheritance(
     assert_eq!(text.matches(r#"<w:pStyle w:val="LinjeBody"/>"#).count(), 1);
     assert!(text.contains(r#"<w:pStyle w:val="Quote"/>"#));
 }
+
+#[test]
+fn docx_preserves_math_alphabets_limits_and_fences_in_editable_runs() {
+    let source =
+        r"$$\lim_{x\to 0}\left(\frac{\sin x}{x}\right)=\mathbf{x_i}+\mathrm{m}+\text{før - nå}$$";
+    let doc = Document::from_markdown(source);
+    let bytes = export(&doc, Some("nb")).unwrap();
+    let xml = xml_part(&bytes, "word/document.xml");
+    for part in [
+        "<m:limLow>",
+        "<m:sSub>",
+        "<m:f>",
+        r#"<m:begChr m:val="("/><m:endChr m:val=")"/>"#,
+        r#"<m:sty m:val="p"/>"#,
+        "<m:nor/>",
+        "før - nå",
+    ] {
+        assert!(xml.contains(part), "{part}");
+    }
+    assert_eq!(xml.matches(r#"<m:sty m:val="b"/>"#).count(), 2);
+    assert_eq!(doc.text, source);
+}

@@ -68,6 +68,7 @@ fn main() {
         }
     }
     needed.insert("Adobe Mapping Resources for PDF".into());
+    needed.insert("Latin Modern Math (font)".into());
     needed.insert("Compact ICC Profiles (sRGB-v2-magic.icc)".into());
     let count = needed.len();
     assert!(count > 0, "No runtime components found");

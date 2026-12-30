@@ -213,6 +213,12 @@ When a tester is available, open the saved PDFs in the target reader. Record the
 - In Linje Layout, follow columns and boxes in source order. Listen for the image description and separate caption. Check that decorative images stay silent.
 - In Linje Binder, follow a link between chapters and return. Check the order around fixed inserts separately and record any content that cannot be reached.
 
+### Formula typography
+
+The page renderer and the Writer tool preview use the original Latin Modern Math 1.959 font in `Shared/assets/latinmodern-math.otf` (SHA-256 `6075562b771f8b82f0c179e363389684f2dd09de30038269e2628e504bd7be0f`). The [upstream package](https://ctan.org/pkg/lm-math) includes a LuaLaTeX sample PDF for visual comparison. Keep the GUST Font License, manifest and package location in the third-party notices. The renderer uses the bundled font directly, without system registration or an external typesetter.
+
+Run `cargo test --locked -p ark-desktop paper::formula` for glyph, spacing, placement and PDF checks. Compare [the 60 expressions](Shared/tests/fixtures/math.md) in Writer across the seven styles, including both columns of Editorial. Check the size of inline letters against the body, spacing around signs, script levels, fraction rules, radical joins, accents, large delimiters and the positions of integral and sum limits. Inspect the embedded font, Unicode maps and formula labels separately. Word uses editable Office Math and does its own layout.
+
 ### Rendering checks
 
 ```sh

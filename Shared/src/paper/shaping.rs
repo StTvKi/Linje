@@ -5,7 +5,6 @@ use krilla::text::Font;
 use skrifa::{
     FontRef, GlyphId, MetadataProvider,
     instance::{LocationRef, Size},
-    raw::TableProvider,
 };
 use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
@@ -21,35 +20,53 @@ pub(super) struct Typeface {
 thread_local! {
     static FONTS:Vec<Rc<Typeface>>=load();
 }
+fn typeface(data: &'static [u8], index: u32, face: FontRef<'static>) -> Option<Rc<Typeface>> {
+    if !font_engine::can_embed(data, &face) {
+        return None;
+    }
+    let font = skrifa::Font::new(data, index)?;
+    let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+    if metrics.units_per_em == 0 {
+        return None;
+    }
+    let name = crate::fonts::postscript_name(&face).unwrap_or_default();
+    let bytes: std::sync::Arc<dyn AsRef<[u8]> + Send + Sync> = std::sync::Arc::new(data);
+    let pdf = Font::new(bytes.into(), index)?;
+    Some(Rc::new(Typeface {
+        name,
+        face,
+        font,
+        metrics,
+        pdf,
+    }))
+}
+
+pub(super) fn math_run(id: u16, ch: char, size: f64) -> Run {
+    use super::formula::font::DATA;
+    thread_local! {
+        static MATH: Rc<Typeface> = typeface(DATA, 0, FontRef::new(DATA).unwrap()).expect("bundled Latin Modern Math");
+    }
+    Run {
+        font: MATH.with(Rc::clone),
+        text: ch.to_string(),
+        glyphs: vec![Glyph {
+            id: id.into(),
+            advance: 0.,
+            dx: 0.,
+            dy: 0.,
+            bytes: 0..ch.len_utf8(),
+        }],
+        x: 0.,
+        shift: 0.,
+        size,
+        token: None,
+    }
+}
 fn load() -> Vec<Rc<Typeface>> {
     let mut fonts = vec![];
-    let mut add = |data: &'static [u8], index, face: FontRef<'static>| {
-        let Ok(os2) = face.os2() else { return };
-        if !font_engine::allows_embedding(os2.version(), os2.fs_type()) {
-            return;
-        }
-        let Some(font) = skrifa::Font::new(data, index) else {
-            return;
-        };
-        let metrics = face.metrics(Size::unscaled(), LocationRef::default());
-        if metrics.units_per_em == 0 {
-            return;
-        }
-        let name = crate::fonts::postscript_name(&face).unwrap_or_default();
-        let bytes: std::sync::Arc<dyn AsRef<[u8]> + Send + Sync> = std::sync::Arc::new(data);
-        if let Some(pdf) = Font::new(bytes.into(), index) {
-            fonts.push(Rc::new(Typeface {
-                name,
-                face,
-                font,
-                metrics,
-                pdf,
-            }));
-        }
-    };
     for data in crate::fonts::files() {
         for (index, face) in crate::fonts::faces(data) {
-            add(data, index, face);
+            fonts.extend(typeface(data, index, face));
         }
     }
     // Keep the editor usable on a minimal installation without optional fonts.
@@ -58,7 +75,7 @@ fn load() -> Vec<Rc<Typeface>> {
     for data in FALLBACK.get_or_init(Default::default).font_data.values() {
         let bytes: &'static [u8] = data.font.as_ref().as_ref();
         if let Ok(face) = FontRef::from_index(bytes, data.index) {
-            add(bytes, data.index, face);
+            fonts.extend(typeface(bytes, data.index, face));
         }
     }
     fonts

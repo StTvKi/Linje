@@ -2,12 +2,32 @@ use std::{ops::Range, sync::Arc};
 
 use crate::markdown::{Block, BlockKind, Span};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    Normal,
+    Roman,
+    Bold,
+    Text,
+    Operator,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum FractionStyle {
+    Auto,
+    Display,
+    Text,
+}
+
 #[derive(Debug)]
 pub enum Expression {
     Text(String),
     Operator(&'static str),
+    Styled(Variant, Box<Self>),
+    Fenced(char, Box<Self>, char),
+    /// Explicit math glue in eighteenths of an em.
+    Space(i8),
     Row(Vec<Self>),
-    Fraction(Box<Self>, Box<Self>),
+    Fraction(FractionStyle, Box<Self>, Box<Self>),
     Root(Option<Box<Self>>, Box<Self>),
     Accent(Accent, Box<Self>),
     Scripts {
@@ -22,6 +42,10 @@ pub enum Expression {
 }
 
 impl Expression {
+    pub(crate) fn takes_limits(&self) -> bool {
+        matches!(self, Self::Operator("∑" | "∏" | "lim"))
+    }
+
     pub(crate) fn linear_text(&self) -> String {
         fn append(expression: &Expression, text: &mut String) {
             let group = |expression: &Expression, text: &mut String| {
@@ -32,8 +56,23 @@ impl Expression {
             match expression {
                 Expression::Text(value) => text.push_str(value),
                 Expression::Operator(value) => text.push_str(value),
+                Expression::Styled(_, value) => append(value, text),
+                Expression::Space(mu) => {
+                    if *mu > 0 {
+                        text.push(' ');
+                    }
+                }
+                Expression::Fenced(left, value, right) => {
+                    if *left != '.' {
+                        text.push(*left);
+                    }
+                    append(value, text);
+                    if *right != '.' {
+                        text.push(*right);
+                    }
+                }
                 Expression::Row(row) => row.iter().for_each(|entry| append(entry, text)),
-                Expression::Fraction(top, bottom) => {
+                Expression::Fraction(_, top, bottom) => {
                     group(top, text);
                     text.push('/');
                     group(bottom, text);
@@ -129,6 +168,7 @@ impl Accent {
 struct Parser<'a> {
     rest: &'a str,
     depth: usize,
+    in_text: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -147,7 +187,12 @@ impl<'a> Parser<'a> {
         }
         self.depth += 1;
         let mut row = Vec::new();
-        while !self.rest.is_empty() && !stop.iter().any(|token| self.rest.starts_with(token)) {
+        while !self.rest.is_empty()
+            && !stop.iter().any(|token| {
+                self.rest.starts_with(token)
+                    && (*token != "\\right" || !self.rest.starts_with("\\rightarrow"))
+            })
+        {
             let base = self.atom()?;
             let (mut sub, mut sup) = (None, None);
             loop {
@@ -190,6 +235,17 @@ impl<'a> Parser<'a> {
         result
     }
 
+    fn delimiter(&mut self) -> Option<char> {
+        self.rest = self.rest.trim_start();
+        let Expression::Text(value) = self.argument()? else {
+            return None;
+        };
+        value
+            .chars()
+            .next()
+            .filter(|ch| ".()[]{}|‖⟨⟩/⌊⌋⌈⌉".contains(*ch))
+    }
+
     fn atom(&mut self) -> Option<Expression> {
         if self.eat("{") {
             let expression = self.row(&["}"])?;
@@ -209,6 +265,11 @@ impl<'a> Parser<'a> {
             self.rest = &self.rest[command.len()..];
             return match command {
                 "frac" | "dfrac" | "tfrac" => Some(Expression::Fraction(
+                    match command {
+                        "dfrac" => FractionStyle::Display,
+                        "tfrac" => FractionStyle::Text,
+                        _ => FractionStyle::Auto,
+                    },
                     Box::new(self.argument()?),
                     Box::new(self.argument()?),
                 )),
@@ -231,14 +292,38 @@ impl<'a> Parser<'a> {
                 "iint" => Some(Expression::Operator("∬")),
                 "iiint" => Some(Expression::Operator("∭")),
                 "oint" => Some(Expression::Operator("∮")),
-                "left" | "right" => {
-                    if self.eat(".") {
-                        Some(Expression::Text(String::new()))
-                    } else {
-                        self.argument()
-                    }
+                "left" => {
+                    let left = self.delimiter()?;
+                    let body = self.row(&["\\right"])?;
+                    self.eat("\\right").then_some(())?;
+                    Some(Expression::Fenced(left, Box::new(body), self.delimiter()?))
                 }
-                "text" | "mathrm" | "mathbf" | "operatorname" => self.argument(),
+                "text" | "mathrm" | "mathbf" | "operatorname" => {
+                    let variant = match command {
+                        "mathrm" => Variant::Roman,
+                        "mathbf" => Variant::Bold,
+                        "operatorname" => Variant::Operator,
+                        _ => Variant::Text,
+                    };
+                    let previous = self.in_text;
+                    self.in_text = variant == Variant::Text;
+                    let body = self.argument()?;
+                    self.in_text = previous;
+                    Some(Expression::Styled(variant, Box::new(body)))
+                }
+                "sin" | "cos" | "tan" | "ln" | "log" | "lim" => {
+                    Some(Expression::Operator(symbol(command)?))
+                }
+                "quad" | "qquad" | "," | ";" | " " | "!" => {
+                    Some(Expression::Space(match command {
+                        "quad" => 18,
+                        "qquad" => 36,
+                        ";" => 5,
+                        " " => 6,
+                        "!" => -3,
+                        _ => 3,
+                    }))
+                }
                 _ => match Accent::for_command(command) {
                     Some(accent) => Some(Expression::Accent(accent, Box::new(self.argument()?))),
                     None => Some(Expression::Text(symbol(command)?.into())),
@@ -250,11 +335,19 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.rest = &self.rest[ch.len_utf8()..];
-        Some(Expression::Text(match ch {
-            '-' => "−".into(),
-            '\n' | '\r' | '\t' => " ".into(),
-            _ => ch.to_string(),
-        }))
+        Some(match ch {
+            '∑' => Expression::Operator("∑"),
+            '∏' => Expression::Operator("∏"),
+            '∫' => Expression::Operator("∫"),
+            '∬' => Expression::Operator("∬"),
+            '∭' => Expression::Operator("∭"),
+            '∮' => Expression::Operator("∮"),
+            _ => Expression::Text(match ch {
+                '-' if !self.in_text => "−".into(),
+                '\n' | '\r' | '\t' => " ".into(),
+                _ => ch.to_string(),
+            }),
+        })
     }
 
     fn matrix(&mut self) -> Option<Expression> {
@@ -365,10 +458,6 @@ fn symbol(command: &str) -> Option<&'static str> {
         "log" => "log",
         "ln" => "ln",
         "lim" => "lim",
-        "quad" => " ",
-        "qquad" => "  ",
-        "," | ";" | " " => " ",
-        "!" => "",
         "langle" => "⟨",
         "rangle" => "⟩",
         "vert" => "|",
@@ -392,6 +481,7 @@ fn parse(text: &str) -> Option<Arc<Expression>> {
     let mut parser = Parser {
         rest: text,
         depth: 0,
+        in_text: false,
     };
     let result = parser.row(&[])?;
     parser.rest.is_empty().then(|| Arc::new(result))

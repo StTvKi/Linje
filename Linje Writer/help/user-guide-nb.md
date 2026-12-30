@@ -231,6 +231,10 @@ Under **Nettadresse** bruker du en direkte HTTPS-adresse til bildet. Velg **Last
 3. Hvis du vil ha kvadratroten av telleren, merker du `x+2` og klikker på **Rot**. Du kan også klikke i et tomt felt og velge en mal der.
 4. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. **Oppdater formel** beholder plasseringen.
 
+Latin Modern Math følger med Writer. Forhåndsvisningen og PDF-en bruker den i alle de sju dokumentstilene. Variabler vises i matematisk kursiv. Skriv `\sin x` for å få funksjonsnavnet i rett skrift, `\mathrm{m}` for en måleenhet, `\mathbf{v}` for en vektor i fet skrift og `\text{medgått tid}` for ord i dokumentets skrifttype.
+
+Prøv `\left(\frac{a}{b}\right)^2` i **Kilde**. Parentesene vokser med brøken. `\frac` følger formelen rundt, `\tfrac` gir en kompakt brøk og `\dfrac` gir samme størrelse som på egen linje. Når formelen står på egen linje, plasserer `\lim_{x\to 0}` betingelsen under funksjonsnavnet.
+
 Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
 
 **Kilde** viser formelen uten dollartegnene rundt. Writer åpner denne visningen når en formel ikke kan vises som redigerbare felt. **Avbryt** lar dokumentet stå uendret. Du kan angre hele innsettingen eller oppdateringen i ett steg.

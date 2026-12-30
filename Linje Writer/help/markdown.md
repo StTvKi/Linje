@@ -138,6 +138,10 @@ $x^2$
 
 $$ \frac{1}{2} $$
 
+$$ \left(\frac{a+b}{c+d}\right)^2 $$
+
+$$ \lim_{x\to 0}\frac{\sin x}{x}=1 $$
+
 $$
 \bar{x} = \frac{1}{n}\sum_{i=1}^{n}x_i
 $$

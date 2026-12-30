@@ -5,4 +5,5 @@
 *.ico binary
 *.png binary
 *.icc binary
+*.otf binary
 *.cmap.z binary

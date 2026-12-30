@@ -1,6 +1,16 @@
 //! Portable parts of the Windows renderer, also tested on macOS.
 use super::Digits;
 use harfrust::{Buffer, Direction, Feature, Language, ShapeOptions, ShaperFont};
+use skrifa::raw::TableProvider;
+
+pub(super) fn can_embed(data: &[u8], face: &skrifa::FontRef<'_>) -> bool {
+    let Ok(os2) = face.os2() else { return false };
+    // Latin Modern Math 1.959 sets both preview/print and editable (0x0c).
+    // Its GUST licence accompanies the application. Accept only this exact
+    // asset, never a system font with the same name or conflicting bits.
+    allows_embedding(os2.version(), os2.fs_type())
+        || (os2.fs_type() == 0x000c && data == super::formula::font::DATA)
+}
 
 // OS/2 fsType. Before version 3 the most permissive embedding bit wins.
 // Version 2 introduced the no-subsetting and bitmap-only flags.
@@ -48,6 +58,16 @@ pub(super) fn shape(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_math_font_can_be_embedded_without_relaxing_system_font_checks() {
+        let data = super::super::formula::font::DATA;
+        let face = skrifa::FontRef::new(data).unwrap();
+        assert!(can_embed(data, &face));
+        assert!(skrifa::Font::new(data, 0).is_some());
+        assert!(!can_embed(&data[..data.len() - 1], &face));
+        assert!(!allows_embedding(4, 0x000c));
+    }
 
     #[test]
     fn embedding_requires_permission_for_subset_outlines() {

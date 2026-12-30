@@ -6,6 +6,106 @@ Linje Writer and Linje Binder share an optional HTTPS image loader. On Windows i
 
 For the Rust standard library, see Rust-Copyright.html and Rust-Licenses in the application package.
 ==========
+Latin Modern Math (font)
+
+Linje embeds the original, unmodified latinmodern-math.otf (version 1.959).
+Only the font is included. The complete original package with its documentation
+and examples is available at https://mirrors.ctan.org/fonts/lm-math.zip
+https://ctan.org/pkg/lm-math
+https://www.latex-project.org/lppl/lppl-1-3c/
+
+% This is a preliminary version (2006-09-30), barring acceptance from
+% the LaTeX Project Team and other feedback, of the GUST Font License.
+% (GUST is the Polish TeX Users Group, http://www.gust.org.pl)
+%
+% For the most recent version of this license see
+% http://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt
+% or
+% http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt
+%
+% This work may be distributed and/or modified under the conditions
+% of the LaTeX Project Public License, either version 1.3c of this
+% license or (at your option) any later version.
+%
+% Please also observe the following clause:
+% 1) it is requested, but not legally required, that derived works be
+%    distributed only after changing the names of the fonts comprising this
+%    work and given in an accompanying "manifest", and that the
+%    files comprising the Work, as listed in the manifest, also be given
+%    new names. Any exceptions to this request are also given in the
+%    manifest.
+%
+%    We recommend the manifest be given in a separate file named
+%    MANIFEST-<fontid>.txt, where <fontid> is some unique identification
+%    of the font family. If a separate "readme" file accompanies the Work,
+%    we recommend a name of the form README-<fontid>.txt.
+%
+% The latest version of the LaTeX Project Public License is in
+% http://www.latex-project.org/lppl.txt and version 1.3c or later
+% is part of all distributions of LaTeX version 2006/05/20 or later.
+
+
+###########################################################################
+############          The TeX Gyre Collection of Fonts         ############
+###########################################################################
+
+Font: Latin Modern Math
+Authors: Bogus\l{}aw Jackowski, Piotr Strzelczyk and Piotr Pianowski
+Version: 1.959
+Date: 5 IX 2014
+
+Copyright 2012--2014 for TeX Gyre math extensions by B. Jackowski,
+P. Strzelczyk and P. Pianowski (on behalf of TeX Users Groups).
+
+This work can be freely used and distributed under
+the GUST Font License (GFL -- see GUST-FONT-LICENSE.txt)
+which is actually an instance of the LaTeX Project Public License
+(LPPL -- see http://www.latex-project.org/lppl.txt).
+
+This work has the maintenance status "maintained". The Current Maintainer
+of this work is Bogus\l{}aw Jackowski, Piotr Strzelczyk and Piotr Pianowski.
+
+This work consists of the files listed in this file.
+
+Below, in three sections required by the GUST Font License,
+font names and file names specific for the Latin Modern Math
+font are listed.
+
+NOTE: the names of the directories are not subject to the renaming
+restrictions.
+
+1. Fonts whose names should be changed in derived works as requested
+   by clause 1 of GUST-FONT-LICENSE.txt
+
+   1.1 OTF menu names
+       Latin Modern Math
+       LatinModernMath-Regular
+
+2. Files whose names should be changed in derived works as requested
+   by clause 1 of GUST-FONT-LICENSE.txt
+
+   2.1 otf/latinmodern-math.otf
+
+   2.2 doc/MANIFEST-Latin-Modern-Math.txt
+       doc/README-Latin-Modern-Math.txt
+       doc/presentation-lmodern_math.pdf
+       doc/math-test.tex
+       doc/math-test-context.tex
+       doc/test-context-latinmodern_math.pdf
+       doc/test-context-latinmodern_math.tex
+       doc/test-lualatex-latinmodern_math.pdf
+       doc/test-lualatex-latinmodern_math.tex
+       doc/test-xelatex-latinmodern_math.pdf
+       doc/test-xelatex-latinmodern_math.tex
+       doc/test-word-tg_latinmodern_math.docx
+       doc/test-word-tg_latinmodern_math.pdf
+
+3. Files whose names need not be changed in derived works as requested
+   by clause 1 of GUST-FONT-LICENSE.txt
+
+       doc/GUST-FONT-LICENSE.txt
+       doc/INSTALL.txt
+==========
 Adobe Mapping Resources for PDF
 
 BSD-3-Clause

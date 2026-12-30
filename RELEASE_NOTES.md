@@ -9,6 +9,7 @@ These source versions are in development. The changes below cover work since the
 - Edit links, code blocks and callouts in separate tools. Double-click an editable block in Split view to open its editor.
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.
 - Resize the side panels and the split between source and preview. Use Navigator to find headings, explicit page breaks, notes and paragraphs with local letter spacing.
+- Formulas use the bundled Latin Modern Math font in all seven styles. Check line and page breaks in existing documents with equations.
 - Edit formulas visually, build four kinds of Mermaid diagrams and preview images with captions and alternative text. Rename notes or change their placement from the Notes tool.
 - Choose when chapters start a new page. Adjust page fill, automatic fine-tuning and letter spacing separately. Review changes to line and page breaks before exporting. Editorial balances columns and gives crowded headings and tables more room.
 - Share a Markdown copy with fixed table results. Keep the editable original for calculations, page settings and Binder fields. Word export produces an editable, single-column DOCX and Word repaginates it.

@@ -360,6 +360,9 @@ pub struct Graphics {
     pub diagram_rule: f64,
     pub diagram_height: f64,
     pub flow_scale: f64,
+    /// Match Latin Modern's x-height to the surrounding text independently
+    /// of the size chosen for a centered display.
+    pub inline_math_scale: f64,
     pub formula_scale: f64,
 }
 
@@ -522,7 +525,8 @@ const SIGNATURE: Style = Style {
         diagram_rule: 0.65,
         diagram_height: 0.78,
         flow_scale: 0.94,
-        formula_scale: 1.17,
+        inline_math_scale: 1.0,
+        formula_scale: 1.1,
     },
     colors: Colors {
         body: [34, 31, 28],
@@ -643,7 +647,8 @@ const CONTEMPORARY: Style = Style {
         diagram_rule: 0.65,
         diagram_height: 0.78,
         flow_scale: 1.0,
-        formula_scale: 1.15,
+        inline_math_scale: 1.1,
+        formula_scale: 1.16,
     },
     colors: Colors {
         body: [42, 42, 40],
@@ -757,6 +762,7 @@ const CORPORATE: Style = Style {
         diagram_rule: 0.75,
         diagram_height: 0.78,
         flow_scale: 1.0,
+        inline_math_scale: 1.12,
         formula_scale: 1.17,
     },
     colors: Colors {
@@ -868,7 +874,8 @@ const EDITORIAL: Style = Style {
         diagram_rule: 0.6,
         diagram_height: 0.76,
         flow_scale: 1.0,
-        formula_scale: 1.18,
+        inline_math_scale: 1.0,
+        formula_scale: 1.08,
     },
     colors: Colors {
         body: [39, 32, 29],
@@ -979,7 +986,8 @@ const LITERARY: Style = Style {
         diagram_rule: 0.6,
         diagram_height: 0.74,
         flow_scale: 0.94,
-        formula_scale: 1.14,
+        inline_math_scale: 1.05,
+        formula_scale: 1.1,
     },
     colors: Colors {
         body: [39, 34, 30],
@@ -1089,7 +1097,8 @@ const TECHNICAL: Style = Style {
         diagram_rule: 0.8,
         diagram_height: 0.82,
         flow_scale: 0.91,
-        formula_scale: 1.24,
+        inline_math_scale: 1.12,
+        formula_scale: 1.2,
     },
     colors: Colors {
         body: [32, 33, 34],
@@ -1204,7 +1213,8 @@ const JOURNAL: Style = Style {
         diagram_rule: 0.65,
         diagram_height: 0.79,
         flow_scale: 1.0,
-        formula_scale: 1.22,
+        inline_math_scale: 1.04,
+        formula_scale: 1.12,
     },
     colors: Colors {
         body: [28; 3],
