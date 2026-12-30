@@ -123,7 +123,7 @@ Velg **Finn original…** hvis du har flyttet eller gitt nytt navn til den samme
 
 ## PDF-metadata og kontroll
 
-Velg **Oppsett og eksport → Avanserte innstillinger → PDF-metadata** for å overstyre automatisk tittel eller angi forfatter, organisasjon, emne, kommaseparerte nøkkelord, opphavsrett, dokumentnummer og revisjon. Velg PDF-språk eller behold visningsspråket. Lagre notatboken for å beholde feltene i oppsettet. Eldre versjoner av Linje Solve kan vise en ukjent oppsettslinje som tekst. Feltene lagres i PDF-egenskapene og XMP.
+Velg **Oppsett og eksport → Avanserte innstillinger → PDF-metadata** for å overstyre automatisk tittel eller angi forfatter, organisasjon, emne, kommaseparerte nøkkelord, opphavsrett, dokumentnummer og revisjon. Lagre notatboken for å beholde feltene i oppsettet. Eldre versjoner av Linje Solve kan vise en ukjent oppsettslinje som tekst. Feltene lagres i PDF-egenskapene og XMP.
 
 Før lagring åpner Linje den ferdige PDF-en på nytt i minnet og kontrollerer sidetall, sideformat, metadata og innebygde skrifttyper, også i innlagte sider. Ved feil stopper eksporten og en eventuell tidligere fil beholdes. Kontrollen sertifiserer ikke PDF/A, PDF/UA eller PDF/X. Det lokale MCP-verktøyet **inspect_pdf** viser metadata, språk, om XMP finnes, skrifttyper, antall lenker og om en lagret PDF har bokmerker.
 
@@ -165,9 +165,17 @@ Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under *
 
 ## Oppsett og eksport
 
-Åpne **Oppsett og eksport → Dokumentstil** for å velge stil, papirformat og sideretning. Under denne delen finner du **Desimaler** og **Vis beregninger**. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder Technical. Velg automatisk visning eller 0–12 desimaler. Visningen endrer ikke presisjonen i senere beregninger.
+I **Oppsett og eksport** kan du klikke på hver av de tre overskriftene for å åpne og lukke delene uavhengig av hverandre.
 
-**Dokumentstruktur**, **Topptekst** og **Bunntekst** er alltid åpne. Klikk på **+** ved feltet for å sette inn `{date}`, `{filename}`, `{page}` eller `{pages}`. Velg et PDF-felt som `{pdf.author}` for å bruke forfatteren fra **Rediger PDF-metadata**. Prøv `Side {page} av {pages}`. Tabeller som går over flere sider, får gjentatte kolonnenavn. Under **Avanserte innstillinger** finner du **Typografi**, **Bokstavavstand** og **Marger**. Bruk nullstillingsknappen for å gjenopprette standardverdien for ett felt.
+I **Dokumentstil** velger du stil, papirformat og sideretning. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder **Technical**.
+
+I samme del styrer **Vis beregninger** om formelkolonnen vises. Under **Desimaler** velger du automatisk visning eller 0–12 desimaler. Visningen endrer ikke presisjonen i senere beregninger. Under **Dokumentstruktur** velger du nummerering av overskrifter, tittelside og innholdsfortegnelse.
+
+Åpne **Topptekst og bunntekst** for å redigere feltene til venstre, i midten og til høyre. Klikk på **+** ved feltet for å sette inn `{date}`, `{filename}`, `{page}` eller `{pages}`. Prøv `Side {page} av {pages}` eller tøm feltene for å skjule sidetall. Velg `{pdf.author}` for å bruke forfatteren fra **Rediger PDF-metadata**.
+
+Under **Avanserte innstillinger → Dokumentspråk** kan du beholde visningsspråket eller velge norsk bokmål eller engelsk for eksport til PDF og Word. Her finner du også **Typografi**, **Bokstavavstand**, **Marger** og **PDF-metadata**. Bruk nullstillingsknappen for å gjenopprette standardverdien for ett felt.
+
+Tabeller som går over flere sider, får gjentatte kolonnenavn.
 
 Klikk på den første feilmeldingen i statuslinjen for å markere linjen. Klikk på antall feil eller trykk ⌘4 på Mac eller Ctrl+4 i Windows for å åpne **Feil i dokumentet** nederst i vinduet. Velg en feil for å gå til linjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
 

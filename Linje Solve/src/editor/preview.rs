@@ -235,10 +235,12 @@ mod tests {
         layout.page.pdf_metadata.author = "Bjørn".into();
         let rows = calculate(text, layout.digits);
         assert!(rows.iter().all(|r| r.problem.is_empty()));
-        for formulas in [true, false] {
+        for (formulas, language, tag) in [(true, "nb", "nb-NO"), (false, "en", "en-US")] {
             layout.formulas = formulas;
+            layout.page.pdf_metadata.language = language.into();
             let bytes = crate::calculations::word(&rows, &layout, "Kurs ø.solve").unwrap();
             let xml = String::from_utf8_lossy(&bytes);
+            assert!(xml.contains(&format!(r#"<w:lang w:val="{tag}"/>"#)));
             for expected in [
                 "Kurs ø.solve",
                 "Linje Solve Table Header",
@@ -280,6 +282,7 @@ mod tests {
         layout.page.layout.body_size = Some(12.);
         layout.page.header.left = "{pdf.number} · {pdf.author}".into();
         layout.page.pdf_metadata.number = "B-42".into();
+        layout.page.pdf_metadata.language = "nb".into();
         layout.page.pdf_metadata.author = "Bjørn".into();
         layout.page.footer.center = "{page} of {pages}".into();
         layout.digits = None;

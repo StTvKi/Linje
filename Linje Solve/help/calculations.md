@@ -166,7 +166,7 @@ Use **Split** or **PDF** to see the printed pages. Hold **⌘** on macOS or **Ct
 
 Click **Preview sync on** or **Preview sync off** next to the calculation count in the status bar to toggle synchronized scrolling. Turn it off to scroll each pane independently. Click a notebook line or a printed row to jump once in the other pane. Linje Solve remembers the setting separately from Linje Writer.
 
-Under **Document Structure**, turn on **Show table of contents** and type a **Contents title**. Leave it empty for “TABLE OF CONTENTS”.
+Under **Layout & Export → Document Style → Document Structure**, turn on **Show table of contents** and type a **Contents title**. Leave it empty for “TABLE OF CONTENTS”.
 
 ## Save and share
 
@@ -186,7 +186,7 @@ When closing with unsaved changes, choose **Save**, **Don’t Save** or **Cancel
 
 ## PDF metadata and checks
 
-Choose **Layout & Export → Advanced Settings → PDF metadata** to override the automatic title or enter author, organization, subject, comma-separated keywords, copyright, document number and revision. Choose a PDF language or keep the display language. Save the notebook to keep the fields in its layout header. Older versions of Linje Solve may treat an unfamiliar layout header as text. These fields are visible in the PDF properties and XMP.
+Choose **Layout & Export → Advanced Settings → PDF metadata** to override the automatic title or enter author, organization, subject, comma-separated keywords, copyright, document number and revision. Save the notebook to keep the fields in its layout header. Older versions of Linje Solve may treat an unfamiliar layout header as text. These fields are visible in the PDF properties and XMP.
 
 Before writing the file, Linje reopens the finished PDF in memory and checks the page count, page sizes, metadata and embedded fonts, including fonts in placed pages. A failed check stops the export and leaves any previous file intact. This check does not certify PDF/A, PDF/UA or PDF/X. The local MCP tool **inspect_pdf** reports metadata, language, XMP presence, fonts, links and bookmark availability for a saved PDF.
 
@@ -228,9 +228,15 @@ In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under
 
 ## Layout and export
 
-New notebooks start in **Contemporary** unless you have saved a different preference. Its alternating sage-green rows make figures easier to follow across the page. Notebooks without layout settings open in **Technical** with two decimal places. In **Layout & Export**, **Document Structure**, **Header** and **Footer** are always open. Click **+** beside a header or footer field to insert `{date}`, `{filename}`, `{page}` or `{pages}`. Choose a PDF field such as `{pdf.author}` to use the author from **Edit PDF metadata**. Try `Page {page} of {pages}` or clear the fields to hide numbering. The optional `// tall-layout` header stores these choices and document column names.
+In **Layout & Export**, click each of the three headings to open or close it independently.
 
-Open **Document Style** for the style, paper size and orientation. Set **Decimals** and **Show calculations** below it. Under **Advanced Settings**, choose **Typography**, **Letter spacing** or **Margins**. Use the reset control to restore an inherited value. Choose from Contemporary, Signature, Corporate, Editorial, Literary, Technical and Journal. Choose **Automatic** or 0 to 12 places. The default shows trailing zeros, so `12.5` appears as **12,50**. Display precision leaves later calculations unchanged.
+**Document Style** sets the style, paper size and orientation. New notebooks start in **Contemporary** unless you choose another default. Its alternating sage-green rows make figures easier to follow. Notebooks without layout settings open in **Technical** with two decimal places. The other styles are Signature, Corporate, Editorial, Literary and Journal.
+
+In the same section, use **Show calculations** to include the formula column. For **Decimals**, choose **Automatic** or 0 to 12 places. The default shows trailing zeros, so `12.5` appears as **12,50**. Display precision leaves later calculations unchanged. Under **Document Structure**, set heading numbers, the title page and the table of contents.
+
+**Header & Footer** has separate left, center and right fields for each. Click **+** next to a field to insert `{date}`, `{filename}`, `{page}` or `{pages}`. Try `Page {page} of {pages}` or clear the fields to hide numbering. Use `{pdf.author}` for the author entered through **Edit PDF metadata**. The optional `// tall-layout` header stores these choices and document column names.
+
+**Advanced Settings** includes **Document language** for PDF and Word exports. Keep the display language or choose English or Norwegian Bokmål. Open **Typography**, **Letter spacing**, **Margins** or **PDF metadata** to adjust individual settings. Use the reset control beside a measurement to restore its inherited value.
 
 Linje Solve keeps headings and short introductions with the first items or calculations. The style influences how much blank space Linje Solve allows before splitting a group. It prefers to keep short groups together. When moving a larger group would leave a large blank area, Linje Solve can split it between items or rows. Tables repeat their column names on each page. Linje Solve aligns matching columns across the notebook. A table that needs more room than the shared widths allow can use its own widths. A few short paragraphs may move together to avoid a nearly empty final page.
 

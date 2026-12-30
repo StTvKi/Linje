@@ -174,7 +174,7 @@
           "Write the note below the calculation."
         ]
       ],
-      "tip": "The footnote tool adds both markers. New notebooks start in Contemporary unless you choose another default. Set paper, style and decimals in Layout & Export ({layout}). Display rounding leaves later calculations unchanged. Open Layout & Export with {pdf}. Use the arrow by Export PDF for PDF/A-2b, PDF/X-4, Word or Markdown. Edit → Copy Document as Markdown copies fixed results. Click the error count in the status bar to review all errors and jump to a line. If Linje Solve warns about errors, choose Continue to show — for affected results."
+      "tip": "The footnote tool adds both markers. New notebooks start in Contemporary unless you choose another default. Set paper, style and decimals in Layout & Export ({layout}) → Document Style. Open Header & Footer to add page numbers. Display rounding leaves later calculations unchanged. Open Layout & Export with {pdf}. Use the arrow by Export PDF for PDF/A-2b, PDF/X-4, Word or Markdown. Edit → Copy Document as Markdown copies fixed results. Click the error count in the status bar to review all errors and jump to a line. If Linje Solve warns about errors, choose Continue to show — for affected results."
     },
     {
       "title": "Convert Units",

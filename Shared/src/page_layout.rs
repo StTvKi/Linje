@@ -412,7 +412,7 @@ pub fn show_panel(
     warnings: &MarginWarnings,
     panel: &mut PanelState,
     notebook: bool,
-    product_settings: impl FnOnce(&mut egui::Ui),
+    product_settings: impl FnMut(&mut egui::Ui),
 ) -> (Option<Change>, Option<Action>) {
     let ctx = &root.ctx().clone();
     let width = (root.available_rect_before_wrap().width() * 0.38).clamp(245.0, 320.0);
@@ -646,7 +646,7 @@ fn settings(
     warnings: &MarginWarnings,
     panel: &mut PanelState,
     notebook: bool,
-    product_settings: impl FnOnce(&mut egui::Ui),
+    mut product_settings: impl FnMut(&mut egui::Ui),
 ) -> Option<Change> {
     let mut changed = false;
     let mut structure = None;
@@ -656,24 +656,22 @@ fn settings(
         &mut panel.style_open,
         false,
     ) {
-        section_body(ui, |ui| changed |= style_settings(ui, options, notebook));
+        section_body(ui, |ui| {
+            changed |= style_settings(ui, options, notebook);
+            if notebook {
+                ui.separator();
+                product_settings(ui);
+                group_heading(ui, tr("Document Structure", "Dokumentstruktur"));
+                structure = notebook_structure(ui, options);
+            }
+        });
     }
-    let language = if notebook {
-        section_body(ui, product_settings);
-        group_heading(ui, tr("Document Structure", "Dokumentstruktur"));
-        section_body(ui, |ui| structure = notebook_structure(ui, options));
-        None
-    } else {
-        Some(product_settings)
-    };
-    if notebook
-        || section_open(
-            ui,
-            tr("Header & Footer", "Topptekst og bunntekst"),
-            &mut panel.header_footer_open,
-            std::mem::take(&mut panel.reveal_header_footer),
-        )
-    {
+    if section_open(
+        ui,
+        tr("Header & Footer", "Topptekst og bunntekst"),
+        &mut panel.header_footer_open,
+        std::mem::take(&mut panel.reveal_header_footer),
+    ) {
         section_body(ui, |ui| {
             help(
                 ui,
@@ -714,17 +712,21 @@ fn settings(
     if panel.advanced_open {
         panel.advanced.multiple = true;
         let body = |ui: &mut egui::Ui| {
-            if let Some(language) = language {
-                // Align the picker label with the subsection captions, leaving
-                // the hover padding outside the text column.
-                egui::Frame::new()
-                    .inner_margin(egui::Margin {
-                        left: SUBSECTION_PADDING,
-                        ..Default::default()
-                    })
-                    .show(ui, language);
-                ui.separator();
-            }
+            // Align the picker label with the subsection captions, leaving
+            // the hover padding outside the text column.
+            egui::Frame::new()
+                .inner_margin(egui::Margin {
+                    left: SUBSECTION_PADDING,
+                    ..Default::default()
+                })
+                .show(ui, |ui| {
+                    if notebook {
+                        changed |= notebook_language(ui, &mut options.pdf_metadata.language);
+                    } else {
+                        product_settings(ui);
+                    }
+                });
+            ui.separator();
             let sections = &mut panel.advanced;
             sections.section(
                 ui,
@@ -831,12 +833,7 @@ fn settings(
                 tr("PDF metadata", "PDF-metadata"),
                 false,
                 |ui| {
-                    changed |= metadata_inputs(
-                        ui,
-                        &mut options.pdf_metadata,
-                        notebook,
-                        &panel.saved_control,
-                    );
+                    changed |= metadata_inputs(ui, &mut options.pdf_metadata, &panel.saved_control);
                 },
             );
         };
@@ -1043,18 +1040,13 @@ fn header_footer(
     changed
 }
 
-pub fn pdf_metadata(
-    ui: &mut egui::Ui,
-    metadata: &mut crate::pdf::Metadata,
-    language: bool,
-) -> bool {
-    metadata_inputs(ui, metadata, language, &Default::default())
+pub fn pdf_metadata(ui: &mut egui::Ui, metadata: &mut crate::pdf::Metadata) -> bool {
+    metadata_inputs(ui, metadata, &Default::default())
 }
 
 fn metadata_inputs(
     ui: &mut egui::Ui,
     metadata: &mut crate::pdf::Metadata,
-    language: bool,
     control: &crate::pdf::Metadata,
 ) -> bool {
     ui.weak(tr(
@@ -1089,31 +1081,38 @@ fn metadata_inputs(
             .labelled_by(label.id)
             .changed();
     }
-    if language {
-        let label = ui.label(tr("Language", "Språk"));
+    changed
+}
+
+fn notebook_language(ui: &mut egui::Ui, language: &mut String) -> bool {
+    adaptive_row(ui, tr("Document language", "Dokumentspråk"), |ui| {
         let choices = [
             ("", tr("Display language", "Visningsspråk")),
             ("nb", "Norsk bokmål"),
             ("en", "English"),
         ];
-        egui::ComboBox::from_id_salt("pdf-language")
+        let mut changed = false;
+        let combo = egui::ComboBox::from_id_salt("pdf-language")
             .selected_text(
                 choices
                     .iter()
-                    .find(|c| c.0 == metadata.language)
-                    .map_or(metadata.language.as_str(), |c| c.1),
+                    .find(|c| c.0 == language)
+                    .map_or(language.as_str(), |c| c.1),
             )
+            .width(110.)
             .show_ui(ui, |ui| {
                 for (code, name) in choices {
-                    changed |= ui
-                        .selectable_value(&mut metadata.language, code.into(), name)
-                        .changed();
+                    changed |= ui.selectable_value(language, code.into(), name).changed();
                 }
-            })
-            .response
-            .labelled_by(label.id);
-    }
-    changed
+            });
+        (
+            combo.response.on_hover_text(tr(
+                "Sets the language for PDF and Word exports.",
+                "Velger språket for eksport til PDF og Word.",
+            )),
+            changed,
+        )
+    })
 }
 
 fn adaptive_row(
@@ -1710,50 +1709,117 @@ mod tests {
     }
 
     #[test]
-    fn solve_keeps_visible_calculation_controls_and_only_one_export_button() {
+    fn solve_matches_writer_with_sections_closed_and_header_footer_open() {
         for dark in [true, false] {
             for (width, height) in [(1180., 790.), (640., 420.)] {
-                let ctx = egui::Context::default();
-                chrome::install(&ctx, dark);
-                crate::fonts::install_fonts(&ctx);
-                let mut options = Settings::default();
-                let mut panel = PanelState::default();
-                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
-                for pass in 0..3 {
-                    let output = crate::desktop::test_frame(
-                        &ctx,
-                        egui::RawInput {
-                            screen_rect: Some(screen),
-                            ..Default::default()
-                        },
-                        |root| {
-                            show_panel(
-                                root,
-                                &mut options,
-                                &MarginWarnings::default(),
-                                &mut panel,
-                                true,
-                                |ui| {
-                                    ui.label("Decimals");
-                                },
-                            );
-                        },
-                    );
-                    if pass == 2 {
-                        let y = |name| {
-                            label(&output, name)
-                                .unwrap_or_else(|| panic!("missing {name}"))
-                                .center()
-                                .y
-                        };
-                        assert!(label(&output, "Copy as Markdown").is_none());
-                        assert!(label(&output, "Export Markdown…").is_none());
-                        assert!(height - y("Export PDF") < 60.);
-                        assert!(y("Document Style") < y("Decimals"));
-                        assert!(y("Decimals") < y("Document Structure"));
+                let mut writer = TestPanel::new(dark, width, height);
+                let mut solve = TestPanel::new(dark, width, height);
+                solve.notebook = true;
+                let saved = solve.options.clone();
+                for open in [false, true, false] {
+                    writer.render(vec![]);
+                    solve.render(vec![]);
+                    let reference = writer.render(vec![]).0;
+                    let panel = solve.render(vec![]).0;
+                    for name in [
+                        "Document Style",
+                        "Header & Footer",
+                        "Header",
+                        "Footer",
+                        "Edit PDF metadata",
+                        "Advanced Settings",
+                        "Export PDF",
+                    ] {
+                        assert_eq!(label(&panel, name), label(&reference, name), "{name}");
                     }
+                    for name in [
+                        "Decimals",
+                        "Document Structure",
+                        "Number headings",
+                        "Copy as Markdown",
+                        "Export Markdown…",
+                    ] {
+                        assert!(label(&panel, name).is_none(), "{name}");
+                    }
+                    assert_eq!(label(&panel, "Header").is_some(), open);
+                    if height > 700. {
+                        assert_eq!(label(&panel, "Footer").is_some(), open);
+                    }
+                    assert!(height - label(&panel, "Export PDF").unwrap().center().y < 87.);
+                    assert_eq!(solve.options, saved);
+                    let row = label(&panel, "Header & Footer").unwrap();
+                    assert_eq!(writer.click(row.center()).1, None);
+                    assert_eq!(solve.click(row.center()).1, None);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn solve_style_groups_calculations_and_structure_independently_of_header_and_metadata() {
+        let mut test = TestPanel::new(false, 1100., 2100.);
+        test.notebook = true;
+        test.panel.open_header_footer();
+        test.render(vec![]);
+        let output = test.render(vec![]).0;
+        test.click(label(&output, "Edit PDF metadata").unwrap().center());
+        let output = test.render(vec![]).0;
+        assert!(label(&output, "Author").is_some());
+        assert!(label(&output, "Language").is_none());
+        test.click(label(&output, "Document Style").unwrap().center());
+        let output = test.render(vec![]).0;
+        let mut y = 0.;
+        for name in [
+            "Paper size",
+            "Decimals",
+            "Document Structure",
+            "Number headings",
+            "Show title page",
+            "Show table of contents",
+            "Header & Footer",
+            "Header",
+            "Footer",
+            "Advanced Settings",
+            "Document language",
+            "Typography",
+            "Letter spacing",
+            "Margins",
+            "PDF metadata",
+            "Author",
+        ] {
+            let rect = label(&output, name).unwrap_or_else(|| panic!("missing {name}"));
+            assert!(rect.top() > y, "{name}");
+            y = rect.bottom();
+        }
+        test.click(label(&output, "Number headings").unwrap().center());
+        test.click(label(&output, "Header & Footer").unwrap().center());
+        let output = test.render(vec![]).0;
+        assert!(label(&output, "Header").is_none());
+        assert!(label(&output, "Footer").is_none());
+        assert!(label(&output, "Decimals").is_some());
+        assert!(label(&output, "Author").is_some());
+        assert!(test.options.numbered_headings);
+    }
+
+    #[test]
+    fn solve_language_can_be_set_and_reset_in_a_narrow_panel() {
+        let mut test = TestPanel::new(true, 640., 600.);
+        test.notebook = true;
+        test.panel.advanced_open = true;
+        test.render(vec![]);
+        for (from, to, expected) in [
+            ("Display language", "Norsk bokmål", "nb"),
+            ("Norsk bokmål", "English", "en"),
+            ("English", "Display language", ""),
+        ] {
+            let output = test.render(vec![]).0;
+            test.click(label(&output, from).unwrap().center());
+            let choices = test.render(vec![]).0;
+            assert_eq!(
+                test.click(label(&choices, to).unwrap().center()).1,
+                Some(Change::Layout)
+            );
+            assert_eq!(test.options.pdf_metadata.language, expected);
         }
     }
 
@@ -1812,7 +1878,9 @@ mod tests {
                             &MarginWarnings::default(),
                             &mut self.panel,
                             true,
-                            |_| {},
+                            |ui| {
+                                ui.label("Decimals");
+                            },
                         )
                     } else {
                         show(

@@ -293,7 +293,7 @@ impl Publication {
             ui.weak(tr("If the name is blank, Binder uses the document’s cover title, then the filename without its extension. Only the PDF changes.", "Mangler dokumentnavnet, brukes tittelen på dokumentets forside, deretter filnavnet uten filtype. Bare PDF-en endres."));
         }
         ui.collapsing(tr("PDF metadata", "PDF-metadata"), |ui| {
-            ark_desktop::page_layout::pdf_metadata(ui, &mut self.pdf_metadata, false);
+            ark_desktop::page_layout::pdf_metadata(ui, &mut self.pdf_metadata);
         });
     }
 }

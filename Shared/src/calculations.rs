@@ -29,7 +29,14 @@ pub fn word(rows: &[Line], layout: &Layout, filename: &str) -> std::io::Result<V
     } = prepare(rows, layout, filename, true);
     crate::markdown::number_headings(&mut blocks);
     crate::resolve_footnotes(&mut blocks, &document.text, None);
-    Ok(crate::docx::export(crate::native::Product::Tall, &document, &blocks, None, None)?.bytes)
+    Ok(crate::docx::export(
+        crate::native::Product::Tall,
+        &document,
+        &blocks,
+        Some(&layout.page.pdf_metadata.language),
+        None,
+    )?
+    .bytes)
 }
 
 fn prepare(rows: &[Line], layout: &Layout, filename: &str, word: bool) -> Chapter {

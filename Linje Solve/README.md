@@ -52,7 +52,7 @@ New notebooks start in **Contemporary** unless you have set a different preferen
 
 In **Settings → Files**, choose a suggested filename and default folder for new notebooks. Under **New notebooks**, set defaults for page layout, decimals and formula visibility.
 
-For the open notebook, use **Layout & Export → Document Style**. Adjust document structure, headers and footers together. Open **Advanced Settings** for typography, letter spacing, margins and PDF metadata.
+In **Layout & Export**, open **Document Style** for paper size, decimals, formula visibility and document structure. Open **Header & Footer** for text and page fields. **Advanced Settings** contains document language, typography, letter spacing, margins and PDF metadata. You can open and close each section independently.
 
 Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. Linje Binder can include the original notebook in a combined PDF.
 
