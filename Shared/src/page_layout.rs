@@ -352,12 +352,7 @@ pub fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) ->
         );
 
         let center = rect.right_center() - egui::vec2(13.0, 0.0);
-        disclosure_arrow(
-            ui.painter(),
-            center,
-            open,
-            chrome::color("muted", visuals.dark_mode),
-        );
+        disclosure_arrow(ui.painter(), center, open, chrome::ink(ui, "muted"));
     }
     row
 }
@@ -392,7 +387,7 @@ pub fn help(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)
             .size(12.)
-            .color(chrome::color("muted", ui.visuals().dark_mode)),
+            .color(chrome::ink(ui, "muted")),
     );
 }
 
@@ -595,7 +590,7 @@ pub fn split_export<T: Copy>(
             ui.set_width(width - frame.total_margin().sum().x);
             ui.spacing_mut().button_padding = egui::vec2(7., 6.);
             ui.spacing_mut().item_spacing.y = 3.;
-            let muted = chrome::color("muted", ui.visuals().dark_mode);
+            let muted = chrome::ink(ui, "muted");
             let mut choice = None;
             for &(group, title, detail, action) in choices {
                 if let Some(group) = group {

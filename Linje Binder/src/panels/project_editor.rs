@@ -561,7 +561,7 @@ impl ProjectEditor {
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
                     if self.error.contains('\n') {
-                        ui.colored_label(chrome::color("error",ui.visuals().dark_mode),&self.error);
+                        ui.colored_label(chrome::ink(ui, "error"),&self.error);
                     }
                     if let Some(pages) = &mut self.book {
                         if let Some(first) = self.first {
@@ -669,7 +669,7 @@ impl ProjectEditor {
                         .add(
                             egui::Button::new(
                                 RichText::new(tr_format!("Fix · {message}", "Rett · {message}"))
-                                    .color(chrome::color("error", ui.visuals().dark_mode)),
+                                    .color(chrome::ink(ui, "error")),
                             )
                             .truncate(),
                         )
@@ -681,11 +681,8 @@ impl ProjectEditor {
                 let message = &self.error;
                 if !message.is_empty() && !message.contains('\n') {
                     ui.add(
-                        egui::Label::new(
-                            RichText::new(message)
-                                .color(chrome::color("error", ui.visuals().dark_mode)),
-                        )
-                        .truncate(),
+                        egui::Label::new(RichText::new(message).color(chrome::ink(ui, "error")))
+                            .truncate(),
                     )
                     .on_hover_text(message);
                 }

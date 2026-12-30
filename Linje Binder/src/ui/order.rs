@@ -26,11 +26,8 @@ pub(super) fn drop_target(
     }
     let y = (top + slot as f32 * stride - ui.spacing().item_spacing.y / 2.)
         .clamp(viewport.top() + 1., viewport.bottom() - 1.);
-    ui.painter().hline(
-        ui.max_rect().x_range(),
-        y,
-        (2., color("accent", ui.visuals().dark_mode)),
-    );
+    ui.painter()
+        .hline(ui.max_rect().x_range(), y, (2., chrome::ink(ui, "accent")));
     ui.input(|i| i.pointer.primary_released())
         .then_some((from, to))
 }

@@ -15,8 +15,8 @@ pub struct Preferences {
     pub line_numbers: bool,
     pub scroll_sync_paused: bool,
     pub locale: crate::locale::Locale,
-    pub dark: bool,
-    pub system_theme: bool,
+    #[serde(flatten, with = "ark_desktop::preferences::theme")]
+    pub theme: ark_desktop::chrome::Theme,
     pub editor_size: u8,
     pub suggested_name: crate::preferences::SuggestedName,
     pub default_folder: Option<PathBuf>,
@@ -32,8 +32,7 @@ impl Default for Preferences {
             line_numbers: false,
             scroll_sync_paused: false,
             locale: Default::default(),
-            dark: false,
-            system_theme: false,
+            theme: Default::default(),
             editor_size: 14,
             suggested_name: Default::default(),
             default_folder: None,
@@ -245,9 +244,9 @@ mod tests {
     fn appearance_preserves_existing_settings() {
         let mut prefs: Preferences =
             serde_json::from_str(r#"{"dark":true,"auto_save":false}"#).unwrap();
-        assert!(prefs.dark && !prefs.system_theme && !prefs.auto_save);
+        assert!(prefs.theme == crate::chrome::Theme::Dark && !prefs.auto_save);
         assert_eq!(prefs.editor_size, 14);
-        prefs.system_theme = true;
+        prefs.theme = crate::chrome::Theme::System;
         prefs.editor_size = 22;
         assert_eq!(
             prefs,

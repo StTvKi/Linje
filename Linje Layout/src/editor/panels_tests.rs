@@ -364,6 +364,33 @@ fn copy_all_includes_layout_and_syntax_errors_outside_the_viewport_in_line_order
 }
 
 #[test]
+fn appearance_buttons_switch_in_place_without_editing_the_example() {
+    use ark_desktop::chrome::Theme;
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    e.perform(&ctx, Action::Example).unwrap();
+    let paper = e.paper.preview(300);
+    e.perform(&ctx, Action::Settings).unwrap();
+    let size = vec2(730., 490.);
+    let editor = label(&ctx, &mut e, size, "Editor");
+    for (label_text, choice) in [
+        ("Dark", Theme::Dark),
+        ("Midnight", Theme::Midnight),
+        ("Office", Theme::Office),
+        ("High contrast", Theme::HighContrast),
+        ("Light", Theme::Light),
+        ("System", Theme::System),
+    ] {
+        click(&ctx, &mut e, size, label_text);
+        assert_eq!(e.prefs.theme, choice);
+        assert_eq!(label(&ctx, &mut e, size, "Editor"), editor);
+        assert_eq!(e.doc.text, EXAMPLE);
+        assert!(!e.doc.dirty());
+        assert_eq!(paper.pixels(), e.paper.preview(300).pixels());
+    }
+}
+
+#[test]
 fn settings_affect_only_the_editor_and_new_document_source() {
     let ctx = Context::default();
     let mut e = Editor::new(&ctx, None, None);
@@ -676,7 +703,8 @@ fn preview_divider_stays_put_from_blank_startup_through_edits_and_resize() {
         e.values_open = values;
         let divider = |e: &mut Editor, size, events| {
             let out = frame(&ctx, e, size, events);
-            let fill = chrome::workspace_color(ctx.global_style().visuals.dark_mode);
+            let fill =
+                ark_desktop::chrome::color("workspace", ctx.global_style().visuals.dark_mode);
             out.shapes
                 .iter()
                 .find_map(|s| match &s.shape {
@@ -906,6 +934,39 @@ fn long_column_story_keeps_its_guide_and_cursor_through_resize() {
 }
 
 #[test]
+fn source_theme_preserves_layout_properties_and_signed_values() {
+    use ark_desktop::chrome::Theme;
+    let ctx = Context::default();
+    let text = "Box\n  width: 48%\n  offset: -5, 0\n\n  Øya";
+    for theme in [Theme::Midnight, Theme::Office] {
+        theme.apply(&ctx);
+        let _ = ark_desktop::desktop::test_frame(&ctx, Default::default(), |ui| {
+            let font = chrome::theme(ui).source_font(16.);
+            let galley = structure::highlight(ui, text, 160., &font, None);
+            assert_eq!(galley.text(), text);
+            let color = |part: &str| {
+                let byte = text.find(part).unwrap();
+                let section = galley
+                    .job
+                    .sections
+                    .iter()
+                    .find(|s| s.byte_range.contains(&byte.into()))
+                    .unwrap();
+                assert_eq!(section.format.font_id, font);
+                section.format.color
+            };
+            assert_eq!(color("Øya"), theme.color("text"));
+            assert_eq!(color("48"), theme.color("number"));
+            if theme == Theme::Midnight {
+                assert_eq!(color("-5"), theme.color("number"));
+                assert_eq!(color("%"), theme.color("keyword"));
+                assert_eq!(color("width"), theme.color("property"));
+            }
+        });
+    }
+}
+
+#[test]
 fn wrapped_rows_keep_real_indentation_styles_and_source_offsets() {
     let ctx = Context::default();
     let src = "Row\n  Box\n\n    **Words** with æøå and `inline code` that wrap across a few lines.  \n    ~~~\n    abcdefghijklmnopqrstuvwxyz0123456789\n    ~~~\nEnd Row\nBox\n\nabcdefghijklmnopqrstuvwxyz0123456789\nEnd Box\nPlain prose can still wrap at the left edge.";
@@ -927,11 +988,7 @@ fn wrapped_rows_keep_real_indentation_styles_and_source_offsets() {
                     .iter()
                     .find(|s| s.byte_range.contains(&at.into()))
                     .unwrap();
-                assert_eq!(
-                    section.format.color,
-                    chrome::color(key, ui.visuals().dark_mode),
-                    "{fragment}"
-                );
+                assert_eq!(section.format.color, chrome::ink(ui, key), "{fragment}");
             }
             let groups: Vec<_> = galley
                 .rows
@@ -1739,7 +1796,8 @@ fn language_switch_preserves_source_and_updates_settings_and_diagnostics() {
         e.settings_open = true;
         for screen in [size, vec2(730., 490.)] {
             let ctx = Context::default();
-            chrome::install(&ctx);
+            ark_desktop::fonts::install_fonts(&ctx);
+            e.prefs.apply_theme(&ctx);
             let mut render = || {
                 ark_desktop::desktop::test_frame(
                     &ctx,
@@ -1761,6 +1819,16 @@ fn language_switch_preserves_source_and_updates_settings_and_diagnostics() {
                 })
                 .collect();
             assert!(labels.contains(&heading), "{labels:?}");
+            for choice in [
+                "System",
+                tr("Light", "Lys"),
+                tr("Dark", "Mørk"),
+                tr("High contrast", "Høy kontrast"),
+                tr("Midnight", "Midnatt"),
+                tr("Office", "Kontor"),
+            ] {
+                assert!(labels.contains(&choice), "{labels:?}");
+            }
             assert!(labels.contains(&tr("Done", "Ferdig")));
             if screen == size {
                 let positions = [

@@ -7,7 +7,7 @@ mod structure;
 pub(crate) use structure::Workspace;
 mod welcome;
 use super::*;
-use ark_desktop::{chrome::color, secondary_ink, toolbar};
+use ark_desktop::{secondary_ink, toolbar};
 use controls::{Icon, utility};
 use egui::{Align, Button, Frame, Id, Label, Layout, RichText, Ui, vec2};
 
@@ -481,7 +481,7 @@ impl Studio {
                 }
                 let mut style = format.clone();
                 if due && i == 1 {
-                    style.color = color("error", ui.visuals().dark_mode);
+                    style.color = chrome::ink(ui, "error");
                 }
                 metadata.append(field, 0., style);
             }
@@ -966,9 +966,7 @@ impl Studio {
             .frame(
                 Frame::central_panel(&ctx.global_style())
                     .inner_margin(16)
-                    .fill(chrome::workspace_color(
-                        ctx.global_style().visuals.dark_mode,
-                    )),
+                    .fill(chrome::ink(root, "workspace")),
             )
             .show(root, |ui| {
                 if let Some(book) = &self.book_preview {
@@ -1547,7 +1545,7 @@ impl Studio {
                                         gap.problem.label(),
                                         gap.path.display()
                                     ))
-                                    .color(chrome::color("error", ui.visuals().dark_mode)),
+                                    .color(chrome::ink(ui, "error")),
                                 )
                                 .truncate(),
                             )
@@ -1588,14 +1586,14 @@ impl Studio {
                             if self.order == Sort::Reading && self.visible.contains(&i) {
                                 r.dnd_set_drag_payload(order::Row(i));
                             }
-                            let dark = ui.visuals().dark_mode;
+                            let theme = chrome::theme(ui);
                             let painter = ui.painter();
                             let active = self.current == Some(i) && !self.group_active();
                             if active || r.hovered() || r.has_focus() {
                                 painter.rect_filled(
                                     rect,
                                     3,
-                                    color(if active { "selected" } else { "over" }, dark),
+                                    theme.color(if active { "selected" } else { "over" }),
                                 );
                             }
                             let status = entry.status();
@@ -1611,14 +1609,14 @@ impl Studio {
                             let mut job = egui::text::LayoutJob::simple_singleline(
                                 status.into(),
                                 egui::FontId::proportional(12.),
-                                color(ink, dark),
+                                theme.color(ink),
                             );
                             job.wrap.max_width = rect.width() * 0.42;
                             job.wrap.max_rows = 1;
                             let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                             let tag = egui::Align2::RIGHT_CENTER
                                 .anchor_size(rect.right_center() - vec2(9., 0.), galley.size());
-                            painter.galley(tag.min, galley, color(ink, dark));
+                            painter.galley(tag.min, galley, theme.color(ink));
                             let mut bounds = rect.shrink2(vec2(9., 2.));
                             bounds.max.x = tag.left() - 12.;
                             let text = painter.with_clip_rect(bounds.intersect(ui.clip_rect()));
@@ -1671,7 +1669,7 @@ impl Studio {
                                 let mut job = egui::text::LayoutJob::simple_singleline(
                                     content.to_string(),
                                     font,
-                                    color(tint, dark),
+                                    theme.color(tint),
                                 );
                                 job.wrap.max_width = bounds.width();
                                 job.wrap.max_rows = 1;
@@ -1682,7 +1680,7 @@ impl Studio {
                                         rect.top() + y - galley.size().y / 2.,
                                     ),
                                     galley,
-                                    color(tint, dark),
+                                    theme.color(tint),
                                 );
                             }
                             r.widget_info(|| {

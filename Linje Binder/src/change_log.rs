@@ -367,7 +367,7 @@ pub fn show(ui: &mut Ui, changes: &mut Changes, files: &[&crate::Entry]) -> Opti
         .iter()
         .any(|f| f.fields.log_rows.as_ref().is_some_and(|r| r.len() > 1));
     let id = ui.scope_id().with(("log", &files[0].source.path, count));
-    let color = crate::chrome::color("error", ui.visuals().dark_mode);
+    let color = crate::chrome::ink(ui, "error");
     let focus_new = ui
         .data_mut(|d| d.remove_temp::<bool>(id))
         .unwrap_or_default();

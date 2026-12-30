@@ -1,5 +1,6 @@
 use super::*;
 use ark_desktop::{
+    chrome::Theme,
     locale::{Language, Locale},
     preferences,
 };
@@ -8,7 +9,7 @@ use ark_desktop::{
 pub(super) struct Preferences {
     pub locale: Locale,
     pub word_count: bool,
-    pub theme: isize,
+    pub theme: Theme,
     pub editor_size: u8,
     pub auto_save: bool,
     pub sync_paused: bool,
@@ -24,7 +25,7 @@ impl Default for Preferences {
         Self {
             locale: Locale::default(),
             word_count: true,
-            theme: 0,
+            theme: Theme::System,
             editor_size: 14,
             auto_save: true,
             sync_paused: false,
@@ -40,6 +41,7 @@ impl Default for Preferences {
 impl Preferences {
     pub fn load() -> Self {
         let size = native::preference("FolioEditorSize");
+        let appearance = native::preference("FolioAppearance");
         Self {
             locale: Locale {
                 language: if native::preference("FolioLanguage") == 1 {
@@ -50,7 +52,10 @@ impl Preferences {
                 ..Default::default()
             },
             word_count: native::preference("FolioHideWordCount") == 0,
-            theme: native::preference("FolioAppearance").clamp(0, 2),
+            theme: Theme::ALL
+                .into_iter()
+                .find(|theme| *theme as isize == appearance)
+                .unwrap_or(Theme::System),
             editor_size: if (11..=22).contains(&size) {
                 size as u8
             } else {
@@ -98,13 +103,14 @@ impl Preferences {
                 fn FolioAppearance(theme: isize);
             }
             // AppKit panels follow the same preference as the main window.
-            unsafe { FolioAppearance(self.theme) }
+            let native = match self.theme {
+                Theme::System => 0,
+                theme if theme.dark() => 2,
+                _ => 1,
+            };
+            unsafe { FolioAppearance(native) }
         }
-        ctx.set_theme(match self.theme {
-            1 => egui::ThemePreference::Light,
-            2 => egui::ThemePreference::Dark,
-            _ => egui::ThemePreference::System,
-        });
+        self.theme.apply(ctx);
     }
     fn save(self, before: Self) {
         for (key, old, new) in [
@@ -128,7 +134,11 @@ impl Preferences {
                 (!before.word_count) as isize,
                 (!self.word_count) as isize,
             ),
-            ("FolioAppearance", before.theme, self.theme),
+            (
+                "FolioAppearance",
+                before.theme as isize,
+                self.theme as isize,
+            ),
             (
                 "FolioEditorSize",
                 before.editor_size as isize,
@@ -205,16 +215,7 @@ impl Editor {
             "settings",
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
-                    let mut system = prefs.theme == 0;
-                    let mut dark = prefs.theme == 2;
-                    preferences::appearance(ui, &mut dark, &mut system);
-                    prefs.theme = if system {
-                        0
-                    } else if dark {
-                        2
-                    } else {
-                        1
-                    };
+                    preferences::appearance(ui, &mut prefs.theme);
                     preferences::editor_options(
                         ui,
                         &mut prefs.editor_size,

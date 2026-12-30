@@ -36,7 +36,7 @@ fn note(ui: &mut Ui, text: impl Into<String>) {
 }
 
 fn accent(ui: &Ui, text: &str) -> RichText {
-    RichText::new(text).color(chrome::color("reference", ui.visuals().dark_mode))
+    RichText::new(text).color(chrome::ink(ui, "reference"))
 }
 
 fn color_button(ui: &mut Ui, value: &str) -> Option<&'static str> {
@@ -282,12 +282,7 @@ impl Form {
             self.error = None;
         }
         if let Some(message) = &self.error {
-            ui.add(
-                Label::new(
-                    RichText::new(message).color(chrome::color("error", ui.visuals().dark_mode)),
-                )
-                .wrap(),
-            );
+            ui.add(Label::new(RichText::new(message).color(chrome::ink(ui, "error"))).wrap());
         }
         ui.add_space(4.);
         let cancel = ui

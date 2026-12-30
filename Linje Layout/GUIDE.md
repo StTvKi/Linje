@@ -153,9 +153,11 @@ In **Navigator**, choose **Document** for the tree or filter by headings, boxes,
 
 Use Format Document or Format Selection in Edit to tidy indentation. Press Command-Z to undo or Shift-Command-Z to redo.
 
-In **Linje Layout Settings**, choose **System**, **Light** or **Dark**. System follows the computer’s theme. The preview keeps the paper white and shows the document’s own colors in both themes. Change text size, word counts, line numbers and indent guides under **Editor**. Choose English or Norwegian Bokmål under **Language**. The interface, menus and help follow this setting. The document and its layout commands stay the same. Paper, orientation and flow under **New Documents** apply only to new files.
+In **Linje Layout Settings → Appearance**, choose **System** to follow the system theme, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. The dark **Midnight** theme gives property names, numbers and units distinct colors. **Office** uses a light background and a sans-serif font in the source editor. The preview keeps the paper white and uses the document’s own colors.
 
-In the source, blue-green commands such as `Box` and `End Box` mark the boundaries of a layout element. The editor colours are independent of the colours you choose for your page.
+Change text size, word counts, line numbers and indent guides under **Editor**. Choose English or Norwegian Bokmål under **Language**. The interface, menus and help follow this setting. The document and its layout commands stay the same. Paper, orientation and flow under **New Documents** apply only to new files.
+
+In the source, highlighted commands such as `Box` and `End Box` mark the boundaries of a layout element. The editor colours are independent of the colours you choose for your page.
 
 ## PDF metadata and checks
 

@@ -129,7 +129,7 @@ impl Editor {
     pub fn new(ctx: &Context, path: Option<PathBuf>, screenshot: Option<PathBuf>) -> Self {
         #[cfg(target_os = "macos")]
         ctx.add_plugin(ark_desktop::window::WindowRepaint);
-        chrome::install(ctx);
+        ark_desktop::fonts::install_fonts(ctx);
         let prefs = if !cfg!(test) {
             settings::Preferences::load()
         } else {
@@ -696,7 +696,7 @@ impl Editor {
         });
         completion::Menu::input(&mut self.completion, ui.ctx(), id, &self.doc.text);
         indent_structure(ui.ctx(), id, &self.doc.text);
-        let font = FontId::monospace(self.prefs.editor_size as f32);
+        let font = chrome::theme(ui).source_font(self.prefs.editor_size as f32);
         let margin =
             chrome::text_margin(ui, &font, self.prefs.numbers.then(|| self.source_lines()));
         let target = self.sync.editor_target(ui, id);
@@ -1528,7 +1528,12 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |root| editor.workspace(root),
+            |root| {
+                editor.workspace(root);
+                if editor.settings_open {
+                    editor.show_settings(root.ctx());
+                }
+            },
         )
     }
 
@@ -1795,7 +1800,7 @@ mod tests {
             let dark = theme == egui::ThemePreference::Dark;
             assert_eq!(
                 ctx.global_style().visuals.panel_fill,
-                chrome::color("panel", dark)
+                ark_desktop::chrome::color("panel", dark)
             );
             assert_eq!(ctx.global_style().visuals.dark_mode, dark);
         }
@@ -2444,7 +2449,7 @@ mod tests {
             );
             assert_eq!(
                 warning.galley.job.sections[0].format.color,
-                chrome::color("error", theme == egui::ThemePreference::Dark)
+                ark_desktop::chrome::color("error", theme == egui::ThemePreference::Dark)
             );
             let pos = warning.pos + vec2(9., 5.);
             for pressed in [true, false] {

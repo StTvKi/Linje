@@ -1,6 +1,6 @@
 pub use ark_desktop::{
     capture_window,
-    chrome::{color, workspace_color},
+    chrome::{ink, theme},
     desktop::line_numbers as paint_line_numbers,
     preview::text_margin,
     secondary_ink,
@@ -8,12 +8,6 @@ pub use ark_desktop::{
 };
 use eframe::egui;
 
-pub fn install(ctx: &egui::Context) {
-    for dark in [false, true] {
-        ark_desktop::chrome::install(ctx, dark);
-    }
-    ark_desktop::fonts::install_fonts(ctx);
-}
 const PANE_MARGIN: i8 = 18;
 
 // Panel persists even a temporary clamp. Restore the user's preferred
@@ -40,9 +34,7 @@ pub fn page_panel(root: &mut eframe::egui::Ui, outline: bool, show: impl FnOnce(
         .resizable(true)
         .frame(
             egui::Frame::side_top_panel(&ctx.global_style())
-                .fill(crate::chrome::workspace_color(
-                    ctx.global_style().visuals.dark_mode,
-                ))
+                .fill(crate::chrome::ink(root, "workspace"))
                 .inner_margin(PANE_MARGIN),
         )
         .show(root, |ui| {

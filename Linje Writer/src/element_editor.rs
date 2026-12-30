@@ -368,7 +368,7 @@ impl Draft {
                     let input = TextEdit::multiline(&mut self.body)
                         .id(id)
                         .frame(egui::Frame::NONE)
-                        .font(egui::FontId::monospace(14.))
+                        .font(chrome::theme(ui).source_font(14.))
                         .desired_width(f32::INFINITY)
                         .desired_rows(1)
                         .min_size(vec2(0., h - 20.));

@@ -88,17 +88,55 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     chrome::section(ui, title);
 }
 
-pub fn appearance(ui: &mut egui::Ui, dark: &mut bool, system: &mut bool) {
+// Read the two legacy flags, but merge future appearance changes as one setting.
+// Keep unknown keys in Settings.json under Snapshot's normal merge rules.
+pub mod theme {
+    use crate::chrome::Theme;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Stored {
+        theme: Option<Theme>,
+        dark: bool,
+        system_theme: bool,
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Theme, D::Error> {
+        let saved = Stored::deserialize(d)?;
+        Ok(saved.theme.unwrap_or_else(|| {
+            if saved.system_theme {
+                Theme::System
+            } else {
+                Theme::from(saved.dark)
+            }
+        }))
+    }
+
+    pub fn serialize<S: Serializer>(theme: &Theme, s: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Stored {
+            theme: Theme,
+        }
+        Stored { theme: *theme }.serialize(s)
+    }
+}
+
+pub fn appearance(ui: &mut egui::Ui, theme: &mut chrome::Theme) {
+    use chrome::Theme;
     chrome::section(ui, tr("Appearance", "Utseende"));
-    ui.horizontal(|ui| {
-        for (follow, value, label) in [
-            (true, *dark, "System"),
-            (false, false, tr("Light", "Lys")),
-            (false, true, tr("Dark", "Mørk")),
-        ] {
-            if chrome::control(ui, *system == follow && *dark == value, label).clicked() {
-                *system = follow;
-                *dark = value;
+    ui.horizontal_wrapped(|ui| {
+        for choice in Theme::ALL {
+            let label = match choice {
+                Theme::System => "System",
+                Theme::Light => tr("Light", "Lys"),
+                Theme::Dark => tr("Dark", "Mørk"),
+                Theme::HighContrast => tr("High contrast", "Høy kontrast"),
+                Theme::Midnight => tr("Midnight", "Midnatt"),
+                Theme::Office => tr("Office", "Kontor"),
+            };
+            if chrome::control(ui, *theme == choice, label).clicked() {
+                *theme = choice;
             }
         }
     });
@@ -107,8 +145,7 @@ pub fn appearance(ui: &mut egui::Ui, dark: &mut bool, system: &mut bool) {
 pub fn editor_text_size(ui: &mut egui::Ui, size: &mut u8) {
     ui.horizontal(|ui| {
         let label = ui.label(tr("Text size", "Tekststørrelse"));
-        ui.add(egui::Slider::new(size, 11..=22).suffix(" pt"))
-            .labelled_by(label.id);
+        chrome::slider(ui, egui::Slider::new(size, 11..=22).suffix(" pt")).labelled_by(label.id);
     });
 }
 

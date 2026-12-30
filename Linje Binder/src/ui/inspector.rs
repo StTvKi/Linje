@@ -1041,7 +1041,7 @@ impl Studio {
                     ui,
                     RichText::new(err.to_string())
                         .small()
-                        .color(color("error", ui.visuals().dark_mode)),
+                        .color(chrome::ink(ui, "error")),
                 )
                 .on_hover_text(err.to_string());
             } else if rows > 0 {

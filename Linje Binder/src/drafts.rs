@@ -1001,10 +1001,7 @@ impl Studio {
                         }
                     }
                     if !self.drafts.error.is_empty() {
-                        ui.colored_label(
-                            chrome::color("error", ui.visuals().dark_mode),
-                            &self.drafts.error,
-                        );
+                        ui.colored_label(chrome::ink(ui, "error"), &self.drafts.error);
                     }
                 });
             },

@@ -13,7 +13,7 @@ const PANE_MARGIN: i8 = 18;
 
 fn page_frame(root: &egui::Ui) -> egui::Frame {
     egui::Frame::side_top_panel(&root.ctx().global_style())
-        .fill(crate::chrome::workspace_color(root.visuals().dark_mode))
+        .fill(crate::chrome::ink(root, "workspace"))
         .inner_margin(PANE_MARGIN)
 }
 
@@ -54,7 +54,7 @@ pub fn full_page(root: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
     egui::CentralPanel::default()
         .frame(
             egui::Frame::central_panel(&root.ctx().global_style())
-                .fill(crate::chrome::workspace_color(root.visuals().dark_mode))
+                .fill(crate::chrome::ink(root, "workspace"))
                 .inner_margin(PANE_MARGIN),
         )
         .show(root, draw);
@@ -62,7 +62,7 @@ pub fn full_page(root: &mut egui::Ui, draw: impl FnOnce(&mut egui::Ui)) {
 
 pub fn source_frame(root: &egui::Ui, margin: i8) -> egui::Frame {
     egui::Frame::central_panel(&root.ctx().global_style())
-        .fill(crate::chrome::color("source", root.visuals().dark_mode))
+        .fill(crate::chrome::ink(root, "source"))
         .inner_margin(margin)
 }
 
@@ -89,7 +89,9 @@ pub fn text_margin(ui: &egui::Ui, font: &egui::FontId, lines: Option<usize>) -> 
     let mut margin = egui::Margin::symmetric(4, 2);
     if let Some(lines) = lines {
         let digits = 1 + lines.max(1).ilog10();
-        let width = ui.fonts_mut(|fonts| fonts.glyph_width(font, '0'));
+        // Line numbers stay monospaced even with proportional source text.
+        let gutter = egui::FontId::monospace(font.size);
+        let width = ui.fonts_mut(|fonts| fonts.glyph_width(&gutter, '0'));
         margin.left = (digits as f32 * width + 18.).ceil() as i8;
     }
     margin
@@ -737,15 +739,16 @@ mod tests {
     };
 
     #[test]
-    fn paper_pixels_are_identical_in_both_themes() {
+    fn paper_pixels_are_identical_in_all_themes() {
+        use crate::chrome::Theme;
         let text =
             "# On paper\n\n```rust\nlet sample = 42;\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |";
         let document = Document::from_markdown(text);
         let blocks = markdown::parse_shared(text, None);
         let paper = Paper::compose(&document, &blocks, "", None, None);
-        let render = |dark| {
+        let render = |theme: Theme| {
             let ctx = egui::Context::default();
-            crate::chrome::install(&ctx, dark);
+            theme.apply(&ctx);
             let mut view = PageView::new("paper");
             let mut out = ctx.run_ui(
                 egui::RawInput {
@@ -757,7 +760,7 @@ mod tests {
                 },
                 |root| {
                     full_page(root, |ui| {
-                        assert_eq!(ui.visuals().dark_mode, dark);
+                        assert_eq!(crate::chrome::theme(ui), theme);
                         view.show(ui, &paper, &mut ScrollSync::default(), true, true);
                     });
                 },
@@ -770,7 +773,15 @@ mod tests {
             assert!(image.pixels().iter().any(|p| p.r() < 128));
             image
         };
-        assert!(render(true).pixels() == render(false).pixels());
+        let light = render(Theme::Light);
+        for theme in [
+            Theme::Dark,
+            Theme::HighContrast,
+            Theme::Midnight,
+            Theme::Office,
+        ] {
+            assert!(render(theme).pixels() == light.pixels(), "{theme:?}");
+        }
     }
 
     #[test]

@@ -28,7 +28,7 @@
           "Halve the previous result."
         ]
       ],
-      "tip": "Replace a name on its definition line to update references. Paste a calculation block on a new line to rename duplicates and their references. In Settings, choose System, Light or Dark and set the editor text size. The PDF keeps its own formatting. Use spaces for thousands. Select any example to copy it. Click a result to copy it. {alt}-click to insert its name or displayed value at the cursor."
+      "tip": "Replace a name on its definition line to update references. Paste a calculation block on a new line to rename duplicates and their references. In Settings, choose System, Light, Dark, High contrast, Midnight or Office and set the editor text size. The PDF keeps its own formatting. Use spaces for thousands. Select any example to copy it. Click a result to copy it. {alt}-click to insert its name or displayed value at the cursor."
     },
     {
       "title": "Mix notes and calculations",

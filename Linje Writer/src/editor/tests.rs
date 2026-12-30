@@ -1519,9 +1519,19 @@ fn copy_and_cut_send_the_selection_to_the_platform_and_paste_restores_it() {
     };
     editor.select_in_document(&ctx, 4..4 + selected.chars().count(), true);
     frame(&mut editor, None, vec![]);
-    let copy = frame(&mut editor, Some(Action::Copy), vec![]);
-    assert_eq!(copy.as_deref(), Some(selected));
-    assert!(!editor.tab.document.dirty());
+    for theme in [
+        chrome::Theme::Midnight,
+        chrome::Theme::HighContrast,
+        chrome::Theme::Office,
+    ] {
+        let before = editor.preferences.clone();
+        editor.preferences.theme = theme;
+        editor.apply_preferences(&ctx, before);
+        frame(&mut editor, None, vec![]);
+        let copy = frame(&mut editor, Some(Action::Copy), vec![]);
+        assert_eq!(copy.as_deref(), Some(selected));
+        assert!(!editor.tab.document.dirty());
+    }
     let cut = frame(&mut editor, Some(Action::Cut), vec![]).unwrap();
     assert_eq!(cut, selected);
     assert_eq!(editor.tab.document.text, "Før  etter");

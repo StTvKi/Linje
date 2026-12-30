@@ -675,10 +675,7 @@ pub fn replacement(ui: &mut Ui, c: &mut update::Changes, entries: &[&Entry]) -> 
         }
     }
     if let Err(err) = c.validate() {
-        ui.colored_label(
-            chrome::color("error", ui.visuals().dark_mode),
-            err.to_string(),
-        );
+        ui.colored_label(chrome::ink(ui, "error"), err.to_string());
         return false;
     }
     found || !c.terms.is_empty()

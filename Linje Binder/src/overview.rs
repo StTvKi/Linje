@@ -744,7 +744,7 @@ impl Editor {
                         }
                     }
                     egui::Frame::new()
-                        .fill(chrome::workspace_color(ui.visuals().dark_mode))
+                        .fill(chrome::ink(ui, "workspace"))
                         .inner_margin(10)
                         .show(ui, |ui| {
                             let w = (width - 310. - ui.spacing().item_spacing.x - 20.).max(70.);
@@ -779,8 +779,7 @@ impl Editor {
                 if !error.is_empty() {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(&error)
-                                .color(chrome::color("error", ui.visuals().dark_mode)),
+                            egui::RichText::new(&error).color(chrome::ink(ui, "error")),
                         )
                         .truncate(),
                     )

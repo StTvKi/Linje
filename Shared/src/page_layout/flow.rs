@@ -28,7 +28,7 @@ impl Adjustment {
                     ui.label(
                         RichText::new(name)
                             .size(12.)
-                            .color(chrome::color("muted", ui.visuals().dark_mode)),
+                            .color(chrome::ink(ui, "muted")),
                     )
                     .on_hover_text(hint);
                 });
@@ -132,7 +132,8 @@ fn slider_rail(
     let slider = ui
         .scope(|ui| {
             ui.spacing_mut().slider_width = ui.available_width();
-            ui.add(
+            chrome::slider(
+                ui,
                 egui::Slider::new(&mut position, f64::from(lo) * unit..=f64::from(hi) * unit)
                     .step_by(unit)
                     .smart_aim(false)
@@ -160,7 +161,7 @@ fn slider_rail(
                     slider.rect.center().y,
                 ),
                 if stop == 0 { 2.5 } else { 1.5 },
-                chrome::color("muted", ui.visuals().dark_mode),
+                chrome::ink(ui, "muted"),
             );
         }
     }

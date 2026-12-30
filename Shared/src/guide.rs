@@ -4,17 +4,17 @@ use eframe::egui::{
 };
 
 use crate::{
-    chrome::color,
+    chrome::{self, Theme},
     document_style::Family,
     fonts::writing_font,
     markdown::{Block, BlockKind, Span},
 };
 
 pub fn document(ui: &mut egui::Ui, blocks: &[Block]) {
-    let dark = ui.visuals().dark_mode;
+    let theme = chrome::theme(ui);
     let inset = (ui.available_width() * 0.075).clamp(18.0, 48.0) as i8;
     egui::Frame::new()
-        .fill(color("paper", dark))
+        .fill(theme.color("paper"))
         .inner_margin(egui::Margin::symmetric(inset, 24))
         .show(ui, |ui| {
             ui.set_min_size(ui.available_size());
@@ -32,12 +32,12 @@ pub fn document(ui: &mut egui::Ui, blocks: &[Block]) {
                                     if !first {
                                         ui.add_space(if level == 1 { 14.0 } else { 15.0 });
                                     }
-                                    paragraph(ui, &block.spans, Some(level), dark);
+                                    paragraph(ui, &block.spans, Some(level), theme);
                                 }
                                 BlockKind::Text => {
-                                    paragraph(ui, &block.spans, None, dark);
+                                    paragraph(ui, &block.spans, None, theme);
                                 }
-                                BlockKind::Code => code(ui, &block.spans, dark),
+                                BlockKind::Code => code(ui, &block.spans, theme),
                                 BlockKind::Rule => {
                                     ui.separator();
                                 }
@@ -51,7 +51,7 @@ pub fn document(ui: &mut egui::Ui, blocks: &[Block]) {
         });
 }
 
-fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, dark: bool) {
+fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, theme: Theme) {
     let (title, body) = (Family::Georgia, Family::Georgia);
     let (family, size, line_height) = match heading {
         Some(1) => (title, 34.0, 42.0),
@@ -70,7 +70,7 @@ fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, dark: bo
                     writing_font(family, size, span.bold, span.italic)
                 },
                 line_height: Some(line_height),
-                color: color("text", dark),
+                color: theme.color("text"),
                 ..Default::default()
             },
         );
@@ -78,10 +78,10 @@ fn paragraph(ui: &mut egui::Ui, spans: &[Span], heading: Option<usize>, dark: bo
     ui.add(egui::Label::new(job).wrap().selectable(true));
 }
 
-fn code(ui: &mut egui::Ui, spans: &[Span], dark: bool) {
+fn code(ui: &mut egui::Ui, spans: &[Span], theme: Theme) {
     let text: String = spans.iter().map(|span| span.text.as_str()).collect();
     egui::Frame::new()
-        .fill(color("code", dark))
+        .fill(theme.color("code"))
         .inner_margin(egui::Margin::symmetric(12, 9))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -89,7 +89,7 @@ fn code(ui: &mut egui::Ui, spans: &[Span], dark: bool) {
                 egui::Label::new(
                     RichText::new(text.trim_end_matches('\n'))
                         .font(FontId::monospace(13.0))
-                        .color(color("text", dark)),
+                        .color(theme.color("text")),
                 )
                 .wrap()
                 .selectable(true),

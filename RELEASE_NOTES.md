@@ -4,7 +4,7 @@ Linje Writer 1.15.0 · Linje Solve 0.20.0 · Linje Layout 0.16.2 · Linje Binder
 
 These source versions are in development. The changes below cover work since the first Linje source snapshot.
 
-Page previews keep white paper and document colors in both light and dark themes across all four applications.
+All four apps offer **High contrast**, **Midnight** and **Office** under **Settings → Appearance**. Midnight adds syntax colors in the source editors. Office uses a sans-serif font for source text. Page previews keep white paper and document colors in every theme.
 
 ## Writer 1.15.0
 

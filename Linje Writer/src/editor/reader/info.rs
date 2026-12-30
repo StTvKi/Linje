@@ -45,7 +45,7 @@ fn field(ui: &mut egui::Ui, title: &str, value: &str, original: &str) {
     if value.is_empty() {
         return;
     }
-    let label = RichText::new(title).color(chrome::color("muted", ui.visuals().dark_mode));
+    let label = RichText::new(title).color(chrome::ink(ui, "muted"));
     let text = egui::Label::new(value).selectable(true).wrap();
     let width = ui.available_width();
     let column = (width * 0.36).min(132.);

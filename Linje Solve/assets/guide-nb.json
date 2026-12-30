@@ -28,7 +28,7 @@
           "Halver forrige resultat."
         ]
       ],
-      "tip": "Bytt navn på definisjonslinjen for å oppdatere referansene. Lim inn en beregningsblokk på en ny linje for å gi kopiene egne navn og oppdatere referansene. I Innstillinger kan du velge System, Lys eller Mørk og angi tekststørrelsen i redigeringsfeltet. PDF-filen beholder sin egen formatering. Bruk mellomrom som tusenskilletegn. Merk eksempler for å kopiere dem. Klikk på et resultat for å kopiere det. Med {alt}-klikk setter du inn navnet eller den viste verdien ved markøren."
+      "tip": "Bytt navn på definisjonslinjen for å oppdatere referansene. Lim inn en beregningsblokk på en ny linje for å gi kopiene egne navn og oppdatere referansene. I Innstillinger kan du velge System, Lys, Mørk, Høy kontrast, Midnatt eller Kontor og angi tekststørrelsen i redigeringsfeltet. PDF-filen beholder sin egen formatering. Bruk mellomrom som tusenskilletegn. Merk eksempler for å kopiere dem. Klikk på et resultat for å kopiere det. Med {alt}-klikk setter du inn navnet eller den viste verdien ved markøren."
     },
     {
       "title": "Kombiner notater og beregninger",

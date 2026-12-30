@@ -1,5 +1,7 @@
 use super::{LayoutJob, WrappedText};
+use crate::chrome::Theme;
 use crate::markdown::{Block, BlockKind, EditTarget, Element, Span};
+use crate::syntax::{Token, tokens};
 use std::ops::Range;
 
 // Native parsers can leave paired Markdown delimiters outside the span.
@@ -168,7 +170,7 @@ impl WrappedText {
         }
     }
 
-    pub(super) fn color_sections(&self, job: &mut LayoutJob, dark: bool) {
+    pub(super) fn color_sections(&self, job: &mut LayoutJob, theme: Theme) {
         if self.syntax.is_empty() {
             return;
         }
@@ -208,16 +210,90 @@ impl WrappedText {
                 base.byte_range = at.into()..range.start.into();
                 job.sections.push(base.clone());
             }
-            let mut item = base.clone();
-            item.byte_range = range.start.into()..range.end.into();
-            item.format.color = crate::chrome::color(key, dark);
-            job.sections.push(item);
+            let mut paint = |part: Range<usize>, name: &str| {
+                if part.is_empty() {
+                    return;
+                }
+                let mut item = base.clone();
+                item.byte_range =
+                    (range.start + part.start).into()..(range.start + part.end).into();
+                item.format.color = theme.color(name);
+                job.sections.push(item);
+            };
+            if theme == Theme::Midnight {
+                midnight(&new[range.clone()], key, paint);
+            } else {
+                paint(0..range.len(), key);
+            }
             at = range.end;
         }
         if at < job.text.len() || job.sections.is_empty() {
             base.byte_range = at.into()..job.text.len().into();
             job.sections.push(base);
         }
+    }
+}
+
+// Subdivide only complete parser ranges. In particular, a code sample may
+// contain literal Markdown and the source can still have CRLF line endings.
+fn midnight(text: &str, key: &str, mut paint: impl FnMut(Range<usize>, &str)) {
+    let end = text.len();
+    match key {
+        "definition" if text.trim_start().starts_with('#') => {
+            let title = end - text.trim_start().trim_start_matches('#').len();
+            paint(0..title, "directive");
+            paint(title..end, key);
+        }
+        "reference" if let Some((label, _)) = text.split_once("](") => {
+            paint(0..label.len() + 1, key);
+            paint(label.len() + 1..end, "value");
+        }
+        "property" if text.starts_with("```") || text.starts_with("~~~") => {
+            let Some((opening, _)) = text.split_once('\n') else {
+                return paint(0..end, "directive");
+            };
+            let start = opening.len() + 1;
+            let close = text.rfind('\n').unwrap() + 1;
+            let language = opening.trim_start_matches(['`', '~']).trim();
+            paint(0..start, "directive");
+            let mut offset = start;
+            for (bytes, token) in tokens(&text[start..close], language) {
+                paint(offset..start + bytes.start, "text");
+                let name = match token {
+                    Token::Plain => "text",
+                    Token::Keyword => "keyword",
+                    Token::String => "value",
+                    Token::Number => "number",
+                    Token::Comment => "muted",
+                };
+                paint(start + bytes.start..start + bytes.end, name);
+                offset = start + bytes.end;
+            }
+            paint(offset..close, "text");
+            paint(close..end, "directive");
+        }
+        "property" if text.starts_with('$') => {
+            let mut at = 0;
+            while let Some(index) = text[at..].find(|c: char| c == '\\' || c.is_ascii_digit()) {
+                let start = at + index;
+                paint(at..start, key);
+                let rest = &text[start..];
+                let (tail, name) = match rest.strip_prefix('\\') {
+                    Some(command) => (
+                        command.trim_start_matches(|c: char| c.is_ascii_alphabetic()),
+                        "directive",
+                    ),
+                    None => (
+                        rest.trim_start_matches(|c: char| c.is_ascii_digit()),
+                        "number",
+                    ),
+                };
+                at = end - tail.len();
+                paint(start..at, name);
+            }
+            paint(at..end, key);
+        }
+        _ => paint(0..end, key),
     }
 }
 
@@ -235,7 +311,7 @@ mod tests {
         layout
     }
 
-    fn check(job: &LayoutJob, dark: bool, fragment: &str, key: &str) {
+    fn check(job: &LayoutJob, theme: impl Into<Theme>, fragment: &str, key: &str) {
         let start = job.text.find(fragment).unwrap();
         let end = start + fragment.len();
         let section = job
@@ -243,7 +319,11 @@ mod tests {
             .iter()
             .find(|s| s.byte_range.start.0 <= start && end <= s.byte_range.end.0)
             .unwrap_or_else(|| panic!("No section covers {fragment:?}"));
-        assert_eq!(section.format.color, color(key, dark), "{fragment:?}");
+        assert_eq!(
+            section.format.color,
+            theme.into().color(key),
+            "{fragment:?}"
+        );
     }
 
     #[test]
@@ -298,6 +378,55 @@ mod tests {
     }
 
     #[test]
+    fn switching_themes_recolors_cached_markdown_without_changing_utf8_offsets() {
+        let source = "# Øya\r\n\r\n[Se](🎨.md) og $\\sum x^2$\r\n\r\n~~~rust\r\nlet ø = \"Æ\"; // Hei\r\nlet n = 42;\r\n~~~";
+        let ctx = egui::Context::default();
+        let mut layout = styled(source);
+        for theme in [
+            Theme::Dark,
+            Theme::Midnight,
+            Theme::HighContrast,
+            Theme::Office,
+            Theme::Dark,
+        ] {
+            theme.apply(&ctx);
+            let _ = test_frame(&ctx, Default::default(), |ui| {
+                let font = theme.source_font(16.);
+                let galley = layout.layout(ui, source, 240., &font);
+                let job = &galley.job;
+                assert_eq!(galley.text(), source);
+                let mut at = 0;
+                for section in &job.sections {
+                    assert_eq!(section.byte_range.start.0, at);
+                    assert_eq!(section.format.font_id, font);
+                    at = section.byte_range.end.0;
+                    assert!(source.is_char_boundary(at));
+                }
+                assert_eq!(at, source.len());
+                if theme == Theme::Midnight {
+                    for (fragment, key) in [
+                        ("#", "directive"),
+                        ("Øya", "definition"),
+                        ("[Se]", "reference"),
+                        ("🎨.md", "value"),
+                        ("\\sum", "directive"),
+                        ("2", "number"),
+                        ("let", "keyword"),
+                        ("\"Æ\"", "value"),
+                        ("// Hei", "muted"),
+                        ("42", "number"),
+                    ] {
+                        check(job, theme, fragment, key);
+                    }
+                } else {
+                    check(job, theme, "let ø", "property");
+                    check(job, theme, "[Se](🎨.md)", "reference");
+                }
+            });
+        }
+    }
+
+    #[test]
     fn source_colors_refresh_earlier_batches_when_a_long_code_block_changes() {
         let text = format!("~~~text\n{}\n~~~", "Tekst på norsk. ".repeat(1300));
         let mut layout = styled(&text);
@@ -325,7 +454,7 @@ mod tests {
                 color("text", false),
                 220.,
             );
-            layout.color_sections(&mut job, false);
+            layout.color_sections(&mut job, crate::chrome::Theme::Light);
             assert_eq!(text, job.text);
             check(&job, false, "<!-- linje:contents 3 | ÆØÅ -->", "directive");
             check(&job, false, "<!-- linje:pagebreak -->", "directive");

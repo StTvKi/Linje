@@ -816,11 +816,7 @@ impl TableEditor {
                         value,
                         font.clone(),
                         if error.is_some() {
-                            if ui.visuals().dark_mode {
-                                egui::Color32::from_rgb(247, 159, 143)
-                            } else {
-                                egui::Color32::from_rgb(152, 52, 41)
-                            }
+                            chrome::ink(ui, "cell_error")
                         } else {
                             text
                         },

@@ -320,9 +320,9 @@ fn project_tile(
         vec2(ui.available_width(), ROW),
         Layout::left_to_right(Align::Center),
         |ui| {
-            let dark = ui.visuals().dark_mode;
+            let theme = chrome::theme(ui);
             let rect = ui.max_rect();
-            ui.painter().rect_filled(rect, 5, color("button", dark));
+            ui.painter().rect_filled(rect, 5, theme.color("button"));
             ui.spacing_mut().item_spacing.x = 3.;
             let label = if info.favorite {
                 tr("Unpin favorite", "Fjern fra favoritter")
@@ -340,14 +340,11 @@ fn project_tile(
                     center + vec2(angle.cos(), angle.sin()) * if n % 2 == 0 { 8.5 } else { 4.2 }
                 })
                 .collect::<Vec<_>>();
-            let ink = color(
-                if info.favorite || star.hovered() {
-                    "accent"
-                } else {
-                    "muted"
-                },
-                dark,
-            );
+            let ink = theme.color(if info.favorite || star.hovered() {
+                "accent"
+            } else {
+                "muted"
+            });
             if info.favorite {
                 for i in 0..10 {
                     ui.painter().add(egui::Shape::convex_polygon(
@@ -371,11 +368,11 @@ fn project_tile(
                 p.rect_stroke(
                     body,
                     4,
-                    (1., color("focus", dark)),
+                    (1., theme.color("focus")),
                     egui::StrokeKind::Inside,
                 );
             } else if open.hovered() {
-                p.rect_filled(body, 4, color("over", dark));
+                p.rect_filled(body, 4, theme.color("over"));
             }
             let location = path.display().to_string();
             let mut details = vec![];
@@ -427,14 +424,14 @@ fn project_tile(
                 ),
             ] {
                 let mut job =
-                    egui::text::LayoutJob::simple_singleline(value.into(), font, color(ink, dark));
+                    egui::text::LayoutJob::simple_singleline(value.into(), font, theme.color(ink));
                 job.wrap.max_rows = 1;
                 job.wrap.max_width = (body.width() - 8.).max(1.);
                 let galley = p.layout_job(job);
                 p.galley(
                     body.left_top() + vec2(4., y - galley.size().y / 2.),
                     galley,
-                    color(ink, dark),
+                    theme.color(ink),
                 );
             }
             open.widget_info(|| {

@@ -42,7 +42,7 @@ fn guide_blocks() -> &'static [crate::markdown::Block] {
 }
 
 fn show_guide(ui: &mut egui::Ui) {
-    let ink = |key| chrome::color(key, ui.visuals().dark_mode);
+    let ink = |key| chrome::ink(ui, key);
     let accent = ink("accent");
     let muted = ink("muted");
     for item in &guide().sections {
@@ -126,7 +126,7 @@ fn calculation_hint(ui: &mut egui::Ui, row: &Line) {
                     "Klikk på et resultat for å kopiere · Tilvalg-klikk for å sette inn",
                 )
             };
-            RichText::new(message).color(chrome::color("muted", ui.visuals().dark_mode))
+            RichText::new(message).color(chrome::ink(ui, "muted"))
         };
         ui.add(egui::Label::new(hint.size(12.)).truncate());
     });
@@ -158,10 +158,11 @@ fn calculation_options(ui: &mut egui::Ui, digits: &mut Option<u32>, formulas: &m
 fn source_layout(
     source: &str,
     rows: &[Line],
-    dark: bool,
+    theme: chrome::Theme,
     width: f32,
     size: f32,
 ) -> egui::text::LayoutJob {
+    let midnight = theme == chrome::Theme::Midnight;
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = width;
     let mut add = |s: &str, key: &str| {
@@ -169,9 +170,9 @@ fn source_layout(
             s,
             0.,
             egui::TextFormat {
-                font_id: egui::FontId::monospace(size),
+                font_id: theme.source_font(size),
                 line_height: Some(size + 10.),
-                color: chrome::color(key, dark),
+                color: theme.color(key),
                 ..Default::default()
             },
         );
@@ -203,6 +204,7 @@ fn source_layout(
                 "text" if line.trim_start().starts_with("//") && row.label.starts_with('@') => {
                     add(line, "directive")
                 }
+                "text" if midnight && line.trim_start().starts_with("//") => add(line, "muted"),
                 _ => label(line, "text"),
             }
             continue;
@@ -211,7 +213,13 @@ fn source_layout(
         if let Some(eq) = line.find('=') {
             label(
                 &line[..eq],
-                if row.kind == "total" { "focus" } else { "text" },
+                if row.kind == "total" {
+                    "focus"
+                } else if midnight {
+                    "definition"
+                } else {
+                    "text"
+                },
             );
             rest = &line[eq..];
         }
@@ -237,6 +245,20 @@ fn source_layout(
                         "reference"
                     },
                 )
+            } else if midnight {
+                let number = |ch: char| ch.is_ascii_digit() || matches!(ch, '.' | ',');
+                if number(c) {
+                    (rest.len() - rest.trim_start_matches(number).len(), "number")
+                } else {
+                    (
+                        c.len_utf8(),
+                        if c.is_whitespace() {
+                            "text"
+                        } else {
+                            "directive"
+                        },
+                    )
+                }
             } else {
                 let end = rest
                     .find(|ch: char| ch.is_alphabetic() || matches!(ch, '_' | '['))
@@ -637,7 +659,8 @@ impl Workspace {
             let width = ui.available_width();
             let result_width = (width * 0.30).clamp(108., 204.).min(width * 0.43);
             let size = self.prefs.editor_size.clamp(11, 22) as f32;
-            let font = egui::FontId::monospace(size);
+            let theme = chrome::theme(ui);
+            let font = theme.source_font(size);
             let margin = crate::preview::text_margin(
                 ui,
                 &font,
@@ -656,7 +679,7 @@ impl Workspace {
                 .layouter(&mut |ui, text, width| {
                     let text = text.as_str();
                     self.history.source(ui.ctx(), text);
-                    let job = source_layout(text, &self.rows, ui.visuals().dark_mode, width, size);
+                    let job = source_layout(text, &self.rows, theme, width, size);
                     ui.fonts_mut(|fonts| fonts.layout_job(job))
                 })
                 .desired_width((width - result_width - margin.sum().x - 12.).max(32.))
@@ -721,16 +744,13 @@ impl Workspace {
                             ui.make_persistent_id(("answer", index)),
                             egui::Sense::click(),
                         );
-                        let color = chrome::color(
-                            if error {
-                                "error"
-                            } else if r.kind == "total" {
-                                "focus"
-                            } else {
-                                "value"
-                            },
-                            ui.visuals().dark_mode,
-                        );
+                        let color = theme.color(if error {
+                            "error"
+                        } else if r.kind == "total" {
+                            "focus"
+                        } else {
+                            "value"
+                        });
                         let background = rect.shrink2(vec2(0., 1.5));
                         if r.kind == "total" || response.hovered() {
                             let fill = if response.hovered() {
@@ -895,7 +915,7 @@ impl Workspace {
             tr("Linje Solve Settings", "Innstillinger for Linje Solve"),
             self.preferences_error.as_deref(),
             |ui| {
-                preferences::appearance(ui, &mut self.prefs.dark, &mut self.prefs.system_theme);
+                preferences::appearance(ui, &mut self.prefs.theme);
                 preferences::document_editor(
                     ui,
                     &mut self.prefs.editor_size,
@@ -1164,24 +1184,41 @@ mod tests {
     fn source_colors_separate_instructions_formulas_and_prose() {
         let text = "# Pris\nVanlig tekst\n// @columns [\"A\",\"B\",\"C\"]\nA = 2 kr\nB = A * 3\n! Sum = sum()\n// @chart A, B";
         let rows = notebook::calculate(text, None);
-        for dark in [false, true] {
-            let job = source_layout(text, &rows, dark, 200., 14.);
+        for theme in chrome::Theme::ALL
+            .into_iter()
+            .filter(|t| *t != chrome::Theme::System)
+        {
+            let job = source_layout(text, &rows, theme, 200., 14.);
             assert_eq!(job.text, text);
-            for (fragment, key) in [
+            assert!(
+                job.sections
+                    .iter()
+                    .all(|s| s.format.font_id == theme.source_font(14.))
+            );
+            let mut fragments = vec![
                 ("# Pris", "definition"),
                 ("Vanlig tekst", "text"),
                 ("// @columns", "directive"),
                 ("kr", "property"),
                 ("sum", "keyword"),
                 ("// @chart A, B", "directive"),
-            ] {
+            ];
+            if theme == chrome::Theme::Midnight {
+                fragments.extend([
+                    ("A =", "definition"),
+                    ("2", "number"),
+                    ("*", "directive"),
+                    ("A *", "reference"),
+                ]);
+            }
+            for (fragment, key) in fragments {
                 let at = text.find(fragment).unwrap();
                 let section = job
                     .sections
                     .iter()
                     .find(|s| s.byte_range.contains(&at.into()))
                     .unwrap();
-                assert_eq!(section.format.color, chrome::color(key, dark), "{fragment}");
+                assert_eq!(section.format.color, theme.color(key), "{fragment}");
             }
         }
     }
@@ -1195,7 +1232,10 @@ mod tests {
             "😀\n2 + 3\n\n",
         ] {
             let rows = notebook::calculate(text, None);
-            assert_eq!(source_layout(text, &rows, true, 300., 14.).text, text);
+            assert_eq!(
+                source_layout(text, &rows, chrome::Theme::Dark, 300., 14.).text,
+                text
+            );
         }
     }
     #[test]

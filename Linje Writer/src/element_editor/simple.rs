@@ -342,7 +342,15 @@ impl Draft {
                         let edit = TextEdit::multiline(&mut self.fields.body)
                             .desired_rows(7)
                             .desired_width(f32::INFINITY);
-                        ui.add(if code { edit.code_editor() } else { edit })
+                        ui.add(if code {
+                            edit.code_editor().font(
+                                crate::chrome::theme(ui).source_font(
+                                    egui::TextStyle::Monospace.resolve(ui.style()).size,
+                                ),
+                            )
+                        } else {
+                            edit
+                        })
                     };
                     if self.focus && !ui.is_sizing_pass() {
                         focus.request_focus();

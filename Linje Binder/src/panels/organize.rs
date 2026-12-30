@@ -90,10 +90,7 @@ impl Studio {
                         }
                     }
                     if !editor.error.is_empty() {
-                        ui.colored_label(
-                            chrome::color("error", ui.visuals().dark_mode),
-                            &editor.error,
-                        );
+                        ui.colored_label(chrome::ink(ui, "error"), &editor.error);
                     }
                 });
             },
@@ -160,10 +157,7 @@ impl Studio {
                             .hint_text(tr("Folder name", "Mappenavn")),
                     );
                     if !error.is_empty() {
-                        ui.colored_label(
-                            chrome::color("error", ui.visuals().dark_mode),
-                            error.as_str(),
-                        );
+                        ui.colored_label(chrome::ink(ui, "error"), error.as_str());
                     }
                 });
                 !name.trim().is_empty()

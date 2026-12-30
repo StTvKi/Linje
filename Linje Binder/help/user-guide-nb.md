@@ -58,7 +58,9 @@ Ta med den skjulte **.linje-binder.md**, dokumenter og bilder ved deling. Bruk B
 
 ## Innstillinger
 
-Åpne **Innstillinger** (⌘,) for å velge utseende, visningsspråk og datoformat. Velg System for å følge maskinens utseende, eller velg Lys eller Mørk. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger i begge temaene. Slå av **Husk prosjekter i biblioteket** for å slutte å legge til prosjekter. **Tøm prosjektbiblioteket…** fjerner alle snarveier, også favoritter og arkiverte prosjekter. Filene blir liggende.
+Åpne **Innstillinger** (⌘,) for å velge utseende, visningsspråk og datoformat. Under **Utseende** kan du følge systemets utseende med **System** eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. **Midnatt** gir mørkeblå paneler. **Kontor** gir lyse paneler med blå detaljer. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger.
+
+Slå av **Husk prosjekter i biblioteket** for å slutte å legge til prosjekter. **Tøm prosjektbiblioteket…** fjerner alle snarveier, også favoritter og arkiverte prosjekter. Filene blir liggende.
 
 **Følg språk** gir 18.12.2026 på norsk og 12/18/2026 på engelsk. Du kan også velge norsk, amerikansk eller ISO (2026-12-18) fast. **I dag** og eksemplene i datofeltene følger valget. I filnavn brukes bindestrek i stedet for skråstrek.
 

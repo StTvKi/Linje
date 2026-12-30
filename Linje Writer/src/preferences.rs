@@ -9,8 +9,8 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct Preferences {
     pub locale: crate::locale::Locale,
-    pub dark: bool,
-    pub system_theme: bool,
+    #[serde(flatten, with = "ark_desktop::preferences::theme")]
+    pub theme: ark_desktop::chrome::Theme,
     pub editor_size: u8,
     pub auto_save: bool,
     pub open_in_tabs: bool,
@@ -27,8 +27,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             locale: Default::default(),
-            dark: false,
-            system_theme: false,
+            theme: Default::default(),
             editor_size: 14,
             auto_save: true,
             open_in_tabs: false,
@@ -78,7 +77,7 @@ impl Preferences {
             tr("Linje Writer Settings", "Innstillinger for Linje Writer"),
             save_error,
             |ui| {
-                appearance(ui, &mut self.dark, &mut self.system_theme);
+                appearance(ui, &mut self.theme);
                 document_editor(ui, &mut self.editor_size, &mut self.line_numbers);
                 let choose = document_files(
                     ui,
@@ -171,7 +170,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("ark-prefs-{}", std::process::id()));
         let ark = root.join("Ark");
         let prefs = Preferences {
-            dark: true,
+            theme: crate::chrome::Theme::Dark,
             ..Default::default()
         };
         save(&ark.join("Settings.json"), &prefs).unwrap();
@@ -187,6 +186,31 @@ mod tests {
     }
 
     #[test]
+    fn theme_overrides_legacy_flags_and_survives_reopening() {
+        use crate::chrome::Theme;
+        let dir = std::env::temp_dir().join(format!("Linje tema ø {}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Settings.json");
+        fs::write(
+            &path,
+            r#"{"system_theme":true,"dark":true,"editor_size":19,"future":42}"#,
+        )
+        .unwrap();
+        let mut prefs = load::<Preferences>(&dir).unwrap();
+        assert_eq!(prefs.theme, Theme::System);
+        for theme in Theme::ALL.into_iter().rev() {
+            prefs.theme = theme;
+            save(&path, &prefs).unwrap();
+            let restored = load::<Preferences>(&dir).unwrap();
+            assert_eq!(restored, prefs);
+            assert_eq!(restored.editor_size, 19);
+            let raw: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(raw["future"], 42);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn auto_save_defaults_on_and_survives_reopening_settings() {
         let mut p: Preferences = serde_json::from_str(r#"{"line_numbers":true}"#).unwrap();
         assert!(p.auto_save && p.line_numbers);
@@ -194,8 +218,8 @@ mod tests {
         assert!(p.default_folder.is_none());
         p.suggested_name = SuggestedName::DateAndHeading;
         p.default_folder = Some("Møter og øvelser".into());
-        assert!(!p.system_theme && p.editor_size == 14);
-        p.system_theme = true;
+        assert!(p.theme == crate::chrome::Theme::Light && p.editor_size == 14);
+        p.theme = crate::chrome::Theme::System;
         p.editor_size = 21;
         p.auto_save = false;
         assert_eq!(
@@ -274,7 +298,7 @@ fn import_is_non_destructive_and_claims_only_inactive_drafts() {
     fs::write(root.join("Templates/Øvelse.md"), "# Øvelse").unwrap();
     import_existing(&base).unwrap();
     let prefs = load::<Preferences>(&base).unwrap();
-    assert!(prefs.dark && !prefs.auto_save);
+    assert!(prefs.theme == crate::chrome::Theme::Dark && !prefs.auto_save);
     assert!(!serde_json::to_string(&prefs).unwrap().contains("example"));
     let template = base.join("Templates/Øvelse.md");
     assert_eq!(fs::read_to_string(&template).unwrap(), "# Øvelse");

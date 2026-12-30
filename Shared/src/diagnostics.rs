@@ -94,7 +94,7 @@ impl Panel {
     pub fn toggle(&mut self, ui: &mut Ui, kind: Kind, n: usize) -> egui::Response {
         let label = RichText::new(kind.count(n))
             .size(12.)
-            .color(chrome::color("error", ui.visuals().dark_mode));
+            .color(chrome::ink(ui, "error"));
         let response = ui.add(egui::Button::new(label).selected(self.open));
         if response.clicked() {
             self.open = !self.open;
@@ -115,7 +115,7 @@ impl Panel {
             .with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().button_padding.x = 0.;
                 let text = first.text(kind);
-                let ink = chrome::color("error", ui.visuals().dark_mode);
+                let ink = chrome::ink(ui, "error");
                 let hint = if kind == Kind::Preview {
                     kind.title()
                 } else {
@@ -173,7 +173,7 @@ impl Panel {
                         }
                         return;
                     }
-                    let ink = chrome::color("error", ui.visuals().dark_mode);
+                    let ink = chrome::ink(ui, "error");
                     let label = egui::Button::new(RichText::new(row.location()).color(ink))
                         .frame_when_inactive(false);
                     let location = ui.add_sized(

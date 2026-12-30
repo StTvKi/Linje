@@ -71,7 +71,7 @@ impl ReviewPages {
         });
         match &self.result {
             Err(message) => {
-                ui.colored_label(chrome::color("error", ui.visuals().dark_mode), message);
+                ui.colored_label(chrome::ink(ui, "error"), message);
             }
             Ok(preview) => {
                 if let Some((_, summary)) = &preview.pagination_source {
@@ -102,10 +102,7 @@ impl ReviewPages {
                         .id_salt("preview-warnings")
                         .max_height(82.)
                         .show(ui, |ui| {
-                            ui.colored_label(
-                                chrome::color("error", ui.visuals().dark_mode),
-                                preview.problems(),
-                            );
+                            ui.colored_label(chrome::ink(ui, "error"), preview.problems());
                         });
                 }
                 let height = (ui.clip_rect().bottom() - ui.cursor().top() - 23.).max(140.);
@@ -599,10 +596,9 @@ impl Studio {
     }
     fn settings_dialog(&mut self, ctx: &Context, outcome: &mut DialogResult) {
         let before = (
-            self.preferences.dark,
+            self.preferences.theme,
             self.preferences.locale,
             self.preferences.private_recent,
-            self.preferences.system_theme,
         );
         let r = dialog::show(
             ctx,
@@ -616,11 +612,7 @@ impl Studio {
             |ui| {
                 dialog::body_frame().show(ui, |ui| {
                     use ark_desktop::preferences;
-                    preferences::appearance(
-                        ui,
-                        &mut self.preferences.dark,
-                        &mut self.preferences.system_theme,
-                    );
+                    preferences::appearance(ui, &mut self.preferences.theme);
                     preferences::language_and_sharing(
                         ui,
                         &mut self.preferences.locale,
@@ -674,15 +666,14 @@ impl Studio {
             self.refresh_preview();
             ctx.request_repaint();
         }
-        if before.0 != self.preferences.dark || before.3 != self.preferences.system_theme {
-            chrome::apply_appearance(ctx, self.preferences.dark, self.preferences.system_theme);
+        if before.0 != self.preferences.theme {
+            self.preferences.theme.apply(ctx);
         }
         if before
             != (
-                self.preferences.dark,
+                self.preferences.theme,
                 self.preferences.locale,
                 self.preferences.private_recent,
-                self.preferences.system_theme,
             )
         {
             self.save_preferences();
@@ -834,8 +825,7 @@ impl Studio {
                     outcome.project_settings = project_fields_button(ui);
                 }
                 if let Some(message) = conflict {
-                    let text = egui::RichText::new(&message)
-                        .color(chrome::color("error", ui.visuals().dark_mode));
+                    let text = egui::RichText::new(&message).color(chrome::ink(ui, "error"));
                     ui.add(egui::Label::new(text).truncate())
                         .on_hover_text(message);
                 }

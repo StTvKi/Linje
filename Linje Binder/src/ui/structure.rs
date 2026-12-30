@@ -61,12 +61,12 @@ fn branch_button(
     width: f32,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.), egui::Sense::click());
-    let dark = ui.visuals().dark_mode;
+    let theme = chrome::theme(ui);
     if active || response.hovered() || response.has_focus() {
         ui.painter().rect_filled(
             rect,
             4,
-            color(if active { "selected" } else { "over" }, dark),
+            theme.color(if active { "selected" } else { "over" }),
         );
     }
     let ink = secondary_ink(ui);
@@ -623,7 +623,7 @@ impl Studio {
         ui.painter().hline(
             ui.max_rect().x_range(),
             top + pos.round() * stride,
-            (2., color("accent", ui.visuals().dark_mode)),
+            (2., chrome::ink(ui, "accent")),
         );
         ui.input(|i| i.pointer.primary_released())
             .then_some((from, to))

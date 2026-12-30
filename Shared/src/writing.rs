@@ -31,7 +31,7 @@ pub struct WrappedText {
     syntax: Vec<(Range<usize>, &'static str)>,
     syntax_source: String,
     atlas: Weak<egui::Galley>,
-    cached_style: Option<(egui::Color32, bool)>,
+    cached_style: Option<(egui::Color32, crate::chrome::Theme)>,
 }
 
 impl WrappedText {
@@ -47,7 +47,8 @@ impl WrappedText {
             .override_text_color
             .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color());
         // The first section may be a heading or directive rather than body text.
-        let style = (color, ui.visuals().dark_mode);
+        let theme = crate::chrome::theme(ui);
+        let style = (color, theme);
         // Match egui's wrap-width rounding. A new atlas invalidates glyph
         // coordinates even if the text, font, scale and color are unchanged.
         let width = (width - CONTINUATION_INDENT).max(12.0).round();
@@ -69,7 +70,7 @@ impl WrappedText {
                 return self.cached.as_ref().unwrap().clone();
             }
             let mut job = LayoutJob::simple(text.to_owned(), font.clone(), color, width);
-            self.color_sections(&mut job, ui.visuals().dark_mode);
+            self.color_sections(&mut job, theme);
             let mut prefix = Vec::new();
             let mut start = 0;
             let mut keep = 0usize;
@@ -533,7 +534,7 @@ pub fn underline(ui: &egui::Ui, out: &TextEditOutput, range: Range<usize>, messa
     };
     let y = out.galley_pos.y + row.rect().bottom() - 1.;
     let right = right.max(left + 7.);
-    let ink = crate::chrome::color("error", ui.visuals().dark_mode);
+    let ink = crate::chrome::ink(ui, "error");
     ui.painter().hline(left..=right, y, (1.5, ink));
     ui.painter().vline(
         out.galley_pos.x - 4.,
@@ -566,7 +567,7 @@ pub fn highlight(
     };
     let first = matches.partition_point(|found| found.chars.end < viewport(clip.top() - 25.0));
     let visible_end = viewport(clip.bottom() + 25.0);
-    let color = crate::chrome::color("match", ui.visuals().dark_mode);
+    let color = crate::chrome::ink(ui, "match");
     for (index, found) in matches
         .iter()
         .enumerate()

@@ -56,5 +56,5 @@ pub use page_layout::margin_inputs;
 pub const READING_HEIGHT: f32 = 0.3;
 
 pub fn secondary_ink(ui: &egui::Ui) -> Color32 {
-    chrome::color("secondary", ui.visuals().dark_mode)
+    chrome::ink(ui, "secondary")
 }

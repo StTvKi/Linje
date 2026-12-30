@@ -177,7 +177,7 @@ pub(super) fn guides(
     let mut lines = entries.iter().enumerate();
     let mut entry = lines.next();
     let unit = ui.fonts_mut(|f| f.glyph_width(font, ' '));
-    let dark = ui.visuals().dark_mode;
+    let theme = chrome::theme(ui);
     for row in &out.galley.rows {
         let Some((idx, l)) = &entry else { break };
         let y = out.galley_pos.y + row.rect().top();
@@ -197,14 +197,11 @@ pub(super) fn guides(
                         y..=end,
                         (
                             1.,
-                            chrome::color(
-                                if selected && level + 1 == l.depth {
-                                    "reference"
-                                } else {
-                                    "line"
-                                },
-                                dark,
-                            ),
+                            theme.color(if selected && level + 1 == l.depth {
+                                "reference"
+                            } else {
+                                "line"
+                            }),
                         ),
                     );
                 }
@@ -215,7 +212,7 @@ pub(super) fn guides(
                 p.hline(
                     rect.x_range(),
                     rect.bottom() - 1.,
-                    (1.5, chrome::color("error", dark)),
+                    (1.5, theme.color("error")),
                 );
                 if out
                     .response
@@ -230,10 +227,7 @@ pub(super) fn guides(
                 p.vline(
                     x - 5.,
                     y + 2. ..=end - 2.,
-                    (
-                        2.5,
-                        chrome::color(if bad { "error" } else { "keyword" }, dark),
-                    ),
+                    (2.5, theme.color(if bad { "error" } else { "keyword" })),
                 );
             }
         }
@@ -252,10 +246,11 @@ pub(super) fn highlight(
 ) -> Arc<Galley> {
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
-    let dark = ui.visuals().dark_mode;
+    let theme = chrome::theme(ui);
+    let midnight = theme == ark_desktop::chrome::Theme::Midnight;
     let format = |name: &str| egui::TextFormat {
         font_id: font.clone(),
-        color: chrome::color(name, dark),
+        color: theme.color(name),
         line_height: Some(font.size + 6.),
         ..Default::default()
     };
@@ -293,16 +288,29 @@ pub(super) fn highlight(
                         key,
                         if key.trim_start().starts_with('$') {
                             "definition"
+                        } else if midnight {
+                            "property"
                         } else {
                             "muted"
                         },
                     );
-                    add(":", "muted");
+                    add(":", if midnight { "keyword" } else { "muted" });
                     let paint = matches!(
                         key.trim().to_ascii_lowercase().as_str(),
                         "ink" | "fill" | "border" | "accent"
                     );
                     for entry in value.split_inclusive(',') {
+                        if midnight {
+                            let start = entry.trim_start();
+                            let number = start.trim_start_matches(['+', '-']);
+                            if number.starts_with(|c: char| c.is_ascii_digit()) {
+                                let tail = number
+                                    .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+                                add(&entry[..entry.len() - tail.len()], "number");
+                                add(tail, "keyword");
+                                continue;
+                            }
+                        }
                         add(
                             entry,
                             if entry.trim_start().starts_with('$') {

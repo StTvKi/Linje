@@ -199,7 +199,7 @@ impl Workspace {
         self.dialog.is_some()
     }
     pub fn theme(&self, ctx: &Context) {
-        chrome::apply_appearance(ctx, self.prefs.dark, self.prefs.system_theme);
+        self.prefs.theme.apply(ctx);
     }
     fn preferences_changed(&mut self, ctx: &Context) {
         self.theme(ctx);

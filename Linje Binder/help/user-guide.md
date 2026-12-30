@@ -33,7 +33,7 @@ Use **… → Archive** to move a shortcut to **Archived** and **Restore to Acti
 
 ## Language and dates
 
-Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. The preview keeps the paper white and shows the document’s own colors in both themes.
+Under **Appearance**, choose **System** to follow the system theme, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. **Midnight** uses dark blue panels. **Office** uses light panels with blue accents. The preview keeps the paper white and uses the document’s own colors.
 
 In **Settings** (⌘,), choose English or Norwegian Bokmål. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 

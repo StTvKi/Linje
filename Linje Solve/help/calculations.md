@@ -44,9 +44,9 @@ To reuse a formula, select its text and copy, cut or paste with ⌘C, ⌘X or �
 
 ## Language and dates
 
-Choose **System**, **Light** or **Dark** under **Appearance**. System follows the computer’s theme. The preview keeps the paper white and shows the document’s own colors in both themes. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
+Under **Appearance**, choose **System** to follow the system theme, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. The dark **Midnight** theme gives names, numbers and operators distinct colors. **Office** uses a light background and a sans-serif font in the source editor. The preview keeps the paper white and uses the document’s own colors. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
 
-Look for blue-green lines to find chart and column settings. In a formula, blue marks a reference to another result, green marks a function and brown marks a unit.
+The editor highlights chart and column settings. In a formula, look for separate colors for references, functions and units. In **Midnight**, references are blue, functions pink and units gold.
 
 In **Settings** (⌘, on macOS or Ctrl+, on Windows), choose English or Norwegian Bokmål. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 

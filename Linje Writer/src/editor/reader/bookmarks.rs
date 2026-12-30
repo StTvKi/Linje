@@ -226,7 +226,7 @@ fn item(
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &hint)
     });
     let style = ui.style().interact_selectable(&visit, selected);
-    let muted = chrome::color("muted", ui.visuals().dark_mode);
+    let muted = chrome::ink(ui, "muted");
     let p = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
     if selected || visit.hovered() || visit.has_focus() {
         p.rect_filled(area, 4., style.weak_bg_fill);

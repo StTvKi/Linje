@@ -74,7 +74,7 @@ impl Navigator {
         let mut rect = output.response.rect;
         rect.min.y = at(range.start).top();
         rect.max.y = at(range.end.saturating_sub(1).max(range.start)).bottom();
-        let ink = chrome::color("accent", ui.visuals().dark_mode);
+        let ink = chrome::ink(ui, "accent");
         ui.painter().rect_filled(rect, 3., ink.gamma_multiply(0.12));
         ui.painter().vline(rect.left(), rect.y_range(), (2., ink));
     }

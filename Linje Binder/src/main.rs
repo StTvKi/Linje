@@ -65,8 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 struct Preferences {
     locale: locale::Locale,
     private_recent: bool,
-    dark: bool,
-    system_theme: bool,
+    #[serde(flatten, with = "ark_desktop::preferences::theme")]
+    theme: ark_desktop::chrome::Theme,
     recent: Vec<PathBuf>,
     project_names: std::collections::BTreeMap<PathBuf, String>,
     project_info: std::collections::BTreeMap<PathBuf, recent::Info>,
@@ -213,7 +213,7 @@ impl Studio {
             notice = tr_format!("File history · {e}", "Filhistorikk · {e}");
         }
         let drafts = drafts::Session::open(recovery.as_deref(), &mut notice);
-        chrome::apply_appearance(ctx, prefs.dark, prefs.system_theme);
+        prefs.theme.apply(ctx);
         fonts::install_fonts(ctx);
         ark_desktop::dialog::enable_title_drag(ctx);
         Self {

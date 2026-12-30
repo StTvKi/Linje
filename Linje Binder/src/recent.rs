@@ -311,7 +311,7 @@ mod tests {
         .unwrap();
         let mut checks = Checks::default();
         check(&mut prefs, &mut checks);
-        assert!(prefs.dark && !prefs.system_theme);
+        assert_eq!(prefs.theme, crate::chrome::Theme::Dark);
         assert_eq!(prefs.recent, [folder.0.clone(), offline.clone()]);
         assert_eq!(prefs.project_names[&folder.0], "Prøve | 2026");
         assert_eq!(checks.problems[&offline], Problem::Folder);

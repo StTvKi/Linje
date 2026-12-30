@@ -716,7 +716,7 @@ impl Editor {
         });
         if !self.error.is_empty() {
             self.series = None;
-            ui.colored_label(chrome::color("error", ui.visuals().dark_mode), &self.error);
+            ui.colored_label(chrome::ink(ui, "error"), &self.error);
         } else if self.series.is_some() {
             return self.series_panel(ui, entries, library, shared);
         } else {
@@ -904,7 +904,7 @@ impl Editor {
                                     egui::Label::new(
                                         egui::RichText::new(format!("→ {next}"))
                                             .small()
-                                            .color(chrome::color("value", ui.visuals().dark_mode)),
+                                            .color(chrome::ink(ui, "value")),
                                     )
                                     .truncate(),
                                 );
@@ -972,15 +972,12 @@ impl Editor {
                             ui.painter().rect_stroke(
                                 response.rect.expand(1.),
                                 3.,
-                                (1.3, chrome::color("focus", ui.visuals().dark_mode)),
+                                (1.3, chrome::ink(ui, "focus")),
                                 egui::StrokeKind::Outside,
                             );
                         }
                         if invalid || edited {
-                            let color = chrome::color(
-                                if invalid { "error" } else { "accent" },
-                                ui.visuals().dark_mode,
-                            );
+                            let color = chrome::ink(ui, if invalid { "error" } else { "accent" });
                             ui.painter().hline(
                                 response.rect.x_range(),
                                 response.rect.bottom(),

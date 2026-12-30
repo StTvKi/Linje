@@ -726,10 +726,7 @@ pub fn filename(
                 ui.weak(format!("{example}  ·  {name}"));
             }
             Err(error) => {
-                ui.colored_label(
-                    chrome::color("error", ui.visuals().dark_mode),
-                    error.to_string(),
-                );
+                ui.colored_label(chrome::ink(ui, "error"), error.to_string());
             }
         }
     }
@@ -1070,8 +1067,7 @@ fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) {
                 }
             });
             if let Some((_, message)) = problem.filter(|(index, _)| *index == i) {
-                let response =
-                    ui.colored_label(chrome::color("error", ui.visuals().dark_mode), message);
+                let response = ui.colored_label(chrome::ink(ui, "error"), message);
                 if ui
                     .data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("find-term-error")))
                     .is_some()

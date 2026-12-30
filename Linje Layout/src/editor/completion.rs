@@ -697,15 +697,12 @@ impl Menu {
                                     continue;
                                 }
                                 let p = ui.painter();
-                                let dark = ui.visuals().dark_mode;
+                                let theme = chrome::theme(ui);
                                 if active || response.hovered() {
                                     p.rect_filled(
                                         r,
                                         4,
-                                        chrome::color(
-                                            if active { "selected" } else { "over" },
-                                            dark,
-                                        ),
+                                        theme.color(if active { "selected" } else { "over" }),
                                     );
                                 }
                                 let left = r.left_center() + vec2(9., 0.);
@@ -717,7 +714,7 @@ impl Menu {
                                         ),
                                         4,
                                         Color32::from_rgb(r, g, b),
-                                        Stroke::new(1_f32, chrome::color("line", dark)),
+                                        Stroke::new(1_f32, theme.color("line")),
                                         StrokeKind::Inside,
                                     );
                                 }

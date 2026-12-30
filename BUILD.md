@@ -13,7 +13,7 @@ Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspa
 | Edit, save and restore | Product editor, `Shared/src/history.rs`, `autosave.rs` and `file_io.rs` | Undo grouping, external replacement, canceled Save As and recovery after reopening |
 | Read source and resolve settings | `Shared/src/document.rs`, `Shared/src/calculations`, Binder project code and `Linje Layout/src/source.rs` | Round trip a legacy file and a file with non-ASCII names without losing unrelated fields |
 | Compose pages | `Shared/src/paper.rs`, `Shared/src/paper/`, `Linje Layout/src/paper.rs` and `Linje Layout/src/paper/` | Wrapping, page breaks, columns, mixed inserts and agreement between preview and export |
-| Change controls or shortcuts | Product editor, `Shared/src/native/`, `page_layout.rs`, `preview.rs` and `window.rs` | Narrow view, both themes, keyboard focus, platform modifiers, fixed zoom and Fit |
+| Change controls or shortcuts | Product editor, `Shared/src/native/`, `page_layout.rs`, `preview.rs` and `window.rs` | Narrow view, all themes, keyboard focus, platform modifiers, fixed zoom and Fit |
 | Change a tool | Product MCP module and `Shared/src/mcp.rs` | Saved-file revision, dry run, stale edits, live consent and the exported file |
 | Change help or packaging | Product guides, `packaging/test_documentation.py` and `packaging/windows-source.py` | Local links, both languages, platform names and contents of the extracted transfer |
 

@@ -222,7 +222,7 @@ impl Editor {
                 Err(error) => message = Some(error),
             }
         }
-        chrome::apply_appearance(ctx, preferences.dark, preferences.system_theme);
+        preferences.theme.apply(ctx);
         fonts::install_fonts(ctx);
         let tab = Tab::new(document, autosave, &preferences, 0);
         let mut tabs = Tabs::default();
@@ -1481,7 +1481,7 @@ impl Editor {
     }
 
     fn edit(&mut self, ui: &mut egui::Ui) {
-        let font = FontId::monospace(self.preferences.editor_size.clamp(11, 22) as f32);
+        let font = chrome::theme(ui).source_font(self.preferences.editor_size.clamp(11, 22) as f32);
         let lines = self.preferences.line_numbers.then(|| {
             self.tab
                 .document
@@ -2030,11 +2030,8 @@ impl Editor {
             self.tab.date = paper::today();
             self.tab.schedule_layout(Instant::now());
         }
-        if self.preferences.dark != previous.dark
-            || self.preferences.system_theme != previous.system_theme
-        {
-            chrome::apply_appearance(ctx, self.preferences.dark, self.preferences.system_theme);
-            self.tab.view.clear();
+        if self.preferences.theme != previous.theme {
+            self.preferences.theme.apply(ctx);
         }
         if self.preferences.proofing_language != previous.proofing_language {
             self.tab.schedule_layout(Instant::now());

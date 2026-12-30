@@ -1,30 +1,117 @@
 use eframe::egui::{self, Color32, FontId, Stroke, TextStyle, vec2};
+use serde::{Deserialize, Serialize};
 
-/// Palette shared by all applications. Loaded once from the bundled data.
-pub fn color(name: &str, dark: bool) -> Color32 {
-    use std::{collections::HashMap, sync::OnceLock};
-    static COLORS: OnceLock<HashMap<String, [[u8; 3]; 2]>> = OnceLock::new();
-    let colors = COLORS.get_or_init(|| {
-        serde_json::from_str(include_str!("../palette.json")).expect("valid shared palette")
-    });
-    let [r, g, b] = colors[name][usize::from(dark)];
-    Color32::from_rgb(r, g, b)
-}
-pub fn workspace_color(dark: bool) -> Color32 {
-    color("workspace", dark)
+// Layout persists these integer values in FolioAppearance.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum Theme {
+    System = 0,
+    #[default]
+    Light = 1,
+    Dark = 2,
+    HighContrast = 3,
+    Midnight = 4,
+    Office = 5,
 }
 
-pub fn apply_appearance(ctx: &egui::Context, dark: bool, system: bool) {
-    if system {
-        install(ctx, false);
-        install(ctx, true);
-        ctx.set_theme(egui::ThemePreference::System);
-    } else {
-        install(ctx, dark);
+// The theme belongs to the same context as egui's visuals. Writer swaps
+// the widget data for each macOS window, including when the first closes.
+impl egui::Plugin for Theme {
+    fn debug_name(&self) -> &'static str {
+        "Linje appearance"
     }
 }
 
+impl Theme {
+    pub const ALL: [Self; 6] = [
+        Self::System,
+        Self::Light,
+        Self::Dark,
+        Self::HighContrast,
+        Self::Midnight,
+        Self::Office,
+    ];
+
+    pub fn dark(self) -> bool {
+        matches!(self, Self::Dark | Self::HighContrast | Self::Midnight)
+    }
+
+    pub fn source_font(self, size: f32) -> FontId {
+        if self == Self::Office {
+            FontId::proportional(size)
+        } else {
+            FontId::monospace(size)
+        }
+    }
+
+    pub fn apply(self, ctx: &egui::Context) {
+        *ctx.plugin_or_default::<Theme>().lock() = self;
+        if self == Self::System {
+            // Restore both styles after an explicit theme overrode either one.
+            install_style(ctx, Self::Light);
+            install_style(ctx, Self::Dark);
+            ctx.set_theme(egui::ThemePreference::System);
+        } else {
+            install_style(ctx, self);
+            ctx.set_theme(if self.dark() {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+        }
+        ctx.request_repaint();
+    }
+
+    /// Each row of palette.json holds light, dark, high contrast, midnight and office.
+    pub fn color(self, name: &str) -> Color32 {
+        use std::{collections::HashMap, sync::OnceLock};
+        static COLORS: OnceLock<HashMap<String, [[u8; 3]; 5]>> = OnceLock::new();
+        let colors = COLORS.get_or_init(|| {
+            serde_json::from_str(include_str!("../palette.json")).expect("valid shared palette")
+        });
+        let column = match self {
+            Self::Light => 0,
+            Self::Dark => 1,
+            Self::HighContrast => 2,
+            Self::Midnight => 3,
+            Self::Office => 4,
+            Self::System => unreachable!("resolve the system theme before selecting colors"),
+        };
+        let [r, g, b] = colors[name][column];
+        Color32::from_rgb(r, g, b)
+    }
+}
+
+impl From<bool> for Theme {
+    fn from(dark: bool) -> Self {
+        if dark { Self::Dark } else { Self::Light }
+    }
+}
+
+/// Resolve System against this frame. No process-wide theme or cached OS preference.
+pub fn theme(ui: &egui::Ui) -> Theme {
+    match ui.ctx().with_plugin(|theme: &mut Theme| *theme) {
+        Some(Theme::System) | None => Theme::from(ui.visuals().dark_mode),
+        Some(theme) => theme,
+    }
+}
+
+pub fn ink(ui: &egui::Ui, name: &str) -> Color32 {
+    theme(ui).color(name)
+}
+
+/// Fixed backgrounds such as white paper are independent of the window.
+pub fn color(name: &str, dark: bool) -> Color32 {
+    Theme::from(dark).color(name)
+}
+
 pub fn install(ctx: &egui::Context, dark: bool) {
+    Theme::from(dark).apply(ctx);
+}
+
+fn install_style(ctx: &egui::Context, palette: Theme) {
+    let dark = palette.dark();
     // A command fired on release can move focus to a text field later in the same pass.
     ctx.options_mut(|options| {
         options.input_options.surrender_focus_on = egui::SurrenderFocusOn::Presses
@@ -34,7 +121,7 @@ pub fn install(ctx: &egui::Context, dark: bool) {
     } else {
         egui::Visuals::light()
     };
-    let ink = |name| color(name, dark);
+    let ink = |name| palette.color(name);
     let body = ink("text");
     let border = Stroke::new(1.0_f32, ink("line"));
     visuals.panel_fill = ink("panel");
@@ -65,6 +152,20 @@ pub fn install(ctx: &egui::Context, dark: bool) {
         widget.corner_radius = 4.into();
     }
     visuals.widgets.active.bg_stroke.color = ink("accent");
+    if matches!(
+        palette,
+        Theme::HighContrast | Theme::Midnight | Theme::Office
+    ) {
+        visuals.weak_text_color = Some(ink("secondary"));
+        visuals.warn_fg_color = ink("match");
+        visuals.error_fg_color = ink("error");
+        visuals.text_cursor.stroke.color = ink("focus");
+        visuals.widgets.hovered.bg_stroke.color = ink("focus");
+    }
+    if palette == Theme::HighContrast {
+        visuals.disabled_alpha = 0.7;
+        visuals.widgets.active.fg_stroke.color = ink("focus");
+    }
     visuals.collapsing_header_frame = false;
     visuals.indent_has_left_vline = false;
     visuals.resize_corner_size = 13.0;
@@ -74,7 +175,6 @@ pub fn install(ctx: &egui::Context, dark: bool) {
     } else {
         egui::Theme::Light
     };
-    ctx.set_theme(theme);
     ctx.style_mut_of(theme, |style| {
         style.visuals = visuals;
         style.text_styles.insert(
@@ -178,6 +278,16 @@ pub fn control(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response
     response
 }
 
+// egui draws slider rails with the checkbox fill. Scope the higher contrast
+// to the rail and its handle, keeping other controls and their IDs intact.
+pub(crate) fn slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
+    let rail = ink(ui, "rail");
+    let previous = std::mem::replace(&mut ui.visuals_mut().widgets.inactive.bg_fill, rail);
+    let response = ui.add(slider);
+    ui.visuals_mut().widgets.inactive.bg_fill = previous;
+    response
+}
+
 pub fn primary(label: &str) -> egui::Button<'_> {
     egui::Button::new(label).selected(true).corner_radius(4)
 }
@@ -227,11 +337,23 @@ fn source_colors_remain_readable_on_plain_and_selected_text() {
         let [r, g, b, _] = egui::Rgba::from(c).to_array();
         0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    for dark in [false, true] {
-        assert_ne!(color("source", dark), color("panel", dark));
-        assert_ne!(color("directive", dark), color("text", dark));
-        for background in ["source", "selected"] {
-            let bg = luminance(color(background, dark));
+    for theme in Theme::ALL.into_iter().filter(|t| *t != Theme::System) {
+        let contrast = |key, background| {
+            let bg = luminance(theme.color(background));
+            let fg = luminance(theme.color(key));
+            (bg.max(fg) + 0.05) / (bg.min(fg) + 0.05)
+        };
+        assert_ne!(theme.color("source"), theme.color("panel"));
+        assert_ne!(theme.color("directive"), theme.color("text"));
+        let high = theme == Theme::HighContrast;
+        let mut backgrounds = vec!["source", "selected"];
+        if high {
+            backgrounds.extend(["button", "panel", "dialog", "paper", "over", "pressed"]);
+            for background in ["dialog", "panel", "text"] {
+                assert!(contrast("rail", background) >= 3.);
+            }
+        }
+        for background in backgrounds {
             for key in [
                 "text",
                 "directive",
@@ -245,13 +367,63 @@ fn source_colors_remain_readable_on_plain_and_selected_text() {
                 "value",
                 "focus",
             ] {
-                let fg = luminance(color(key, dark));
-                let ratio = (bg.max(fg) + 0.05) / (bg.min(fg) + 0.05);
+                let ratio = contrast(key, background);
                 assert!(
-                    ratio >= 4.5,
-                    "{key} on {background}, dark={dark}, contrast={ratio}"
+                    ratio >= if high { 7. } else { 4.5 },
+                    "{key} on {background}, {theme:?}, contrast={ratio}"
                 );
             }
+            if high {
+                for key in ["secondary", "accent", "cell_error", "match"] {
+                    assert!(contrast(key, background) >= 7., "{key} on {background}");
+                }
+                assert!(contrast("line", background) >= 3.);
+            }
+        }
+    }
+}
+
+#[test]
+fn switching_themes_preserves_control_metrics_and_restores_system_colors() {
+    let ctx = egui::Context::default();
+    Theme::Light.apply(&ctx);
+    let original = ctx.global_style();
+    for choice in [
+        Theme::HighContrast,
+        Theme::Midnight,
+        Theme::Office,
+        Theme::System,
+    ] {
+        choice.apply(&ctx);
+        ctx.data_mut(|widgets| *widgets = Default::default());
+        for system in [egui::Theme::Light, egui::Theme::Dark] {
+            let expected = if choice == Theme::System {
+                Theme::from(system == egui::Theme::Dark)
+            } else {
+                choice
+            };
+            let _ = crate::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    system_theme: Some(system),
+                    ..Default::default()
+                },
+                |ui| {
+                    assert_eq!(theme(ui), expected);
+                    assert_eq!(ui.visuals().panel_fill, expected.color("panel"));
+                    assert_eq!(ui.visuals().dark_mode, expected.dark());
+                    assert_eq!(ui.style().spacing, original.spacing);
+                    assert_eq!(ui.style().text_styles, original.text_styles);
+                    assert_eq!(
+                        theme(ui).source_font(17.),
+                        if choice == Theme::Office {
+                            FontId::proportional(17.)
+                        } else {
+                            FontId::monospace(17.)
+                        }
+                    );
+                },
+            );
         }
     }
 }
