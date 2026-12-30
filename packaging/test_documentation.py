@@ -93,6 +93,18 @@ class Documentation(unittest.TestCase):
                     self.assertIn(notices, help_text)
                     self.assertNotIn("{spelling-", help_text)
 
+    def test_appearance_choices(self):
+        for name, guide in GUIDES.items():
+            for suffix, section, choices in [
+                (".md", "Appearance", ("System", "Light", "Dark", "High contrast", "Midnight", "Office")),
+                ("-nb.md", "Utseende", ("System", "Lys", "Mørk", "Høy kontrast", "Midnatt", "Kontor")),
+            ]:
+                with self.subTest(product=name, language=suffix):
+                    help_text = read(Path(name) / (guide + suffix))
+                    self.assertIn(f"## {section}", help_text)
+                    for choice in choices:
+                        self.assertIn(f"**{choice}**", help_text)
+
     def test_windows_icons(self):
         for name in GUIDES:
             with self.subTest(product=name):

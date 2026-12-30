@@ -19,10 +19,10 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 
 ## Project status
 
-**Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for the new editing tools, window behaviour, pagination and export choices.
+**Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for the new themes, editing tools, PDF reader and export choices.
 
-- **macOS 13 or later.** All four [macOS packages](BUILD.md#macos-verification) passed local checks on Apple silicon. Local builds use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `97dfa6a`.
-- **Windows 11 x64.** All four unsigned ZIPs passed [Windows verification](BUILD.md#windows-verification) on GitHub Actions at `f7abd57`. The newer UI changes at `97dfa6a` passed a Windows type check on macOS. Native testing is still pending. Retest Layout page rendering and Writer’s narrow panels at different display scales on a Windows desktop.
+- **macOS 13 or later.** The four [macOS packages](BUILD.md#macos-verification) at `ee64e4e` passed local checks on Apple silicon. Local builds use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `97dfa6a`.
+- **Windows 11 x64.** All four unsigned ZIPs passed [Windows verification](BUILD.md#windows-verification) on GitHub Actions at `f7abd57`. The newer code at `ee64e4e` passed a Windows type check on macOS. Native builds and desktop checks for the new themes, PDF reader and display scaling are still pending.
 - **Document checks.** [Manual PDF testing with VoiceOver and NVDA](BUILD.md#manual-screen-reader-tests) and manual testing of Writer exports in Microsoft Word remain open. Check the exported file in the application your readers use.
 
 ## Build
@@ -49,6 +49,20 @@ Keep the apps beside each other for direct handoffs. Binder reads Solve notebook
 ## Work with the tools
 
 Drag the edge of the tool panel to make room for labels in Writer, Layout and Solve. Select a tool to work on an element. A pencil means you can edit the current one. Try a callout in Writer, a row of boxes in Layout or a chart in Solve. Check the draft and confirm it, or cancel to leave the document unchanged. In Binder, check the affected files before applying changes to a draft and review the proposed chapter edits before saving.
+
+## Choose a theme
+
+Open **Settings → Appearance** in each app. Each app remembers its own choice.
+
+| Theme | What changes on screen |
+| --- | --- |
+| **System** | The app follows your computer’s light or dark setting. |
+| **Light** or **Dark** | The app stays light or dark when the system setting changes. |
+| **High contrast** | White text on black, bright outlines and yellow highlights make controls easier to distinguish. |
+| **Midnight** | Dark blue panels and extra syntax colors for code and formulas in Writer, calculations in Solve and layout properties in Layout. |
+| **Office** | Light panels with blue accents and a proportional sans-serif font in the Writer, Solve and Layout source editors. |
+
+Switching themes keeps controls in place and preserves your editor text size. Source lines can wrap differently in Office. Page previews keep white paper and the document’s own colors. The theme leaves your files, printouts and exports unchanged.
 
 ## Files and compatibility
 

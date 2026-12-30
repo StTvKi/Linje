@@ -4,15 +4,17 @@ Linje Writer 1.15.0 · Linje Solve 0.20.0 · Linje Layout 0.16.2 · Linje Binder
 
 These source versions are in development. The changes below cover work since the first Linje source snapshot.
 
-All four apps offer **High contrast**, **Midnight** and **Office** under **Settings → Appearance**. Midnight adds syntax colors in the source editors. Office uses a sans-serif font for source text. Page previews keep white paper and document colors in every theme.
+## Across all four apps
+
+Choose a [theme](README.md#choose-a-theme) under **Settings → Appearance**. **High contrast** uses white text on black with yellow highlights. **Midnight** adds syntax colors on a dark background. **Office** uses light panels and a proportional sans-serif font in the source editors. **System**, **Light** and **Dark** remain available.
+
+Each app remembers its own theme. Switching themes keeps the tools in place and preserves your text size. Page previews keep white paper and document colors. The theme leaves printed pages and exports unchanged.
 
 ## Writer 1.15.0
 
-- Turn PDF pages with larger buttons next to the page number. Fit Width centers the page at a comfortable reading width in very wide windows. Manual zoom remains available.
-
-- Browse collapsible PDF bookmarks by heading level and follow the current section as you scroll. Document Info groups file details, metadata and fonts. Right-click the filename to copy its full path.
-- Open PDFs read-only in Writer. Browse pages and bookmarks, zoom, search, select text, follow links, inspect saved metadata and print. Choose Open PDF after export or enable automatic opening in Files and tabs.
-
+- [Open PDFs read-only](Linje%20Writer/README.md#read-a-pdf) to search, select text, follow links and print. Choose **Open PDF** after export or enable automatic opening in **Files and tabs**.
+- Turn pages with the buttons beside the page number or follow the current section in the collapsible bookmarks. **Fit Width** centers the page in wide windows. Manual zoom remains available.
+- Use **Document Info** to inspect metadata and copy the file path. Expand **Technical Information** to see fonts and declared PDF profiles. Check conformance separately.
 - Edit links, code blocks and callouts in separate tools. Double-click an editable block in Split view to open its editor.
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.
 - Resize the side panels and the split between source and preview. Use Navigator to find headings, explicit page breaks, notes and paragraphs with local letter spacing.
@@ -31,11 +33,15 @@ Review warnings for a chapter or the complete book. Combined PDFs recalculate sp
 
 Choose results and chart types visually. Check conversions and function arguments before applying them. Search the Navigator and edit notes in context.
 
+Open sections of **Layout & Export** independently to compare settings. Use the arrow beside **Export PDF** to choose a PDF format, an editable Word document or a Markdown copy with fixed results.
+
 Open **Document Errors** from the status bar, select a calculation to correct it, or copy and save a report. If you continue an export with errors, affected results appear as dashes. Keep the notebook to recalculate after sharing fixed Markdown results.
 
 ## Layout 0.16.2
 
-Compose boxes and groups in tool windows with page previews. Adjust image fitting and edit the design defaults from a side panel.
+Choose a shape, set its size and position and preview boxes and groups before inserting them. Adjust image fitting, sort **Navigator** by name or source order and set document fonts under **Type**.
+
+Use the arrow beside **Export PDF** to [export one page](Linje%20Layout/README.md#export-a-page-as-an-image) as PNG, JPEG, lossless WebP or SVG. The viewer supplies the fonts for SVG text.
 
 Cover requests from older documents use the corresponding current style. The document error panel shares the same review controls as the other apps. Check text flow and linked images before returning a cover or exporting a design.
 

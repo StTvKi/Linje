@@ -37,6 +37,8 @@ Use **File → New** for a blank page or **File → New from Template** for
 [Corporate](templates/Corporate.layout), [Editorial](templates/Editorial.layout)
 or [Minimal](templates/Minimal.layout).
 
+In [Settings → Appearance](GUIDE.md#appearance), try **Midnight** to distinguish property names, numbers and units in the tour source. **High contrast** gives you white text on black. **Office** uses a light editor with a proportional sans-serif font. Changing the theme preserves the fonts and colors in the design and its exports.
+
 Open **Styles** (Command-5) to create and edit reusable colors, sizes,
 fonts and box styles. Select a box and choose **Use** for one value or
 **Apply** for a style. **Share…** links repeated settings on existing pages. See [Shared values](SYNTAX.md#shared-values).

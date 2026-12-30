@@ -25,11 +25,17 @@ Choose **File → New Document** (⌘N), write a heading and a paragraph, then o
 3. Use **Split** to check tables, notes and page breaks. Save, then export to a different filename. Open the PDF and try the bookmarks, links and search.
 4. To move the report, copy the folder with its images and any linked PDF cover. Keep the opening `linje:document` comment. Reopen the copy and check the warnings before sharing.
 
+## Appearance
+
+Open **Settings → Appearance**. Choose **System** to follow your computer’s light or dark setting, or choose **Light** or **Dark** yourself.
+
+- **High contrast** uses white text on black with yellow highlights.
+- **Midnight** highlights links and formulas on a dark background. Try a **Code block** with the language `rust` to see separate colors for keywords, strings, numbers and comments.
+- **Office** uses a light background and a proportional sans-serif font. Long lines can wrap differently in the editor.
+
+In **Source** and **Split**, highlighted lines such as `<!-- linje:pagebreak -->` control the layout. Inside a code block the same line is an example. The theme and **Text size** leave the preview and exported PDF unchanged.
+
 ## Language and dates
-
-Under **Appearance**, choose **System** to follow the system theme, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. The dark **Midnight** theme highlights links, formulas and syntax in supported code blocks. **Office** uses a light background and a sans-serif font in the source editor. The preview keeps the paper white and uses the document’s own colors. **Text size** changes the editor only. It leaves the page layout and PDF unchanged.
-
-In **Source** and **Split**, highlighted lines such as `<!-- linje:pagebreak -->` control the layout. The same line inside a code block is an example and uses the code colour. The editor colours stay out of the PDF.
 
 In **Settings** (⌘,), choose English or Norwegian Bokmål as the **Display language**. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 

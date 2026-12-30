@@ -38,7 +38,9 @@ Total = North + South
 
 To build the same chart in the tool window, enter only the three calculations. Choose **Charts**, select North, South and Total in order, then choose **Insert Chart**. Place the caret on the chart line to change its type or reorder the results. Try **Functions** or **Convert** on a calculation and check the result before committing. Filter **Navigator** by headings, named values, charts or notes. Use **Find and Replace** (⌥⌘F on macOS or Ctrl+H on Windows) to change matching text.
 
-Use **Split** to compare formulas with the printed page. The editor text size and preview zoom leave the paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
+Use **Split** to compare formulas with the printed page. In [Settings → Appearance](help/calculations.md#appearance), try **Midnight** to distinguish names, references, operators and numbers in a formula. Choose **High contrast** for white text on black or **Office** for a light editor with a proportional sans-serif font.
+
+The theme, editor text size and preview zoom leave the results and paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
 
 ## Check the results
 

@@ -25,6 +25,8 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 ## Set up a writing session
 
+Choose a theme in [Settings → Appearance](help/user-guide.md#appearance). **High contrast** gives you white text on black. **Midnight** highlights links, formulas and code on a dark background. Try a code block marked `python` to distinguish keywords, strings, numbers and comments. **Office** uses a light background and a proportional sans-serif font. The theme and editor text size leave the typeset page and saved PDF unchanged.
+
 Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. The status bar always shows the word count.
 
 For English menus and Norwegian spelling and callout titles, keep the display language in English and choose **Norsk bokmål** under **Layout & Export → Advanced Settings → Document language**. In the source, keep tags such as `[!TIP]` in English. Open **Navigator** beside **Tools** to find headings, local letter spacing adjustments, manual page breaks and notes. **Fit** follows the window, while a percentage stays fixed.

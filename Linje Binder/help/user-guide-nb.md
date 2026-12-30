@@ -56,9 +56,15 @@ Sjekk antallet før oppdatering og eksport. Ved mangler i **Samlet PDF** og **Pr
 
 Ta med den skjulte **.linje-binder.md**, dokumenter og bilder ved deling. Bruk Binder **0.27.0 eller nyere** med fast liste. Binder 0.26.0 kan ta med filer utenfor listen. Historikken blir på maskinen. Gjenopprett en manglende prosjektfil før du fortsetter. På en annen maskin kan en mappe uten prosjektfil se ut som en vanlig mappe.
 
+## Utseende
+
+Under **Innstillinger → Utseende** kan du velge **System** for å følge maskinens innstilling, eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. **Midnatt** gir mørkeblå paneler. **Kontor** gir lyse paneler med blå detaljer.
+
+Bytt mellom **Dokument** og **Bok** for å se sidene med temaet du har valgt. Begge forhåndsvisningene beholder hvitt papir og dokumentets egne farger. Binder lagrer temaet på denne maskinen. Prosjektet, kapittelfilene og eksporterte PDF-er forblir uendret.
+
 ## Innstillinger
 
-Åpne **Innstillinger** (⌘,) for å velge utseende, visningsspråk og datoformat. Under **Utseende** kan du følge systemets utseende med **System** eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. **Midnatt** gir mørkeblå paneler. **Kontor** gir lyse paneler med blå detaljer. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger.
+Åpne **Innstillinger** (⌘,) for å velge visningsspråk og datoformat. Hvert Linje-program husker sine egne innstillinger.
 
 Slå av **Husk prosjekter i biblioteket** for å slutte å legge til prosjekter. **Tøm prosjektbiblioteket…** fjerner alle snarveier, også favoritter og arkiverte prosjekter. Filene blir liggende.
 

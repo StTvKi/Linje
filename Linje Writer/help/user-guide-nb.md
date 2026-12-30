@@ -81,13 +81,21 @@ Velg **Finn original…** hvis du har flyttet filen eller endret navnet. Linje W
 
 Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje Writer prøver automatisk å lagre utkastet på nytt. Klikk på varselet for å prøve nå.
 
+## Utseende
+
+Åpne **Innstillinger → Utseende**. Velg **System** for å følge maskinens innstilling, eller velg **Lys** eller **Mørk** selv.
+
+- **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer.
+- **Midnatt** fremhever lenker og formler på mørk bakgrunn. Prøv **Kodeblokk** med språket `rust` for å se egne farger på nøkkelord, strenger, tall og kommentarer.
+- **Kontor** gir lys bakgrunn og en skrifttype uten seriffer. Tegnene har ulik bredde, så lange linjer kan brytes på andre steder i kildefeltet.
+
+I **Kilde** og **Delt** viser fargede linjer som `<!-- linje:pagebreak -->` hvor du har lagt inn kommandoer for sideoppsett. I en kodeblokk vises samme linje som et kodeeksempel. Tema og tekststørrelse i kildefeltet påvirker ikke forhåndsvisningen eller PDF-en.
+
 ## Innstillinger og språk
 
-Åpne **Innstillinger** (⌘,). Under **Utseende** kan du følge systemets utseende med **System** eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. Det mørke temaet **Midnatt** fremhever lenker, formler og syntaks i kodeblokker med språkstøtte. **Kontor** gir lys bakgrunn og en skrifttype uten seriffer i kildefeltet. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger.
+Åpne **Innstillinger** (⌘,). Under **Redigering** kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe.
 
-Under Redigering kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe. Tekststørrelsen gjelder bare redigeringsfeltet. Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
-
-I **Kilde** og **Delt** viser fargede linjer som `<!-- linje:pagebreak -->` hvor du har lagt inn kommandoer for sideoppsett. I en kodeblokk vises samme linje som et kodeeksempel. Fargene i redigeringsfeltet påvirker ikke PDF-en.
+Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
 
 ## Skriv og naviger
 

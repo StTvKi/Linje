@@ -27,6 +27,8 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 In **Properties**, open the scope list to check which files are affected. Use **Adjust individual values** for a single margin across different chapters. Confirm the draft, then review the changes. In **Insert pages…**, inspect the file and its position before accepting an update. Check the output names in Export for missing values and collisions.
 
+Choose a theme in [Settings → Appearance](help/user-guide.md#appearance). **High contrast** uses white text on black, **Midnight** has dark blue panels and **Office** has light panels with blue accents. Binder saves your choice locally. The **Document** and **Book** previews keep the page colors, and you can choose a different theme in Writer when editing chapters.
+
 ## Project library
 
 Choose **New Project…**, enter a name and choose the parent folder. Binder saves the project immediately, even with no chapters. For existing Markdown files, choose **Create Project from Folder…**, review the list and choose **Save Project**. **Open Project…** still lets you browse a folder without creating anything.

@@ -31,9 +31,13 @@ Use **… → Archive** to move a shortcut to **Archived** and **Restore to Acti
 3. Open **Properties** for local exceptions. Save project defaults separately from reviewed chapter updates. When using document control, check changed links and approvals before publishing.
 4. Keep the hidden project file, editable chapters, local images, inserts and associated `.ark.json` files together. Reopen the folder on the destination computer and verify the book again.
 
-## Language and dates
+## Appearance
 
-Under **Appearance**, choose **System** to follow the system theme, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. **Midnight** uses dark blue panels. **Office** uses light panels with blue accents. The preview keeps the paper white and uses the document’s own colors.
+In **Settings → Appearance**, choose **System** to follow your computer’s light or dark setting, or select **Light** or **Dark**. **High contrast** uses white text on black with yellow highlights. **Midnight** uses dark blue panels. **Office** uses light panels with blue accents.
+
+Switch between **Document** and **Book** to review the pages in the chosen theme. Both previews keep the paper white and use the document colors. Binder saves the theme on this computer. It leaves the project, chapter files and exported PDFs unchanged.
+
+## Language and dates
 
 In **Settings** (⌘,), choose English or Norwegian Bokmål. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 
@@ -443,7 +447,7 @@ To move a book, copy the project folder including the hidden .linje-binder.md fi
 
 Binder stores document details under **studio** in the existing linje:document comment at the beginning of each Markdown file. The text, tables and relative links remain in the file. Keep image folders with their documents. Preserve the comment to retain layout and document details. Other text editors can read the file without either app.
 
-Use **Settings** (⌘,) for light or dark appearance and the project library. These preferences are separate from Linje Writer and Linje Solve.
+Use **Settings** (⌘,) to manage the project library and choose a theme. Each Linje app remembers its own preferences.
 
 ## Work with Codex
 

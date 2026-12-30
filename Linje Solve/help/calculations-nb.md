@@ -40,17 +40,19 @@ Marker en formel for å bruke den på nytt. Kopier, klipp ut og lim inn med ⌘C
 
 Endre `7,5` til `8`. Totalen øker fra **9 250,00 kr** til **9 762,50 kr**. Klikk på resultatet for å kopiere det. Plasser markøren på en gruppesum for å se hvilke linjer den omfatter. Velg **Hjelp → Skrive beregninger** for flere eksempler.
 
+## Utseende
+
+Under **Innstillinger → Utseende** kan du velge **System** for å følge maskinens innstilling, eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. **Kontor** gir lys bakgrunn og en skrifttype uten seriffer i kildefeltet.
+
+Prøv **Midnatt** med kostnadsoverslaget ovenfor. I `Mva = Delsum * 25%` har navnet, referansen, regnetegnet og tallet ulike farger på mørk bakgrunn. Referanser er blå, funksjoner rosa og enheter gylne. Kildefeltet fremhever også innstillinger for diagrammer og kolonner.
+
+Tema og tekststørrelse i kildefeltet påvirker ikke beregningene, sideoppsettet eller PDF-en.
+
 ## Innstillinger og språk
 
 Åpne **Innstillinger** med ⌘, på Mac eller Ctrl+, på Windows. Velg engelsk eller norsk bokmål. Datoformatet kan følge språket eller være norsk (18.12.2026), amerikansk (12/18/2026) eller ISO 8601 (2026-12-18). Valget gjelder automatiske datoer.
 
 Under **Filer** kan du velge standardmappe og foreslått filnavn for nye notatbøker. Bruk den første overskriften med eller uten dagens dato, eller behold **Uten navn.solve**. Du kan endre både navn og mappe når du lagrer. Under **Nye notatbøker** velger du stil, papirformat, sideretning, desimaler og om beregningene skal vises. Valgene påvirker bare nye notatbøker.
-
-Under **Utseende** kan du følge systemets utseende med **System** eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. Det mørke temaet **Midnatt** skiller navn, tall og regnetegn med farger. **Kontor** gir lys bakgrunn og en skrifttype uten seriffer i kildefeltet. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger.
-
-Endret tekststørrelse i redigeringsfeltet påvirker ikke PDF-en.
-
-Redigeringsfeltet fremhever innstillinger for diagrammer og kolonner. Referanser, funksjoner og enheter har egne farger i formler. I **Midnatt** er referanser blå, funksjoner rosa og enheter gylne.
 
 ## Kombiner notater og beregninger
 

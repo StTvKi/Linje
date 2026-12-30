@@ -14,11 +14,14 @@ Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspa
 | Read source and resolve settings | `Shared/src/document.rs`, `Shared/src/calculations`, Binder project code and `Linje Layout/src/source.rs` | Round trip a legacy file and a file with non-ASCII names without losing unrelated fields |
 | Compose pages | `Shared/src/paper.rs`, `Shared/src/paper/`, `Linje Layout/src/paper.rs` and `Linje Layout/src/paper/` | Wrapping, page breaks, columns, mixed inserts and agreement between preview and export |
 | Change controls or shortcuts | Product editor, `Shared/src/native/`, `page_layout.rs`, `preview.rs` and `window.rs` | Narrow view, all themes, keyboard focus, platform modifiers, fixed zoom and Fit |
+| Change a theme | `Shared/palette.json`, `Shared/src/chrome.rs`, `Shared/src/preferences.rs` and each editor | Contrast on selections, syntax colors, control positions, saved preferences and unchanged page pixels |
 | Change a tool | Product MCP module and `Shared/src/mcp.rs` | Saved-file revision, dry run, stale edits, live consent and the exported file |
 | Change help or packaging | Product guides, `packaging/test_documentation.py` and `packaging/windows-source.py` | Local links, both languages, platform names and contents of the extracted transfer |
 
 ### Check window and page behaviour
 
+- In **Settings → Appearance**, switch through Light, Dark, High contrast, Midnight and Office, then return to System and change the OS appearance. Check keyboard focus, text selection and the saved choice after reopening. Repeat in a narrow window in both languages. Compare the same page at a fixed zoom. Only the source editor should rewrap when the font changes.
+- In Midnight, check a Rust code block in Writer, a named formula in Solve and `width: 48%` in Layout’s example. Compare Binder’s Document and Book previews and open a chapter in Writer with a different theme. The apps should keep separate preferences.
 - On macOS, `Linje Writer/src/editor/windows.rs` routes files, focus and Quit across document windows. Check reopening a file already in a different window, closing the first window while a second stays open, and cancelling Quit with unsaved tabs. On Windows also check a second process editing the same file. See the [window lifetime test](#macos-window-lifetime).
 - In Writer, compare the preview and exported PDF at all five stops for each slider under **Advanced Settings → Pagination**. Hold one slider at Standard while testing the other. Compare Strong with Fill pages, then disable fine-tuning. With the document at 0%, focus and leave the local number, then type 0% and confirm. Only the second action should create a local override. Check all 25 combinations with a local value, a manual paragraph gap and a forced page break. Verify that Off hides the automatic count. Reset the local slider, undo and reopen the saved file.
 - Compare the same chapters in Binder as individual PDFs and as a book. Reverse the order of two chapters with different pagination settings and check the new first chapter’s preferences. Preserve local overrides. Check Editorial columns before wide tables and on the final page.
@@ -255,6 +258,12 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 30 December 2026, the theme changes at `ee64e4e` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,113 tests. The 14 set aside in the main run passed separately in release mode. Formatting, Clippy, the separate Binder language check and 29 DOCX checks passed. Writer’s PDF reload and navigation test failed once in an earlier parallel run, then passed eight isolated runs and the full rerun. The cause remains open.
+
+All four macOS packages passed signature checks and the MCP suite. Layout passed the PDF and AppKit panel checks. Screenshots covered all four apps. In the packaged Layout app the rendered page was pixel-identical across the five fixed themes. Automated checks covered compact theme selection, control spacing, selection and undo. The High contrast palette tests require at least 7:1 for the tested text pairs and 3:1 for the tested borders and slider track.
+
+Font inspection covered 47 PDFs. The Corporate sample passed PDFKit checks for 38 headings, 50 link names and five formulas. [Manual screen reader tests](#manual-screen-reader-tests) remain open.
+
 On 29 December 2026, `./test.sh` at `97dfa6a` passed on Apple silicon with macOS 27.3. The six workspace packages passed 1,049 tests. The 13 set aside in the main run passed separately in release mode from the extracted source transfer. Formatting, Clippy, the separate Binder language check and 28 DOCX package checks passed.
 
 All four macOS ZIPs passed extraction, signature and startup checks on copies of example documents. Their executables matched the installed apps. The packaged apps passed the MCP suite and Layout passed the PDF and AppKit panel checks. Font inspection covered 69 sample PDFs. The Corporate sample passed PDFKit checks for 38 headings, 50 link names and five formulas. See the [manual screen reader tests](#manual-screen-reader-tests) for the remaining checks.
@@ -332,6 +341,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 30 December 2026, the source at `ee64e4e` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. All 58 files changed in the theme commit matched the Windows source ZIP. This check produced no Windows executable. Build and test the extracted packages on Windows, including theme changes, PDF navigation, keyboard focus and panel resizing at 100%, 125% and 150% scaling.
 
 On 29 December 2026, the UI changes at `97dfa6a` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. All changed files were compared with the source ZIP. Windows builds, installation and desktop interaction for this revision remain unverified. Test dialog focus, keyboard navigation, scaling and preview dividers on Windows.
 

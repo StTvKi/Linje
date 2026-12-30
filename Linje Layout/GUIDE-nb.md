@@ -33,7 +33,9 @@ Velg **Rediger → Finn** med Command-F. Enter eller Command-G går til neste tr
 
 ## Utseende og språk
 
-I **Innstillinger → Utseende** kan du følge systemets utseende med **System** eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. Det mørke temaet **Midnatt** skiller egenskapsnavn, tall og enheter med farger. **Kontor** gir lys bakgrunn og en skrifttype uten seriffer i kildefeltet. Forhåndsvisningen beholder hvitt papir og dokumentets egne farger.
+Under **Innstillinger → Utseende** kan du velge **System** for å følge maskinens innstilling, eller velge **Lys** eller **Mørk**. **Høy kontrast** gir hvit tekst på svart bakgrunn og gule markeringer. **Kontor** gir lys bakgrunn og en skrifttype uten seriffer i kildefeltet.
+
+Velg **Midnatt** og åpne **Arkiv → Åpne eksempel**. Finn `width: 48%` i kilden. Navnet på egenskapen, tallet og enheten har ulike farger på mørk bakgrunn. Forhåndsvisningen og eksporterte filer beholder dokumentets egne skrifter og farger.
 
 Under Redigering kan du endre tekststørrelsen i kildefeltet og vise ordtelling, linjenumre og innrykkslinjer. Ordtellingen for kilden tar med oppsettet. Visning teller teksten i det ferdige dokumentet.
 
