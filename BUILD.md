@@ -258,6 +258,12 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 30 December 2026, `RUST_TEST_THREADS=4 ./test.sh` passed at `7fe08db` on Apple silicon with macOS 27.3. The main run passed 1,147 workspace tests, plus the packaging, documentation, Clippy and DOCX checks. All 14 tests set aside in the main run passed separately in release mode. Font checks covered 47 sample PDFs. PDFKit verified 38 headings, 50 link names and five formulas in the Corporate sample. All four app packages passed signature and MCP checks. Layout passed its PDF and AppKit panel checks.
+
+An isolated Writer build used AppKit to close the first of two windows with a temporary Markdown file. At `1335cc4`, closing the edited file with Auto Save off changed its bytes without a button press. With the fix in `20b1aa5`, Save wrote the edit, Don’t Save preserved the original and Cancel kept both the editor and draft. Other cases covered closing before and after the Auto Save delay, cancelling the first file dialog and cancelling after an external change. The other apps used simulated editor events for close decisions. Manual desktop checks remain open.
+
+Writer screenshots covered English and Bokmål, light and dark themes and a 740 × 535 window. The compact chart test scrolled to the last example value. Rendering checks covered all seven document styles, including axis labels and series markers.
+
 On 30 December 2026, the theme changes at `ee64e4e` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,113 tests. The 14 set aside in the main run passed separately in release mode. Formatting, Clippy, the separate Binder language check and 29 DOCX checks passed. Writer’s PDF reload and navigation test failed once in an earlier parallel run, then passed eight isolated runs and the full rerun. The cause remains open.
 
 All four macOS packages passed signature checks and the MCP suite. Layout passed the PDF and AppKit panel checks. Screenshots covered all four apps. In the packaged Layout app the rendered page was pixel-identical across the five fixed themes. Automated checks covered compact theme selection, control spacing, selection and undo. The High contrast palette tests require at least 7:1 for the tested text pairs and 3:1 for the tested borders and slider track.
@@ -341,6 +347,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 30 December 2026, the source at `7fe08db` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. The Windows source ZIP matched every file changed for the save and chart fixes. Check the save, discard and cancel paths with two Writer windows on Windows, including Escape in the file dialog. Native Windows builds, chart rendering, keyboard input and screen reader tests remain open.
 
 On 30 December 2026, the source at `ee64e4e` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. All 58 files changed in the theme commit matched the Windows source ZIP. This check produced no Windows executable. Build and test the extracted packages on Windows, including theme changes, PDF navigation, keyboard focus and panel resizing at 100%, 125% and 150% scaling.
 
