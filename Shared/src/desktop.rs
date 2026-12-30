@@ -305,15 +305,14 @@ pub fn show_logo(ui: &mut egui::Ui, size: f32) {
     }
 }
 
-// A save request from AppKit is intent only. Failed and cancelled writes
+// The dialog only records intent. Failed and cancelled writes
 // must stop the pending action just as cancelling the prompt does.
 pub fn may_replace(
     choice: UnsavedChoice,
-    save: impl FnOnce(Option<PathBuf>) -> Result<bool, String>,
+    save: impl FnOnce() -> Result<bool, String>,
 ) -> Result<bool, String> {
     match choice {
-        UnsavedChoice::Save => save(None),
-        UnsavedChoice::SaveAs(path) => save(Some(path)),
+        UnsavedChoice::Save => save(),
         UnsavedChoice::Discard => Ok(true),
         UnsavedChoice::Cancel => Ok(false),
     }

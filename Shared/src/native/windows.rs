@@ -1,4 +1,4 @@
-use super::{Action, UnsavedChoice};
+use super::Action;
 use crate::locale::pick as tr;
 use crate::paper::Paper;
 use eframe::egui::{self, Key, Modifiers};
@@ -496,31 +496,6 @@ pub(super) fn confirmation(title: &str, message: &str, buttons: &[&str]) -> isiz
     }
 }
 
-pub struct UnsavedPrompt(std::cell::Cell<Option<UnsavedChoice>>);
-
-impl UnsavedPrompt {
-    pub fn show(title: &str, untitled: bool, directory: Option<&std::path::Path>) -> Self {
-        let choice = match confirmation(
-            tr("Unsaved Changes", "Ulagrede endringer"),
-            &crate::tr_format!("Save changes to “{title}”?", "Lagre endringer i «{title}»?"),
-            &[
-                tr("Save", "Lagre"),
-                tr("Don’t Save", "Ikke lagre"),
-                tr("Cancel", "Avbryt"),
-            ],
-        ) {
-            0 if untitled => save_panel_in(title, false, directory)
-                .map_or(UnsavedChoice::Cancel, UnsavedChoice::SaveAs),
-            0 => UnsavedChoice::Save,
-            1 => UnsavedChoice::Discard,
-            _ => UnsavedChoice::Cancel,
-        };
-        Self(std::cell::Cell::new(Some(choice)))
-    }
-    pub fn take_result(&self) -> Option<UnsavedChoice> {
-        self.0.take()
-    }
-}
 pub fn document_message(title: &str, message: &str) {
     rfd::MessageDialog::new()
         .set_title(title)

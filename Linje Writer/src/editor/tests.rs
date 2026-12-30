@@ -1577,30 +1577,10 @@ fn editing_a_match_in_a_long_wrapped_paragraph_preserves_unicode_and_undo() {
 #[test]
 fn replacing_waits_for_a_successful_save_or_explicit_discard() {
     use UnsavedChoice::*;
-    assert_eq!(
-        may_replace(Cancel, |_| panic!("unexpected save")),
-        Ok(false)
-    );
-    assert_eq!(
-        may_replace(Discard, |_| panic!("unexpected save")),
-        Ok(true)
-    );
+    assert_eq!(may_replace(Cancel, || panic!("unexpected save")), Ok(false));
+    assert_eq!(may_replace(Discard, || panic!("unexpected save")), Ok(true));
     for result in [Ok(true), Ok(false), Err("Write failed".to_owned())] {
-        assert_eq!(
-            may_replace(Save, |path| {
-                assert!(path.is_none());
-                result.clone()
-            }),
-            result
-        );
-        let target = PathBuf::from("Første utkast.md");
-        assert_eq!(
-            may_replace(SaveAs(target.clone()), |path| {
-                assert_eq!(path, Some(target));
-                result.clone()
-            }),
-            result
-        );
+        assert_eq!(may_replace(Save, || result.clone()), result);
     }
 }
 
@@ -1653,11 +1633,14 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
     app.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Cancel)
         .unwrap();
     assert!(!app.window.closing && app.tab.document.dirty() && draft.exists());
+    app.finish_dialog(&ctx, Reply::Save(Ok(None)), Some(Replacement::Close))
+        .unwrap();
+    assert!(!app.window.closing && app.tab.document.dirty() && draft.exists());
     assert!(
-        app.apply_choice(
+        app.finish_dialog(
             &ctx,
-            Replacement::Close,
-            UnsavedChoice::SaveAs(root.join("missing/a.md"))
+            Reply::Save(SaveTarget::inspect(root.join("missing/a.md")).map(Some)),
+            Some(Replacement::Close)
         )
         .is_err()
     );
@@ -1670,12 +1653,22 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
     assert!(!draft.exists());
     frame(&mut app, vec![undo(false)]);
     assert_eq!(app.tab.document.text, "# Ø");
-    assert_eq!(app.tab.autosave.label(true, &app.tab.document), "Saving…");
+    assert_eq!(
+        app.tab.autosave.label(true, &app.tab.document),
+        "Unsaved changes"
+    );
     frame(&mut app, vec![paste("!"), undo(true)]);
     frame(&mut app, vec![]);
     assert_eq!(app.tab.document.text, "# Ø!");
-    app.request_replacement(&ctx, Replacement::Open(WriterWindow::New))
-        .unwrap();
+    assert!(!app.ready_to_replace(&ctx));
+    assert!(draft.exists());
+    assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø\n\n- abc");
+    app.apply_choice(
+        &ctx,
+        Replacement::Open(WriterWindow::New),
+        UnsavedChoice::Save,
+    )
+    .unwrap();
     assert!(!draft.exists() && app.tab.document.text.is_empty());
     assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø!");
     app.open(&ctx, file.clone()).unwrap();
@@ -1766,8 +1759,8 @@ fn failed_first_save_keeps_the_unsaved_document_and_recovery_draft() {
     doc.text.push_str("First draft");
     recovery.checkpoint(&doc).unwrap();
     let target = dir.join("missing").join(doc.title());
-    let result = may_replace(UnsavedChoice::SaveAs(target), |path| {
-        doc.save_checked(path.unwrap(), None)
+    let result = may_replace(UnsavedChoice::Save, || {
+        doc.save_checked(target, None)
             .map(|()| true)
             .map_err(|e| e.to_string())
     });
@@ -2517,10 +2510,10 @@ fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
     app.tab.document.text = "Hold meg åpen".into();
     app.document_changed(true);
     assert!(
-        app.apply_choice(
+        app.finish_dialog(
             &ctx,
-            Replacement::CloseTab,
-            UnsavedChoice::SaveAs(root.join("missing/test.md"))
+            Reply::Save(SaveTarget::inspect(root.join("missing/test.md")).map(Some)),
+            Some(Replacement::CloseTab)
         )
         .is_err()
     );

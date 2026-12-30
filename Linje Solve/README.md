@@ -60,7 +60,7 @@ Keep the optional `// tall-layout` header with the notebook. Click **Export PDF*
 
 Compare [Studio.solve](examples/Studio.solve) with [Studio.md](examples/Studio.md), or try [Measurements.solve](examples/Measurements.solve) for units and footnotes.
 
-Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Local drafts remain active when Auto Save is off. If the file changes on disk, compare versions and save a separate copy to keep both.
+Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Turning Auto Save off cancels pending automatic writes. Local recovery drafts stay active. Closing with unsaved changes gives you a choice to save, discard or keep editing. If the file changes on disk, compare versions and save a separate copy to keep both.
 
 ## PDF output in the current source
 

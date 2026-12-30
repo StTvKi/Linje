@@ -61,14 +61,7 @@ impl NotebookWindow {
         let Some(next) = self.prepare_replacement(ctx, next)? else {
             return Ok(());
         };
-        let (name, directory) = self.notebook.save_suggestion();
-        self.window.ask_in(
-            ctx,
-            &name,
-            self.notebook.path().is_none(),
-            directory.as_deref(),
-            next,
-        );
+        self.window.ask(ctx, &self.notebook.title(), next);
         Ok(())
     }
     // Preserve the latest input even if the draft timer has not fired. Only a
@@ -91,9 +84,9 @@ impl NotebookWindow {
         next: Replacement,
         choice: UnsavedChoice,
     ) -> Result<(), String> {
-        if desktop::may_replace(choice, |path| {
+        if desktop::may_replace(choice, || {
             self.notebook
-                .save_interactive(ctx, false, path)
+                .save_interactive(ctx, false, None)
                 .map_err(|e| e.to_string())
         })? {
             self.replace(ctx, next)?;
@@ -275,12 +268,9 @@ mod tests {
             .unwrap();
         assert!(!app.window.closing && draft.exists());
         assert!(
-            app.apply_choice(
-                &ctx,
-                Replacement::Close,
-                UnsavedChoice::SaveAs(root.join("absent/x.solve"))
-            )
-            .is_err()
+            app.notebook
+                .save_interactive(&ctx, false, Some(root.join("absent/x.solve")))
+                .is_err()
         );
         assert!(
             app.notebook.path().is_none()
@@ -288,12 +278,12 @@ mod tests {
                 && !app.window.closing
                 && draft.exists()
         );
-        app.apply_choice(
-            &ctx,
-            Replacement::New(false),
-            UnsavedChoice::SaveAs(path.clone()),
-        )
-        .unwrap();
+        assert!(
+            app.notebook
+                .save_interactive(&ctx, false, Some(path.clone()))
+                .unwrap()
+        );
+        app.request(&ctx, Replacement::New(false)).unwrap();
         assert!(!draft.exists() && !app.notebook.dirty());
         assert!(std::fs::read_to_string(&path).unwrap().contains("12 + 4"));
         app.open(&ctx, path.clone()).unwrap();

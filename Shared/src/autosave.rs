@@ -164,14 +164,11 @@ impl<S: DraftStore> Autosave<S> {
             tr("Could not save", "Kunne ikke lagre")
         } else if doc.path().is_none() {
             tr("Not saved yet", "Ikke lagret ennå")
-        } else if self.active(preferred, doc) {
-            if doc.dirty() {
-                tr("Saving…", "Lagrer…")
-            } else {
-                tr("All changes saved", "Alle endringer er lagret")
-            }
         } else if doc.dirty() {
+            // A scheduled save and a recovery checkpoint are not file writes.
             tr("Unsaved changes", "Ulagrede endringer")
+        } else if self.active(preferred, doc) {
+            tr("All changes saved", "Alle endringer er lagret")
         } else {
             tr("Saved", "Lagret")
         }
@@ -230,10 +227,12 @@ impl<S: DraftStore> Autosave<S> {
         }
     }
 
-    pub fn update<D: Source>(
+    /// Check the current preference at the write boundary as well as when
+    /// scheduling. Closing a window must only checkpoint the recovery draft.
+    pub fn tick<D: Source>(
         &mut self,
         ctx: &egui::Context,
-        force: bool,
+        preferred: bool,
         doc: &mut D,
     ) -> io::Result<()>
     where
@@ -241,11 +240,14 @@ impl<S: DraftStore> Autosave<S> {
     {
         // Protect edits before a switch, sleep or logout without advancing file saves.
         let focused = ctx.input(|i| i.focused);
-        self.checkpoint(ctx, force || (self.was_focused && !focused), doc);
+        self.checkpoint(ctx, self.was_focused && !focused, doc);
         self.was_focused = focused;
+        if !self.active(preferred, doc) {
+            self.file_due = None;
+        }
         if let Some(deadline) = self.file_due {
             let now = Instant::now();
-            if !force && now < deadline {
+            if now < deadline {
                 ctx.request_repaint_after(deadline - now);
             } else {
                 self.file_due = None;
@@ -394,12 +396,13 @@ mod lifecycle {
             assert!(restored.unwrap().is_none());
             doc.text.push_str(" second");
             saves.schedule(true, &doc);
-            saves.update(&ctx, false, &mut doc).unwrap();
+            saves.tick(&ctx, true, &mut doc).unwrap();
             println!("draft ready");
             let mut signal = String::new();
             std::io::stdin().read_line(&mut signal).unwrap();
             assert_eq!(signal.trim(), "save");
-            assert!(saves.update(&ctx, true, &mut doc).is_err());
+            saves.file_due = Some(Instant::now());
+            assert!(saves.tick(&ctx, true, &mut doc).is_err());
             assert!(doc.dirty() && saves.draft_current());
             process::exit(0);
         }
@@ -412,7 +415,7 @@ mod lifecycle {
         first.text.push_str(" first");
         let (mut saves, _) = Autosave::open(Some(&dir), Recovery::restore);
         saves.schedule(false, &first);
-        saves.update(&ctx, true, &mut first).unwrap();
+        saves.checkpoint(&ctx, true, &first);
         let mut child = process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -468,13 +471,13 @@ mod lifecycle {
         let mut doc = Document::default();
         doc.text = "First".into();
         saves.schedule(false, &doc);
-        saves.update(&ctx, false, &mut doc).unwrap();
+        saves.tick(&ctx, false, &mut doc).unwrap();
         assert!(saves.pending() && saves.error.is_some());
         fs::remove_file(&reserve).unwrap();
         doc.text.push_str(" ø");
         saves.schedule(false, &doc);
         saves.due = Some(Instant::now());
-        saves.update(&ctx, false, &mut doc).unwrap();
+        saves.tick(&ctx, false, &mut doc).unwrap();
         assert!(!saves.pending() && saves.error.is_none());
         assert!(reserve.join("draft.json").is_file());
         drop(saves);
@@ -486,7 +489,7 @@ mod lifecycle {
         let (mut saves, restored) = Autosave::open(Some(&dir), Recovery::restore);
         assert!(restored.unwrap().is_none());
         saves.schedule(false, &doc);
-        saves.update(&ctx, false, &mut doc).unwrap();
+        saves.tick(&ctx, false, &mut doc).unwrap();
         assert!(primary.join("draft.json").is_file());
         drop(saves);
         fs::remove_dir_all(dir).unwrap();
@@ -504,7 +507,7 @@ mod lifecycle {
         for preferred in [false, true] {
             doc.text.push('x');
             saves.schedule(preferred, &doc);
-            saves.update(&ctx, false, &mut doc).unwrap();
+            saves.tick(&ctx, preferred, &mut doc).unwrap();
             assert_eq!(saves.label(preferred, &doc), "Not saved yet");
             assert!(draft.is_file() && doc.path.is_none() && doc.dirty());
             assert!(saves.file_due.is_none());
@@ -522,8 +525,8 @@ mod lifecycle {
         doc.text.push('1');
         saves.schedule(true, &doc);
         let first = saves.file_due.unwrap();
-        saves.update(&ctx, false, &mut doc).unwrap();
-        assert_eq!(saves.label(true, &doc), "Saving…");
+        saves.tick(&ctx, true, &mut doc).unwrap();
+        assert_eq!(saves.label(true, &doc), "Unsaved changes");
         assert!(draft.exists());
         std::thread::sleep(Duration::from_millis(20));
         for c in "2345".chars() {
@@ -531,10 +534,10 @@ mod lifecycle {
             saves.schedule(true, &doc);
         }
         assert!(saves.file_due.unwrap() > first);
-        saves.update(&ctx, false, &mut doc).unwrap();
+        saves.tick(&ctx, true, &mut doc).unwrap();
         assert_eq!(fs::read(&path).unwrap(), original);
         saves.set_enabled(false, &doc);
-        saves.update(&ctx, true, &mut doc).unwrap();
+        saves.checkpoint(&ctx, true, &doc);
         assert_eq!(saves.label(false, &doc), "Unsaved changes");
         assert_eq!(fs::read(&path).unwrap(), original);
         assert_eq!(
@@ -550,15 +553,16 @@ mod lifecycle {
         );
         saves.set_enabled(true, &doc);
         std::thread::sleep(SAVE_DELAY);
-        saves.update(&ctx, false, &mut doc).unwrap();
+        saves.tick(&ctx, true, &mut doc).unwrap();
         assert_eq!(Document::load(path.clone()).unwrap().text, "xx12345");
         assert!(!draft.exists() && !doc.dirty());
         // A later event cannot be acknowledged by the write that just finished.
         doc.text.push('6');
         saves.schedule(true, &doc);
-        assert_eq!(saves.label(true, &doc), "Saving…");
+        assert_eq!(saves.label(true, &doc), "Unsaved changes");
         fs::write(&path, "external").unwrap();
-        assert!(saves.update(&ctx, true, &mut doc).is_err());
+        saves.file_due = Some(Instant::now());
+        assert!(saves.tick(&ctx, true, &mut doc).is_err());
         assert_eq!(saves.label(true, &doc), "Could not save");
         assert_eq!(fs::read_to_string(&path).unwrap(), "external");
         assert!(draft.is_file() && doc.dirty());
@@ -567,12 +571,33 @@ mod lifecycle {
         let mut doc = result.unwrap().unwrap();
         assert_eq!(doc.text, "xx123456");
         assert!(doc.dirty());
-        saves.update(&ctx, true, &mut doc).unwrap();
+        saves.tick(&ctx, true, &mut doc).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "external");
         assert_eq!(saves.label(true, &doc), "Unsaved changes");
         saves.clear().unwrap();
         drop(saves);
         assert!(!draft.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn disabling_auto_save_blocks_even_an_expired_timer_and_preserves_the_draft() {
+        let dir = std::env::temp_dir().join(format!("Linje ø pending {}", process::id()));
+        let ctx = egui::Context::default();
+        let (mut saves, _) = Autosave::open(Some(&dir), Recovery::restore);
+        let path = dir.join("Første fil.md");
+        let mut doc = Document::from_markdown("original");
+        doc.save(path.clone()).unwrap();
+        let original = fs::read(&path).unwrap();
+        doc.text.push_str(" endret");
+        saves.schedule(true, &doc);
+        saves.file_due = Some(Instant::now());
+        saves.tick(&ctx, false, &mut doc).unwrap();
+        assert!(saves.file_due.is_none());
+        assert!(doc.dirty() && saves.draft_current());
+        assert_eq!(saves.label(false, &doc), "Unsaved changes");
+        assert_eq!(fs::read(&path).unwrap(), original);
+        drop(saves);
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -595,7 +620,7 @@ mod lifecycle {
                 },
                 |root| {
                     let ctx = &root.ctx().clone();
-                    saves.update(ctx, false, &mut doc).unwrap();
+                    saves.tick(ctx, true, &mut doc).unwrap();
                 },
             );
         }
@@ -627,7 +652,7 @@ mod lifecycle {
                 let mut doc = Document::default();
                 doc.text = format!("utkast {i}");
                 saves.schedule(i == 0, &doc);
-                saves.update(&ctx, false, &mut doc).unwrap();
+                saves.tick(&ctx, i == 0, &mut doc).unwrap();
                 windows.push(saves);
             }
             process::exit(0);

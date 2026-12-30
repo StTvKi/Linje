@@ -121,6 +121,8 @@ Lagre notatboken som en UTF-8-fil med endelsen `.solve`. Behold den valgfrie lin
 
 **Autolagring** oppdaterer en lagret fil etter omtrent 1,5 sekunder uten redigering. Nye og gjenopprettede notatbøker må lagres manuelt først. Et lokalt utkast beskytter endringene også når autolagring er av. Ved **Utkast · Prøv igjen** bør du lagre en kopi i en skrivbar mappe med én gang.
 
+Når du lukker eller erstatter en notatbok med ulagrede endringer, velger du **Lagre**, **Ikke lagre** eller **Avbryt**. Dette gjelder også mens du venter på autolagring. Slår du av autolagring, avbrytes en planlagt lagring. **Ulagrede endringer** vises til filen er oppdatert.
+
 ## Sammenlign versjoner
 
 Velg **Filen er endret på disken…** og bla gjennom forskjellene mellom teksten i vinduet og den lagrede filen. **Lagre en kopi…** beholder begge versjonene. **Last inn på nytt** forkaster ulagrede endringer. **Overskriv** erstatter filen på disken. **Avbryt** lar notatboken stå åpen.

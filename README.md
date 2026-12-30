@@ -75,7 +75,7 @@ Switching themes keeps controls in place and preserves your editor text size. So
 
 Writer opens plain Markdown in Contemporary. Older styles map to current styles on open. Classic becomes Signature, Modern becomes Technical, Hybrid becomes Corporate and the original single-column Editorial becomes Contemporary. Check page breaks before saving an older document. Existing Solve notebooks without layout settings keep Technical.
 
-Back up the folder before migrating. In Writer, Solve and Layout, save a new or recovered document manually once before Auto Save can update it. Local recovery drafts remain active when Auto Save is off. Binder can restore unfinished forms for review. Save project settings and review chapter updates separately.
+Back up the folder before migrating. In Writer, Solve and Layout, save a new or recovered document manually once before Auto Save can update it. If you close a document with unsaved changes, choose whether to save, discard or keep editing. Local recovery drafts remain active when Auto Save is off. Binder can restore unfinished forms for review. Save project settings and review chapter updates separately.
 
 ## Optional automation
 

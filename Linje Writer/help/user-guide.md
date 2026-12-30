@@ -89,12 +89,13 @@ To replace another Markdown or plain-text file, choose **File → Save As…**. 
 
 If the selected file changes before Linje Writer can save, choose it again after checking the changes. If saving fails, the message tells you whether Linje Writer has saved a current recovery draft. Use **Save As…** to save elsewhere.
 
-Before replacing a document, closing a tab or quitting (⌘Q), Linje Writer finishes pending automatic saves. If changes remain, choose how to handle them.
+When you close a tab or window, replace a document or quit (⌘Q), Writer asks about each document with unsaved changes. This includes edits still waiting for Auto Save, even if you opened another window.
 
-- For a new document, choose **Save** and a location, **Delete** or **Don’t Save** to discard the draft, or **Cancel** to keep editing.
-- For an existing file, **Save** keeps your changes. **Don’t Save** leaves the saved file intact. **Cancel** keeps the document open.
+- **Save** writes the changes to the file. For a new document, choose a name and location.
+- **Don’t Save** discards those edits and the local draft. The last saved file stays intact.
+- **Cancel** keeps the document open. Cancelling the file dialog or a failed save also stops closing.
 
-The exact wording and layout depend on the operating system. If saving fails or you cancel, the document stays open. If you choose **Reload** during a file conflict, Linje Writer discards your local edits and keeps the version from disk open.
+Auto Save resumes on its normal schedule if you keep editing with it enabled. If you choose **Reload** during a file conflict, Linje Writer discards your local edits and keeps the version from disk open.
 
 Choose **File → New from Template…** (⇧⌘N) to open a template in Split View. Preview shows its style immediately. Replace the example text with your own and adjust the layout as needed.
 
@@ -514,7 +515,7 @@ Before printing or exporting a PDF, review any issues shown together. Check unre
 
 Click **Export PDF** at the bottom of **Layout & Export**. The heading and export button stay visible as you scroll the settings. **File → Export PDF…** (⌘E) opens that panel. Choose **File → Print…** (⌘P) to print the same layout. Save the Markdown separately to keep an editable original.
 
-**Auto Save** updates the original file after a pause of about 1.5 seconds. The save status appears next to **Auto Save** in the status bar. Click **Auto Save** there or use Settings to change your preference. A new document needs a successful manual save first. **Auto Save paused** means the preference is on and the file is waiting for that save. When the tab bar is visible, a dot on a tab marks unsaved edits.
+**Auto Save** updates the original file after a pause of about 1.5 seconds. The save status appears next to **Auto Save** in the status bar. Click **Auto Save** there or use Settings to change your preference. A new document needs a successful manual save first. **Auto Save paused** means the preference is on and the file is waiting for that save. A dot in the title or on a tab marks unsaved edits. **Unsaved changes** remains visible until the file is updated. Turning off Auto Save cancels any pending automatic write.
 
 Recovery stays on with either setting. A local draft protects your work from the first edit. After an unexpected quit, review any restored draft and use **Save** or **Save As…** to resume automatic saving. Discarding changes removes the draft.
 

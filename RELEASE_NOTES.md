@@ -10,6 +10,8 @@ Choose a [theme](README.md#choose-a-theme) under **Settings → Appearance**. **
 
 Each app remembers its own theme. Switching themes keeps the tools in place and preserves your text size. Page previews keep white paper and document colors. The theme leaves printed pages and exports unchanged.
 
+Writer, Solve and Layout ask about unsaved changes when you close a document, including during the Auto Save delay. Turning Auto Save off cancels a pending write. Writer now asks before closing an edited document on macOS even when another window is active. Binder marks unsaved form edits in the window title and lets you keep a draft before quitting.
+
 ## Writer 1.15.0
 
 - [Open PDFs read-only](Linje%20Writer/README.md#read-a-pdf) to search, select text, follow links and print. Choose **Open PDF** after export or enable automatic opening in **Files and tabs**.

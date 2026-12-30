@@ -1158,33 +1158,23 @@ impl Editor {
         ctx: &egui::Context,
         next: Replacement,
     ) -> Result<(), String> {
-        if self.ready_to_replace(ctx)? {
+        if self.ready_to_replace(ctx) {
             return self.replace_or_close(ctx, next);
         }
         self.ask_before_replacement(ctx, next);
         Ok(())
     }
 
-    fn ready_to_replace(&mut self, ctx: &egui::Context) -> Result<bool, String> {
+    fn ready_to_replace(&mut self, ctx: &egui::Context) -> bool {
         if self.tab.reader.is_some() {
-            return Ok(true);
+            return true;
         }
-        self.tab
-            .autosave
-            .update(ctx, true, &mut self.tab.document)
-            .map_err(|e| self.save_message(&e.to_string()))?;
-        Ok(!self.tab.document.dirty())
+        self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
+        !self.tab.document.dirty()
     }
 
     fn ask_before_replacement(&mut self, ctx: &egui::Context, next: Replacement) {
-        let (title, directory) = self.save_suggestion();
-        self.window.ask_in(
-            ctx,
-            &title,
-            self.tab.document.path.is_none(),
-            directory.as_deref(),
-            next,
-        );
+        self.window.ask(ctx, &self.tab.title(), next);
     }
     fn apply_choice(
         &mut self,
@@ -1192,10 +1182,8 @@ impl Editor {
         next: Replacement,
         choice: UnsavedChoice,
     ) -> Result<(), String> {
-        if may_replace(choice, |path| match path {
-            Some(path) => self.save_at(ctx, path),
-            None => self.save(ctx),
-        })? {
+        // Use the regular Save flow, including its checked destination for a new file.
+        if may_replace(choice, || self.save(ctx))? {
             self.replace_or_close(ctx, next)?;
         } else if let Some(dialog) = &mut self.pending {
             dialog.after_save = Some(next);
@@ -2074,20 +2062,8 @@ impl Editor {
             || self.guide.is_some()
             || self.templates_open.is_some()
     }
-}
-impl eframe::App for Editor {
-    fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
-        visuals.panel_fill.to_normalized_gamma_f32()
-    }
 
-    fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
-        if self.pending.is_some() || self.window.pending() {
-            // Even a reentrant repaint must leave the document and focus alone.
-            input.events.clear();
-        }
-    }
-
-    fn ui(&mut self, root: &mut eframe::egui::Ui, _: &mut eframe::Frame) {
+    fn draw_window(&mut self, root: &mut egui::Ui, quitting: bool) {
         let ctx = &root.ctx().clone();
         if self.window.closing {
             return;
@@ -2161,7 +2137,12 @@ impl eframe::App for Editor {
                 ready.is_some_and(spelling::Review::can_next),
             ],
         );
+        let mut close_tab = false;
         for action in actions {
+            if action == Action::CloseTab {
+                close_tab = true;
+                break;
+            }
             self.action(ctx, action);
             if self.window.pending() || self.pending.is_some() {
                 self.window.cancel_close(ctx);
@@ -2253,9 +2234,13 @@ impl eframe::App for Editor {
         if self.guide.as_mut().is_some_and(|guide| guide.show(ctx)) {
             self.guide = None;
         }
-        if close_requested {
+        // A final keystroke and Close Tab, Close Window or Quit can arrive
+        // together. Let the editor consume the input before checking for edits.
+        if close_requested || quitting {
             self.action(ctx, Action::Close);
             self.window.cancel_close(ctx);
+        } else if close_tab {
+            self.action(ctx, Action::CloseTab);
         }
         if self.window.closing {
             return;
@@ -2286,13 +2271,18 @@ impl eframe::App for Editor {
             self.show_templates(ctx);
         }
         if self.tab.reader.is_none()
-            && let Err(error) = self.tab.autosave.update(ctx, false, &mut self.tab.document)
+            && let Err(error) =
+                self.tab
+                    .autosave
+                    .tick(ctx, self.preferences.auto_save, &mut self.tab.document)
         {
             self.error = Some(self.save_message(&error.to_string()));
         }
         for tab in &mut self.tabs.others {
             if tab.reader.is_none()
-                && let Err(error) = tab.autosave.update(ctx, false, &mut tab.document)
+                && let Err(error) =
+                    tab.autosave
+                        .tick(ctx, self.preferences.auto_save, &mut tab.document)
             {
                 self.error.get_or_insert_with(|| {
                     tr_format!(
@@ -2315,6 +2305,22 @@ impl eframe::App for Editor {
         }
         self.window
             .finish(ctx, &self.tab.title(), self.tab.document.dirty());
+    }
+}
+impl eframe::App for Editor {
+    fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
+    fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        if self.pending.is_some() || self.window.pending() {
+            // Even a reentrant repaint must leave the document and focus alone.
+            input.events.clear();
+        }
+    }
+
+    fn ui(&mut self, root: &mut eframe::egui::Ui, _: &mut eframe::Frame) {
+        self.draw_window(root, false);
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {

@@ -1,4 +1,4 @@
-use super::{Action, UnsavedChoice};
+use super::Action;
 #[cfg(feature = "pdf-reader")]
 mod reader;
 use crate::locale::{pick as tr, tr_format};
@@ -6,24 +6,20 @@ use crate::locale::{pick as tr, tr_format};
 pub use reader::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::ffi::{CStr, c_void};
+use std::ffi::CStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use dispatch2::DispatchQueue;
 use eframe::egui;
-use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, MessageReceiver, Sel};
-use objc2::{
-    AnyThread, DefinedClass, MainThreadOnly, define_class, extern_class, extern_methods, msg_send,
-    sel,
-};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::{AnyThread, MainThreadOnly, define_class, extern_class, extern_methods, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationTerminateReply,
-    NSApplicationWillFinishLaunchingNotification, NSDocument, NSDocumentChangeType,
-    NSEventModifierFlags as Flags, NSMenu, NSMenuItem, NSModalResponseOK, NSOpenPanel,
-    NSPasteboard, NSPasteboardTypeString, NSPrintInfo, NSPrintOperation, NSSaveOperationType,
-    NSSavePanel, NSWorkspace,
+    NSApplicationWillFinishLaunchingNotification, NSEventModifierFlags as Flags, NSMenu,
+    NSMenuItem, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSPrintInfo,
+    NSPrintOperation, NSSavePanel, NSWorkspace,
 };
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSBundle, NSData, NSFileManager, NSHomeDirectory, NSNotification,
@@ -1209,136 +1205,6 @@ fn separator(menu: &NSMenu) {
     menu.addItem(&NSMenuItem::separatorItem(menu.mtm()));
 }
 
-// These unregistered, windowless documents only ask AppKit for its localized
-// close decision. They never own a file URL, editor data or a recovery draft.
-#[derive(Default)]
-struct PromptState {
-    requested: Cell<Option<UnsavedChoice>>,
-    result: Cell<Option<UnsavedChoice>>,
-}
-
-define_class!(
-    #[unsafe(super = NSDocument)]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = PromptState]
-    struct ArkClosePrompt;
-
-    impl ArkClosePrompt {
-        #[unsafe(method_id(init))]
-        fn init(this: Allocated<Self>) -> Retained<Self> {
-            let this = this.set_ivars(PromptState::default());
-            unsafe { msg_send![super(this), init] }
-        }
-
-        #[unsafe(method(autosavesDrafts))]
-        fn autosaves_drafts() -> bool { false }
-
-        #[unsafe(method(scheduleAutosaving))]
-        fn schedule_autosaving(&self) {}
-
-        #[unsafe(method_id(writableTypes))]
-        fn writable_types() -> Retained<NSArray<NSString>> {
-            NSArray::from_retained_slice(&[NSString::from_str(MARKDOWN_TYPE),NSString::from_str(TALL_TYPE)])
-        }
-
-        #[unsafe(method(arkDocument:shouldClose:contextInfo:))]
-        fn decision(&self, _: &NSDocument, approved: bool, _: *mut c_void) {
-            let result = close_choice(self.ivars().requested.take(), approved);
-            self.ivars().result.set(Some(result));
-            request_repaint();
-        }
-    }
-);
-
-const TALL_TYPE: &str = "app.linjewriter.tall.notebook";
-const MARKDOWN_TYPE: &str = "net.daringfireball.markdown";
-
-fn close_choice(requested: Option<UnsavedChoice>, approved: bool) -> UnsavedChoice {
-    // Our save overrides return control without writing. Only an explicit
-    // discard can approve closing a dirty prompt without a save request.
-    requested.unwrap_or(if approved {
-        UnsavedChoice::Discard
-    } else {
-        UnsavedChoice::Cancel
-    })
-}
-
-impl ArkClosePrompt {
-    fn hand_off(
-        &self,
-        choice: UnsavedChoice,
-        delegate: Option<&AnyObject>,
-        selector: Option<Sel>,
-        context: *mut c_void,
-    ) {
-        let Some((target, sel)) = delegate.zip(selector) else {
-            self.ivars().result.set(Some(UnsavedChoice::Cancel));
-            request_repaint();
-            return;
-        };
-        self.ivars().requested.set(Some(choice));
-        // NSDocument specifies document:didSave:contextInfo: for both save
-        // delegates. Report NO because AppKit has not written anything.
-        // Linje must still pass its normal conflict, save and recovery checks.
-        unsafe {
-            let _: () = target.send_message(sel, (self, Bool::NO, context));
-        }
-    }
-}
-
-define_class!(
-    #[unsafe(super = ArkClosePrompt)]
-    #[thread_kind = MainThreadOnly]
-    struct ArkExistingPrompt;
-    impl ArkExistingPrompt {
-        #[unsafe(method(autosavesInPlace))]
-        fn autosaves_in_place() -> bool { false }
-
-        #[unsafe(method(saveDocumentWithDelegate:didSaveSelector:contextInfo:))]
-        fn save(&self, delegate: Option<&AnyObject>, selector: Option<Sel>, context: *mut c_void) {
-            self.hand_off(UnsavedChoice::Save, delegate, selector, context);
-        }
-    }
-);
-
-define_class!(
-    #[unsafe(super = ArkClosePrompt)]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = Option<PathBuf>]
-    struct ArkDraftPrompt;
-    impl ArkDraftPrompt {
-        // With no file URL, AppKit offers the integrated draft save panel.
-        #[unsafe(method(autosavesInPlace))]
-        fn autosaves_in_place() -> bool { true }
-
-        #[unsafe(method(prepareSavePanel:))]
-        fn prepare(&self, panel: &NSSavePanel) -> bool {
-            panel.setCanCreateDirectories(true);
-            set_types(panel, if self.fileType().is_some_and(|ty| ty.to_string() == TALL_TYPE) {&["solve"]} else {super::DOCUMENT_EXTENSIONS});
-            if let Some(url) = self.ivars().as_deref().and_then(NSURL::from_directory_path) {
-                panel.setDirectoryURL(Some(&url));
-            }
-            panel.setNameFieldStringValue(&self.displayName());
-            true
-        }
-
-        #[unsafe(method(saveToURL:ofType:forSaveOperation:delegate:didSaveSelector:contextInfo:))]
-        fn save(
-            &self, url: &NSURL, _: &NSString, operation: NSSaveOperationType,
-            delegate: Option<&AnyObject>, selector: Option<Sel>, context: *mut c_void,
-        ) {
-            let choice = if url.isFileURL() && matches!(operation,
-                NSSaveOperationType::SaveAsOperation | NSSaveOperationType::SaveOperation
-            ) {
-                UnsavedChoice::SaveAs(file_path(url))
-            } else {
-                UnsavedChoice::Cancel
-            };
-            self.hand_off(choice, delegate, selector, context);
-        }
-    }
-);
-
 pub fn after_event(action: impl FnOnce() + 'static) {
     let once = Cell::new(Some(action));
     let block = block2::RcBlock::new(move || {
@@ -1372,85 +1238,12 @@ fn close_dialog_waits_until_the_current_event_returns() {
     });
 }
 
-pub struct UnsavedPrompt(Retained<ArkClosePrompt>);
-impl UnsavedPrompt {
-    fn create(title: &str, is_new: bool, directory: Option<&std::path::Path>) -> Self {
-        let mtm = MainThreadMarker::new().expect("document prompts run on the main thread");
-        let prompt: Retained<ArkClosePrompt> = if is_new {
-            let draft = ArkDraftPrompt::alloc(mtm).set_ivars(directory.map(ToOwned::to_owned));
-            let draft: Retained<ArkDraftPrompt> = unsafe { msg_send![super(draft), init] };
-            draft.into_super()
-        } else {
-            let existing = ArkExistingPrompt::alloc(mtm).set_ivars(());
-            let existing: Retained<ArkExistingPrompt> = unsafe { msg_send![super(existing), init] };
-            existing.into_super()
-        };
-        prompt.setFileType(Some(&NSString::from_str(
-            if super::is_tall(std::path::Path::new(title)) {
-                TALL_TYPE
-            } else {
-                MARKDOWN_TYPE
-            },
-        )));
-        // Public NSDocument property. The bindings only expose the getter.
-        unsafe {
-            let _: () = msg_send![&*prompt, setDisplayName: &*NSString::from_str(title)];
-        }
-        prompt.updateChangeCount(NSDocumentChangeType::ChangeDone);
-        Self(prompt)
-    }
-
-    pub fn show(title: &str, is_new: bool, directory: Option<&std::path::Path>) -> Self {
-        let dialog = Self::create(title, is_new, directory);
-        let prompt = dialog.0.clone();
-        // A windowless NSDocument can run a modal save panel synchronously.
-        // Let winit release its event handler before AppKit starts that loop.
-        after_event(move || {
-            if !prompt.isDocumentEdited() {
-                prompt.ivars().result.set(Some(UnsavedChoice::Cancel));
-                request_repaint();
-                return;
-            }
-            // The editor retains the document and its delegate until AppKit replies.
-            unsafe {
-                prompt.canCloseDocumentWithDelegate_shouldCloseSelector_contextInfo(
-                    &prompt,
-                    Some(sel!(arkDocument:shouldClose:contextInfo:)),
-                    std::ptr::null_mut(),
-                )
-            };
-        });
-        dialog
-    }
-
-    pub fn take_result(&self) -> Option<UnsavedChoice> {
-        let choice = self.0.ivars().result.take()?;
-        self.0.close();
-        Some(choice)
-    }
-}
-
 pub fn document_message(title: &str, message: &str) {
     let mtm = MainThreadMarker::new().expect("messages run on the main thread");
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(title));
     alert.setInformativeText(&NSString::from_str(message));
     alert.runModal();
-}
-
-#[cfg(test)]
-#[test]
-fn only_an_approved_close_without_a_save_request_discards() {
-    use UnsavedChoice::*;
-    assert_eq!(close_choice(None, false), Cancel);
-    assert_eq!(close_choice(None, true), Discard);
-    assert_eq!(close_choice(Some(Save), false), Save);
-    let path = PathBuf::from("Årsbudsjett.md");
-    assert_eq!(
-        close_choice(Some(SaveAs(path.clone())), false),
-        SaveAs(path)
-    );
-    assert_eq!(close_choice(Some(Cancel), true), Cancel);
 }
 
 pub fn confirmation(title: &str, message: &str, buttons: &[&str]) -> isize {
@@ -1468,6 +1261,7 @@ pub fn confirmation(title: &str, message: &str, buttons: &[&str]) -> isize {
         button.setHasDestructiveAction(
             [
                 tr("Discard", "Forkast"),
+                tr("Don’t Save", "Ikke lagre"),
                 tr("Reload", "Last inn på nytt"),
                 tr("Overwrite", "Overskriv"),
             ]

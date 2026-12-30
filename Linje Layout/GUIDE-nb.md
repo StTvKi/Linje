@@ -156,6 +156,8 @@ Velg **PNG** for tekst og grafikk, **JPEG** for foto eller **WebP** for et tapsf
 
 Lagre som .layout for å kunne redigere videre. Autolagring oppdaterer en lagret fil omtrent 1,5 sekunder etter siste endring. Nye og gjenopprettede dokumenter må lagres manuelt først. Klikk på Autolagring i statuslinjen for å slå funksjonen av eller på. Knappen for synkronisering styrer om kilden og forhåndsvisningen ruller sammen.
 
+Når du lukker eller erstatter et dokument med ulagrede endringer, velger du **Lagre**, **Avbryt** eller **Forkast**. Du får også spørsmål hvis du lukker før autolagring. Slår du av autolagring, avbrytes en planlagt lagring. **Ulagrede endringer** vises til filen er oppdatert.
+
 Linje Layout beskytter endringer med et lokalt utkast også når autolagring er av. Ved gjenoppretting åpnes en ulagret kopi.
 
 Klikk på antall feil eller trykk Command-4 for å åpne **Feil i dokumentet**. Velg en feil for å gå til kildelinjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil. Hvis tekst ikke får plass, kan du øke høyden eller velge automatisk høyde. Rett alle feil før du velger Eksporter PDF. Bruk en egen PDF-fil og behold kildefilen.

@@ -180,6 +180,8 @@ Save the editable notebook as a UTF-8 `.solve` file. **Show line numbers** affec
 
 **Auto Save** updates the original file after a pause of about 1.5 seconds. The save status appears next to **Auto Save** in the status bar. Click **Auto Save** there or use Settings to change your preference. A new document needs a successful manual save first. **Auto Save paused** means the preference is on and the file is waiting for that save. The dot beside the filename indicates unsaved edits.
 
+If you close or replace the notebook while it has unsaved changes, choose **Save**, **Don’t Save** or **Cancel**. This also applies during the pause before Auto Save. Turning Auto Save off cancels a pending write. **Unsaved changes** stays visible until the file is updated.
+
 Recovery stays on with either setting. A local draft protects your work from the first edit. After an unexpected quit, review any restored draft and use **Save** or **Save As…** to resume automatic saving. Discarding changes removes the draft.
 
 If you see **Recovery · Retry**, save a copy in a writable folder now. The app retries draft storage automatically. Click the warning to retry immediately.

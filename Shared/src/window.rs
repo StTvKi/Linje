@@ -41,7 +41,7 @@ pub struct Window<R> {
     title: String,
     screenshot: Option<PathBuf>,
     frame: u32,
-    pending: Option<(native::UnsavedPrompt, R)>,
+    pending: Option<(native::Dialog<UnsavedChoice>, R)>,
     pub closing: bool,
     pub focus_editor: bool,
     #[cfg(windows)]
@@ -120,19 +120,11 @@ impl<R> Window<R> {
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }
-    pub fn ask(&mut self, ctx: &Context, title: &str, new: bool, next: R) {
-        self.ask_in(ctx, title, new, None, next);
-    }
-    pub fn ask_in(
-        &mut self,
-        ctx: &Context,
-        title: &str,
-        new: bool,
-        directory: Option<&std::path::Path>,
-        next: R,
-    ) {
+    pub fn ask(&mut self, ctx: &Context, title: &str, next: R) {
         ctx.memory_mut(|m| m.stop_text_input());
-        self.pending = Some((native::UnsavedPrompt::show(title, new, directory), next));
+        let title = title.to_owned();
+        let prompt = native::Dialog::show(ctx, move || native::unsaved_changes(&title));
+        self.pending = Some((prompt, next));
         ctx.request_repaint();
     }
     pub fn decision(&mut self, ctx: &Context) -> Option<(R, UnsavedChoice)> {
@@ -241,6 +233,13 @@ impl<R> Window<R> {
         ctx.request_repaint();
         Some(path)
     }
+    pub fn document_title(&self, name: &str, dirty: bool) -> String {
+        format!(
+            "{}{name} — {}",
+            if dirty { "• " } else { "" },
+            self.product.name()
+        )
+    }
     pub fn finish(&mut self, ctx: &Context, name: &str, dirty: bool) {
         #[cfg(target_os = "macos")]
         if self
@@ -260,11 +259,7 @@ impl<R> Window<R> {
                 self.window_fill = Some(fill);
             }
         }
-        let title = format!(
-            "{}{name} — {}",
-            if dirty { "• " } else { "" },
-            self.product.name()
-        );
+        let title = self.document_title(name, dirty);
         if self.title != title {
             self.title.clone_from(&title);
             ctx.send_viewport_cmd(ViewportCommand::Title(title));

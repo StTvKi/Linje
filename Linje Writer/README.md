@@ -47,7 +47,7 @@ Keep the `linje:document` comment with the text to preserve page settings. Move 
 
 In Linje Solve, choose **Copy as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
 
-Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Local drafts remain active when Auto Save is off. If the file changes on disk, compare versions and save a separate copy to keep both.
+Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Turning Auto Save off cancels pending automatic writes. Local recovery drafts stay active. Closing with unsaved changes gives you a choice to save, discard or keep editing. If the file changes on disk, compare versions and save a separate copy to keep both.
 
 ## Document structure
 

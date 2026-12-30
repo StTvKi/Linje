@@ -131,9 +131,42 @@ pub const STUDIO_EXPORT_SELECTION: Action = Action::ExportMarkdown;
 #[derive(Debug, PartialEq, Eq)]
 pub enum UnsavedChoice {
     Save,
-    SaveAs(PathBuf),
     Discard,
     Cancel,
+}
+
+// Always ask for an explicit choice. AppKit's NSDocument close policy
+// may request a save without showing a panel, independently of Linje's
+// Auto Save preference. The application owns both the file and its draft.
+pub(crate) fn unsaved_changes(title: &str) -> UnsavedChoice {
+    let button = confirmation(
+        tr("Unsaved Changes", "Ulagrede endringer"),
+        &tr_format!("Save changes to “{title}”?", "Lagre endringer i «{title}»?"),
+        &[
+            tr("Save", "Lagre"),
+            tr("Don’t Save", "Ikke lagre"),
+            tr("Cancel", "Avbryt"),
+        ],
+    );
+    close_choice(button)
+}
+
+fn close_choice(button: isize) -> UnsavedChoice {
+    match button {
+        0 => UnsavedChoice::Save,
+        1 => UnsavedChoice::Discard,
+        _ => UnsavedChoice::Cancel,
+    }
+}
+
+#[test]
+fn close_needs_an_explicit_choice() {
+    use UnsavedChoice::*;
+    for response in [-1, 2, 3] {
+        assert_eq!(close_choice(response), Cancel);
+    }
+    assert_eq!(close_choice(1), Discard);
+    assert_eq!(close_choice(0), Save);
 }
 
 /// Keep AppKit's nested modal loop outside winit's borrowed event handler.

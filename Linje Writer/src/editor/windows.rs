@@ -19,14 +19,35 @@ impl DocumentWindow {
         self.editor.tab.owns(path) || self.editor.tabs.others.iter().any(|t| t.owns(path))
     }
 
-    fn show(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, quit: bool) {
+    fn sync_preferences(&mut self, ctx: &egui::Context, prefs: &Preferences, saved: bool) {
+        let editor = &mut self.editor;
+        // Even if settings could not be persisted, respect the current
+        // Auto Save switch in every open window and tab.
+        let mut next = if saved && editor.preferences_error.is_none() {
+            prefs.clone()
+        } else {
+            let mut local = editor.preferences.clone();
+            local.auto_save = prefs.auto_save;
+            local
+        };
+        // The Navigator is a per-window panel even though its default is saved.
+        next.outline = editor.preferences.outline;
+        if editor.preferences != next {
+            let previous = std::mem::replace(&mut editor.preferences, next);
+            if saved && editor.preferences_error.is_none() {
+                editor.saved_preferences = preferences::Snapshot::new(&editor.preferences);
+            }
+            editor.update_preferences(ctx, previous);
+        }
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, quit: bool) {
         let ctx = ui.ctx().clone();
         if self.id != ViewportId::ROOT {
             ctx.data_mut(|data| std::mem::swap(data, &mut self.widgets));
         }
-        if quit {
-            self.editor.action(&ctx, Action::Close);
-        } else if !self.editor.modal()
+        if !quit
+            && !self.editor.modal()
             && let Some(request) = self.inbox.pop_front()
         {
             let result = match request {
@@ -38,7 +59,7 @@ impl DocumentWindow {
             }
             ctx.request_repaint();
         }
-        self.editor.ui(ui, frame);
+        self.editor.draw_window(ui, quit);
         if self.id != ViewportId::ROOT {
             ctx.data_mut(|data| std::mem::swap(data, &mut self.widgets));
         }
@@ -172,7 +193,7 @@ impl App for Application {
         }
     }
 
-    fn ui(&mut self, root: &mut egui::Ui, frame: &mut eframe::Frame) {
+    fn ui(&mut self, root: &mut egui::Ui, _: &mut eframe::Frame) {
         if self.windows.is_empty() {
             return;
         }
@@ -202,8 +223,15 @@ impl App for Application {
             self.quitting = Some(self.active);
         }
         let multiple = self.windows.len() > 1;
-        let mut changed_preferences = None;
-        for window in &mut self.windows {
+        // Process the focused window first so disabling Auto Save also
+        // cancels timers due in background windows on this frame.
+        let first = self
+            .windows
+            .iter()
+            .position(|w| w.id == self.active)
+            .unwrap_or(0);
+        for index in (first..self.windows.len()).chain(0..first) {
+            let window = &mut self.windows[index];
             let active = window.id == self.active;
             if active {
                 window.editor.window.menu = self.menu.take();
@@ -211,21 +239,17 @@ impl App for Application {
             let previous = multiple.then(|| window.editor.preferences.clone());
             let quit = self.quitting == Some(window.id);
             if window.id == ViewportId::ROOT {
-                window.show(root, frame, quit);
+                window.show(root, quit);
             } else {
-                let builder = window.initial_viewport.clone().with_title(format!(
-                    "{} — {}",
-                    window.editor.tab.title(),
-                    PRODUCT.name()
-                ));
+                let tab = &window.editor.tab;
+                let title = window
+                    .editor
+                    .window
+                    .document_title(&tab.title(), tab.document.dirty());
+                let builder = window.initial_viewport.clone().with_title(title);
                 ctx.show_viewport_immediate(window.id, builder, |ui, _| {
-                    window.show(ui, frame, quit);
+                    window.show(ui, quit);
                 });
-            }
-            if previous.is_some_and(|old| window.editor.preferences != old)
-                && window.editor.preferences_error.is_none()
-            {
-                changed_preferences = Some(window.editor.preferences.clone());
             }
             if active {
                 self.menu = window.editor.window.menu.take();
@@ -238,22 +262,14 @@ impl App for Application {
                 // A cancellation, failed save or blocked close ends Quit.
                 self.quitting = None;
             }
-        }
-        if let Some(preferences) = changed_preferences {
-            for window in &mut self.windows {
-                let editor = &mut window.editor;
-                if editor.preferences == preferences || editor.preferences_error.is_some() {
-                    continue;
+            if let Some(old) = previous
+                && window.editor.preferences != old
+            {
+                let prefs = window.editor.preferences.clone();
+                let saved = window.editor.preferences_error.is_none();
+                for other in &mut self.windows {
+                    other.sync_preferences(&ctx, &prefs, saved);
                 }
-                // The Navigator is a per-window panel, even though its default is saved.
-                let mut next = preferences.clone();
-                next.outline = editor.preferences.outline;
-                if editor.preferences == next {
-                    continue;
-                }
-                let previous = std::mem::replace(&mut editor.preferences, next);
-                editor.saved_preferences = preferences::Snapshot::new(&editor.preferences);
-                editor.update_preferences(&ctx, previous);
             }
         }
         self.retire(&ctx);
@@ -336,6 +352,87 @@ mod tests {
         draw(&ctx, &mut app);
         assert_eq!(app.windows.len(), 1);
         assert_eq!(app.active, child);
+    }
+
+    #[test]
+    fn closing_the_first_edited_document_requires_its_own_save_decision() {
+        let root =
+            std::env::temp_dir().join(format!("Writer flere vinduer {}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("Første fil.md");
+        for choice in [
+            UnsavedChoice::Cancel,
+            UnsavedChoice::Discard,
+            UnsavedChoice::Save,
+        ] {
+            let (ctx, mut app) = setup();
+            std::fs::write(&path, "Original").unwrap();
+            let first = &mut app.windows[0].editor;
+            first.preferences.auto_save = false;
+            first.tab.autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
+            first
+                .open_here(&ctx, WriterWindow::File(path.clone()))
+                .unwrap();
+            first.tab.document.text.push_str(" endret");
+            first.document_changed(true);
+            first.action(&ctx, Action::New);
+            draw(&ctx, &mut app);
+            draw(&ctx, &mut app);
+            assert_eq!(app.windows.len(), 2);
+            let child = app.windows[1].id;
+            assert!(!app.windows[1].editor.preferences.auto_save);
+            let first = &mut app.windows[0].editor;
+            assert!(!first.ready_to_replace(&ctx));
+            assert!(first.tab.autosave.draft_current());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "Original");
+            let cancelled = choice == UnsavedChoice::Cancel;
+            let saved = choice == UnsavedChoice::Save;
+            first
+                .apply_choice(&ctx, Replacement::Close, choice)
+                .unwrap();
+            draw(&ctx, &mut app);
+            assert_eq!(app.windows.len(), 1 + usize::from(cancelled));
+            assert_eq!(app.windows.last().unwrap().id, child);
+            assert_eq!(root.join("Recovery/draft.json").exists(), cancelled);
+            if cancelled {
+                let first = &mut app.windows[0].editor;
+                assert!(first.tab.document.dirty());
+                assert_eq!(first.tab.document.text, "Original endret");
+                first.tab.clear_draft().unwrap();
+            }
+            let expected = if saved { "Original endret" } else { "Original" };
+            assert_eq!(Document::load(path.clone()).unwrap().text, expected);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn switching_off_auto_save_in_another_window_cancels_background_writes() {
+        let (ctx, mut app) = setup();
+        let root = std::env::temp_dir().join(format!("Writer timer {}", std::process::id()));
+        let path = root.join("Bakgrunn ø.md");
+        let first = &mut app.windows[0].editor;
+        first.tab.autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
+        first.tab.document.text = "Lagret".into();
+        first.save_at(&ctx, path.clone()).unwrap();
+        first.tab.document.text.push_str(" endret");
+        first.document_changed(true);
+        first.action(&ctx, Action::New);
+        draw(&ctx, &mut app);
+        assert_eq!(app.windows.len(), 2);
+        let mut prefs = app.windows[1].editor.preferences.clone();
+        assert!(prefs.auto_save);
+        prefs.auto_save = false;
+        // A settings write failure must not leave automatic writes enabled.
+        app.windows[0].sync_preferences(&ctx, &prefs, false);
+        std::thread::sleep(Duration::from_millis(1550));
+        draw(&ctx, &mut app);
+        let first = &app.windows[0].editor;
+        assert!(!first.preferences.auto_save);
+        assert!(first.tab.document.dirty() && first.tab.autosave.draft_current());
+        assert_eq!(Document::load(path).unwrap().text, "Lagret");
+        drop(app);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

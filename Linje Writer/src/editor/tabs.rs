@@ -373,7 +373,7 @@ impl Editor {
                 };
                 self.select_tab(ctx, slot + usize::from(slot >= self.tabs.active));
             }
-            if !self.ready_to_replace(ctx)? {
+            if !self.ready_to_replace(ctx) {
                 self.ask_before_replacement(ctx, Replacement::Close);
                 return Ok(());
             }

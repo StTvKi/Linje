@@ -232,6 +232,8 @@ Save a .layout file to keep editing. Use Save As to make a copy. If a file moved
 
 **Auto Save** is on by default. It updates a saved file after about 1.5 seconds without edits. Click **Auto Save** in the status bar or change it in Settings. **Auto Save paused** means your preference is on and the document still needs a manual save. A dot next to the filename marks unsaved edits. Hover over **Could not save** for details. New and recovered documents need a successful manual save first. Finish incomplete properties and fix layout errors before replacing a saved file.
 
+When closing or replacing a design with unsaved edits, choose **Save**, **Cancel** or **Discard**. Closing during the Auto Save delay also asks for a decision. Turning Auto Save off cancels any pending automatic write. **Unsaved changes** stays visible until the file is updated.
+
 Recovery works with Auto Save on or off. Linje Layout protects the first edit in a locked local draft and updates it while you work. Drafts are plain text in JSON files in Linje Layout’s Recovery folder. If you see **Recovery · Retry**, save a copy in a writable folder and click the warning to retry immediately. After an interruption, choose Recover to open an unsaved copy, Later to keep the draft or Discard to remove it. Your last few edits may be missing.
 
 Click the error count or press Command-4 to open **Document Errors**. Select an error to visit its source line. Use **Copy** for one error, **Copy All** for the list or **Save Report…** for a separate text file.

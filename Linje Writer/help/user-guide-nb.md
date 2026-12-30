@@ -35,7 +35,13 @@ Hvis den valgte filen endres før Linje Writer får lagret, må du kontrollere e
 
 Etter første lagring kan **Autolagring** oppdatere filen når du tar en pause. Linje Writer lager lokale gjenopprettingsutkast også når autolagring er av. Kontroller et gjenopprettet dokument og lagre det før autolagring fortsetter.
 
-Ved lukking (⌘W) kan du lagre, forkaste endringer eller avbryte.
+Når du lukker en fane eller et vindu, bytter dokument eller avslutter, spør Writer om hvert dokument med ulagrede endringer. Det gjelder også når du har åpnet et nytt vindu eller autolagringen ennå venter på en skrivepause.
+
+- **Lagre** skriver endringene til filen. Velg navn og plassering for et nytt dokument.
+- **Ikke lagre** forkaster endringene og utkastet. Den lagrede filen forblir uendret.
+- **Avbryt** lar dokumentet stå åpent. Det samme skjer hvis du avbryter filvalget eller lagringen mislykkes.
+
+En prikk i tittelen eller på fanen markerer ulagrede endringer. Statusen **Ulagrede endringer** vises til filen er oppdatert. Slår du av autolagring, avbrytes også en planlagt lagring.
 
 ## Første lagring
 
