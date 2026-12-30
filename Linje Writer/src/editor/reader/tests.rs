@@ -403,6 +403,34 @@ fn pdf_reader_info_columns_and_copy_preserve_the_original_path() {
 }
 
 #[test]
+fn pdf_reader_conformance_note_introduces_technical_information() {
+    let (file, _) = sample("conformance", SAMPLE);
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.open(&ctx, file.0.clone()).unwrap();
+    let view = &mut ed.tab.reader.as_mut().unwrap().view;
+    view.info = true;
+    view.file_closed = true;
+    view.metadata_closed = true;
+    view.technical = true;
+    until(&mut ed, &ctx, |r| r.technical.value.is_some());
+
+    let note = "Reported by the file. Conformance has not been validated.";
+    for (dark, width) in [(false, 1120.), (true, 690.)] {
+        chrome::install(&ctx, dark);
+        let out = frame(&mut ed, &ctx, vec![], width);
+        let heading = label(&out, "Technical Information").unwrap();
+        let message = label(&out, note).unwrap();
+        let tagged = label(&out, "Tagged PDF").unwrap();
+        let fonts = label(&out, "Embedded fonts").unwrap();
+        assert!(heading.bottom() < message.top());
+        assert!(message.bottom() < tagged.top() && tagged.bottom() < fonts.top());
+    }
+    ed.tab.reader.as_mut().unwrap().view.technical = false;
+    assert!(label(&frame(&mut ed, &ctx, vec![], 690.), note).is_none());
+}
+
+#[test]
 fn pdf_reader_status_navigation_and_width() {
     let (file, _) = sample("status", SAMPLE);
     let ctx = egui::Context::default();

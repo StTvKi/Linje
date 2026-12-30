@@ -195,6 +195,14 @@ fn properties(
                 ));
             }
             Some(Ok(values)) => {
+                page_layout::help(
+                    ui,
+                    tr(
+                        "Reported by the file. Conformance has not been validated.",
+                        "Oppgitt i filen. Samsvar med standardene er ikke kontrollert.",
+                    ),
+                );
+                ui.separator();
                 for (key, title) in [
                     ("Bookmarks", tr("Bookmarks", "Bokmerker")),
                     ("Tagged", tr("Tagged PDF", "Tagget PDF")),
@@ -229,14 +237,6 @@ fn properties(
                         field(ui, title, &font_names(names), names);
                     }
                 }
-                ui.add_space(3.);
-                page_layout::help(
-                    ui,
-                    tr(
-                        "Reported by the file. Conformance has not been validated.",
-                        "Oppgitt i filen. Samsvar med standardene er ikke kontrollert.",
-                    ),
-                );
             }
         },
     );
