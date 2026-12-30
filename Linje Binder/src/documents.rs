@@ -420,7 +420,7 @@ impl Manager {
         let response = dialog::show(
             ctx,
             ("documents", tr("Project documents", "Prosjektdokumenter")),
-            [650., 495.],
+            dialog::Size::Large,
             |_| {},
             review,
             |ui| {

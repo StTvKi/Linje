@@ -320,7 +320,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("export", tr("Export Files", "Eksporter filer")),
-            [635., 610.],
+            dialog::Size::Large,
             |ui| {
                 if entries.iter().any(|e| e.fields.managed()) {
                     ui.label(tr_format!(
@@ -481,7 +481,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("publish", tr("Project Package", "Prosjektpakke")),
-            [610., 500.],
+            dialog::Size::Large,
             |ui| {
                 ui.label(tr_format!(
                     "{}  ·  Dated folder with PDFs and linked index in reading order",
@@ -612,7 +612,7 @@ impl Studio {
             .count();
         egui::ScrollArea::vertical()
             .auto_shrink([false, true])
-            .max_height(225.)
+            .max_height((ui.clip_rect().bottom() - ui.cursor().top() - 16.).max(160.))
             .show_rows(ui, 21., indices.len(), |ui, range| {
                 for pos in range {
                     let e = &self.library.entries[indices[pos]];

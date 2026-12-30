@@ -1,14 +1,40 @@
 use crate::locale::pick as tr;
 use eframe::egui::{self, Align, Color32, Id, Layout, RichText, Sense, Vec2, vec2};
 
+/// Initial outer bounds in logical points. The host window limits the opening
+/// size, and the user's resize takes precedence on subsequent frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    Small,
+    Large,
+}
+
+impl Size {
+    pub fn points(self) -> Vec2 {
+        match self {
+            Self::Small => vec2(760., 560.),
+            Self::Large => vec2(1040., 780.),
+        }
+    }
+}
+
+/// Window uses outer bounds including the title and frame, unlike Resize.
+pub fn floating<'a>(ctx: &egui::Context, title: &'a str, size: Size) -> egui::Window<'a> {
+    let bounds = ctx.content_rect().shrink(14.);
+    let max_size = bounds.size().max(Vec2::splat(1.));
+    let size = size.points().min(max_size);
+    egui::Window::new(title)
+        .resizable(true)
+        .constrain_to(bounds)
+        .default_pos(bounds.center() - size * 0.5)
+        .default_size(size)
+        .min_size(vec2(400., 260.).min(size))
+        .max_size(max_size)
+}
+
 /// Floating editors keep the source selection locked until Apply or Cancel.
 /// Use the window's own edge handles, drag behavior and remembered geometry.
-pub fn editor(
-    ctx: &egui::Context,
-    title: &str,
-    default_size: Vec2,
-    content: impl FnOnce(&mut egui::Ui),
-) {
+pub fn editor(ctx: &egui::Context, title: &str, size: Size, content: impl FnOnce(&mut egui::Ui)) {
     let id = Id::unique(title);
     let layer = egui::LayerId::new(egui::Order::Foreground, id);
     ctx.memory_mut(|m| m.set_modal_layer(layer));
@@ -24,23 +50,14 @@ pub fn editor(
             }),
         );
     let frame = egui::Frame::window(&ctx.global_style()).inner_margin(16);
-    let bounds = screen.shrink(5.);
-    let margin = frame.total_margin().sum();
-    let max_size = (bounds.size() - margin).max(Vec2::splat(1.));
-    let size = default_size.min(max_size);
-    egui::Window::new(title)
+    floating(ctx, title, size)
         .id(id)
         .order(layer.order)
         .frame(frame)
         .title_bar(false)
         .collapsible(false)
         .movable(true)
-        .resizable(true)
-        .constrain_to(bounds)
-        .default_pos(screen.center() - (size + margin) * 0.5)
-        .default_size(size)
-        .min_size(vec2(560., 316.).min(size))
-        .max_size(max_size)
+        .min_size(vec2(560., 316.))
         .show(ctx, |ui| {
             let ui = &mut bounded_content(ui);
             let handle = egui::Rect::from_min_size(
@@ -56,7 +73,7 @@ pub fn editor(
 
 // Resize and Window grow to the previous content bounds by default. Reserve
 // only the requested rectangle, even when a child needs more space.
-fn bounded_content(ui: &mut egui::Ui) -> egui::Ui {
+pub(crate) fn bounded_content(ui: &mut egui::Ui) -> egui::Ui {
     let rect = ui.available_rect_before_wrap();
     ui.set_min_size(rect.size());
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -98,7 +115,7 @@ pub fn enable_title_drag(ctx: &egui::Context) {
 pub fn show<B, F>(
     ctx: &egui::Context,
     (id, title): (&'static str, &str),
-    default_size: [f32; 2],
+    size: Size,
     header: impl FnOnce(&mut egui::Ui),
     body_id: impl std::hash::Hash + std::fmt::Debug,
     body: impl FnOnce(&mut egui::Ui) -> B,
@@ -109,8 +126,8 @@ pub fn show<B, F>(
     let bounds = screen.shrink(14.0);
     let frame = egui::Frame::window(&ctx.global_style()).inner_margin(0);
     let max_size = (bounds.size() - frame.total_margin().sum()).max(Vec2::splat(1.0));
-    let min_size = vec2(300.0, 156.0).min(max_size);
-    let size = Vec2::from(default_size).clamp(min_size, max_size);
+    let min_size = vec2(520., 280.).min(max_size);
+    let size = (size.points() - frame.total_margin().sum()).clamp(min_size, max_size);
     let movable = ctx.data(|d| {
         d.get_temp::<bool>(Id::unique("dialog-title-drag"))
             .unwrap_or(false)
@@ -121,7 +138,7 @@ pub fn show<B, F>(
         .order(egui::Order::Foreground)
         .sense(Sense::hover())
         .movable(false)
-        .default_pos(bounds.center() - size * 0.5)
+        .default_pos(bounds.center() - (size + frame.total_margin().sum()) * 0.5)
         .default_size(size)
         .constrain_to(screen);
 
@@ -203,7 +220,8 @@ pub fn show<B, F>(
                         });
                     rule(ui);
 
-                    let footer_height = ui.spacing().interact_size.y + 13.0;
+                    let button_height = action_height(ui);
+                    let footer_height = button_height + 2. * f32::from(FOOTER_PADDING);
                     let height = (ui.available_height() - footer_height - 1.0).max(0.0);
                     ui.spacing_mut().scroll = dialog_scroll_style();
                     let body = egui::ScrollArea::both()
@@ -212,6 +230,7 @@ pub fn show<B, F>(
                             ..Default::default()
                         })
                         .id_salt(body_id)
+                        .min_scrolled_height(0.)
                         .max_height(height)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
@@ -231,12 +250,12 @@ pub fn show<B, F>(
                         .inner_margin(egui::Margin {
                             left: 17,
                             right: 21,
-                            top: 7,
-                            bottom: 6,
+                            top: FOOTER_PADDING,
+                            bottom: FOOTER_PADDING,
                         })
                         .show(ui, |ui| {
                             ui.allocate_ui_with_layout(
-                                vec2(ui.available_width(), ui.spacing().interact_size.y),
+                                vec2(ui.available_width(), button_height),
                                 Layout::right_to_left(Align::Center),
                                 |ui| footer(ui, body),
                             )
@@ -245,6 +264,32 @@ pub fn show<B, F>(
                         .inner
                 })
         })
+}
+
+const FOOTER_PADDING: i8 = 12;
+
+fn action_height(ui: &egui::Ui) -> f32 {
+    let label = ui.text_style_height(&egui::TextStyle::Button);
+    ui.spacing()
+        .interact_size
+        .y
+        .max(label + 2. * ui.spacing().button_padding.y)
+        .ceil()
+        + 2.
+}
+
+/// Reserve the button row before laying out the editor. Keep overflowing
+/// previews, fields and scroll areas inside their own clip rectangle.
+pub fn editor_body(ui: &mut egui::Ui) -> egui::Ui {
+    let mut rect = ui.available_rect_before_wrap();
+    let gap = ui.spacing().item_spacing.y.max(8.);
+    rect.max.y = (rect.bottom() - action_height(ui) - 2. * gap - 1.).max(rect.top());
+    let mut body = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    body.shrink_clip_rect(rect);
+    ui.spacing_mut().item_spacing.y = gap;
+    ui.advance_cursor_after_rect(rect);
+    rule(ui);
+    body
 }
 
 pub fn body_frame() -> egui::Frame {
@@ -300,6 +345,75 @@ mod tests {
     use egui::{Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect};
 
     #[test]
+    fn preset_bounds_and_actions_fit_at_different_display_scales() {
+        for (screen, scale) in [
+            (vec2(1710., 1042.), 2.),
+            (vec2(1280., 880.), 1.25),
+            (vec2(690., 460.), 1.),
+        ] {
+            for size in [Size::Small, Size::Large] {
+                for tool in [true, false] {
+                    let ctx = egui::Context::default();
+                    crate::chrome::install(&ctx, tool);
+                    let screen = Rect::from_min_size(Pos2::ZERO, screen);
+                    let mut input = RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    };
+                    input
+                        .viewports
+                        .get_mut(&egui::ViewportId::ROOT)
+                        .unwrap()
+                        .native_pixels_per_point = Some(scale);
+                    let mut button = Rect::NOTHING;
+                    let mut clip = Rect::NOTHING;
+                    let mut body_bounds = Rect::NOTHING;
+                    let id = if tool { "Editor" } else { "Dialog" };
+                    for _ in 0..3 {
+                        let _ = crate::desktop::test_frame(&ctx, input.clone(), |root| {
+                            let ctx = &root.ctx().clone();
+                            let mut actions = |ui: &mut egui::Ui| {
+                                button = ui.add(crate::chrome::primary("Apply changes")).rect;
+                                clip = ui.clip_rect();
+                            };
+                            let body = |ui: &mut egui::Ui| {
+                                body_bounds = ui.clip_rect();
+                                ui.allocate_space(vec2(1300., 2000.));
+                            };
+                            if tool {
+                                editor(ctx, id, size, |ui| {
+                                    editor_title(ui, id, "");
+                                    let mut content = editor_body(ui);
+                                    egui::ScrollArea::both().show(&mut content, body);
+                                    ui.with_layout(Layout::right_to_left(Align::Center), actions);
+                                });
+                            } else {
+                                show(ctx, (id, id), size, |_| {}, (), body, |ui, ()| actions(ui));
+                            }
+                        });
+                    }
+                    let rect = ctx.memory(|m| m.area_rect(Id::unique(id))).unwrap();
+                    let expected = size.points().min(screen.shrink(14.).size());
+                    assert!(
+                        (rect.size() - expected).length() <= 2.,
+                        "{id} {rect:?} {expected:?}"
+                    );
+                    assert!(screen.contains_rect(rect));
+                    assert!(clip.contains_rect(button), "{id} {clip:?} {button:?}");
+                    assert!(
+                        rect.shrink(9.).contains_rect(button),
+                        "{id} {rect:?} {button:?}"
+                    );
+                    assert!(
+                        body_bounds.bottom() < button.top(),
+                        "{id} {body_bounds:?} {button:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn changing_content_does_not_resize_open_dialog() {
         let ctx = egui::Context::default();
         let frame = |width| {
@@ -315,7 +429,7 @@ mod tests {
                     size = show(
                         ctx,
                         ("stable", "Settings"),
-                        [450., 360.],
+                        Size::Small,
                         |_| {},
                         (),
                         |ui| {
@@ -340,7 +454,7 @@ mod tests {
     fn dragging_resizes_the_dialog_and_wheel_scrolls_only_the_body() {
         let ctx = egui::Context::default();
         enable_title_drag(&ctx);
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(900.0, 650.0));
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 880.0));
         let render = |events| {
             let mut layout = None;
             let _ = crate::desktop::test_frame(
@@ -355,7 +469,7 @@ mod tests {
                     let modal = show(
                         ctx,
                         ("test-dialog", "Test Dialog"),
-                        [470.0, 340.0],
+                        Size::Small,
                         |_| {},
                         (),
                         |ui| {

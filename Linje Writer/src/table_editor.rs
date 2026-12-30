@@ -875,10 +875,7 @@ impl TableEditor {
         crate::dialog::editor(
             ctx,
             tr("Table Editor", "Tabellredigering"),
-            vec2(
-                (self.state.sheet.align.len() as f32 * 110. + 50.).clamp(820., 1280.),
-                458.,
-            ),
+            crate::dialog::Size::Large,
             |ui| {
                 let cols = self.state.sheet.align.len();
                 let rows = self.state.sheet.rows.len() - 1;
@@ -946,13 +943,12 @@ impl TableEditor {
                 if std::mem::take(&mut self.dirty) {
                     self.results = calculation::calculate(&self.state.sheet);
                 }
-                let height = (ui.available_height() - ui.spacing().interact_size.y - 24.).max(92.);
+                let mut body = crate::dialog::editor_body(ui);
                 egui::Frame::new()
                     .fill(ui.visuals().panel_fill)
                     .stroke(ui.visuals().window_stroke)
                     .corner_radius(3)
-                    .show(ui, |ui| self.grid(ui, height));
-                ui.add_space(6.0);
+                    .show(&mut body, |ui| self.grid(ui, ui.available_height()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .add(chrome::primary(if self.range.is_some() {

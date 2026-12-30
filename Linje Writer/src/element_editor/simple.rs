@@ -291,97 +291,90 @@ impl Draft {
         };
         let link = self.kind == Element::Link;
         let mut done = None;
-        dialog::editor(
-            ctx,
-            title,
-            vec2(505., if link { 240. } else { 365. }),
-            |ui| {
-                dialog::editor_title(ui, title, "");
-                let height = (ui.available_height() - 52.).max(60.);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .max_height(height)
-                    .show(ui, |ui| {
-                        let focus = if link {
-                            ui.label(tr("Link text", "Lenketekst"));
-                            let label = ui.add(
-                                TextEdit::singleline(&mut self.fields.body)
-                                    .desired_width(f32::INFINITY),
-                            );
-                            ui.label(tr("Address", "Adresse"));
-                            let url = ui.add(
-                                TextEdit::singleline(&mut self.fields.detail)
-                                    .hint_text("https://")
-                                    .desired_width(f32::INFINITY),
-                            );
-                            if self.fields.body.is_empty() {
-                                label
-                            } else {
-                                url
-                            }
+        dialog::editor(ctx, title, dialog::Size::Small, |ui| {
+            dialog::editor_title(ui, title, "");
+            let mut body = dialog::editor_body(ui);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(&mut body, |ui| {
+                    let focus = if link {
+                        ui.label(tr("Link text", "Lenketekst"));
+                        let label = ui.add(
+                            TextEdit::singleline(&mut self.fields.body)
+                                .desired_width(f32::INFINITY),
+                        );
+                        ui.label(tr("Address", "Adresse"));
+                        let url = ui.add(
+                            TextEdit::singleline(&mut self.fields.detail)
+                                .hint_text("https://")
+                                .desired_width(f32::INFINITY),
+                        );
+                        if self.fields.body.is_empty() {
+                            label
                         } else {
-                            let code = self.kind == Element::Code;
-                            if code {
-                                ui.label(tr("Language (optional)", "Språk (valgfritt)"));
-                                ui.add(
-                                    TextEdit::singleline(&mut self.fields.detail)
-                                        .hint_text("rust, python, json, sql")
-                                        .desired_width(f32::INFINITY),
-                                );
-                            } else {
-                                ui.horizontal_wrapped(|ui| {
-                                    for (token, caption) in callouts() {
-                                        ui.selectable_value(
-                                            &mut self.fields.detail,
-                                            token.to_owned(),
-                                            caption,
-                                        );
-                                    }
-                                });
-                            }
-                            ui.label(if code {
-                                tr("Code", "Kode")
-                            } else {
-                                tr("Text", "Tekst")
-                            });
-                            let edit = TextEdit::multiline(&mut self.fields.body)
-                                .desired_rows(7)
-                                .desired_width(f32::INFINITY);
-                            ui.add(if code { edit.code_editor() } else { edit })
-                        };
-                        if self.focus && !ui.is_sizing_pass() {
-                            focus.request_focus();
-                            self.focus = false;
+                            url
                         }
-                        if let Some(why) = self.problem() {
-                            ui.weak(why);
-                        } else if link {
-                            ui.label(
-                                RichText::new(&self.fields.body)
-                                    .underline()
-                                    .color(ui.visuals().hyperlink_color),
-                            );
-                        }
-                    });
-                ui.separator();
-                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                    let apply = if self.existing {
-                        tr("Update", "Oppdater")
                     } else {
-                        tr("Insert", "Sett inn")
+                        let code = self.kind == Element::Code;
+                        if code {
+                            ui.label(tr("Language (optional)", "Språk (valgfritt)"));
+                            ui.add(
+                                TextEdit::singleline(&mut self.fields.detail)
+                                    .hint_text("rust, python, json, sql")
+                                    .desired_width(f32::INFINITY),
+                            );
+                        } else {
+                            ui.horizontal_wrapped(|ui| {
+                                for (token, caption) in callouts() {
+                                    ui.selectable_value(
+                                        &mut self.fields.detail,
+                                        token.to_owned(),
+                                        caption,
+                                    );
+                                }
+                            });
+                        }
+                        ui.label(if code {
+                            tr("Code", "Kode")
+                        } else {
+                            tr("Text", "Tekst")
+                        });
+                        let edit = TextEdit::multiline(&mut self.fields.body)
+                            .desired_rows(7)
+                            .desired_width(f32::INFINITY);
+                        ui.add(if code { edit.code_editor() } else { edit })
                     };
-                    if ui
-                        .add_enabled(self.problem().is_none(), chrome::primary(apply))
-                        .clicked()
-                    {
-                        done = Some(true);
+                    if self.focus && !ui.is_sizing_pass() {
+                        focus.request_focus();
+                        self.focus = false;
                     }
-                    if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                        done = Some(false);
+                    if let Some(why) = self.problem() {
+                        ui.weak(why);
+                    } else if link {
+                        ui.label(
+                            RichText::new(&self.fields.body)
+                                .underline()
+                                .color(ui.visuals().hyperlink_color),
+                        );
                     }
                 });
-            },
-        );
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                let apply = if self.existing {
+                    tr("Update", "Oppdater")
+                } else {
+                    tr("Insert", "Sett inn")
+                };
+                if ui
+                    .add_enabled(self.problem().is_none(), chrome::primary(apply))
+                    .clicked()
+                {
+                    done = Some(true);
+                }
+                if ui.button(tr("Cancel", "Avbryt")).clicked() {
+                    done = Some(false);
+                }
+            });
+        });
         done
     }
 }

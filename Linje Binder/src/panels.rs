@@ -358,7 +358,7 @@ fn job_dialog(ctx: &Context, job: &mut Job) {
                     ),
                 },
             ),
-            [590., 360.],
+            dialog::Size::Small,
             |ui| {
                 ui.add(egui::Label::new(&warning.name).truncate())
                     .on_hover_text(&warning.name);
@@ -430,7 +430,7 @@ fn job_dialog(ctx: &Context, job: &mut Job) {
     let response = dialog::show(
         ctx,
         ("progress", job.title),
-        [400., 180.],
+        dialog::Size::Small,
         |_| {},
         0,
         |ui| {
@@ -510,7 +510,7 @@ impl Studio {
                             "Brukerveiledning for Linje Binder",
                         ),
                     ),
-                    [660., 560.],
+                    dialog::Size::Large,
                     |_| {},
                     0,
                     |ui| guide::document(ui, blocks),
@@ -610,7 +610,7 @@ impl Studio {
                 "settings",
                 tr("Linje Binder Settings", "Innstillinger for Linje Binder"),
             ),
-            ark_desktop::preferences::SETTINGS_SIZE,
+            dialog::Size::Large,
             |_| {},
             0,
             |ui| {
@@ -711,21 +711,33 @@ impl Studio {
             Task::Search => (
                 "search",
                 tr("Find & replace", "Søk og erstatt"),
-                [510., 333.],
+                dialog::Size::Small,
             ),
             Task::Cells => (
                 "cells",
                 tr("Edit by file", "Rediger per fil"),
-                [900., (324. + entries.len() as f32 * 26.).min(610.)],
+                dialog::Size::Large,
             ),
-            Task::Log => ("change-log", tr("Change log", "Endringslogg"), [740., 480.]),
+            Task::Log => (
+                "change-log",
+                tr("Change log", "Endringslogg"),
+                dialog::Size::Large,
+            ),
             Task::Table => (
                 "control-table",
                 tr("Rows and labels", "Rader og etiketter"),
-                [526., 580.],
+                dialog::Size::Large,
             ),
-            Task::Header => ("document-header", tr("Header", "Topptekst"), [548., 324.]),
-            Task::Footer => ("document-footer", tr("Footer", "Bunntekst"), [548., 324.]),
+            Task::Header => (
+                "document-header",
+                tr("Header", "Topptekst"),
+                dialog::Size::Small,
+            ),
+            Task::Footer => (
+                "document-footer",
+                tr("Footer", "Bunntekst"),
+                dialog::Size::Small,
+            ),
         };
         let managed = entries.iter().any(|e| changes.managed(&e.fields));
         if *task == Task::Cells {

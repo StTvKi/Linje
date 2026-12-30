@@ -7,6 +7,33 @@ mod open_files;
 pub(crate) use open_files::forward;
 pub use open_files::{OpenFiles, next_open_file};
 
+pub(crate) fn work_area() -> Option<egui::Vec2> {
+    use ::windows::Win32::{
+        Foundation::RECT,
+        UI::{
+            HiDpi::GetDpiForSystem,
+            WindowsAndMessaging::{SPI_GETWORKAREA, SystemParametersInfoW},
+        },
+    };
+    let mut rect = RECT::default();
+    // SPI_GETWORKAREA fills the supplied RECT with the primary desktop minus the taskbar.
+    let dpi = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(std::ptr::from_mut(&mut rect).cast()),
+            Default::default(),
+        )
+        .ok()?;
+        GetDpiForSystem()
+    };
+    let pixels = egui::vec2(
+        (rect.right - rect.left) as f32,
+        (rect.bottom - rect.top) as f32,
+    );
+    (dpi > 0).then(|| pixels * (96. / dpi as f32))
+}
+
 pub(super) fn app_support_directory() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)

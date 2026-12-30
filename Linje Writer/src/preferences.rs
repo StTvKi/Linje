@@ -209,8 +209,8 @@ mod windows {
                 env!("CARGO_PKG_DESCRIPTION"),
             );
             for (id, min_size) in [
-                ("linje-settings", super::SETTINGS_SIZE.into()),
-                ("about-ark", vec2(720.0, 520.0)),
+                ("linje-settings", super::dialog::Size::Large.points()),
+                ("about-ark", super::dialog::Size::Small.points()),
             ] {
                 let ctx = egui::Context::default();
                 crate::chrome::install(&ctx, false);

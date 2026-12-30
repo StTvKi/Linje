@@ -200,7 +200,7 @@ impl Editor {
                 "folio-settings",
                 tr("Linje Layout Settings", "Innstillinger for Linje Layout"),
             ),
-            preferences::SETTINGS_SIZE,
+            dialog::Size::Large,
             |_| {},
             "settings",
             |ui| {

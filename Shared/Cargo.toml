@@ -38,7 +38,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent",
     "NSColor", "NSMenu", "NSMenuItem", "NSDocument", "NSOpenPanel",
     "NSPanel", "NSPasteboard", "NSPrintInfo", "NSPrintOperation", "NSResponder",
-    "NSRunningApplication", "NSSavePanel", "NSView", "NSWindow", "NSWorkspace",
+    "NSRunningApplication", "NSSavePanel", "NSScreen", "NSView", "NSWindow", "NSWorkspace",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSURL", "NSObject", "NSDictionary", "NSAppleEventDescriptor", "NSAppleEventManager", "NSAttributedString", "NSError", "NSValue", "NSRange", "NSData", "NSDate", "NSDateFormatter", "NSLocale", "NSNotification", "NSPathUtilities", "NSBundle", "NSFileManager"] }
 core-foundation = "0.9.4"
@@ -60,7 +60,7 @@ rfd.workspace = true
 webbrowser = "1"
 
 arboard = { version = "3", default-features = false }
-windows = {version="0.61", features=["Win32_Foundation","Win32_Storage_FileSystem","Win32_System_Com","Win32_System_DataExchange","Win32_System_LibraryLoader","Win32_System_Threading","Win32_System_SystemInformation","Win32_System_Time","Win32_UI_Controls_Dialogs","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_Storage_Xps","Win32_UI_WindowsAndMessaging","Win32_System_Ole"]}
+windows = {version="0.61", features=["Win32_Foundation","Win32_Storage_FileSystem","Win32_System_Com","Win32_System_DataExchange","Win32_System_LibraryLoader","Win32_System_Threading","Win32_System_SystemInformation","Win32_System_Time","Win32_UI_Controls_Dialogs","Win32_UI_HiDpi","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_Storage_Xps","Win32_UI_WindowsAndMessaging","Win32_System_Ole"]}
 
 [dev-dependencies]
 harfrust = "0.15"

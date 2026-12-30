@@ -2,7 +2,7 @@
 //! application's usual history and recovery path. There is no remote Save.
 mod channel;
 use super::*;
-use crate::{locale::pick as tr, native::Product};
+use crate::{dialog, locale::pick as tr, native::Product};
 use eframe::egui::{self, Context, Id, Ui};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -206,42 +206,43 @@ impl Live {
         let mut apply = false;
         let mut dismiss = false;
         let valid = p["live_revision"] == revision(source);
-        egui::Window::new(tr("MCP suggestion", "Forslag via MCP"))
-            .collapsible(false)
-            .resizable(true)
-            .default_width(420.)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(280.)
-                    .show(ui, |ui| {
-                        for (title, key) in [
-                            (tr("Current", "Nå"), "find"),
-                            (tr("Suggested", "Forslag"), "replace"),
-                        ] {
-                            ui.strong(title);
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(p[key].as_str().unwrap_or_default())
-                                        .monospace(),
-                                )
-                                .wrap(),
-                            );
-                            ui.separator();
-                        }
-                    });
+        dialog::floating(
+            ctx,
+            tr("MCP suggestion", "Forslag via MCP"),
+            dialog::Size::Small,
+        )
+        .collapsible(false)
+        .show(ctx, |ui| {
+            let ui = &mut dialog::bounded_content(ui);
+            let mut body = dialog::editor_body(ui);
+            egui::ScrollArea::vertical().show(&mut body, |ui| {
                 if !valid {
                     ui.label(tr(
                         "The text has changed. Request a new suggestion.",
                         "Teksten er endret. Be om et nytt forslag.",
                     ));
                 }
-                ui.horizontal(|ui| {
-                    dismiss = ui.button(tr("Dismiss", "Avvis")).clicked();
-                    apply = ui
-                        .add_enabled(valid, egui::Button::new(tr("Apply edit", "Bruk endring")))
-                        .clicked();
-                });
+                for (title, key) in [
+                    (tr("Current", "Nå"), "find"),
+                    (tr("Suggested", "Forslag"), "replace"),
+                ] {
+                    ui.strong(title);
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(p[key].as_str().unwrap_or_default()).monospace(),
+                        )
+                        .wrap(),
+                    );
+                    ui.separator();
+                }
             });
+            ui.horizontal(|ui| {
+                dismiss = ui.button(tr("Dismiss", "Avvis")).clicked();
+                apply = ui
+                    .add_enabled(valid, egui::Button::new(tr("Apply edit", "Bruk endring")))
+                    .clicked();
+            });
+        });
         if apply || dismiss {
             let p = self.proposal.take()?;
             if apply {

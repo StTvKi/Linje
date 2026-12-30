@@ -314,7 +314,7 @@ impl Workspace {
         };
         let (size, action) = match (&d.draft, d.edit) {
             (Draft::Note { .. }, edit) => (
-                vec2(560., 224.),
+                dialog::Size::Small,
                 if edit {
                     tr("Update Note", "Oppdater note")
                 } else {
@@ -322,15 +322,15 @@ impl Workspace {
                 },
             ),
             (Draft::Chart { .. }, edit) => (
-                vec2(742., 510.),
+                dialog::Size::Large,
                 if edit {
                     tr("Update Chart", "Oppdater diagram")
                 } else {
                     tr("Insert Chart", "Sett inn diagram")
                 },
             ),
-            (Draft::Function { function, .. }, edit) => (
-                vec2(680., if function == "convert" { 340. } else { 440. }),
+            (Draft::Function { .. }, edit) => (
+                dialog::Size::Small,
                 if edit {
                     tr("Update Formula", "Oppdater formel")
                 } else {
@@ -342,11 +342,10 @@ impl Workspace {
             dialog::editor_title(ui, title, "");
             let stale = self.revision != d.revision
                 || self.note.text.get(d.range.clone()) != Some(d.original.as_str());
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 14.).max(90.);
+            let mut body = dialog::editor_body(ui);
             egui::ScrollArea::vertical()
-                .max_height(height)
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show(&mut body, |ui| {
                     if stale {
                         ui.label(tr(
                             "Notebook changed. Reopen the tool.",
@@ -423,7 +422,6 @@ impl Workspace {
                         }
                     };
                 });
-            ui.separator();
             if let Some(confirmed) = dialog::editor_actions(ui, action, change.is_some(), "") {
                 apply = confirmed;
                 close |= !confirmed;
@@ -614,10 +612,70 @@ impl Workspace {
 mod tests {
     use super::*;
     #[test]
+    fn tool_buttons_fit_entirely_inside_the_window() {
+        for (size, scale) in [(vec2(690., 460.), 1.), (vec2(1280., 880.), 2.)] {
+            for (tool, title, action) in [
+                (Tool::Function(""), "Functions", "Update Formula"),
+                (Tool::Convert, "Convert Units", "Insert Formula"),
+                (Tool::Chart(""), "Charts", "Insert Chart"),
+                (Tool::Footnote, "Footnote", "Insert Note"),
+            ] {
+                let ctx = Context::default();
+                crate::chrome::install(&ctx, scale > 1.);
+                crate::fonts::install_fonts(&ctx);
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                input
+                    .viewports
+                    .get_mut(&egui::ViewportId::ROOT)
+                    .unwrap()
+                    .native_pixels_per_point = Some(scale);
+                let mut app = Workspace::new(None);
+                app.note.text = "A = round(5; 2)\nB = A * 3".into();
+                app.changed(&ctx);
+                app.select(&ctx, 0..0);
+                app.begin_visual(&ctx, tool);
+                let mut render = || {
+                    ark_desktop::desktop::test_frame(&ctx, input.clone(), |_| app.show_visual(&ctx))
+                };
+                render();
+                render();
+                let output = render();
+                let window = ctx
+                    .memory(|m| m.area_rect(egui::Id::unique(title)))
+                    .unwrap();
+                for name in [action, "Cancel"] {
+                    let text = output
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text() == name => {
+                                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("{title}: missing {name}"));
+                    assert!(
+                        output.shapes.iter().any(|s| {
+                            matches!(&s.shape, egui::Shape::Rect(r) if r.rect.contains_rect(text)
+                            && r.rect.height() < 40.
+                            && s.clip_rect.contains_rect(r.rect)
+                            && window.shrink(10.).contains_rect(r.rect))
+                        }),
+                        "{title} {name} {window:?} {text:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn compact_chart_shows_values_on_both_sides_of_zero_before_confirmation() {
         let ctx = Context::default();
         let mut app = Workspace::new(None);
-        app.note.text = "North = 120 kr\nSouth = -35 kr\nTotal = North + South".into();
+        app.note.text = "North = 120 kr\nSouth = -35 kr\nEast = 40 kr\nWest = 50 kr\nA = 3 kr\nB = 5 kr\nC = 7 kr\nTotal = North + South".into();
         app.changed(&ctx);
         app.select(&ctx, 0..0);
         app.begin_visual(&ctx, Tool::Chart(""));
@@ -635,7 +693,10 @@ mod tests {
             );
             if pass == 2 {
                 for name in ["North", "South", "Total"] {
-                    assert!(out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()==name && t.pos.y > 184. && s.clip_rect.contains(t.visual_bounding_rect().center()))),"{name}");
+                    assert!(out.shapes.iter().any(|s| {
+                        matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == name
+                            && t.pos.y > 240. && s.clip_rect.contains_rect(t.visual_bounding_rect()))
+                    }), "Hidden chart caption {name}");
                 }
             }
         }

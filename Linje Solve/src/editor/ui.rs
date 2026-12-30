@@ -1058,11 +1058,11 @@ impl Workspace {
         let title = tr("Column Names", "Kolonnenavn");
         let mut close = !egui::Popup::is_any_open(ctx)
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-        let size = vec2(510., 284.);
-        dialog::editor(ctx, title, size, |ui| {
+        dialog::editor(ctx, title, dialog::Size::Small, |ui| {
             dialog::editor_title(ui, title, "");
             ui.add_space(8.);
-            {
+            let mut body = dialog::editor_body(ui);
+            egui::ScrollArea::vertical().show(&mut body, |ui| {
                 let old = self.local;
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.local, false, tr("Document", "Dokument"));
@@ -1085,9 +1085,7 @@ impl Workspace {
                         self.reset_names[self.local as usize] = false;
                     }
                 }
-            }
-            ui.add_space((ui.available_height() - 42.).max(8.));
-            ui.separator();
+            });
             ui.horizontal(|ui| {
                 if ui
                     .button(if self.local {

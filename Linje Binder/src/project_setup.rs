@@ -104,7 +104,7 @@ impl NewProject {
         let r = dialog::show(
             ctx,
             ("new-project", tr("New Project", "Nytt prosjekt")),
-            [500., 380.],
+            dialog::Size::Small,
             |_| {},
             0,
             |ui| {

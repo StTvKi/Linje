@@ -340,6 +340,7 @@ impl Menu {
         }
     }
     pub fn panels(&self, ctx: &Context) {
+        use ark_desktop::dialog;
         if let Some(sheet) = self.guide.get() {
             let mut open = true;
             let (title, source) = if sheet {
@@ -347,9 +348,8 @@ impl Menu {
             } else {
                 ("Linje Layout User Guide", guide(false))
             };
-            egui::Window::new(label(title))
+            dialog::floating(ctx, label(title), dialog::Size::Large)
                 .open(&mut open)
-                .default_width(540.)
                 .vscroll(true)
                 .show(ctx, |ui| {
                     let text = reference_lines(source, true)
@@ -364,33 +364,35 @@ impl Menu {
         }
         let mut open = true;
         if let Some(form) = self.typography.borrow_mut().as_mut() {
-            egui::Window::new(&form.title)
+            dialog::floating(ctx, &form.title, dialog::Size::Small)
                 .open(&mut open)
-                .vscroll(true)
                 .show(ctx, |ui| {
-                    for (i, name) in [
-                        "Body size",
-                        "Heading 1",
-                        "Heading 2",
-                        "Heading 3",
-                        "Heading 4",
-                        "Heading 5",
-                        "Heading 6",
-                        "Body font",
-                        "Heading font",
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        ui.horizontal(|ui| {
-                            ui.label(label(name));
-                            ui.add(
-                                egui::TextEdit::singleline(&mut form.fields[i])
-                                    .hint_text(&form.hints[i]),
-                            );
-                        });
-                    }
-                    ui.label(&form.status);
+                    let mut body = dialog::editor_body(ui);
+                    egui::ScrollArea::vertical().show(&mut body, |ui| {
+                        for (i, name) in [
+                            "Body size",
+                            "Heading 1",
+                            "Heading 2",
+                            "Heading 3",
+                            "Heading 4",
+                            "Heading 5",
+                            "Heading 6",
+                            "Body font",
+                            "Heading font",
+                        ]
+                        .iter()
+                        .enumerate()
+                        {
+                            ui.horizontal(|ui| {
+                                ui.label(label(name));
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut form.fields[i])
+                                        .hint_text(&form.hints[i]),
+                                );
+                            });
+                        }
+                        ui.label(&form.status);
+                    });
                     if ui
                         .add_enabled(form.ready, ark_desktop::chrome::primary(label("Apply")))
                         .clicked()

@@ -66,7 +66,7 @@ int main(void) {
         [NSApplication sharedApplication];
         NSString *suite = [@"Linje Layout.PanelCheck." stringByAppendingString:NSUUID.UUID.UUIDString];
         NSUserDefaults *prefs = [[NSUserDefaults alloc] initWithSuiteName:suite];
-        NSPanel *settings = window(@"Keyboard Shortcuts", 670, 540);
+        NSPanel *settings = window(@"Keyboard Shortcuts", 1040, 780);
         FolioSettings *controller = [FolioSettings new];
         controller.defaults = prefs;
         NSMenu *bar = menu();
@@ -98,7 +98,7 @@ int main(void) {
         [next loadBindings:menu()];
         assert([next.bindings[3].current isEqual:@"⌥⌘T"]);
         FolioSetLanguage(true);
-        NSPanel *localizedPanel = window(@"Tastatursnarveier", 670, 540);
+        NSPanel *localizedPanel = window(@"Tastatursnarveier", 1040, 780);
         NSMenu *translated = menu();
         [next setup:localizedPanel menu:translated];
         translated.title = @"Arkiv";
@@ -144,13 +144,20 @@ int main(void) {
         assert(!controller.filtered.count);
         [settings close];
 
-        NSPanel *panel = window(@"Typography", 482, 564);
+        NSPanel *panel = window(@"Typography", 760, 560);
         FolioSetupType(panel, @"Box  ·  Line 39", @[@"13", @"30", @"", @"", @"", @"", @"", @"Avenir Next", @"Baskerville"],
             @[@"11", @"auto", @"auto", @"auto", @"auto", @"auto", @"auto", @"Helvetica Neue", @"auto"],
             @[@"Avenir Next", @"Baskerville", @"Georgia"], changed);
         FolioTypeStatus(panel, @[@"13 pt", @"30 pt", @"18.32 pt", @"14.18 pt", @"13 pt", @"13 pt", @"13 pt", @"AvenirNext-Regular", @"Baskerville-SemiBold"], @"", false);
         capture(panel, @"Typography");
         FolioTypography *type = (FolioTypography *)panel.contentViewController;
+        for (NSValue *value in @[[NSValue valueWithSize:NSMakeSize(760, 560)],
+                                 [NSValue valueWithSize:NSMakeSize(440, 540)]]) {
+            [panel setContentSize:value.sizeValue];
+            [panel.contentView layoutSubtreeIfNeeded];
+            NSRect buttonFrame = [type.apply convertRect:type.apply.bounds toView:panel.contentView];
+            assert(NSContainsRect(NSInsetRect(panel.contentView.bounds, 6, 6), buttonFrame));
+        }
         NSComboBox *body = (NSComboBox *)type.fields[7];
         assert(body.completes && body.numberOfItems == 3);
         assert([type.sizes[7].font.fontName isEqual:@"AvenirNext-Regular"]);

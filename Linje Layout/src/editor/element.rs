@@ -565,7 +565,7 @@ impl Editor {
         let stale = self.doc.text != d.source;
         let edit = d.target.is_some();
 
-        dialog::editor(ctx, title, vec2(800., 575.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Large, |ui| {
             dialog::editor_title(
                 ui,
                 title,
@@ -575,8 +575,12 @@ impl Editor {
                     tr("New", "Ny")
                 },
             );
-            let h = (ui.available_height() - 72.).max(110.);
-            ui.horizontal_top(|ui| {
+            let mut body = dialog::editor_body(ui);
+            let mut h = body.available_height();
+            if stale || d.preview.as_ref().is_some_and(|p| p.error.is_some()) {
+                h -= body.text_style_height(&egui::TextStyle::Body) + body.spacing().item_spacing.y;
+            }
+            body.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     vec2((ui.available_width() * 0.51).max(254.), h),
                     Layout::top_down(Align::Min),
@@ -629,24 +633,21 @@ impl Editor {
                     });
                 }
             });
-            ui.add_space((ui.available_height() - 68.).max(0.));
-            let p = d.preview.as_ref().unwrap();
             let error = if stale {
                 Some(tr(
                     "Source changed. Select the element again.",
                     "Kilden er endret. Velg elementet på nytt.",
                 ))
             } else {
-                p.error.as_deref()
+                d.preview.as_ref().unwrap().error.as_deref()
             };
             if let Some(e) = error {
-                ui.add(
-                    egui::Label::new(RichText::new(e).color(ui.visuals().error_fg_color))
+                body.add(
+                    egui::Label::new(RichText::new(e).color(body.visuals().error_fg_color))
                         .truncate(),
                 )
                 .on_hover_text(e);
             }
-            ui.separator();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let valid = error.is_none() && d.pending.is_none();
                 let name = if defaults {

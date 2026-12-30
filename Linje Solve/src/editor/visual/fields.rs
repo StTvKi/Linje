@@ -20,8 +20,8 @@ pub(super) fn chart(
     ui.separator();
     let mut swap = None;
     let mut remove = None;
-    let compact = ui.ctx().content_rect().height() < 560.;
-    let list_height = if compact { 103. } else { 168. };
+    // Split the space in the resized tool between the lists and preview.
+    let list_height = (ui.available_height() * 0.44).max(103.);
     ui.columns(2, |cols| {
         let ui = &mut cols[0];
         ui.strong(tr("Results", "Resultater"));
@@ -121,7 +121,7 @@ pub(super) fn chart(
         }
     };
     let (rect, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), if compact { 104. } else { 150. }),
+        vec2(ui.available_width(), ui.available_height().max(104.)),
         egui::Sense::hover(),
     );
     let mut rect = rect.shrink(7.);

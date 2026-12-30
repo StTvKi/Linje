@@ -139,7 +139,7 @@ impl Draft {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
             return Some(false);
         }
-        let (heading, detail, size) = match self.fields {
+        let (heading, detail) = match self.fields {
             Fields::Title { repeated, .. } => (
                 tr("Title page", "Tittelside"),
                 if repeated {
@@ -147,16 +147,11 @@ impl Draft {
                 } else {
                     ""
                 },
-                vec2(486., 446.),
             ),
-            Fields::Contents { .. } => (
-                tr("Table of contents", "Innholdsfortegnelse"),
-                "",
-                vec2(430., 294.),
-            ),
+            Fields::Contents { .. } => (tr("Table of contents", "Innholdsfortegnelse"), ""),
         };
         let mut done = None;
-        dialog::editor(ctx, heading, size, |ui| {
+        dialog::editor(ctx, heading, dialog::Size::Small, |ui| {
             let caption = if let Fields::Title { number, .. } = self.fields {
                 format!("{heading} {number}")
             } else {
@@ -164,14 +159,13 @@ impl Draft {
             };
             dialog::editor_title(ui, &caption, detail);
             ui.add_space(4.);
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 30.).max(50.);
+            let mut body = dialog::editor_body(ui);
             let mut valid = true;
             let mut reveal_error = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .max_height(height)
-                .id_salt(("structure-draft", self.range.as_ref().map(|r| r.start)))
-                .show(ui, |ui| {
+                                .id_salt(("structure-draft", self.range.as_ref().map(|r| r.start)))
+                .show(&mut body, |ui| {
                     ui.spacing_mut().item_spacing.y = 7.;
                     match &mut self.fields {
                         Fields::Title { number, page, .. } => {
@@ -275,7 +269,6 @@ impl Draft {
                     }
                 });
             self.initial = false;
-            ui.separator();
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 let action = if self.range.is_some() {
                     tr("Update", "Oppdater")

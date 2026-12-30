@@ -81,8 +81,6 @@ pub fn auto_save_hint() -> &'static str {
     )
 }
 
-pub const SETTINGS_SIZE: [f32; 2] = [560., 680.];
-
 pub fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(6.);
     ui.separator();

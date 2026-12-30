@@ -1,6 +1,7 @@
 //! All four auxiliary windows use the same AppKit frame and lifetime.
 //! Only the controls in Keyboard Shortcuts and Typography need native callbacks.
 use super::*;
+use ark_desktop::dialog::Size;
 use objc2_app_kit::{
     NSBackingStoreType, NSFloatingWindowLevel, NSPanel, NSWindowStyleMask as Style,
 };
@@ -38,15 +39,14 @@ extern "C" fn type_changed() {
     request_repaint();
 }
 
-fn panel(
-    mtm: MainThreadMarker,
-    title: &str,
-    size: (f64, f64),
-    minimum: (f64, f64),
-) -> Retained<NSPanel> {
+fn panel(mtm: MainThreadMarker, title: &str, size: Size, minimum: (f64, f64)) -> Retained<NSPanel> {
+    let size = ark_desktop::desktop::initial_window_size(size.points());
     let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
         mtm.alloc(),
-        NSRect::new(NSPoint::default(), NSSize::new(size.0, size.1)),
+        NSRect::new(
+            NSPoint::default(),
+            NSSize::new(size.x.into(), size.y.into()),
+        ),
         Style::Titled | Style::Closable | Style::Resizable,
         NSBackingStoreType::Buffered,
         false,
@@ -81,7 +81,7 @@ impl Windows {
     }
 
     pub(super) fn install(&self, bar: &NSMenu) {
-        let window = panel(bar.mtm(), "Keyboard Shortcuts", (670., 540.), (600., 460.));
+        let window = panel(bar.mtm(), "Keyboard Shortcuts", Size::Large, (600., 460.));
         unsafe {
             FolioSetLanguage(ark_desktop::locale::bokmal());
             FolioSetupSettings(&window, bar)
@@ -104,7 +104,7 @@ impl Windows {
             )
         };
         slot.get_or_init(|| {
-            let window = panel(mtm, title, (490., 620.), (320., 240.));
+            let window = panel(mtm, title, Size::Large, (320., 240.));
             // Leave both title bars accessible on first opening the two
             // references together. Preserve independently positioned frames.
             let other = if sheet { &self.guide } else { &self.sheet };
@@ -174,7 +174,7 @@ impl Menu {
         self.handler
             .ivars()
             .typography
-            .get_or_init(|| panel(self.handler.mtm(), "Typography", (482., 564.), (440., 540.)))
+            .get_or_init(|| panel(self.handler.mtm(), "Typography", Size::Small, (440., 540.)))
     }
 
     pub fn open_type(&self, title: &str, fields: &[String; 9], hints: [String; 9]) {

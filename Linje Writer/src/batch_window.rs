@@ -307,12 +307,13 @@ impl Window {
                 tr("documents", "dokumenter")
             }
         );
-        dialog::editor(ctx, title, vec2(860., 510.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Large, |ui| {
             dialog::editor_title(ui, title, &description);
-            let body = (ui.available_height() - 56.).max(145.);
+            let mut content = dialog::editor_body(ui);
+            let body = content.available_height();
             let setting_up = self.worker.is_none() && self.phase == Phase::Setup;
             if setting_up {
-                ui.columns(2, |c| {
+                content.columns(2, |c| {
                     let ui = &mut c[0];
                     ui.horizontal(|ui| {
                         chrome::section(ui, tr("Documents", "Dokumenter"));
@@ -393,7 +394,7 @@ impl Window {
                     worker.finished,
                     worker.total
                 );
-                ui.add(
+                content.add(
                     egui::ProgressBar::new(worker.finished as f32 / worker.total as f32)
                         .text(label),
                 );
@@ -404,7 +405,7 @@ impl Window {
                         .id_salt(("preflight", index))
                         .max_height(body - 30.)
                         .auto_shrink([false, false])
-                        .show(ui, |ui| {
+                        .show(&mut content, |ui| {
                             chrome::section(
                                 ui,
                                 tr("PDF/X-4 preflight", "Trykkontroll for PDF/X-4"),
@@ -417,7 +418,7 @@ impl Window {
                             ui.add(egui::Label::new(message).wrap());
                         });
                 } else {
-                    self.list(ui, body - 30., false);
+                    self.list(&mut content, body - 30., false);
                 }
             } else if self.phase == Phase::Review {
                 let ready = self
@@ -425,7 +426,7 @@ impl Window {
                     .iter()
                     .filter(|r| matches!(r.status, Status::Ready(_)))
                     .count();
-                ui.columns(2, |columns| {
+                content.columns(2, |columns| {
                     chrome::section(&mut columns[0], &tr_format!("Ready to update · {ready} of {count}", "Klare for oppdatering · {ready} av {count}"));
                     self.list(&mut columns[0], body - 34., false);
                     egui::ScrollArea::vertical()
@@ -453,10 +454,9 @@ impl Window {
                 } else {
                     self.summary()
                 };
-                chrome::section(ui, &summary);
-                self.list(ui, body - 34., false);
+                chrome::section(&mut content, &summary);
+                self.list(&mut content, body - 34., false);
             }
-            ui.separator();
             let validation = self.changes.validate().err();
             let mut hint = if !self.notice.is_empty() {
                 self.notice.clone()

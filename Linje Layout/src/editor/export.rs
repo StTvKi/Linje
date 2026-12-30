@@ -151,10 +151,11 @@ impl Editor {
         let mut cancel = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut export = false;
         let title = tr("Export image", "Eksporter bilde");
-        dialog::editor(ctx, title, vec2(560., 330.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Small, |ui| {
             dialog::editor_title(ui, title, job.format.name());
-            let h = (ui.available_height() - 49.).max(64.);
-            ui.horizontal_top(|ui| {
+            let mut body = dialog::editor_body(ui);
+            let h = body.available_height();
+            body.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(vec2(255., h), Layout::top_down(Align::Min), |ui| {
                     egui::ScrollArea::vertical()
                         .max_height(h)
@@ -175,8 +176,6 @@ impl Editor {
                     ));
                 }
             });
-            ui.add_space((ui.available_height() - 40.).max(0.));
-            ui.separator();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 export = ui
                     .add(ark_desktop::chrome::primary(tr("Export…", "Eksporter…")))

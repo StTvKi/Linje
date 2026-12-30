@@ -6,7 +6,7 @@ impl Editor {
             let modal = dialog::show(
                 ctx,
                 ("document-template", tr("New from Template", "Ny fra mal")),
-                [490.0, 420.0],
+                dialog::Size::Small,
                 |_| {},
                 "templates",
                 |ui| {

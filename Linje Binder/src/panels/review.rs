@@ -91,7 +91,11 @@ impl Studio {
                     tr("Review Changes", "Se gjennom endringer")
                 },
             ),
-            [610., if messages.len() <= 2 { 420. } else { 540. }],
+            if messages.len() <= 2 {
+                dialog::Size::Small
+            } else {
+                dialog::Size::Large
+            },
             |ui| {
                 let omitted = self.gaps(changes.batch.scope, project.is_some()).len();
                 if omitted > 0 {
@@ -365,7 +369,11 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("results", &report.title),
-            [592., (210. + 55. * report.messages.len() as f32).min(490.)],
+            if report.messages.len() <= 5 {
+                dialog::Size::Small
+            } else {
+                dialog::Size::Large
+            },
             |ui| page_buttons(ui, report.messages.len(), &mut report.page),
             visible,
             |ui| {

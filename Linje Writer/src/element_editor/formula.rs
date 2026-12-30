@@ -320,16 +320,16 @@ impl Tools {
         }
         let title = tr("Math Editor", "Formelredigering");
         let mut done = None;
-        dialog::editor(ctx, title, vec2(742., 510.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Large, |ui| {
             dialog::editor_title(ui, title, "");
             self.tabs(ui, draft);
             ui.add_space(3.);
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 14.).max(90.);
+            let mut body = dialog::editor_body(ui);
+            let height = body.available_height();
             egui::ScrollArea::vertical()
                 .id_salt("math-body")
-                .max_height(height)
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
+                .show(&mut body, |ui| {
                     let top = ui.cursor().top();
                     if let Some(insert) = self.palette.show(ui) {
                         self.insert(draft, insert);
@@ -396,7 +396,6 @@ impl Tools {
                         draft.show_preview(ui, ph, settings, None);
                     }
                 });
-            ui.add_space(5.);
             let hint = if self.visual {
                 tr(
                     "Tab moves between fields. Select text to wrap it.",

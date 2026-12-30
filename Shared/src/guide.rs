@@ -110,7 +110,7 @@ pub fn show(
     let modal = dialog::show(
         ctx,
         ("linje-guide", title),
-        [660.0, 584.0],
+        dialog::Size::Large,
         |ui| {
             if chrome::control(ui, !page, tr("User Guide", "Brukerveiledning")).clicked() {
                 selected = false;

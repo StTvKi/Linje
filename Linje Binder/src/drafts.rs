@@ -980,11 +980,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("studio-draft", title),
-            if prompt == Prompt::Quit {
-                [590., 228.]
-            } else {
-                [470., if prompt == Prompt::Cancel { 187. } else { 228. }]
-            },
+            dialog::Size::Small,
             |ui| {
                 ui.strong(draft.form.title());
             },

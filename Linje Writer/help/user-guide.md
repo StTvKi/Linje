@@ -10,6 +10,8 @@ Drag the dividers to resize **Tools**, **Navigator** and **Layout & Export**. In
 
 Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** adjusts the page to the space available as you resize the window or drag a divider. A percentage means the zoom is fixed. If part of the page is out of view, scroll sideways or click the four-corner button next to **+** to return to **Fit**. Click the zoom label for a fixed 100% scale with one screen point per PDF point.
 
+Tool windows and Settings open in one of two sizes, depending on the controls they contain. Drag the lower-right corner to resize the window. Scroll through longer forms while the buttons at the bottom stay in place.
+
 In a new blank document, open one of the last five files or choose **Clear list** to remove only the shortcuts. Add content to enable PDF export. Hover over an underlined error for details.
 
 Select lines and use **Lists** for bullets or tasks. Replace advances to the next match after the inserted text. In the table editor, click a function. Tab still moves to the next cell.

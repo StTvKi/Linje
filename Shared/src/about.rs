@@ -77,7 +77,7 @@ impl About {
         let modal = dialog::show(
             ctx,
             ("about-ark", self.title),
-            [720.0, 520.0],
+            dialog::Size::Small,
             |ui| {
                 for (value, label) in [
                     (Page::Overview, tr("About", "Om")),

@@ -392,7 +392,7 @@ impl Editor {
         let modal = dialog::show(
             ctx,
             ("folio-pictures", tr("Images", "Bilder")),
-            [470., 510.],
+            dialog::Size::Large,
             |ui| {
                 if target == 0 {
                     ui.label(tr("New box at the end", "Ny boks til slutt"));

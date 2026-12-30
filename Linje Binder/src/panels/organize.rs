@@ -38,7 +38,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("categories", heading),
-            [466., 290.],
+            dialog::Size::Small,
             |ui| {
                 ui.weak(tr("Categories group documents without moving files. Selecting a parent includes all its subcategories.", "Kategorier grupperer dokumenter uten å flytte filer. Valg av en overordnet kategori inkluderer alle underkategorier."));
             },
@@ -145,7 +145,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("new-folder", tr("New Folder", "Ny mappe")),
-            [428., 194.],
+            dialog::Size::Small,
             |_| {},
             0,
             |ui| {
@@ -222,7 +222,7 @@ impl Studio {
         let r = dialog::show(
             ctx,
             ("pick", title),
-            [650., 480.],
+            dialog::Size::Large,
             |ui| {
                 if ui.button(tr("Add Files", "Legg til filer")).clicked() {
                     add = native::batch_files();
@@ -259,7 +259,7 @@ impl Studio {
                 }
                 let mut remove = None;
                 egui::ScrollArea::vertical()
-                    .max_height(290.)
+                    .max_height(ui.clip_rect().height().max(160.))
                     .auto_shrink([false, true])
                     .show_rows(ui, 28., batch.entries.len(), |ui, range| {
                         for i in range {

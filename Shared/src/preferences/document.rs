@@ -220,7 +220,7 @@ pub fn document_settings(
     let modal = dialog::show(
         ctx,
         ("linje-settings", title),
-        [SETTINGS_SIZE[0], SETTINGS_SIZE[1] + 56.],
+        dialog::Size::Large,
         |_| {},
         "settings",
         |ui| {

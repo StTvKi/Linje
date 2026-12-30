@@ -557,7 +557,7 @@ impl Browser {
         let r = dialog::show(
             ctx,
             ("history", tr("File History", "Filhistorikk")),
-            [730., 540.],
+            dialog::Size::Large,
             |_| {},
             id,
             |ui| {

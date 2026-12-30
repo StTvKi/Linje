@@ -581,7 +581,7 @@ mod tests {
                 &ctx,
                 egui::RawInput {
                     events,
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1300., 850.))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440., 960.))),
                     ..Default::default()
                 },
                 |root| {

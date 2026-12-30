@@ -10,6 +10,8 @@ Bruk **Verktøy** øverst til venstre for å vise eller skjule verktøypanelet. 
 
 Klikk eller dra bryteren øverst for å velge **Kilde**, **Delt** eller **PDF**. I smale vinduer kan du holde pekeren over ikonene for å se navnene. **Tilpass** følger vinduet. Når du zoomer inn eller ut, beholdes prosenten selv om du endrer vindusstørrelsen eller viser og skjuler paneler. Klikk på zoomteksten for fast 100 % med ett skjermpunkt per PDF-punkt. Bruk tilpassingsknappen for å gå tilbake.
 
+Verktøyvinduer og innstillinger åpnes i én av to størrelser, avhengig av innholdet. Dra i nedre høyre hjørne for å endre størrelsen. I lange skjemaer kan du rulle i innholdet mens knappene nederst står i ro.
+
 I et nytt, tomt dokument kan du åpne en av de fem siste filene. **Tøm listen** fjerner bare snarveiene. Legg til innhold for å aktivere PDF-eksport. Hold pekeren over en understreket feil for å lese forklaringen.
 
 Velg **Vis → Forslag** eller trykk **F2** for å vise eller skjule forslag. Esc lukker raden. Skriv de to første bokstavene i en funksjon eller et tidligere navn. Klikk på et forslag eller velg det første med Tab. Eksempelet følger funksjonen du skriver. Prøv round( eller convert( for å se argumentene.

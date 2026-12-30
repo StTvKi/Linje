@@ -262,7 +262,7 @@ impl Draft {
         }
         let title = tr("Image Editor", "Bilderedigering");
         let mut done = None;
-        dialog::editor(ctx, title, vec2(802., 414.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Large, |ui| {
             dialog::editor_title(
                 ui,
                 title,
@@ -273,10 +273,11 @@ impl Draft {
                 },
             );
             ui.add_space(6.);
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 22.).max(60.);
+            let mut body = dialog::editor_body(ui);
+            let height = body.available_height();
             let geo = paper::Geometry::new(settings);
-            ui.spacing_mut().item_spacing.x = 12.;
-            ui.columns(2, |cols| {
+            body.spacing_mut().item_spacing.x = 12.;
+            body.columns(2, |cols| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .max_height(height)
@@ -288,8 +289,6 @@ impl Draft {
                     });
                 self.preview(&mut cols[1], height, geo);
             });
-            ui.add_space(5.);
-            ui.separator();
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if self.range.is_some() {
                     tr("Update Image", "Oppdater bilde")

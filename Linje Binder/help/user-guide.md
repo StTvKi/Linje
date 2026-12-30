@@ -70,7 +70,7 @@ Use **Documents** at the top left and **Properties** beside **Export** to show o
 
 ## Keep unfinished work
 
-Drag a dialog by its title or the dots beside it to reveal the document underneath. Drag the lower-right corner to resize it. Dialogs stay inside the Binder window. Moving a dialog keeps the form and your entries open.
+Dialogs open in one of two sizes, depending on the form. Scroll through longer forms while the buttons at the bottom stay in place. Drag a dialog by its title or the dots beside it to reveal the document underneath. Drag the lower-right corner to resize it. Dialogs stay inside the Binder window. Moving a dialog keeps the form and your entries open.
 
 Binder keeps a local draft while you edit **Properties**, **Project Settings**, category forms, **New Project**, **New Folder** and export options. This includes individual cells, incomplete values and the order of chapters in a combined PDF. Drafts are separate from your project and Markdown files.
 

@@ -194,7 +194,7 @@ impl Tools {
         self.sheet.input(ctx, draft);
         let title = tr("Diagram Editor", "Diagramredigering");
         let mut done = None;
-        dialog::editor(ctx, title, vec2(936., 550.), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Large, |ui| {
             dialog::editor_title(ui, title, "");
             ui.horizontal(|ui| {
                 let sheet = &mut self.sheet;
@@ -238,17 +238,18 @@ impl Tools {
                 });
             }
             ui.add_space(4.);
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 15.).max(82.);
+            let mut body = dialog::editor_body(ui);
+            let height = body.available_height();
             // Keep the action buttons reachable when the fixed flowchart
             // controls leave too little room for a side-by-side editor.
             let flow = self.sheet.visual && matches!(self.sheet.model, Some(Model::Flow(_)));
-            let wide = ui.available_width() >= 795. && (!flow || height >= 170.);
+            let wide = body.available_width() >= 795. && height >= if flow { 170. } else { 82. };
             let edit = if self.sheet.visual {
                 tr("Details", "Detaljer")
             } else {
                 tr("Source", "Kilde")
             };
-            ui.push_id(("diagram-body", self.index), |ui| {
+            body.push_id(("diagram-body", self.index), |ui| {
                 if wide {
                     ui.columns(2, |cols| {
                         cols[0].label(RichText::new(edit).weak().size(12.));
@@ -267,7 +268,6 @@ impl Tools {
                         });
                 }
             });
-            ui.add_space(5.);
             let hint = if self.sheet.model.is_none() {
                 tr(
                     "This diagram uses source editing.",

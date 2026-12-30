@@ -2,12 +2,12 @@
 //! document borrows the application menu and receives Finder events.
 use super::*;
 use eframe::App;
-use egui::{ViewportBuilder, ViewportCommand, ViewportId};
+use egui::{ViewportCommand, ViewportId};
 
 struct DocumentWindow {
     id: ViewportId,
     editor: Editor,
-    position: Option<egui::Pos2>,
+    initial_viewport: egui::ViewportBuilder,
     // egui shares widget storage across viewports. Isolate text selections,
     // scroll positions, tool editors and outstanding cover requests.
     widgets: egui::util::IdTypeMap,
@@ -75,7 +75,7 @@ impl Application {
             windows: vec![DocumentWindow {
                 id: ViewportId::ROOT,
                 editor,
-                position: None,
+                initial_viewport: Default::default(),
                 widgets: Default::default(),
                 inbox: Default::default(),
             }],
@@ -128,10 +128,14 @@ impl Application {
             (rect.right() + offset.x <= size.x && rect.bottom() + offset.y <= size.y)
                 .then_some(rect.min + offset)
         });
+        let mut initial_viewport = desktop::document_viewport();
+        if let Some(position) = position {
+            initial_viewport = initial_viewport.with_position(position);
+        }
         self.windows.push(DocumentWindow {
             id,
             editor,
-            position,
+            initial_viewport,
             widgets: desktop::document_widget_data(ctx),
             inbox: Default::default(),
         });
@@ -215,17 +219,11 @@ impl App for Application {
             if window.id == ViewportId::ROOT {
                 window.show(root, frame, quit);
             } else {
-                let mut builder = ViewportBuilder::default()
-                    .with_title(format!(
-                        "{} — {}",
-                        window.editor.tab.document.title(),
-                        PRODUCT.name()
-                    ))
-                    .with_inner_size([1100., 750.])
-                    .with_min_inner_size([690., 460.]);
-                if let Some(position) = window.position {
-                    builder = builder.with_position(position);
-                }
+                let builder = window.initial_viewport.clone().with_title(format!(
+                    "{} — {}",
+                    window.editor.tab.document.title(),
+                    PRODUCT.name()
+                ));
                 ctx.show_viewport_immediate(window.id, builder, |ui, _| {
                     window.show(ui, frame, quit);
                 });

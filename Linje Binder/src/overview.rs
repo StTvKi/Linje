@@ -688,7 +688,7 @@ impl Editor {
         let r = dialog::show(
             ctx,
             ("overview", tr("Project Overview", "Prosjektoversikt")),
-            [970., 690.],
+            dialog::Size::Large,
             |ui| {
                 ui.label(if pages == 0 {
                     tr("Preparing preview…", "Klargjør forhåndsvisning…").into()

@@ -26,6 +26,12 @@ use objc2_foundation::{
     NSNotificationCenter, NSObject, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL,
 };
 
+pub(crate) fn work_area() -> Option<egui::Vec2> {
+    let screen = objc2_app_kit::NSScreen::mainScreen(MainThreadMarker::new()?)?;
+    let size = screen.visibleFrame().size;
+    Some(egui::vec2(size.width as f32, size.height as f32))
+}
+
 thread_local! {
     static WRITER_WINDOWS: Cell<bool> = const { Cell::new(false) };
     static QUIT_REQUESTED: Cell<bool> = const { Cell::new(false) };

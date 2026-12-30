@@ -10,6 +10,8 @@ Use **Tools** at the top left to hide or show the tools. In PDF view, opening th
 
 Click or drag the switch at the top to choose **Source**, **Split** or **PDF**. In narrow windows, hover over an icon to see its name. **Fit** follows the window. Zooming in or out locks the displayed percentage, even when you resize the window or toggle a panel. Click the zoom label for a fixed 100% scale with one screen point per PDF point. Use the fit button to return.
 
+Tool windows and Settings open in one of two sizes, depending on the controls they contain. Drag the lower-right corner to resize the window. Scroll through longer forms while the buttons at the bottom stay in place.
+
 In a new blank document, open one of the last five files or choose **Clear list** to remove only the shortcuts. Add content to enable PDF export. Hover over an underlined error for details.
 
 Choose **View → Suggestions** or press **F2** to show or hide suggestions. Esc closes the row. Type the first two letters of a function or an earlier name. Click a suggestion or press Tab to accept the first one. Try round( or convert( to see an example with arguments.

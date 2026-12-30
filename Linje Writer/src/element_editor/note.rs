@@ -214,20 +214,19 @@ impl Draft {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
             return Some(false);
         }
-        let (title, height) = if self.selected.is_some() {
-            (tr("Edit Note", "Rediger note"), 370.)
+        let title = if self.selected.is_some() {
+            tr("Edit Note", "Rediger note")
         } else {
-            (tr("Note Settings", "Noteinnstillinger"), 246.)
+            tr("Note Settings", "Noteinnstillinger")
         };
         let mut done = None;
-        dialog::editor(ctx, title, vec2(416., height), |ui| {
+        dialog::editor(ctx, title, dialog::Size::Small, |ui| {
             dialog::editor_title(ui, title, "");
-            let height = (ui.available_height() - ui.spacing().interact_size.y - 30.).max(50.);
+            let mut body = dialog::editor_body(ui);
             let mut valid = true;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .max_height(height)
-                .show(ui, |ui| {
+                .show(&mut body, |ui| {
                     ui.spacing_mut().item_spacing.y = 7.;
                     if let Some(note) = &mut self.selected {
                         if !note.preview.is_empty() {
@@ -306,7 +305,6 @@ impl Draft {
                         self.settings.overrides.clear();
                     }
                 });
-            ui.separator();
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(valid, chrome::primary(tr("Update", "Oppdater")))

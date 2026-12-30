@@ -517,7 +517,7 @@ impl ProjectEditor {
                     tr("Create Project from Folder", "Opprett prosjekt fra mappe")
                 },
             ),
-            [850., 640.],
+            dialog::Size::Large,
             |ui| {
                 if showing {
                     ui.strong(tr("Combined PDF · Preview", "Samlet PDF · Forhåndsvisning"));

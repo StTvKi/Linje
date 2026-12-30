@@ -499,7 +499,7 @@ impl Organizer {
         let result = ark_desktop::dialog::show(
             ctx,
             ("insert-pages", tr("Insert pages", "Sett inn sider")),
-            [850., 610.],
+            ark_desktop::dialog::Size::Large,
             |ui| {
                 ui.weak(tr("Check the placement and preview a linked file before using its latest version.","Kontroller plasseringen og se på en koblet fil før du bruker nyeste versjon."));
             },

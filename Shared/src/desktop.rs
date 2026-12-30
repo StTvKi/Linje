@@ -229,17 +229,29 @@ pub fn run<E: eframe::App + 'static>(
     Ok(())
 }
 
+/// Leave room for native title bars and window edges within the usable desktop.
+/// This only runs when creating a window. Subsequent resizes belong to the user.
+pub fn initial_window_size(preferred: egui::Vec2) -> egui::Vec2 {
+    let Some(area) = native::work_area() else {
+        return preferred;
+    };
+    preferred.min((area - egui::vec2(32., 64.)).max(egui::vec2(690., 460.)))
+}
+
+pub fn document_viewport() -> egui::ViewportBuilder {
+    egui::ViewportBuilder::default()
+        .with_inner_size(initial_window_size(egui::vec2(1280., 880.)))
+        .with_min_inner_size([690., 460.])
+        .with_clamp_size_to_monitor_size(true)
+}
+
 pub fn native_options(
     icon_png: &[u8],
     capturing: bool,
 ) -> Result<eframe::NativeOptions, image::ImageError> {
     let icon = eframe::icon_data::from_png_bytes(icon_png)?;
     Ok(eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_icon(icon)
-            .with_inner_size([1100.0, 750.0])
-            .with_min_inner_size([690.0, 460.0])
-            .with_active(!capturing),
+        viewport: document_viewport().with_icon(icon).with_active(!capturing),
         #[cfg(target_os = "macos")]
         event_loop_builder: Some(Box::new(move |builder| {
             builder.with_activation_policy(if capturing {
