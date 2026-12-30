@@ -279,15 +279,21 @@ pub(super) fn bind_table(
 ) {
     let mut tools = draft.diagram.take().unwrap();
     match markdown::chart_binding(source, blocks, start) {
-        Ok(Some((link, chart, linked))) => {
+        Ok(Some(markdown::ChartBinding {
+            link,
+            chart,
+            cells,
+            linked,
+        })) => {
             tools.index = 4;
             if linked {
                 draft.body = chart.source();
             }
-            let cells = markdown::chart_table_cells(source, blocks, start, &link);
-            tools
-                .sheet
-                .bind(draft, link, data::Data::from_chart(chart, linked, cells));
+            tools.sheet.bind(
+                draft,
+                link,
+                data::Data::from_chart(chart, linked, Some(cells)),
+            );
         }
         Ok(None) => {}
         Err(error) => {

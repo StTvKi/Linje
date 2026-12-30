@@ -2,7 +2,7 @@ use crate::locale::{pick as tr, tr_format};
 mod charts;
 #[cfg(target_os = "macos")]
 mod macos;
-pub use charts::{chart_binding, chart_table_cells, refresh_table_charts};
+pub use charts::{ChartBinding, chart_binding, refresh_table_charts};
 mod tracking;
 #[cfg(target_os = "macos")]
 use macos::parse_inner;

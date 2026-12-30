@@ -252,7 +252,11 @@ impl TableLink {
 
     /// Follow unambiguous header moves. A removed or renamed column is never
     /// silently replaced by whichever values happen to be at the old position.
-    pub(crate) fn resolve(&mut self, sheet: &Sheet, chart: &mut Chart) -> Result<(), String> {
+    pub(crate) fn resolve(
+        &mut self,
+        sheet: &Sheet,
+        chart: &mut Chart,
+    ) -> Result<Vec<Vec<String>>, String> {
         let header = &sheet.rows[0];
         let locate = |index: &mut usize, name: &str| -> Result<(), String> {
             if header.get(*index).is_some_and(|h| h.trim() == name) {
@@ -343,10 +347,10 @@ impl TableLink {
                 "Kontroller akseenheten i det koblede diagrammet ({u})."
             ));
         }
-        Ok(())
+        Ok(rows)
     }
 
-    pub(crate) fn matching(sheet: &Sheet, chart: &Chart) -> Option<Self> {
+    pub(crate) fn matching(sheet: &Sheet, chart: &Chart) -> Option<(Self, Vec<Vec<String>>)> {
         if chart.x_range.is_some() || sheet.rows.len() != chart.labels.len() + 1 {
             return None;
         }
@@ -358,8 +362,8 @@ impl TableLink {
             rows: None,
         };
         let mut updated = chart.clone();
-        link.resolve(sheet, &mut updated).ok()?;
-        (updated == *chart).then_some(link)
+        let cells = link.resolve(sheet, &mut updated).ok()?;
+        (updated == *chart).then_some((link, cells))
     }
 }
 

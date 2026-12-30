@@ -59,29 +59,20 @@ fn preceding(
     Ok(None)
 }
 
-/// Include the table units when editing a chart's value axis.
-pub fn chart_table_cells(
-    source: &str,
-    blocks: &[Block],
-    fence_start: usize,
-    link: &TableLink,
-) -> Option<Vec<Vec<String>>> {
-    let positions = SourcePositions::new(source);
-    let i = blocks.iter().position(|block| {
-        matches!(block.kind, BlockKind::Code)
-            && fence_bounds(&positions, block).is_some_and(|(_, range)| range.start == fence_start)
-    })?;
-    let (_, sheet) = preceding(&positions, &blocks[..i], fence_start).ok()??;
-    link.cells(&sheet).ok()
+pub struct ChartBinding {
+    pub link: TableLink,
+    pub chart: Chart,
+    /// The editor needs the table units as well as the plotted numbers.
+    pub cells: Vec<Vec<String>>,
+    /// An exact match can be offered for linking but stays independent until accepted.
+    pub linked: bool,
 }
 
-/// The flag distinguishes an explicit binding from an exact match offered
-/// to the user for linking. Matching alone never changes a diagram.
 pub fn chart_binding(
     source: &str,
     blocks: &[Block],
     fence_start: usize,
-) -> Result<Option<(TableLink, Chart, bool)>, String> {
+) -> Result<Option<ChartBinding>, String> {
     let positions = SourcePositions::new(source);
     for (i, block) in blocks.iter().enumerate() {
         if matches!(block.kind, BlockKind::Code)
@@ -98,7 +89,7 @@ fn binding(
     positions: &SourcePositions<'_>,
     before: &[Block],
     range: Range<usize>,
-) -> Result<Option<(TableLink, Chart, bool)>, String> {
+) -> Result<Option<ChartBinding>, String> {
     let Some(raw) = body(&positions.text[range.clone()]) else {
         return Ok(None);
     };
@@ -109,13 +100,23 @@ fn binding(
                 "Plasser det koblede diagrammet rett etter tabellen, eller bruk en fast kopi.",
             )
         })?;
-        link.resolve(&sheet, &mut chart)?;
-        Ok(Some((link, chart, true)))
+        let cells = link.resolve(&sheet, &mut chart)?;
+        Ok(Some(ChartBinding {
+            link,
+            chart,
+            cells,
+            linked: true,
+        }))
     } else if let Some(chart) = Chart::read(raw)
         && let Ok(Some((_, sheet))) = preceding(positions, before, range.start)
-        && let Some(link) = TableLink::matching(&sheet, &chart)
+        && let Some((link, cells)) = TableLink::matching(&sheet, &chart)
     {
-        Ok(Some((link, chart, false)))
+        Ok(Some(ChartBinding {
+            link,
+            chart,
+            cells,
+            linked: false,
+        }))
     } else {
         Ok(None)
     }
@@ -143,7 +144,11 @@ pub(super) fn resolve(positions: &SourcePositions<'_>, blocks: &mut [Block]) {
             .into()),
         };
         match result {
-            Ok(Some((_, chart, true))) => {
+            Ok(Some(ChartBinding {
+                chart,
+                linked: true,
+                ..
+            })) => {
                 let mut span = b.spans[0].clone();
                 span.text = chart.source();
                 span.tokens = crate::syntax::tokens(&span.text, "mermaid");
@@ -347,9 +352,10 @@ mod tests {
         assert!(refresh_table_charts(&mut source, 0));
         let source = source.replace("    %% linje:table A C *\n", "");
         let start = source.find("~~~").unwrap();
-        let (link, _, linked) = chart_binding(&source, &parse(&source, None), start)
-            .unwrap()
-            .unwrap();
+        let ChartBinding { link, linked, .. } =
+            chart_binding(&source, &parse(&source, None), start)
+                .unwrap()
+                .unwrap();
         assert_eq!(link.columns, [2]);
         assert!(!linked);
         let mut edited = source.replace("2,5", "2,1");
@@ -366,10 +372,14 @@ mod tests {
     fn relink_moved_columns_by_unique_name() {
         let table = "Dobbel | År | Antall\n--- | --- | ---\n=C1*2 | Mai | 5";
         let source = format!("{table}\n\n{CHART}");
-        let (link, chart, linked) =
-            chart_binding(&source, &parse(&source, None), source.find("~~~").unwrap())
-                .unwrap()
-                .unwrap();
+        let ChartBinding {
+            link,
+            chart,
+            linked,
+            ..
+        } = chart_binding(&source, &parse(&source, None), source.find("~~~").unwrap())
+            .unwrap()
+            .unwrap();
         assert!(linked);
         assert_eq!(link.columns, [0]);
         assert_eq!(link.category, Some(1));

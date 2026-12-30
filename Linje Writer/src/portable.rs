@@ -276,8 +276,11 @@ pub fn export(doc: &Document) -> Result<Export, String> {
             }
             let fence = &source[target.bytes.clone()];
             if fence.contains("%% linje:table")
-                && let Some((_, chart, true)) =
-                    markdown::chart_binding(source, &blocks, target.bytes.start)?
+                && let Some(markdown::ChartBinding {
+                    chart,
+                    linked: true,
+                    ..
+                }) = markdown::chart_binding(source, &blocks, target.bytes.start)?
             {
                 // A linked chart keeps a snapshot in the original Markdown.
                 // Freeze the current table values in the copy and keep the
