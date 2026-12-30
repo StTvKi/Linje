@@ -815,6 +815,42 @@ fn search_results_replace_and_cancel_leave_the_files_and_selection_intact() {
     assert_eq!(fs::read_to_string(b).unwrap(), "# Beta\n\nBåt");
 }
 
+fn close_with_changes(
+    ctx: &Context,
+    app: &mut Studio,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let mut input = egui::RawInput {
+        events,
+        ..Default::default()
+    };
+    let info = input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+    info.events.push(egui::ViewportEvent::Close);
+    let out = ark_desktop::desktop::test_frame(ctx, input, |root| app.frame(root));
+    assert!(
+        out.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .contains(&egui::ViewportCommand::CancelClose)
+    );
+    assert!(app.drafts.prompt == Some(drafts::Prompt::Quit) && !app.window.closing);
+    out
+}
+
+#[test]
+fn quitting_includes_the_first_keystrokes_received_with_the_close_request() {
+    let ctx = Context::default();
+    let data = Folder::new("First edit");
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.drafts = drafts::Session::open(Some(&data.0), &mut app.notice);
+    app.panel = Some(Panel::NewFolder(String::new(), String::new()));
+    click_label(&ctx, &mut app, "Folder name", 0.);
+    assert!(!app.has_form_changes());
+    close_with_changes(&ctx, &mut app, vec![egui::Event::Text("Åpen mappe".into())]);
+    click_label(&ctx, &mut app, "Keep Editing", 0.);
+    assert!(matches!(&app.panel, Some(Panel::NewFolder(name, _)) if name == "Åpen mappe"));
+    assert!(app.has_form_changes() && !app.window.closing);
+}
+
 #[test]
 fn quitting_can_keep_editing_or_discard_only_the_local_form() {
     let ctx = Context::default();
@@ -832,10 +868,20 @@ fn quitting_can_keep_editing_or_discard_only_the_local_form() {
     }));
     app.checkpoint_form(&panel);
     app.panel = Some(panel);
-    app.drafts.prompt = Some(drafts::Prompt::Quit);
+    let out = close_with_changes(&ctx, &mut app, vec![]);
+    assert!(
+        out.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, egui::ViewportCommand::Title(t) if t.starts_with("• ")))
+    );
     click_label(&ctx, &mut app, "Keep Editing", 0.);
     assert!(app.drafts.dirty() && app.drafts.prompt.is_none() && !app.window.closing);
-    app.drafts.prompt = Some(drafts::Prompt::Quit);
+    let properties = app.panel.take().unwrap();
+    app.edit_project_fields(&ctx, properties);
+    assert!(app.has_form_changes() && !app.drafts.dirty() && app.paused_properties.is_some());
+    close_with_changes(&ctx, &mut app, vec![]);
+    assert!(matches!(&app.panel, Some(Panel::Properties(c)) if c.owner.as_deref() == Some("Ada")));
     click_label(&ctx, &mut app, "Discard & Quit", 0.);
     assert!(app.window.closing && !app.drafts.dirty());
     drop(app);
@@ -843,6 +889,48 @@ fn quitting_can_keep_editing_or_discard_only_the_local_form() {
     assert!(!session.dirty());
     assert_eq!(fs::read_to_string(path).unwrap(), "# Test");
 }
+
+#[test]
+fn quitting_requires_a_successful_local_save_and_leaves_the_chapter_untouched() {
+    let ctx = Context::default();
+    let root = Folder::new("Exit Binder retry");
+    let path = root.put("Øvelse 1.md", "# Test");
+    let data = Folder::new("Exit draft retry");
+    let blocked = data.put("Unavailable", "Not a directory");
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.drafts = drafts::Session::open(Some(&blocked), &mut app.notice);
+    app.root = Some(root.0.clone());
+    app.library = root.scan();
+    app.filter();
+    app.drafts.start(&Panel::Properties(Box::default()));
+    let properties = Panel::Properties(Box::new(Changes {
+        owner: Some("Åse".into()),
+        ..Default::default()
+    }));
+    app.edit_project_fields(&ctx, properties);
+    assert!(app.paused_properties.is_none() && matches!(app.panel, Some(Panel::Properties(_))));
+    close_with_changes(&ctx, &mut app, vec![]);
+    click_label(&ctx, &mut app, "Save Draft & Quit", 0.);
+    assert!(!app.window.closing && app.drafts.dirty() && !app.drafts.error.is_empty());
+    fs::remove_file(&blocked).unwrap();
+    fs::create_dir(&blocked).unwrap();
+    click_label(&ctx, &mut app, "Save Draft & Quit", 0.);
+    assert!(app.window.closing);
+    drop(app);
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.drafts = drafts::Session::open(Some(&blocked), &mut app.notice);
+    assert!(app.drafts.prompt == Some(drafts::Prompt::Resume));
+    click_label(&ctx, &mut app, "Resume", 0.);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.job.is_some() {
+        app.poll(&ctx);
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(matches!(&app.panel, Some(Panel::Properties(c)) if c.owner.as_deref() == Some("Åse")));
+    assert_eq!(fs::read_to_string(path).unwrap(), "# Test");
+}
+
 #[test]
 fn group_properties_preview_and_review_only_the_active_selection() {
     use egui::Event;

@@ -672,17 +672,13 @@ impl Studio {
         let (actions, close) = self
             .window
             .actions(root, self.busy(), true, false, [false; 3]);
-        if close && let Some(job) = &mut self.job {
-            if native::confirm_stop_job(job.title) {
-                job.cancel();
-            }
-        } else if close && self.drafts.dirty() && self.panel.is_some() {
-            self.drafts.prompt = Some(drafts::Prompt::Quit);
-        } else if close && self.panel.is_none() {
-            self.window.terminate(ctx);
-            return;
+        let quit = close && self.job.is_none();
+        if close
+            && let Some(job) = &mut self.job
+            && native::confirm_stop_job(job.title)
+        {
+            job.cancel();
         }
-        self.window.cancel_close(ctx);
         for action in actions {
             self.action(ctx, action)
         }
@@ -741,6 +737,14 @@ impl Studio {
         }
         self.workspace(root);
         self.dialog(ctx);
+        // The first edit may arrive in the same frame as the close request.
+        if quit && !self.window.closing && self.job.is_none() {
+            self.request_form_quit(ctx);
+        }
+        self.window.cancel_close(ctx);
+        if self.window.closing {
+            return;
+        }
         if let Some(notice) = ark_desktop::cover::folio::studio_notice(ctx) {
             self.notice = notice;
         }
@@ -753,7 +757,7 @@ impl Studio {
             .as_deref()
             .map(|root| recent::name(root, self.library.project.as_deref()))
             .unwrap_or(tr("Library", "Bibliotek").into());
-        self.window.finish(ctx, &name, false);
+        self.window.finish(ctx, &name, self.has_form_changes());
     }
 
     fn keys(&mut self, ctx: &Context) {

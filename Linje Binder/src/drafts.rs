@@ -557,6 +557,31 @@ pub(super) struct PausedProperties {
 }
 
 impl Studio {
+    pub(super) fn has_form_changes(&self) -> bool {
+        self.drafts.dirty()
+            || self
+                .paused_properties
+                .as_ref()
+                .is_some_and(|p| p.session.dirty())
+    }
+
+    pub(super) fn request_form_quit(&mut self, ctx: &Context) {
+        // A clean project form can be covering edited document properties.
+        // Show the relevant form so the choice always names what it affects.
+        if !self.drafts.dirty() && self.has_form_changes() {
+            self.drafts.finish(&mut self.notice);
+            self.panel = None;
+            self.settings_over_form = false;
+            self.resume_properties(ctx);
+        }
+        if self.drafts.dirty() {
+            self.drafts.prompt = Some(Prompt::Quit);
+            ctx.request_repaint();
+        } else if self.panel.is_none() {
+            self.window.terminate(ctx);
+        }
+    }
+
     pub(super) fn can_edit_project_fields(&self, scope: batch::Scope) -> bool {
         matches!(
             scope,
@@ -595,6 +620,12 @@ impl Studio {
             }
         };
         self.checkpoint_form(&panel);
+        // Never hide a recovery error behind a different form. Leaving the
+        // properties active also keeps Retry and the recovery timer available.
+        if !self.drafts.write_error.is_empty() {
+            self.panel = Some(panel);
+            return;
+        }
         let targets = self
             .edit_entries(scope)
             .into_iter()
