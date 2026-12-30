@@ -22,7 +22,59 @@ impl Drop for Dialog {
 }
 
 pub fn print(paper: &Paper) -> Result<(), String> {
-    let count = u16::try_from(paper.page_count())
+    job(paper.creator.name(), paper.page_count(), |i| {
+        let bitmap = paper.print_bitmap(i);
+        Ok((
+            paper.dimensions(),
+            bitmap.width(),
+            bitmap.height(),
+            bitmap.take(),
+        ))
+    })
+}
+
+#[cfg(feature = "pdf-reader")]
+pub fn print_pdf(bytes: &[u8], count: usize) -> Result<(), String> {
+    use std::sync::mpsc;
+    let error = || tr("Could not print this PDF.", "Kunne ikke skrive ut PDF-en.").to_string();
+    std::thread::scope(|scope| {
+        let (tx, rx) = mpsc::channel();
+        let (send, recv) = mpsc::channel();
+        scope.spawn(move || {
+            let Ok(pdf) = super::PdfSource::open(bytes) else {
+                return;
+            };
+            for i in rx {
+                let Ok([pw, ph]) = pdf.size(i) else { break };
+                let scale = (300_f32 / 72.).min(4000. / pw.max(ph));
+                let w = (pw * scale).round() as usize;
+                let h = (ph * scale).round() as usize;
+                let Ok(image) = pdf.render(i, [w, h]) else {
+                    break;
+                };
+                let pixels = image.pixels().iter().flat_map(|p| p.to_array()).collect();
+                if send
+                    .send(((f64::from(pw), f64::from(ph)), w as u32, h as u32, pixels))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        job("Linje Writer", count, move |index| {
+            tx.send(index).map_err(|_| error())?;
+            recv.recv().map_err(|_| error())
+        })
+    })
+}
+
+type PrintedPage = ((f64, f64), u32, u32, Vec<u8>);
+fn job(
+    name: &str,
+    count: usize,
+    mut bitmap: impl FnMut(usize) -> Result<PrintedPage, String>,
+) -> Result<(), String> {
+    let count = u16::try_from(count)
         .map_err(|_| tr("Too many pages to print.", "For mange sider å skrive ut."))?;
     let mut dialog = Dialog(PRINTDLGW {
         lStructSize: size_of::<PRINTDLGW>() as u32,
@@ -50,7 +102,7 @@ pub fn print(paper: &Paper) -> Result<(), String> {
             };
         }
         let dc = d.hDC;
-        let name = HSTRING::from(paper.creator.name());
+        let name = HSTRING::from(name);
         let info = DOCINFOW {
             cbSize: size_of::<DOCINFOW>() as i32,
             lpszDocName: windows::core::PCWSTR(name.as_ptr()),
@@ -71,12 +123,12 @@ pub fn print(paper: &Paper) -> Result<(), String> {
         for number in pages {
             let width = GetDeviceCaps(Some(dc), HORZRES);
             let height = GetDeviceCaps(Some(dc), VERTRES);
-            let (pw, ph) = paper.dimensions();
+            let ((pw, ph), sw, sh, mut data) = bitmap(number as usize - 1).inspect_err(|_| {
+                AbortDoc(dc);
+            })?;
             let scale = (width as f64 / pw).min(height as f64 / ph);
             let (w, h) = ((pw * scale) as i32, (ph * scale) as i32);
-            let image = paper.print_bitmap(number as usize - 1);
-            let (sw, sh) = (image.width() as i32, image.height() as i32);
-            let mut data = image.take();
+            let (sw, sh) = (sw as i32, sh as i32);
             for pixel in data.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }

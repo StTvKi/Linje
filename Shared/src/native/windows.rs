@@ -128,13 +128,15 @@ pub fn actions(
     let ctx = &root.ctx().clone();
     use Action::*;
     let [spelling, previous, next] = spelling_state;
-    let available = |a| match a {
-        CopyResult | Example | Suggestions => tall,
-        TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall && tabs.allows(a),
-        NewTemplate | BatchExport | BatchUpdate | Spelling | SpellingPrevious | SpellingNext => {
-            !tall
-        }
-        _ => true,
+    let available = |a| {
+        tabs.allows(a)
+            && match a {
+                CopyResult | Example | Suggestions => tall,
+                TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall && tabs.allows(a),
+                NewTemplate | BatchExport | BatchUpdate | Spelling | SpellingPrevious
+                | SpellingNext => !tall,
+                _ => true,
+            }
     };
     let mut events = Vec::new();
     if enabled {
@@ -542,6 +544,12 @@ pub fn batch_folder() -> Option<PathBuf> {
 }
 mod printing;
 pub use printing::print;
+#[cfg(feature = "pdf-reader")]
+mod reader;
+#[cfg(feature = "pdf-reader")]
+pub use printing::print_pdf;
+#[cfg(feature = "pdf-reader")]
+pub use reader::PdfSource;
 
 #[cfg(any(test, feature = "pdf-tests"))]
 pub fn pdf_page_text(pdf: &[u8], page: usize) -> String {

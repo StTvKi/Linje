@@ -213,6 +213,12 @@ When a tester is available, open the saved PDFs in the target reader. Record the
 - In Linje Layout, follow columns and boxes in source order. Listen for the image description and separate caption. Check that decorative images stay silent.
 - In Linje Binder, follow a link between chapters and return. Check the order around fixed inserts separately and record any content that cannot be reached.
 
+### Read-only PDF documents in Writer
+
+The optional shared `pdf-reader` feature uses PDFKit on macOS and Windows.Data.Pdf on a worker-owned MTA on Windows. Windows uses Hayro for selectable glyph positions with kurbo transforms. The reader uses quick-xml for bounded XMP metadata and lopdf for saved document properties and destinations. These readers are separate from MCP proof rendering, cover processing and export validation. A PDF tab never supplies a Markdown path to the editor, Auto Save, recovery or live sharing.
+
+Run `cargo test --locked -p linje-writer pdf_reader` and `cargo test --locked --release -p linje-writer pdf_reader_first_page -- --ignored --nocapture`. The latter measures a local open in an existing test editor until the first page texture is ready. It excludes process launch and display presentation. Check a mixed-size PDF with rotated and cropped pages, a scan, a corrupt file and a PDF with links, bookmarks and Unicode metadata. Verify original bytes, tab and window routing, dark appearance, copy, navigation after zoom, printing, and a second export over an open file. Measure a normal Markdown launch and a PDF launch separately.
+
 ### Formula typography
 
 The page renderer and the Writer tool preview use the original Latin Modern Math 1.959 font in `Shared/assets/latinmodern-math.otf` (SHA-256 `6075562b771f8b82f0c179e363389684f2dd09de30038269e2628e504bd7be0f`). The [upstream package](https://ctan.org/pkg/lm-math) includes a LuaLaTeX sample PDF for visual comparison. Keep the GUST Font License, manifest and package location in the third-party notices. The renderer uses the bundled font directly, without system registration or an external typesetter.

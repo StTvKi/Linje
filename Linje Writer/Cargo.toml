@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 ark-core.workspace = true
-ark-desktop = { workspace = true, features = ["remote-images", "pdf-covers"] }
+ark-desktop = { workspace = true, features = ["remote-images", "pdf-covers", "pdf-reader"] }
 eframe.workspace = true
 serde.workspace = true
 serde_json.workspace = true

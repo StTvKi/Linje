@@ -43,6 +43,19 @@ Under **Settings → Files and tabs**, set **Suggested filename** to **Untitled.
 
 Choose a **Default folder** or use **Reset** to return to the system default. You can change the name and folder in the save dialog, including when closing an unsaved document. If the folder is unavailable, Linje Writer uses the system default. For a saved file, **Save As…** starts with its current name and folder.
 
+## Read a saved PDF
+
+Choose **File → Open…** (⌘O), drag a PDF into Writer or choose **Open With** in Finder or File Explorer. On Windows, select the extracted Linje Writer.exe if needed. PDFs open read-only in a tab or window according to your file settings. Use **Print…** (⌘P) to print the PDF. Keep the Markdown source for editing.
+
+- Use **Pages** to browse thumbnails or **Bookmarks** to jump to a section. Both panels start closed. Enter a page number at the bottom and press Return. Page Up and Page Down move between pages.
+- Select **Fit Width** for reading. Use the four-corner button to fit the page, click the zoom value for 100%, pinch or hold **⌘** and scroll.
+- Use **Find** (⌘F) to search. Drag over text on one page and choose **Copy** (⌘C). Double-click a word to select it. Scans without a text layer cannot be searched. Fonts and text order can affect selection and copying.
+- Click an internal link to go to its page. Web links open in your browser. **Document Info** shows file details, the current page size and available metadata. Expand **Technical Information** to check fonts, bookmarks, tags and declared PDF profiles. Validate compliance separately.
+
+The **PDF** switch in a Markdown document shows your current layout. After a single PDF export, choose **Open PDF** in the status bar to inspect the saved file or reveal it in its folder. To open it every time, enable **Settings → Files and tabs → Open PDF automatically after export**. Reopening the PDF keeps the page number and zoom when possible.
+
+The reader accepts unlocked PDFs up to 512 MiB and 100,000 pages. Search and selection use up to 100,000 characters per page. For password prompts, forms, annotations or optical character recognition, use a dedicated PDF application.
+
 ## Document tabs
 
 Choose **Settings → Files and tabs → Open documents in tabs** to open new documents, templates and files in tabs. With this setting off (the default), each document opens in its own window. This also applies to files opened from Finder or File Explorer. Writer can reuse an untouched blank window for a file or template.
@@ -61,7 +74,7 @@ On Windows, opening a file again in the same window selects its tab. Separate wi
 
 Choose **New Document** to start with a blank page.
 
-Use **Open…** (⌘O) to open a Markdown or plain-text file. Save your source with **Save** (⌘S). Use **Save As…** (⇧⌘S) to save under a different name or in another folder. Your Markdown remains editable in other text editors. Linje Writer saves document layout and spelling choices in a Markdown comment when needed.
+Use **Open…** (⌘O) to open Markdown, plain text or a PDF. Save your source with **Save** (⌘S). Use **Save As…** (⇧⌘S) to save under a different name or in another folder. Your Markdown remains editable in other text editors. Linje Writer saves document layout and spelling choices in a Markdown comment when needed.
 
 To replace another Markdown or plain-text file, choose **File → Save As…**. Open the folder containing the file, use its exact name including the extension, and confirm the replacement. You continue editing the selected file. The previous file stays as it was on disk. **Cancel** keeps your edits open.
 

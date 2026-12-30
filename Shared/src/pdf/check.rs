@@ -3,7 +3,7 @@ use super::*;
 use lopdf::{ObjectId, decode_text_string};
 use std::collections::{BTreeSet, HashSet};
 
-fn field(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<String> {
+pub(super) fn field(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<String> {
     decode_text_string(dict.get_deref(key, doc).ok()?).ok()
 }
 
@@ -46,10 +46,10 @@ fn embedded(doc: &Document, font: &Dictionary) -> bool {
 }
 
 #[derive(Default)]
-struct Fonts {
+pub(super) struct Fonts {
     seen: BTreeSet<ObjectId>,
-    names: BTreeSet<String>,
-    missing: BTreeSet<String>,
+    pub(super) names: BTreeSet<String>,
+    pub(super) missing: BTreeSet<String>,
     without_to_unicode: BTreeSet<String>,
 }
 
@@ -122,7 +122,7 @@ impl Fonts {
         Ok(())
     }
 
-    fn page(&mut self, doc: &Document, id: ObjectId) -> io::Result<()> {
+    pub(super) fn page(&mut self, doc: &Document, id: ObjectId) -> io::Result<()> {
         if let Some(resources) = inherited(doc, id, b"Resources") {
             self.scan(doc, resources.as_dict().map_err(invalid)?, 0)?;
         }
@@ -229,7 +229,7 @@ pub(super) fn verify(
     })
 }
 
-fn tagged(doc: &Document, catalog: &Dictionary) -> bool {
+pub(super) fn tagged(doc: &Document, catalog: &Dictionary) -> bool {
     catalog
         .get_deref(b"MarkInfo", doc)
         .and_then(Object::as_dict)

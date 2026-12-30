@@ -2,6 +2,7 @@
 use crate::locale::{pick as tr, tr_format};
 mod insert;
 mod navigator;
+mod reader;
 mod search;
 mod tabs;
 mod tracking;
@@ -536,7 +537,7 @@ impl Editor {
                             }
                         });
                     } else {
-                        self.export_to(target, bytes)?;
+                        self.export_to(ctx, target, bytes)?;
                     }
                 }
                 return Ok(());
@@ -570,7 +571,7 @@ impl Editor {
                 }
                 return Ok(());
             }
-            Reply::Reviewed(target, bytes) => return self.export_to(target, bytes),
+            Reply::Reviewed(target, bytes) => return self.export_to(ctx, target, bytes),
             Reply::Save(result) => {
                 result
                     .map_err(|e| e.to_string())
@@ -721,7 +722,13 @@ impl Editor {
         path: PathBuf,
         expected: Option<file_io::Revision>,
     ) -> Result<bool, String> {
-        if is_tall(&path) || path.canonicalize().is_ok_and(|p| is_tall(&p)) {
+        if self.tab.reader.is_some()
+            || reader::is_pdf(&path)
+            || is_tall(&path)
+            || path
+                .canonicalize()
+                .is_ok_and(|p| is_tall(&p) || reader::is_pdf(&p))
+        {
             return Err(tr(
                 "Choose a Markdown filename ending in .md.",
                 "Velg et Markdown-filnavn med filendelsen .md.",
@@ -830,6 +837,7 @@ impl Editor {
         ctx: &egui::Context,
         replacement: Document,
     ) -> Result<(), String> {
+        self.tab.exported = None;
         let replacement = replacement.with_structure_lines();
         self.tab.clear_draft()?;
         self.live = Default::default();
@@ -961,6 +969,17 @@ impl Editor {
     fn perform(&mut self, ctx: &egui::Context, action: Action) -> Result<(), String> {
         if !self.tab_menu().allows(action) {
             return Ok(());
+        }
+        if let Some(reader) = &mut self.tab.reader {
+            match action {
+                Action::Print => return reader.print(),
+                Action::Find | Action::FindNext | Action::FindPrevious => {
+                    reader.find(action);
+                    ctx.request_repaint();
+                    return Ok(());
+                }
+                _ => (),
+            }
         }
         if matches!(
             action,
@@ -1122,6 +1141,11 @@ impl Editor {
             .into());
         }
         if self.select_existing(ctx, &resolved) {
+            if let Some(pdf) = &mut self.tab.reader {
+                pdf.reload();
+                ctx.request_repaint();
+                return Ok(());
+            }
             if self.tab.document.external_change().unwrap_or(true) {
                 self.resolve_file_change(ctx);
             }
@@ -1142,6 +1166,9 @@ impl Editor {
     }
 
     fn ready_to_replace(&mut self, ctx: &egui::Context) -> Result<bool, String> {
+        if self.tab.reader.is_some() {
+            return Ok(true);
+        }
         self.tab
             .autosave
             .update(ctx, true, &mut self.tab.document)
@@ -1215,6 +1242,16 @@ impl Editor {
     }
     fn workspace(&mut self, root: &mut eframe::egui::Ui, was_split: bool, escape_active: bool) {
         let ctx = &root.ctx().clone();
+        if let Some(reader) = &mut self.tab.reader {
+            if let Err(error) = reader.top(root, escape_active) {
+                self.error = Some(error)
+            }
+            self.tab_bar(root);
+            if let Some(reader) = &mut self.tab.reader {
+                reader.show(root, self.tab.serial, &mut self.recent, escape_active)
+            }
+            return;
+        }
         let compact = root.available_width() < navigator::COMPACT_WIDTH;
         let nav_open = self.navigator_visible(compact);
         toolbar::top_panel(ctx, "toolbar").show(root, |ui| {
@@ -1267,6 +1304,9 @@ impl Editor {
             });
         });
         self.tab_bar(root);
+        if self.tab.reader.is_some() {
+            return;
+        }
         if !was_split && self.tab.split && self.tab.next_layout.is_some() {
             self.update_layout(ctx);
         }
@@ -1283,6 +1323,52 @@ impl Editor {
                 ui.horizontal(|ui| {
                     self.file_status(ui);
                     self.tab.autosave.recovery_warning(ui);
+                });
+            }
+            if let Some(path) = self.tab.exported.clone() {
+                ui.horizontal(|ui| {
+                    ui.label(toolbar::status_text(
+                        ui,
+                        tr("PDF exported", "PDF eksportert"),
+                    ))
+                    .on_hover_text(path.display().to_string());
+                    if ui.link(tr("Open PDF", "Åpne PDF")).clicked() {
+                        self.window.enqueue_file(path.clone());
+                        ctx.request_repaint()
+                    }
+                    if ui
+                        .link(platform::shortcut(
+                            tr("Show in Finder", "Vis i Finder"),
+                            tr("Show in File Explorer", "Vis i Filutforsker"),
+                        ))
+                        .clicked()
+                    {
+                        #[cfg(target_os = "macos")]
+                        let result = std::process::Command::new("/usr/bin/open")
+                            .arg("-R")
+                            .arg(&path)
+                            .spawn();
+                        #[cfg(windows)]
+                        let result = std::process::Command::new("explorer.exe")
+                            .arg("/select,")
+                            .arg(&path)
+                            .spawn();
+                        match result {
+                            Ok(mut child) => {
+                                thread::spawn(move || {
+                                    let _ = child.wait();
+                                });
+                            }
+                            Err(e) => self.error = Some(e.to_string()),
+                        }
+                    }
+                    if ui
+                        .button("×")
+                        .on_hover_text(tr("Dismiss", "Lukk"))
+                        .clicked()
+                    {
+                        self.tab.exported = None
+                    }
                 });
             }
             let count = self.tab.editor_content.word_count;
@@ -1788,7 +1874,13 @@ impl Editor {
         Ok(())
     }
 
-    fn export_to(&self, target: SaveTarget, bytes: Vec<u8>) -> Result<(), String> {
+    fn export_to(
+        &mut self,
+        ctx: &egui::Context,
+        target: SaveTarget,
+        bytes: Vec<u8>,
+    ) -> Result<(), String> {
+        let path = target.path.clone();
         let original = self.tab.document.path.as_deref();
         let covers: Vec<_> = self
             .tab
@@ -1805,7 +1897,13 @@ impl Editor {
                 .chain(covers.iter().map(|p| p.as_path())),
             || Ok(bytes),
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+        reader::exported();
+        self.tab.exported = Some(path.clone());
+        if self.preferences.open_pdf {
+            self.open(ctx, path)?
+        }
+        Ok(())
     }
 
     fn page_layout(&mut self, root: &mut eframe::egui::Ui) {
@@ -2001,7 +2099,8 @@ impl eframe::App for Editor {
         if ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))) {
             self.refresh_tab_mode();
         }
-        if self.pending.is_none()
+        if self.tab.reader.is_none()
+            && self.pending.is_none()
             && !self.window.pending()
             && !self.preferences_open
             && let Some(next) = self.live.editor(
@@ -2074,66 +2173,68 @@ impl eframe::App for Editor {
                 return;
             }
         }
-        if Instant::now() >= self.tab.next_date_check {
-            self.refresh_date();
-        }
-        ctx.request_repaint_after(
-            self.tab
-                .next_date_check
-                .saturating_duration_since(Instant::now()),
-        );
         let dialog_open = self.modal();
-        if !dialog_open && self.window.focus_editor {
-            // The previous frame's modal layer still blocks focus for one pass.
-            if ctx.memory(|m| m.top_modal_layer().is_some()) {
-                ctx.request_repaint();
-            } else {
-                self.window.focus(ctx, Self::text_id());
+        if self.tab.reader.is_none() {
+            if Instant::now() >= self.tab.next_date_check {
+                self.refresh_date();
             }
-        }
-        if !dialog_open
-            && let Some((settings, language)) =
+            ctx.request_repaint_after(
                 self.tab
-                    .history
-                    .input(ctx, Self::text_id(), &mut self.tab.document.text)
-        {
-            let mut settings = settings;
-            for pdf in settings.linked_pdfs_mut() {
-                let _ = pdf.rebase(None, self.tab.document.path.as_deref());
+                    .next_date_check
+                    .saturating_duration_since(Instant::now()),
+            );
+            if !dialog_open && self.window.focus_editor {
+                // The previous frame's modal layer still blocks focus for one pass.
+                if ctx.memory(|m| m.top_modal_layer().is_some()) {
+                    ctx.request_repaint();
+                } else {
+                    self.window.focus(ctx, Self::text_id());
+                }
             }
-            self.tab.document.settings = settings;
-            self.tab.document.proofing_language = language;
-            self.tab.jump_to = None;
-            self.tab.selected_range = None;
-            self.tab.selected_heading = None;
-            self.document_changed(true);
-        }
-        self.tab.watch.update(
-            ctx,
-            self.tab.document.path.as_deref(),
-            self.tab.document.original_revision(),
-        );
-        if !dialog_open && self.tab.spelling.is_some() {
-            self.refresh_spelling(ctx);
-            if ctx.input_mut(|input| input.consume_shortcut(&spelling::EXIT)) {
-                self.toggle_spelling(ctx);
-            } else {
-                for (shortcut, action) in [
-                    (&spelling::PREVIOUS, Action::SpellingPrevious),
-                    (&spelling::NEXT, Action::SpellingNext),
-                ] {
-                    if ctx.input_mut(|input| input.consume_shortcut(shortcut)) {
-                        self.action(ctx, action);
+            if !dialog_open
+                && let Some((settings, language)) =
+                    self.tab
+                        .history
+                        .input(ctx, Self::text_id(), &mut self.tab.document.text)
+            {
+                let mut settings = settings;
+                for pdf in settings.linked_pdfs_mut() {
+                    let _ = pdf.rebase(None, self.tab.document.path.as_deref());
+                }
+                self.tab.document.settings = settings;
+                self.tab.document.proofing_language = language;
+                self.tab.jump_to = None;
+                self.tab.selected_range = None;
+                self.tab.selected_heading = None;
+                self.document_changed(true);
+            }
+            self.tab.watch.update(
+                ctx,
+                self.tab.document.path.as_deref(),
+                self.tab.document.original_revision(),
+            );
+            if !dialog_open && self.tab.spelling.is_some() {
+                self.refresh_spelling(ctx);
+                if ctx.input_mut(|input| input.consume_shortcut(&spelling::EXIT)) {
+                    self.toggle_spelling(ctx);
+                } else {
+                    for (shortcut, action) in [
+                        (&spelling::PREVIOUS, Action::SpellingPrevious),
+                        (&spelling::NEXT, Action::SpellingNext),
+                    ] {
+                        if ctx.input_mut(|input| input.consume_shortcut(shortcut)) {
+                            self.action(ctx, action);
+                        }
                     }
                 }
             }
-        }
-        if self.tab.remote_images.poll(ctx) {
-            self.tab.schedule_layout(Instant::now());
-        }
-        self.update_layout(ctx);
-        if !self.tab.split {
-            self.tab.view.clear();
+            if self.tab.remote_images.poll(ctx) {
+                self.tab.schedule_layout(Instant::now());
+            }
+            self.update_layout(ctx);
+            if !self.tab.split {
+                self.tab.view.clear();
+            }
         }
         self.workspace(root, was_split, !dialog_open);
         self.show_tool_editor(ctx);
@@ -2166,7 +2267,9 @@ impl eframe::App for Editor {
             self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
             return;
         }
-        self.update_layout(ctx);
+        if self.tab.reader.is_none() {
+            self.update_layout(ctx);
+        }
         #[cfg(target_os = "macos")]
         if let Some(menu) = &self.window.menu {
             menu.sync(self.tab.split, self.page_layout_open);
@@ -2185,11 +2288,15 @@ impl eframe::App for Editor {
         if self.error.is_none() {
             self.show_templates(ctx);
         }
-        if let Err(error) = self.tab.autosave.update(ctx, false, &mut self.tab.document) {
+        if self.tab.reader.is_none()
+            && let Err(error) = self.tab.autosave.update(ctx, false, &mut self.tab.document)
+        {
             self.error = Some(self.save_message(&error.to_string()));
         }
         for tab in &mut self.tabs.others {
-            if let Err(error) = tab.autosave.update(ctx, false, &mut tab.document) {
+            if tab.reader.is_none()
+                && let Err(error) = tab.autosave.update(ctx, false, &mut tab.document)
+            {
                 self.error.get_or_insert_with(|| {
                     tr_format!(
                         "Could not save {}. {error}",
@@ -2210,7 +2317,7 @@ impl eframe::App for Editor {
             self.error = Some(error);
         }
         self.window
-            .finish(ctx, &self.tab.document.title(), self.tab.document.dirty());
+            .finish(ctx, &self.tab.title(), self.tab.document.dirty());
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {

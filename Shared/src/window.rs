@@ -219,6 +219,10 @@ impl<R> Window<R> {
         true
     }
 
+    pub fn enqueue_file(&mut self, path: PathBuf) {
+        self.files.push_back(path);
+    }
+
     pub fn next_file(&mut self, ctx: &Context, modal: bool) -> Option<PathBuf> {
         ctx.input(|i| {
             self.files

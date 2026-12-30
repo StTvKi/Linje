@@ -10,6 +10,8 @@ mod check;
 mod format;
 mod preflight;
 mod press;
+#[cfg(feature = "pdf-reader")]
+pub mod reader;
 pub use format::Format;
 pub use press::Press;
 #[cfg(target_os = "macos")]

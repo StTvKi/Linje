@@ -1,5 +1,9 @@
 use super::{Action, UnsavedChoice};
+#[cfg(feature = "pdf-reader")]
+mod reader;
 use crate::locale::{pick as tr, tr_format};
+#[cfg(feature = "pdf-reader")]
+pub use reader::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_void};
@@ -391,6 +395,8 @@ pub struct Menu {
     pub(crate) bokmal: bool,
     _handler: Retained<MenuHandler>,
     file: Retained<NSMenu>,
+    find: Retained<NSMenu>,
+    edit: Retained<NSMenu>,
     tabs: std::cell::Cell<Option<super::TabMenu>>,
     view: Retained<NSMenu>,
     spelling: Option<Retained<NSMenu>>,
@@ -1046,6 +1052,8 @@ impl Menu {
             bokmal: crate::locale::bokmal(),
             _handler: handler,
             file,
+            find,
+            edit,
             tabs: Default::default(),
             view,
             spelling,
@@ -1076,12 +1084,36 @@ impl Menu {
         }
         for (menu, action) in [
             (&self.file, Action::NewTab),
+            (&self.file, Action::Save),
+            (&self.file, Action::SaveAs),
+            (&self.file, Action::Export),
+            (&self.file, Action::ExportArchive),
+            (&self.file, Action::ExportPress),
+            (&self.file, Action::ExportDocx),
+            (&self.file, Action::ExportMarkdown),
+            (&self.edit, Action::CopyMarkdown),
+            (&self.find, Action::Replace),
+            (&self.view, Action::Markdown),
+            (&self.view, Action::Split),
+            (&self.view, Action::Diagnostics),
+            (&self.view, Action::PageLayout),
             (&self.view, Action::TabBar),
             (&self.view, Action::PreviousTab),
             (&self.view, Action::NextTab),
         ] {
             if let Some(item) = menu.itemWithTag(action as isize) {
                 item.setHidden(!tabs.allows(action));
+            }
+        }
+        if let Some(spelling) = &self.spelling {
+            for action in [
+                Action::Spelling,
+                Action::SpellingNext,
+                Action::SpellingPrevious,
+            ] {
+                if let Some(item) = spelling.itemWithTag(action as isize) {
+                    item.setHidden(tabs.reader);
+                }
             }
         }
         if let Some(item) = self.file.itemWithTag(Action::CloseTab as isize) {

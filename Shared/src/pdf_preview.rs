@@ -7,10 +7,10 @@ use ::windows::{
 };
 use std::io;
 // Wait for desktop WinRT operations on a fresh MTA, never on the UI STA.
-struct Apartment(std::marker::PhantomData<*mut ()>);
+pub(crate) struct Apartment(std::marker::PhantomData<*mut ()>);
 
 impl Apartment {
-    fn enter() -> io::Result<Self> {
+    pub(crate) fn enter() -> io::Result<Self> {
         // SAFETY: Drop balances successful initialization on this same thread.
         unsafe { RoInitialize(RO_INIT_MULTITHREADED) }?;
         Ok(Self(std::marker::PhantomData))
@@ -52,6 +52,11 @@ pub fn raster(bytes: &[u8], size: (u32, u32)) -> io::Result<image::DynamicImage>
 fn desktop_raster(bytes: &[u8], size: (u32, u32)) -> io::Result<image::DynamicImage> {
     let invalid = || io::Error::other("Could not render the PDF page.");
     let png = render(bytes, size).map_err(|_| invalid())?;
+    decode(png, size)
+}
+
+pub(crate) fn decode(png: Vec<u8>, size: (u32, u32)) -> io::Result<image::DynamicImage> {
+    let invalid = || io::Error::other("Could not render the PDF page.");
     let bitmap = crate::assets::read_image(image::ImageReader::with_format(
         io::Cursor::new(png),
         image::ImageFormat::Png,
@@ -68,7 +73,7 @@ fn desktop_raster(bytes: &[u8], size: (u32, u32)) -> io::Result<image::DynamicIm
 
 // Releasing a COM reference and closing the WinRT resource are separate
 // operations. Close pages and backing streams, including on early returns.
-struct Close(IClosable);
+pub(crate) struct Close(pub(crate) IClosable);
 
 impl Drop for Close {
     fn drop(&mut self) {
@@ -77,6 +82,11 @@ impl Drop for Close {
 }
 
 fn render(bytes: &[u8], (w, h): (u32, u32)) -> ::windows::core::Result<Vec<u8>> {
+    let (pdf, _input) = load(bytes)?;
+    render_at(&pdf, 0, (w, h))
+}
+
+pub(crate) fn load(bytes: &[u8]) -> ::windows::core::Result<(PdfDocument, Close)> {
     let input = InMemoryRandomAccessStream::new()?;
     let _input = Close(input.cast()?);
     let writer = DataWriter::CreateDataWriter(&input)?;
@@ -86,9 +96,17 @@ fn render(bytes: &[u8], (w, h): (u32, u32)) -> ::windows::core::Result<Vec<u8>> 
     writer.Close()?;
     input.Seek(0)?;
     let pdf = PdfDocument::LoadFromStreamAsync(&input)?.get()?;
+    Ok((pdf, _input))
+}
+
+pub(crate) fn render_at(
+    pdf: &PdfDocument,
+    index: u32,
+    (w, h): (u32, u32),
+) -> ::windows::core::Result<Vec<u8>> {
     let output = InMemoryRandomAccessStream::new()?;
     let _output = Close(output.cast()?);
-    let page = pdf.GetPage(0)?;
+    let page = pdf.GetPage(index)?;
     let _page = Close(page.cast()?);
     let options = PdfPageRenderOptions::new()?;
     options.SetDestinationWidth(w)?;

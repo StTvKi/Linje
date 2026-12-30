@@ -16,13 +16,7 @@ struct DocumentWindow {
 
 impl DocumentWindow {
     fn owns(&self, path: &std::path::Path) -> bool {
-        self.editor.tab.document.is_original(path)
-            || self
-                .editor
-                .tabs
-                .others
-                .iter()
-                .any(|t| t.document.is_original(path))
+        self.editor.tab.owns(path) || self.editor.tabs.others.iter().any(|t| t.owns(path))
     }
 
     fn show(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, quit: bool) {
@@ -221,7 +215,7 @@ impl App for Application {
             } else {
                 let builder = window.initial_viewport.clone().with_title(format!(
                     "{} — {}",
-                    window.editor.tab.document.title(),
+                    window.editor.tab.title(),
                     PRODUCT.name()
                 ));
                 ctx.show_viewport_immediate(window.id, builder, |ui, _| {

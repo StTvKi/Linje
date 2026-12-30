@@ -24,6 +24,7 @@ unicode-linebreak = "0.1"
 unicode-bidi = "0.3"
 hayro-syntax = { version = "0.4", optional = true }
 lopdf.workspace = true
+quick-xml = { version = "0.38", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = { version = "0.30", default-features = false }
@@ -48,6 +49,7 @@ foreign-types = "0.5.0"
 [target.'cfg(windows)'.dependencies]
 # Render PDF snapshots in MCP without starting Windows.Data.Pdf.
 hayro = "0.7.1"
+kurbo = { version = "0.13", optional = true }
 unicode-normalization = "0.1"
 percent-encoding = "2"
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -67,6 +69,7 @@ harfrust = "0.15"
 
 [features]
 default = ["pdf-preview"]
+pdf-reader = ["pdf-preview", "dep:quick-xml", "dep:kurbo", "objc2-foundation/NSGeometry"]
 pdf-covers = ["dep:hayro-syntax", "krilla/pdf", "pdf-preview"]
 pdf-preview = ["windows/Data_Pdf", "windows/Storage_Streams", "windows/Win32_System_WinRT"]
 remote-images = ["dep:objc2-blocks", "dep:ureq",

@@ -292,7 +292,7 @@ impl<T: Copy + Ord + std::hash::Hash + std::fmt::Debug> DisclosureGroup<T> {
     }
 }
 
-fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) -> egui::Response {
+pub fn disclosure_row(ui: &mut egui::Ui, title: &str, main: bool, open: bool) -> egui::Response {
     let height = if main { 30.0 } else { CONTROL_HEIGHT };
     let (rect, row) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), height),

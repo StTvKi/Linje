@@ -6,6 +6,8 @@ These source versions are in development. The changes below cover work since the
 
 ## Writer 1.15.0
 
+- Open PDFs read-only in Writer. Browse pages and bookmarks, zoom, search, select text, follow links, inspect saved metadata and print. Choose Open PDF after export or enable automatic opening in Files and tabs.
+
 - Edit links, code blocks and callouts in separate tools. Double-click an editable block in Split view to open its editor.
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.
 - Resize the side panels and the split between source and preview. Use Navigator to find headings, explicit page breaks, notes and paragraphs with local letter spacing.

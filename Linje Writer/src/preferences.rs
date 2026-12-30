@@ -14,6 +14,7 @@ pub struct Preferences {
     pub editor_size: u8,
     pub auto_save: bool,
     pub open_in_tabs: bool,
+    pub open_pdf: bool,
     pub suggested_name: SuggestedName,
     pub default_folder: Option<PathBuf>,
     pub line_numbers: bool,
@@ -31,6 +32,7 @@ impl Default for Preferences {
             editor_size: 14,
             auto_save: true,
             open_in_tabs: false,
+            open_pdf: false,
             suggested_name: SuggestedName::default(),
             default_folder: None,
             line_numbers: false,
@@ -85,6 +87,13 @@ impl Preferences {
                     &mut self.suggested_name,
                     &mut self.default_folder,
                     "md",
+                );
+                ui.checkbox(
+                    &mut self.open_pdf,
+                    tr(
+                        "Open PDF automatically after export",
+                        "Åpne PDF automatisk etter eksport",
+                    ),
                 );
                 self.languages(ui);
                 sharing(ui, live, ark_desktop::native::Product::Linje, path);

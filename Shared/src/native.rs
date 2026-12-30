@@ -75,10 +75,34 @@ pub struct TabMenu {
     pub enabled: bool,
     pub visible: bool,
     pub multiple: bool,
+    pub reader: bool,
 }
 
 impl TabMenu {
     pub fn allows(self, action: Action) -> bool {
+        if self.reader
+            && matches!(
+                action,
+                Action::Save
+                    | Action::SaveAs
+                    | Action::Export
+                    | Action::ExportArchive
+                    | Action::ExportPress
+                    | Action::ExportDocx
+                    | Action::ExportMarkdown
+                    | Action::CopyMarkdown
+                    | Action::Spelling
+                    | Action::SpellingPrevious
+                    | Action::SpellingNext
+                    | Action::Replace
+                    | Action::Markdown
+                    | Action::Split
+                    | Action::PageLayout
+                    | Action::Diagnostics
+            )
+        {
+            return false;
+        }
         match action {
             Action::NewTab | Action::TabBar => self.enabled,
             Action::NextTab | Action::PreviousTab => self.multiple,
@@ -395,7 +419,7 @@ impl Product {
     }
     fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Linje => DOCUMENT_EXTENSIONS,
+            Self::Linje => &["md", "markdown", "mdown", "mkd", "txt", "pdf"],
             Self::Studio => MARKDOWN_EXTENSIONS,
             Self::Tall => &["solve", "tall"],
             Self::Folio => &["layout", "folio", "md", "markdown", "txt"],

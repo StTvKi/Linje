@@ -25,7 +25,7 @@ Merk linjer og velg **Lister** for å lage en punktliste eller oppgaveliste. Nå
 
 ## Opprett, åpne og lagre
 
-Velg **Nytt dokument** (⌘N), **Ny fra mal…** (⇧⌘N) eller **Åpne…** (⌘O). Linje Writer åpner Markdown og ren tekst. Lagre med ⌘S. Velg **Lagre som…** (⇧⌘S) for en ny plassering. Linje Writer lagrer sideoppsett og dokumentspråk i en Markdown-kommentar ved behov.
+Velg **Nytt dokument** (⌘N), **Ny fra mal…** (⇧⌘N) eller **Åpne…** (⌘O). Linje Writer åpner Markdown, ren tekst og PDF. Lagre med ⌘S. Velg **Lagre som…** (⇧⌘S) for en ny plassering. Linje Writer lagrer sideoppsett og dokumentspråk i en Markdown-kommentar ved behov.
 
 Prøv **Beslutningsnotat** for å sammenligne alternativer og vise neste steg med Contemporary. Tidligere lagrede maler finner du under **Ny fra mal… → Mine maler**.
 
@@ -42,6 +42,19 @@ Ved lukking (⌘W) kan du lagre, forkaste endringer eller avbryte.
 Under **Innstillinger → Filer og faner** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i dokumentet uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
 
 Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til systemets mappevalg. Du kan endre både navn og mappe i lagringsdialogen, også når du lukker et ulagret dokument. Hvis mappen er utilgjengelig, velger systemet mappe. For en lagret fil foreslår **Lagre som…** gjeldende navn og mappe.
+
+## Les en lagret PDF
+
+Velg **Arkiv → Åpne…** (⌘O), dra en PDF inn i Writer eller velg **Åpne med** i Finder eller Filutforsker. På Windows kan du velge den utpakkede Linje Writer.exe. PDF-en åpnes skrivebeskyttet i en fane eller et vindu etter filinnstillingene dine. Velg **Skriv ut…** (⌘P) for å skrive ut PDF-en. Behold Markdown-filen for videre redigering.
+
+- Åpne **Sider** for å bla i miniatyrbilder eller **Bokmerker** for å gå til et avsnitt. Begge panelene er lukket når du åpner filen. Skriv et sidetall nederst og trykk Return. Page Up og Page Down blar mellom sidene.
+- Velg **Tilpass bredde** for lesing. Knappen med fire hjørner viser hele siden. Klikk på zoomverdien for 100 %, knip på styreflaten eller hold **⌘** og rull.
+- Bruk **Finn** (⌘F) for å søke. Dra over tekst på én side og velg **Kopier** (⌘C). Dobbeltklikk for å merke et ord. Du kan bare søke i skannede dokumenter som har et tekstlag. Skrifttyper og leserekkefølge kan påvirke merking og kopiering.
+- Klikk på en intern lenke for å gå til målsiden. Nettlenker åpnes i nettleseren. **Dokumentinfo** viser filinformasjon, størrelsen på gjeldende side og tilgjengelige metadata. Åpne **Teknisk informasjon** for å se skrifttyper, bokmerker, tagging og oppgitte PDF-profiler. Kontroller samsvar med standardene separat.
+
+**PDF** i et Markdown-dokument viser det gjeldende sideoppsettet. Etter eksport av én PDF kan du velge **Åpne PDF** i statuslinjen for å kontrollere den lagrede filen eller vise den i mappen. Slå på **Innstillinger → Filer og faner → Åpne PDF automatisk etter eksport** hvis du vil åpne filen hver gang. Når du åpner PDF-en på nytt, beholder Writer sidetall og zoom så langt det går.
+
+Leseren åpner ulåste PDF-er på inntil 512 MiB og 100 000 sider. Søk og merking bruker inntil 100 000 tegn per side. Bruk et eget PDF-program for passord, utfylling av skjemaer, kommentarer og tekstgjenkjenning.
 
 ## Dokumentfaner
 

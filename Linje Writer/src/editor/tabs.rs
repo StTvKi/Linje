@@ -1,6 +1,9 @@
 use super::*;
 
 pub(super) struct Tab {
+    // The text editor is dormant for a saved PDF. Its Document never owns the PDF path.
+    pub(super) reader: Option<Box<reader::Reader>>,
+    pub(super) exported: Option<PathBuf>,
     pub(super) serial: u64,
     pub(super) source_id: String,
     text_state: TextEditState,
@@ -47,6 +50,29 @@ pub(super) fn scroll_id(name: &str, serial: u64) -> String {
 }
 
 impl Tab {
+    pub(super) fn path(&self) -> Option<&std::path::Path> {
+        self.reader
+            .as_ref()
+            .map(|r| r.path.as_path())
+            .or(self.document.path.as_deref())
+    }
+    pub(super) fn owns(&self, path: &std::path::Path) -> bool {
+        self.path().is_some_and(|p| file_io::same_path(p, path))
+    }
+    pub(super) fn title(&self) -> String {
+        self.reader
+            .as_ref()
+            .and_then(|r| r.path.file_name())
+            .map_or_else(
+                || self.document.title(),
+                |s| s.to_string_lossy().into_owned(),
+            )
+    }
+    fn pdf(path: PathBuf, prefs: &Preferences, serial: u64) -> Self {
+        let mut tab = Self::new(Document::default(), Autosave::default(), prefs, serial);
+        tab.reader = Some(reader::Reader::new(path));
+        tab
+    }
     pub(super) fn schedule_layout(&mut self, deadline: Instant) {
         self.layout_panel.clear_pagination_feedback();
         self.next_layout = Some(deadline);
@@ -90,6 +116,8 @@ impl Tab {
         );
         let issues = Editor::collect_issues(&document, &blocks, &remote_images, Some(&paper));
         Self {
+            reader: None,
+            exported: None,
             serial,
             source_id: scroll_id("markdown", serial),
             text_state: TextEditState::default(),
@@ -174,6 +202,7 @@ impl Editor {
         native::TabMenu {
             enabled,
             multiple,
+            reader: self.tab.reader.is_some(),
             visible: if enabled { !self.tabs.hidden } else { multiple },
         }
     }
@@ -187,8 +216,10 @@ impl Editor {
                 .as_deref()
                 .and_then(std::path::Path::parent)
             && let Ok(saved) = preferences::load::<Preferences>(base)
-            && saved.open_in_tabs != self.preferences.open_in_tabs
+            && (saved.open_in_tabs != self.preferences.open_in_tabs
+                || saved.open_pdf != self.preferences.open_pdf)
         {
+            self.preferences.open_pdf = saved.open_pdf;
             self.preferences.open_in_tabs = saved.open_in_tabs;
             self.tabs.hidden = false;
             self.saved_preferences = preferences::Snapshot::new(&self.preferences);
@@ -197,7 +228,8 @@ impl Editor {
 
     pub(super) fn can_reuse_blank(&self) -> bool {
         let doc = &self.tab.document;
-        (self.preferences.open_in_tabs || self.tabs.others.is_empty())
+        self.tab.reader.is_none()
+            && (self.preferences.open_in_tabs || self.tabs.others.is_empty())
             && doc.path.is_none()
             && doc.text.is_empty()
             && !doc.dirty()
@@ -240,6 +272,17 @@ impl Editor {
         request: WriterWindow,
     ) -> Result<(), String> {
         if self.can_reuse_blank() && !matches!(request, WriterWindow::New) {
+            if let WriterWindow::File(ref path) = request
+                && reader::is_pdf(path)
+            {
+                self.live = Default::default();
+                self.tab.clear_draft()?;
+                self.tab = Tab::pdf(path.clone(), &self.preferences, self.tab.serial);
+                self.window.focus_editor = false;
+                ctx.memory_mut(|m| m.stop_text_input());
+                ctx.request_repaint();
+                return Ok(());
+            }
             return self.request_replacement(ctx, Replacement::Open(request));
         }
         let next = self.new_tab(request, self.tabs.serial + 1)?;
@@ -250,6 +293,11 @@ impl Editor {
     }
 
     pub(super) fn new_tab(&mut self, request: WriterWindow, serial: u64) -> Result<Tab, String> {
+        if let WriterWindow::File(ref path) = request
+            && reader::is_pdf(path)
+        {
+            return Ok(Tab::pdf(path.clone(), &self.preferences, serial));
+        }
         let document = Self::load_document(request)?;
         let autosave = self
             .preferences_path
@@ -268,7 +316,11 @@ impl Editor {
         }
         let slot = index - usize::from(index > self.tabs.active);
         let next = self.tabs.others.remove(slot);
-        self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
+        if let Some(r) = &mut self.tab.reader {
+            r.suspend()
+        } else {
+            self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
+        }
         self.tab.history.boundary();
         self.tab.view.clear();
         self.tab.preview_layout = Default::default();
@@ -287,7 +339,8 @@ impl Editor {
         std::mem::take(&mut next.text_state).store(ctx, Self::text_id());
         self.tabs.active = index;
         self.tabs.reveal = true;
-        self.window.focus_editor = true;
+        ctx.memory_mut(|m| m.stop_text_input());
+        self.window.focus_editor = next.reader.is_none();
         ctx.request_repaint();
         std::mem::replace(&mut self.tab, next)
     }
@@ -361,13 +414,8 @@ impl Editor {
     }
 
     pub(super) fn select_existing(&mut self, ctx: &egui::Context, path: &std::path::Path) -> bool {
-        if !self.tab.document.is_original(path) {
-            let Some(slot) = self
-                .tabs
-                .others
-                .iter()
-                .position(|t| t.document.is_original(path))
-            else {
+        if !self.tab.owns(path) {
+            let Some(slot) = self.tabs.others.iter().position(|t| t.owns(path)) else {
                 return false;
             };
             self.select_tab(ctx, slot + usize::from(slot >= self.tabs.active));
@@ -382,10 +430,10 @@ impl Editor {
         let mut selected = None;
         for (index, tab) in left.iter().chain([&self.tab]).chain(right).enumerate() {
             let doc = &tab.document;
-            let mut name = if doc.path.is_none() && tab.serial > 0 {
+            let mut name = if tab.path().is_none() && tab.serial > 0 {
                 tr_format!("Untitled {}.md", "Uten navn {}.md", tab.serial + 1)
             } else {
-                doc.title()
+                tab.title()
             };
             if doc.dirty() {
                 name.insert_str(0, "• ");
@@ -396,8 +444,7 @@ impl Editor {
                     egui::Button::selectable(index == active, &name).truncate(),
                 )
                 .on_hover_text(
-                    doc.path
-                        .as_ref()
+                    tab.path()
                         .map_or_else(|| name.clone(), |p| p.display().to_string()),
                 );
             let close = ui

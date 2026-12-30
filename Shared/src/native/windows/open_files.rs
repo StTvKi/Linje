@@ -85,7 +85,8 @@ unsafe extern "system" fn receive(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM
         || paths.iter().any(|p| {
             !p.is_absolute()
                 || !p.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
-                    crate::native::DOCUMENT_EXTENSIONS
+                    crate::native::Product::Linje
+                        .extensions()
                         .iter()
                         .any(|e| e.eq_ignore_ascii_case(ext))
                 })
