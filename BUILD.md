@@ -258,6 +258,10 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 31 December 2026, the dialog changes through `4125048` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,180 tests. All 14 tests omitted from the main run passed in release mode. Clippy, the 29 DOCX checks, PDFKit role checks, font inspection and text extraction checks also passed.
+
+With linked values of 12 and 4, entering 5 on the way to 50 originally moved Writer’s maximum field by 32 points. Automated input in light and dark themes checked focus, positions, Enter and Tab, the last valid preview and rejection of an invalid update. An isolated Writer screenshot build showed linked charts, fixed copies and a missing table. Layout’s native panel checks also passed. The four Mac packages built at `628ade3` passed signature checks and the local MCP suite including the test at `fb0fbac` for two linked values outside the scale. Manual VoiceOver navigation remains untested.
+
 On 30 December 2026, the linked chart changes at `99bd012` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,168 tests. All 14 tests left out of that run passed separately in release mode. The DOCX checks covered 29 packages. PDFKit checked 38 headings, 50 links and five formulas in the Corporate sample. Manual screen reader testing remains open.
 
 An isolated build of all four Mac apps passed the packaging and local MCP checks. In Writer, a table that fit on page one moved to page two with its chart. A manual page break kept the table on page one and the linked chart on page two. Two PDFs of a combined line and bar chart with a calculated series matched independent references in text, geometry and rendered pixels. The source files intentionally contained stale arrays. Tests also covered undo and redo for direct and grid edits, fixed Markdown copies, Binder chapters and books, and DOCX alternative text. Screenshot checks used synthetic documents and isolated builds.
@@ -351,6 +355,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 31 December 2026, `628ade3` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. The refreshed source ZIP includes the dialog changes and the linked chart test at `fb0fbac`. Resource compilation, linking, native execution, keyboard focus, message expansion at different display scales and NVDA navigation still need Windows checks.
 
 On 30 December 2026, the source at `99bd012` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. Windows compilation of resources, linking, ZIP execution and native checks for editing, pagination and PDF output of linked charts remain open.
 
