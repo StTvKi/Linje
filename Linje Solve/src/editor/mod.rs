@@ -630,14 +630,13 @@ impl Workspace {
     }
 }
 impl Workspace {
-    pub fn checkpoint(&mut self) {
-        self.autosave
-            .checkpoint(&Context::default(), true, &self.note);
+    pub fn checkpoint(&mut self, ctx: &Context) {
+        self.autosave.checkpoint(ctx, true, &self.note);
     }
 
-    pub fn autosave(&mut self, ctx: &Context, force: bool) -> Result<(), String> {
+    pub fn autosave(&mut self, ctx: &Context) -> Result<(), String> {
         self.autosave
-            .update(ctx, force, &mut self.note)
+            .tick(ctx, self.prefs.auto_save, &mut self.note)
             .map_err(|e| e.to_string())
     }
     pub fn update(&mut self, root: &mut eframe::egui::Ui) {
@@ -891,7 +890,7 @@ mod lifecycle {
             },
             |root| app.update(root),
         );
-        app.autosave(ctx, false).unwrap();
+        app.autosave(ctx).unwrap();
     }
     fn history(redo: bool) -> Event {
         Event::Key {
@@ -983,8 +982,9 @@ mod lifecycle {
             versions.push(app.note.text.clone());
         }
         assert_eq!(app.note.text, "4\n5\n6");
-        assert_eq!(app.autosave.label(true, &app.note), "Saving…");
-        app.autosave(&ctx, true).unwrap();
+        assert_eq!(app.autosave.label(true, &app.note), "Unsaved changes");
+        std::thread::sleep(Duration::from_millis(1550));
+        app.autosave(&ctx).unwrap();
         assert!(!app.dirty());
         assert_eq!(Note::open(&path).unwrap().text, "4\n5\n6");
         app.note.layout.formulas = false;
@@ -1022,6 +1022,68 @@ mod lifecycle {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn turning_off_auto_save_cancels_the_pending_write_and_keeps_the_draft() {
+        let root =
+            std::env::temp_dir().join(format!("Linje Solve ø toggle {}", std::process::id()));
+        let path = root.join("Brøk og prosent.solve");
+        let ctx = Context::default();
+        let mut app = Workspace::new(Some(root.clone()));
+        app.note.text = "12 / 2".into();
+        app.changed(&ctx);
+        app.save(false, Some(path.clone())).unwrap();
+        app.select(&ctx, 6..6);
+        frame(&mut app, &ctx, vec![]);
+        frame(&mut app, &ctx, vec![Event::Text(" + 5".into())]);
+        let screen = |app: &mut Workspace| {
+            ark_desktop::desktop::test_frame(&ctx, RawInput::default(), |root| app.update(root))
+        };
+        let label = |app: &mut Workspace, text: &str| {
+            screen(app)
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == text => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {text}"))
+        };
+        let pos = label(&mut app, "Auto Save on");
+        for pressed in [true, false] {
+            frame(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        label(&mut app, "Auto Save off");
+        label(&mut app, "Unsaved changes");
+        app.checkpoint(&ctx);
+        assert!(app.autosave.draft_current() && app.dirty());
+        std::thread::sleep(Duration::from_millis(1550));
+        app.autosave(&ctx).unwrap();
+        assert_eq!(Note::open(&path).unwrap().text, "12 / 2");
+        drop(app);
+        let mut app = Workspace::new(Some(root.clone()));
+        assert!(!app.prefs.auto_save && app.dirty());
+        assert_eq!(app.note.text, "12 / 2 + 5");
+        app.save(false, None).unwrap();
+        label(&mut app, "Saved");
+        assert_eq!(Note::open(&path).unwrap().text, "12 / 2 + 5");
+        assert!(!root.join("Recovery/draft.json").exists());
+        drop(app);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn drafts_first_save_conflict_and_recovery() {
         let root = std::env::temp_dir().join(format!("Linje Solve ø draft {}", std::process::id()));
         let ctx = Context::default();
@@ -1029,7 +1091,7 @@ mod lifecycle {
         app.prefs.auto_save = false;
         app.note.text = "2 + 3".into();
         app.changed(&ctx);
-        app.autosave(&ctx, false).unwrap();
+        app.autosave(&ctx).unwrap();
         drop(app);
         let mut app = Workspace::new(Some(root.clone()));
         assert_eq!(app.note.text, "2 + 3");
@@ -1045,9 +1107,10 @@ mod lifecycle {
         assert!(!root.join("Recovery/draft.json").exists());
         app.note.text.push_str(" + 6");
         app.changed(&ctx);
-        app.autosave(&ctx, false).unwrap();
+        app.autosave(&ctx).unwrap();
         fs::write(&path, "99").unwrap();
-        assert!(app.autosave(&ctx, true).is_err());
+        std::thread::sleep(Duration::from_millis(1550));
+        assert!(app.autosave(&ctx).is_err());
         assert_eq!(app.autosave.label(true, &app.note), "Could not save");
         drop(app);
         let mut app = Workspace::new(Some(root.clone()));

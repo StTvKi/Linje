@@ -1247,7 +1247,7 @@ mod tests {
         app.note.text = "År = 2\nTotal = År * 3".into();
         app.changed(&ctx);
         assert!(app.autosave.pending());
-        app.autosave(&ctx, false).unwrap();
+        app.autosave(&ctx).unwrap();
         assert!(root.join("Recovery/draft.json").is_file());
         assert_eq!(app.autosave.label(false, &app.note), "Not saved yet");
         app.prefs.auto_save = true;

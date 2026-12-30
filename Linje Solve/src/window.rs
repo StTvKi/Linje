@@ -58,10 +58,9 @@ impl NotebookWindow {
         self.request(ctx, Replacement::Open(path))
     }
     fn request(&mut self, ctx: &Context, next: Replacement) -> Result<(), String> {
-        self.notebook.autosave(ctx, true)?;
-        if !self.notebook.dirty() {
-            return self.replace(ctx, next);
-        }
+        let Some(next) = self.prepare_replacement(ctx, next)? else {
+            return Ok(());
+        };
         let (name, directory) = self.notebook.save_suggestion();
         self.window.ask_in(
             ctx,
@@ -71,6 +70,20 @@ impl NotebookWindow {
             next,
         );
         Ok(())
+    }
+    // Preserve the latest input even if the draft timer has not fired. Only a
+    // completed file save may bypass the prompt for a changed notebook.
+    fn prepare_replacement(
+        &mut self,
+        ctx: &Context,
+        next: Replacement,
+    ) -> Result<Option<Replacement>, String> {
+        self.notebook.checkpoint(ctx);
+        if self.notebook.dirty() {
+            return Ok(Some(next));
+        }
+        self.replace(ctx, next)?;
+        Ok(None)
     }
     fn apply_choice(
         &mut self,
@@ -201,7 +214,7 @@ impl NotebookWindow {
             menu.sync(self.notebook.split, self.notebook.panel);
             menu.check_view(Action::Suggestions, self.notebook.suggestions);
         }
-        self.notebook.autosave(ctx, false)?;
+        self.notebook.autosave(ctx)?;
         if let Some(path) = self.window.next_file(ctx, self.modal()) {
             self.open(ctx, path)?;
         }
@@ -212,7 +225,7 @@ impl NotebookWindow {
 }
 impl eframe::App for NotebookWindow {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.notebook.checkpoint();
+        self.notebook.checkpoint(&Context::default());
     }
 
     fn clear_color(&self, visuals: &eframe::egui::Visuals) -> [f32; 4] {
@@ -294,7 +307,23 @@ mod tests {
             )],
         );
         assert!(draft.exists());
-        app.request(&ctx, Replacement::New(false)).unwrap();
+        let original = std::fs::read_to_string(&path).unwrap();
+        for next in [
+            Replacement::Close,
+            Replacement::New(false),
+            Replacement::Open(root.join("Other.solve")),
+        ] {
+            let pending = app
+                .prepare_replacement(&ctx, next)
+                .unwrap()
+                .expect("unsaved changes require a choice");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+            app.apply_choice(&ctx, pending, UnsavedChoice::Cancel)
+                .unwrap();
+            assert!(app.notebook.dirty() && draft.exists() && !app.window.closing);
+        }
+        app.apply_choice(&ctx, Replacement::New(false), UnsavedChoice::Save)
+            .unwrap();
         assert!(!draft.exists() && !app.notebook.dirty());
         assert!(std::fs::read_to_string(path).unwrap().contains("45 + 8"));
         frame(&mut app, vec![Event::Paste("discard".into())]);
