@@ -80,7 +80,14 @@ Test `dist/macos/Linje Writer.app`, `dist/macos/Linje Binder.app`, `dist/macos/L
 
 ### Application icons
 
-Linje Writer keeps its original `Shared/assets/Writer.png`. Linje Solve, Linje Binder and Linje Layout each use a 1024 × 1024 PNG named after the app in its own `assets` directory. The window, About dialog and macOS bundle use the same artwork. Run `python3 packaging/make-icons.py` on macOS after changing an icon to refresh the Windows ICO files before creating the source transfer.
+Writer uses gold, Solve uses green, Binder uses violet and Layout uses navy and teal. The window, About dialog and Binder welcome screen use the 1024 × 1024 PNGs. Writer keeps its artwork in `Shared/assets`. The other apps keep theirs in their own `assets` directories. Both macOS and Windows use a separate `-16.png` drawing at 16 pixels to keep the strokes distinct.
+
+Edit [the icon drawings](packaging/Icons.swift) and run both commands from the workspace root on macOS. Check the large and small PNGs on light and dark backgrounds. Commit the PNGs and Windows ICO files together. The macOS build packages the ICNS files and verifies both drawings in each bundle.
+
+```sh
+swift packaging/Icons.swift
+python3 packaging/make-icons.py
+```
 
 ### Sidebar icons
 

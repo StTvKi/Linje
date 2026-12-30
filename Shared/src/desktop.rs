@@ -357,7 +357,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap();
-        let mut images = Vec::new();
+        let mut backgrounds: Vec<[u8; 3]> = Vec::new();
         for (product, path) in [
             (native::Product::Linje, "Shared/assets/Writer.png"),
             (
@@ -402,8 +402,17 @@ mod tests {
             let delta = delta.unwrap();
             let egui::ImageData::Color(image) = delta[0].image.clone();
             assert_eq!(image.resolution(), [160, 160]);
-            assert!(!images.contains(&image));
-            images.push(image);
+            // Sample the tile to the left of every mark. Different symbols alone
+            // once let three nearly identical cream backgrounds pass this check.
+            let rgb = image[(35, 105)].to_array();
+            assert_eq!(rgb[3], 255);
+            for previous in &backgrounds {
+                assert!(
+                    previous.iter().zip(rgb).any(|(a, b)| a.abs_diff(b) >= 40),
+                    "{path} background {rgb:?} is too close to {previous:?}"
+                );
+            }
+            backgrounds.push([rgb[0], rgb[1], rgb[2]]);
         }
     }
 }

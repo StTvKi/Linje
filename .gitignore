@@ -35,6 +35,7 @@
 !/Linje Layout/macOS/
 !/Linje Layout/macOS/Info.plist
 !/Linje Layout/assets/Linje Layout.png
+!/Linje Layout/assets/Linje Layout-16.png
 !/Linje Layout/assets/Linje Layout.ico
 !/Linje Layout/tests/
 !/Linje Layout/tests/fixtures/
@@ -49,8 +50,6 @@
 !/Linje Layout/SYNTAX.md
 !/Linje Layout/GUIDE-nb.md
 !/Linje Layout/SYNTAX-nb.md
-!/Linje Layout/macOS/CheckIcon.swift
-!/Linje Layout/macOS/Icon.swift
 !/Linje Layout/macOS/Panels.m
 !/Linje Layout/macOS/prepare-notarization.sh
 !/Linje Layout/examples/Tour.layout
@@ -128,6 +127,7 @@
 !/Shared/assets/sRGB-v2-magic.icc
 !/Shared/assets/Adobe-*-UCS2.cmap.z
 !/Shared/assets/Writer.png
+!/Shared/assets/Writer-16.png
 !/Shared/assets/Writer.ico
 !/Shared/assets/feature.md
 !/Shared/palette.json
@@ -140,10 +140,12 @@
 !/Shared/tests/fixtures/font-audit.md
 !/Shared/tests/fixtures/pagination.md
 !/Linje Solve/assets/Linje Solve.png
+!/Linje Solve/assets/Linje Solve-16.png
 !/Linje Solve/assets/Linje Solve.ico
 !/Linje Solve/assets/guide.json
 !/Linje Solve/assets/guide-nb.json
 !/Linje Binder/assets/Linje Binder.png
+!/Linje Binder/assets/Linje Binder-16.png
 !/Linje Binder/assets/Linje Binder.ico
 !/*/help/
 !/Linje Writer/help/markdown.md
@@ -179,6 +181,8 @@
 !/packaging/test_mcp.py
 !/packaging/make-icns.py
 !/packaging/make-icons.py
+!/packaging/Icons.swift
+!/packaging/CheckIcon.swift
 !/packaging/prepare-cmaps.py
 !/packaging/notices.rs
 !/packaging/release.rs

@@ -54,8 +54,12 @@ for size in 16 32 128 256 512; do
         pixels=$((size * scale))
         suffix=""
         if [[ "$scale" == 2 ]]; then suffix="@2x"; fi
-        sips -z "$pixels" "$pixels" "$icon" \
-            --out "$iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+        output="$iconset/icon_${size}x${size}${suffix}.png"
+        case "$pixels" in
+            16) cp "${icon%.png}-16.png" "$output" ;;
+            1024) cp "$icon" "$output" ;;
+            *) sips -z "$pixels" "$pixels" "$icon" --out "$output" >/dev/null ;;
+        esac
     done
 done
 python3 packaging/make-icns.py "$iconset" "$resources/$name.icns"
@@ -65,8 +69,8 @@ install -m 644 LICENSE "$resources/"
 install -m 644 "$docs/COPYRIGHT-library.html" "$resources/Rust-Copyright.html"
 cp -RX "$docs/licenses" "$resources/Rust-Licenses"
 xattr -cr "$app"
+swift -module-cache-path "$PWD/target/swift-cache" packaging/CheckIcon.swift "$app" "$icon"
 if [[ "$name" == "Linje Layout" ]]; then
-    swift -module-cache-path "$PWD/target/swift-cache" "Linje Layout/macOS/CheckIcon.swift" "$app" "$icon"
     for document in "Linje Layout/examples/Tour.layout" "Linje Layout/templates"/*.layout; do
         "$app/Contents/MacOS/linje-layout" --pdf "$document" "$staging/$(basename "$document").pdf"
     done

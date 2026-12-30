@@ -4,6 +4,7 @@ import json
 import plistlib
 import re
 import shlex
+import struct
 import subprocess
 import unittest
 from pathlib import Path
@@ -91,6 +92,24 @@ class Documentation(unittest.TestCase):
                     self.assertEqual(help_text.splitlines()[0], "# " + title)
                     self.assertIn(notices, help_text)
                     self.assertNotIn("{spelling-", help_text)
+
+    def test_windows_icons(self):
+        for name in GUIDES:
+            with self.subTest(product=name):
+                base = ROOT / "Shared/assets/Writer" if name == "Linje Writer" else ROOT / name / "assets" / name
+                ico = base.with_suffix(".ico").read_bytes()
+                sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+                self.assertEqual(struct.unpack_from("<HHH", ico), (0, 1, len(sizes)))
+                for index, size in enumerate(sizes):
+                    w, h, _, _, planes, depth, length, start = struct.unpack_from(
+                        "<BBBBHHII", ico, 6 + 16 * index)
+                    self.assertEqual((w or 256, h or 256, planes, depth), (size, size, 1, 32))
+                    png = ico[start:start + length]
+                    self.assertEqual(len(png), length)
+                    self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(struct.unpack_from(">II", png, 16), (size, size))
+                    if size == 16:
+                        self.assertEqual(png, base.with_name(base.name + "-16.png").read_bytes())
 
     def test_links(self):
         documents = [ROOT / "README.md", ROOT / "BUILD.md", ROOT / "RELEASE_NOTES.md"]

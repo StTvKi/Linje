@@ -1,4 +1,4 @@
-"""Generate Windows icon assets from each application's macOS master PNG."""
+"""Package each application's PNG masters as a Windows icon."""
 import struct
 import subprocess
 import tempfile
@@ -6,16 +6,19 @@ from pathlib import Path
 
 
 def make_icon(base):
-    sizes = (16, 32, 48, 64, 256)
+    sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
     table = struct.pack("<HHH", 0, 1, len(sizes))
     offset = 6 + 16 * len(sizes)
     body = b""
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / "icon.png"
         for size in sizes:
-            subprocess.run(["sips", "-z", str(size), str(size), base.with_suffix(".png"),
-                            "--out", output], check=True, stdout=subprocess.DEVNULL)
-            png = output.read_bytes()
+            if size == 16:
+                png = base.with_name(base.name + "-16.png").read_bytes()
+            else:
+                subprocess.run(["sips", "-z", str(size), str(size), base.with_suffix(".png"),
+                                "--out", output], check=True, stdout=subprocess.DEVNULL)
+                png = output.read_bytes()
             table += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0,
                                  1, 32, len(png), offset)
             body += png
