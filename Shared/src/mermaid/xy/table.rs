@@ -310,7 +310,7 @@ impl TableLink {
             chart.labels.push(label.to_owned());
             for ((s, &c), raw) in chart.series.iter_mut().zip(&self.columns).zip(&row[1..]) {
                 let at = sheet::address((r, c));
-                let Some((value, n, u)) = cell(raw) else {
+                let Some((value, _, u)) = cell(raw) else {
                     let reason = if raw.starts_with('#') && raw.ends_with('!') {
                         crate::locale::table_message(crate::calculation::explanation(raw))
                     } else {
@@ -327,16 +327,12 @@ impl TableLink {
                         "{at} · Bruk samme enhet i alle koblede serier."
                     ));
                 }
-                if let Some([a, b]) = &chart.y_range
-                    && (number(a).is_some_and(|lo| n < lo) || number(b).is_some_and(|hi| n > hi))
-                {
-                    return Err(tr_format!(
-                        "{at} · Extend the Y-axis range to include {value}.",
-                        "{at} · Utvid Y-aksegrensene slik at de omfatter {value}."
-                    ));
-                }
                 s.values.push(value);
             }
+        }
+        if let Some((row, series, message)) = chart.range_warning() {
+            let at = sheet::address((first + row, self.columns[series]));
+            return Err(format!("{at} · {message}"));
         }
         if let Some(u) = unit
             && !u.is_empty()

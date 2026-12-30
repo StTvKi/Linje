@@ -1,6 +1,7 @@
 //! The same checked XY data feeds Markdown rendering and Writer's visual editor.
 //! Keep decimal literals intact until projecting a point onto the page.
 use super::{Border, DiagramError, Kind, Label, LineStyle, Scene, Shape, SourceLine, tr};
+use crate::locale::tr_format;
 use std::fmt::Write;
 
 mod table;
@@ -239,22 +240,8 @@ impl Chart {
             })?
             .values
             .len();
-        if let Some([lo, hi]) = &chart.y_range {
-            let (lo, hi) = (number(lo).unwrap(), number(hi).unwrap());
-            if chart
-                .series
-                .iter()
-                .flat_map(|s| &s.values)
-                .any(|s| !(lo..=hi).contains(&number(s).unwrap()))
-            {
-                return Err(DiagramError::new(
-                    at,
-                    tr(
-                        "The Y-axis must include all values.",
-                        "Y-aksen må omfatte alle verdiene.",
-                    ),
-                ));
-            }
+        if let Some((_, _, message)) = chart.range_warning() {
+            return Err(DiagramError::new(at, message));
         }
         if chart.labels.is_empty() && chart.x_range.is_none() {
             chart.labels = (1..=count).map(|i| i.to_string()).collect();
@@ -323,8 +310,49 @@ fn tick(v: f64, span: f64) -> String {
 }
 
 impl Chart {
-    pub(super) fn scene(&self) -> Scene {
-        let n = self.series[0].values.len();
+    /// Return the zero-based point and series for a limiting value. Give
+    /// the full correction even if several points fall outside the range.
+    pub fn range_warning(&self) -> Option<(usize, usize, String)> {
+        let [a, b] = self.y_range.as_ref()?;
+        let (mut lo, mut hi) = (number(a)?, number(b)?);
+        let (mut below, mut above) = (None, None);
+        for (c, series) in self.series.iter().enumerate() {
+            for (r, v) in series.values.iter().enumerate() {
+                let n = number(v)?;
+                if n < lo {
+                    lo = n;
+                    below = Some((r, c));
+                }
+                if n > hi {
+                    hi = n;
+                    above = Some((r, c));
+                }
+            }
+        }
+        let (r, c) = below.or(above)?;
+        let message = if below.is_some() && above.is_some() {
+            tr_format!(
+                "Extend the Y-axis range to cover {lo} to {hi}.",
+                "Utvid Y-aksen slik at den dekker {lo} til {hi}."
+            )
+        } else if below.is_some() {
+            tr_format!(
+                "Set the Y-axis minimum to {lo} or lower.",
+                "Sett minimum på Y-aksen til {lo} eller lavere."
+            )
+        } else {
+            tr_format!(
+                "Set the Y-axis maximum to {hi} or higher.",
+                "Sett maksimum på Y-aksen til {hi} eller høyere."
+            )
+        };
+        Some((r, c, message))
+    }
+
+    fn value_axis(&self) -> (f64, f64, usize) {
+        if let Some([a, b]) = &self.y_range {
+            return (number(a).unwrap(), number(b).unwrap(), 4);
+        }
         let mut low = 0f64;
         let mut high = 0f64;
         for v in self.series.iter().flat_map(|s| &s.values) {
@@ -332,25 +360,31 @@ impl Chart {
             high = high.max(value);
             low = low.min(value);
         }
-        let ticks = if let Some([a, b]) = &self.y_range {
-            low = number(a).unwrap();
-            high = number(b).unwrap();
-            4
-        } else {
-            if high == low {
-                high = 1.;
-            }
-            let step = (high - low) / 5.;
-            let scale = 10f64.powf(step.log10().floor());
-            let step = [1., 2., 2.5, 5., 10.]
-                .into_iter()
-                .map(|d| d * scale)
-                .find(|d| *d >= step)
-                .unwrap_or(scale * 10.);
-            low = (low / step).floor() * step;
-            high = (high / step).ceil() * step;
-            ((high - low) / step).round() as usize
-        };
+        if high == low {
+            high = 1.;
+        }
+        let step = (high - low) / 5.;
+        let scale = 10f64.powf(step.log10().floor());
+        let step = [1., 2., 2.5, 5., 10.]
+            .into_iter()
+            .map(|d| d * scale)
+            .find(|d| *d >= step)
+            .unwrap_or(scale * 10.);
+        low = (low / step).floor() * step;
+        high = (high / step).ceil() * step;
+        (low, high, ((high - low) / step).round() as usize)
+    }
+
+    /// Start the manual scale at the visible limits. Keep the source in
+    /// decimal notation and inside the numeric limits accepted by the parser.
+    pub fn axis_bounds(&self) -> [String; 2] {
+        let (low, high, _) = self.value_axis();
+        [low, high].map(|v| v.clamp(-1e15, 1e15).to_string())
+    }
+
+    pub(super) fn scene(&self) -> Scene {
+        let n = self.series[0].values.len();
+        let (low, high, ticks) = self.value_axis();
         let horizontal = self.horizontal;
         let (side, below) = if horizontal {
             (&self.x_title, &self.y_title)
@@ -579,6 +613,26 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn range_feedback_covers_every_plotted_series() {
+        let mut chart =
+            Chart::read("xychart\nbar [42, 56, 48, 61]\nline [45, 50, -3, 60]").unwrap();
+        chart.y_range = Some(["-4".into(), "5".into()]);
+        let (r, c, message) = chart.range_warning().unwrap();
+        assert_eq!((r, c), (3, 0));
+        assert!(message.contains("61"), "{message}");
+        chart.y_range = Some(["0".into(), "5".into()]);
+        let (_, _, message) = chart.range_warning().unwrap();
+        assert!(
+            message.contains("-3") && message.contains("61"),
+            "{message}"
+        );
+        chart.y_range = Some(["0".into(), "61".into()]);
+        let (r, c, message) = chart.range_warning().unwrap();
+        assert_eq!((r, c), (2, 1));
+        assert!(message.contains("-3"), "{message}");
+    }
+
     #[test]
     fn grouped_bars_straddle_zero_and_lines_follow_category_centres() {
         let plot = cached("xychart\nbar [5,-5]\nbar [2,-2]\nline [4,-4]").unwrap();
