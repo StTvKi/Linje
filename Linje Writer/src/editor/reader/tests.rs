@@ -28,10 +28,19 @@ fn frame(
     events: Vec<egui::Event>,
     w: f32,
 ) -> egui::FullOutput {
+    frame_at_size(ed, ctx, events, vec2(w, 760.))
+}
+
+fn frame_at_size(
+    ed: &mut Editor,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    size: Vec2,
+) -> egui::FullOutput {
     desktop::test_frame(
         ctx,
         egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 760.))),
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
             ..Default::default()
         },
@@ -391,4 +400,114 @@ fn pdf_reader_info_columns_and_copy_preserve_the_original_path() {
     );
     assert!(out.platform_output.commands.iter().any(|cmd|
         matches!(cmd, egui::OutputCommand::CopyText(text) if text == &expected.display().to_string())));
+}
+
+#[test]
+fn pdf_reader_status_navigation_and_width() {
+    let (file, _) = sample("status", SAMPLE);
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.open(&ctx, file.0.clone()).unwrap();
+    until(&mut ed, &ctx, |r| r.view.images.contains_key(&0));
+    let view = |ed: &Editor| ed.tab.reader.as_ref().unwrap().view.current;
+    let width = tr("Fit Width", "Tilpass bredde");
+    let primary = egui::PointerButton::Primary;
+    for dark in [false, true] {
+        chrome::install(&ctx, dark);
+        let out = frame(&mut ed, &ctx, vec![], 690.);
+        let page = label(&out, tr("Page", "Side")).unwrap();
+        let fit = label(&out, width).unwrap();
+        assert!(label(&out, tr("Fit", "Tilpass")).is_none());
+        let scale = ed.tab.reader.as_ref().unwrap().view.zoom.scale();
+        let out = frame(&mut ed, &ctx, vec![], 690.);
+        let percent = label(&out, &format!("{:.0}%", scale * 100.)).unwrap();
+        assert!(percent.left() > fit.right());
+        assert_eq!(percent.height(), fit.height());
+        assert_eq!(fit.height(), page.height());
+        assert!(fit.left() > label(&out, tr("of 2", "av 2")).unwrap().right());
+        assert!((page.center().y - fit.center().y).abs() < 1.5);
+    }
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    let page = label(&out, tr("Page", "Side")).unwrap();
+    let buttons = out
+        .shapes
+        .iter()
+        .filter_map(|shape| {
+            let egui::Shape::Rect(r) = &shape.shape else {
+                return None;
+            };
+            (r.rect.right() < page.left()
+                && r.rect.y_range().contains(page.center().y)
+                && r.rect.width() >= 34.
+                && r.rect.height() >= 25.)
+                .then_some(r.rect)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(buttons.len(), 2, "{buttons:?}");
+    let previous = buttons[0].min + vec2(3., 3.);
+    let next = buttons[1].max - vec2(3., 3.);
+    click(&mut ed, &ctx, previous, primary);
+    assert_eq!(view(&ed), 0);
+    click(&mut ed, &ctx, next, primary);
+    assert_eq!(view(&ed), 1);
+    click(&mut ed, &ctx, next, primary);
+    assert_eq!(view(&ed), 1);
+    click(&mut ed, &ctx, previous, primary);
+    assert_eq!(view(&ed), 0);
+
+    for (key, expected) in [(Key::Escape, 0), (Key::Enter, 1)] {
+        let out = frame(&mut ed, &ctx, vec![], 1120.);
+        let number = label(&out, "1").unwrap().center();
+        click(&mut ed, &ctx, number, primary);
+        frame(&mut ed, &ctx, vec![egui::Event::Text("2".into())], 1120.);
+        frame(
+            &mut ed,
+            &ctx,
+            vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            1120.,
+        );
+        assert_eq!(view(&ed), expected);
+    }
+
+    let fit = label(&out, width).unwrap();
+    click(&mut ed, &ctx, fit.center(), primary);
+    for size in [
+        vec2(1120., 760.),
+        vec2(1710., 1072.),
+        vec2(3440., 1440.),
+        vec2(5120., 1440.),
+    ] {
+        let out = frame_at_size(&mut ed, &ctx, vec![], size);
+        let r = ed.tab.reader.as_ref().unwrap();
+        let v = &r.view;
+        assert!(v.width);
+        let w = v.zoom.scale() * r.doc.as_ref().unwrap().first.x;
+        assert!((w - (size.x - 52.).min(1600.)).abs() < 1., "{size:?} {w}");
+        let sheet = out
+            .shapes
+            .iter()
+            .find_map(|shape| {
+                let egui::Shape::Rect(r) = &shape.shape else {
+                    return None;
+                };
+                (r.fill == egui::Color32::WHITE && (r.rect.width() - w).abs() < 1.)
+                    .then_some(r.rect)
+            })
+            .unwrap();
+        assert!((sheet.center().x - size.x / 2.).abs() < 1.);
+    }
+    let _ = frame(&mut ed, &ctx, vec![], 1120.);
+    let out = frame(&mut ed, &ctx, vec![], 1120.);
+    let scale = ed.tab.reader.as_ref().unwrap().view.zoom.scale();
+    let percent = label(&out, &format!("{:.0}%", scale * 100.)).unwrap();
+    click(&mut ed, &ctx, percent.center(), primary);
+    let v = &ed.tab.reader.as_ref().unwrap().view;
+    assert!(!v.width);
+    assert_eq!(v.zoom, toolbar::Zoom::Fixed(1.));
 }

@@ -6,6 +6,8 @@ These source versions are in development. The changes below cover work since the
 
 ## Writer 1.15.0
 
+- Turn PDF pages with larger buttons next to the page number. Fit Width centers the page at a comfortable reading width in very wide windows. Manual zoom remains available.
+
 - Browse collapsible PDF bookmarks by heading level and follow the current section as you scroll. Document Info groups file details, metadata and fonts. Right-click the filename to copy its full path.
 - Open PDFs read-only in Writer. Browse pages and bookmarks, zoom, search, select text, follow links, inspect saved metadata and print. Choose Open PDF after export or enable automatic opening in Files and tabs.
 

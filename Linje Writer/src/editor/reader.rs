@@ -433,7 +433,10 @@ impl View {
                             self.selection = None;
                         }
                         let n = f.hits.len();
-                        if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        if resp.lost_focus()
+                            && self.goto.is_none()
+                            && ui.input(|i| i.key_pressed(Key::Enter))
+                        {
                             navigate = Some(ui.input(|i| i.modifiers.shift));
                             resp.request_focus()
                         }
@@ -484,20 +487,21 @@ impl View {
                 ui.disable()
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // Keep the four-corner button active when fitting only the width.
-                let mut indicator = if self.width {
-                    toolbar::Zoom::Fixed(self.zoom.scale())
-                } else {
-                    self.zoom
-                };
-                let before = indicator;
-                toolbar::zoom_controls(ui, &mut indicator, true);
-                if indicator != before {
-                    self.zoom = indicator;
-                    self.width = false
+                ui.set_height(26.);
+                if toolbar::page_zoom_controls(ui, &mut self.zoom, self.width) {
+                    self.width = false;
+                }
+                ui.add_space(4.);
+                let mut label = toolbar::status_text(ui, tr("Fit Width", "Tilpass bredde"));
+                if self.width {
+                    label = label.color(ui.visuals().selection.stroke.color);
                 }
                 if ui
-                    .selectable_label(self.width, tr("Fit Width", "Tilpass bredde"))
+                    .add(egui::Button::selectable(self.width, label).min_size(vec2(0., 26.)))
+                    .on_hover_text(tr(
+                        "Fit the page to a comfortable reading width. Use + to zoom in further.",
+                        "Tilpass siden til en behagelig lesebredde. Bruk + for å zoome mer inn.",
+                    ))
                     .clicked()
                 {
                     self.width = !self.width;
@@ -512,13 +516,14 @@ impl View {
                     ui.separator();
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    if ui
-                        .add_enabled(self.current > 0, egui::Button::new("‹").frame(false))
-                        .on_hover_text(tr("Previous page", "Forrige side"))
-                        .clicked()
-                    {
-                        self.goto = Some(Jump::Page(self.current - 1))
+                    ui.spacing_mut().item_spacing.x = 5.;
+                    if page_button(ui, false, self.current > 0) {
+                        self.goto = Some(Jump::Page(self.current - 1));
                     }
+                    if page_button(ui, true, self.current + 1 < count) {
+                        self.goto = Some(Jump::Page(self.current + 1));
+                    }
+                    ui.add_space(5.);
                     let label = ui.label(toolbar::status_text(ui, tr("Page", "Side")));
                     let id = ui.make_persistent_id("reader-page");
                     if !ui.memory(|m| m.has_focus(id)) {
@@ -528,7 +533,10 @@ impl View {
                         .add(
                             egui::TextEdit::singleline(&mut self.input)
                                 .id(id)
-                                .desired_width(46.)
+                                .font(egui::FontId::proportional(12.5))
+                                .align(egui::Align2::CENTER_CENTER)
+                                .min_size(vec2(0., 26.))
+                                .desired_width(48.)
                                 .char_limit(6),
                         )
                         .labelled_by(label.id);
@@ -541,6 +549,7 @@ impl View {
                         state.store(&ctx, id);
                     }
                     if resp.lost_focus()
+                        && self.goto.is_none()
                         && !ui.input(|i| i.key_pressed(Key::Escape))
                         && let Ok(n) = self.input.parse::<usize>()
                     {
@@ -550,16 +559,6 @@ impl View {
                         ui,
                         tr_format!("of {count}", "av {count}"),
                     ));
-                    if ui
-                        .add_enabled(
-                            self.current + 1 < count,
-                            egui::Button::new("›").frame(false),
-                        )
-                        .on_hover_text(tr("Next page", "Neste side"))
-                        .clicked()
-                    {
-                        self.goto = Some(Jump::Page(self.current + 1))
-                    }
                     if ui.available_width() > 145. {
                         ui.separator();
                         ui.label(toolbar::status_text(ui, tr("Read-only", "Skrivebeskyttet")));
@@ -568,6 +567,38 @@ impl View {
             });
         });
     }
+}
+
+fn page_button(ui: &mut egui::Ui, next: bool, enabled: bool) -> bool {
+    let label = if next {
+        tr("Next page", "Neste side")
+    } else {
+        tr("Previous page", "Forrige side")
+    };
+    let response = ui
+        .add_enabled(enabled, egui::Button::new("").min_size(vec2(36., 26.)))
+        .on_hover_text(label);
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), label));
+    let ink = ui.style().interact(&response).text_color();
+    let center = response.rect.center();
+    let x = if next { 2.5 } else { -2.5 };
+    ui.painter().add(egui::Shape::line(
+        vec![
+            center + vec2(-x, -5.),
+            center + vec2(x, 0.),
+            center + vec2(-x, 5.),
+        ],
+        egui::Stroke::new(
+            1.7,
+            if response.enabled() {
+                ink
+            } else {
+                ink.gamma_multiply(0.35)
+            },
+        ),
+    ));
+    response.clicked()
 }
 
 #[cfg(test)]

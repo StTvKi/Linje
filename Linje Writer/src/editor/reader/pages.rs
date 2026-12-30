@@ -21,6 +21,17 @@ impl Geometry {
     }
 }
 
+fn fit_scale(area: Vec2, page: Vec2, width: bool) -> f32 {
+    let whole = (area.x / page.x).min(area.y / page.y);
+    if !width {
+        return whole;
+    }
+    // Use logical window points, independent of display density. Leave space
+    // beside the page on wide monitors, without shrinking a full landscape page.
+    let reading_width = area.x.min((area.y * 1.8).clamp(1100., 1600.));
+    (reading_width / page.x).min(MAX_ZOOM).max(whole)
+}
+
 fn draw(ui: &egui::Ui, tile: Option<&Tile>, rect: Rect) {
     let p = ui.painter();
     p.rect_filled(rect, 0., Color32::WHITE);
@@ -171,14 +182,8 @@ impl View {
     fn layout(&mut self, ui: &egui::Ui, doc: &worker::Document) -> bool {
         let viewport = ui.available_rect_before_wrap();
         let area = (viewport.size() - vec2(16., 12.)).max(Vec2::splat(1.));
-        let fit = |s: Vec2, width: bool| {
-            if width {
-                area.x / s.x
-            } else {
-                (area.x / s.x).min(area.y / s.y)
-            }
-        };
-        self.zoom.update_fit(fit(
+        self.zoom.update_fit(fit_scale(
+            area,
             self.sizes.get(&self.current).copied().unwrap_or(doc.first),
             self.width,
         ));
@@ -235,10 +240,14 @@ impl View {
         g.width = self.width;
         g.pages.clear();
         let mut y = 4.;
-        let mut w = area.x;
+        let mut w = viewport.width();
         for i in 0..doc.count {
             let s = self.sizes.get(&i).copied().unwrap_or(doc.first);
-            let dims = s * if auto { fit(s, self.width) } else { self.scale };
+            let dims = s * if auto {
+                fit_scale(area, s, self.width)
+            } else {
+                self.scale
+            };
             g.pages.push(Rect::from_min_size(pos2(0., y), dims));
             y += dims.y + 16.;
             w = w.max(dims.x);
@@ -536,4 +545,20 @@ impl View {
             )
         }
     }
+}
+
+#[test]
+fn pdf_reader_width_respects_height_and_landscape_pages() {
+    let wide = vec2(2560., 720.);
+    let portrait = vec2(595., 842.);
+    assert!((fit_scale(wide, portrait, true) * portrait.x - 1296.).abs() < 0.1);
+    let panorama = vec2(1400., 500.);
+    assert_eq!(
+        fit_scale(wide, panorama, true),
+        fit_scale(wide, panorama, false)
+    );
+    assert_eq!(
+        fit_scale(vec2(800., 440.), portrait, true),
+        800. / portrait.x
+    );
 }

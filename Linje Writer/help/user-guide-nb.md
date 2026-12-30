@@ -47,9 +47,9 @@ Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til sys
 
 Velg **Arkiv → Åpne…** (⌘O), dra en PDF inn i Writer eller velg **Åpne med** i Finder eller Filutforsker. På Windows kan du velge den utpakkede Linje Writer.exe. PDF-en åpnes skrivebeskyttet i en fane eller et vindu etter filinnstillingene dine. Velg **Skriv ut…** (⌘P) for å skrive ut PDF-en. Behold Markdown-filen for videre redigering.
 
-- Velg **Sider** for å bla i miniatyrbilder. Skriv et sidetall nederst og trykk Return for å gå rett til en side. Page Up og Page Down blar mellom sidene.
+- Velg **Sider** for å bla i miniatyrbilder. Bla med pilene nederst til venstre, eller skriv et sidetall og trykk Return. Page Up og Page Down blar mellom sidene.
 - Velg **Bokmerker** for å se overskrifter med sidetall. Klikk på pilen for å vise eller skjule undernivåene. Klikk på en tittel for å gå til overskriften med samme zoom. Hvis PDF-en bare oppgir sidetallet, går Writer til siden. Markeringen følger teksten mens du ruller. Begge panelene er lukket når du åpner filen.
-- Velg **Tilpass bredde** for lesing. Knappen med fire hjørner viser hele siden. Klikk på zoomverdien for 100 %, knip på styreflaten eller hold **⌘** og rull.
+- Velg **Tilpass bredde** for lesing. I svært brede vinduer sentrerer Writer siden og begrenser bredden for å gjøre teksten lettere å lese. Bruk **+** for å forstørre siden mer. Knappen med fire hjørner viser hele siden. Klikk på zoomverdien for 100 %, knip på styreflaten eller hold **⌘** og rull.
 - Bruk **Finn** (⌘F) for å søke. Dra over tekst på én side og velg **Kopier** (⌘C). Dobbeltklikk for å merke et ord. Du kan bare søke i skannede dokumenter som har et tekstlag. Skrifttyper og leserekkefølge kan påvirke merking og kopiering.
 - Klikk på en intern lenke for å gå til målet i dokumentet. Nettlenker åpnes i nettleseren.
 - Åpne **Dokumentinfo** for å se filinformasjon, formatet på gjeldende side og metadata. Høyreklikk på filnavnet for å kopiere hele filbanen. Hold pekeren over en forkortet verdi eller høyreklikk for å kopiere originalverdien.

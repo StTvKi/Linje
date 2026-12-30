@@ -240,13 +240,31 @@ fn view_icon(painter: &egui::Painter, c: Pos2, index: usize, color: Color32) {
 }
 
 pub fn zoom_controls(ui: &mut egui::Ui, zoom: &mut Zoom, preview_open: bool) {
+    zoom_row(ui, zoom, preview_open, false, zoom.label());
+}
+
+/// Show the actual percentage beside the width toggle. An explicit zoom
+/// choice exits automatic width even if the current scale is already 100%.
+pub fn page_zoom_controls(ui: &mut egui::Ui, zoom: &mut Zoom, fit_width: bool) -> bool {
+    let label = format!("{:.0}%", zoom.scale() * 100.);
+    zoom_row(ui, zoom, true, fit_width, label)
+}
+
+fn zoom_row(
+    ui: &mut egui::Ui,
+    zoom: &mut Zoom,
+    preview_open: bool,
+    fit_width: bool,
+    label: String,
+) -> bool {
+    let mut chosen = false;
     // The status bar lays out controls from right to left.
     ui.spacing_mut().item_spacing.x = 4.0;
     for (label, step, enabled) in [
         (
             tr("Zoom to Fit", "Tilpass til vinduet"),
             0,
-            matches!(zoom, Zoom::Fixed(_)),
+            fit_width || matches!(zoom, Zoom::Fixed(_)),
         ),
         (tr("Zoom In", "Zoom inn"), 1, zoom.scale() < crate::MAX_ZOOM),
         (
@@ -293,12 +311,12 @@ pub fn zoom_controls(ui: &mut egui::Ui, zoom: &mut Zoom, preview_open: bool) {
             }
         }
         if response.clicked() {
+            chosen = true;
             zoom.step(step);
             ui.ctx().request_repaint();
         }
     }
     if preview_open {
-        let label = zoom.label();
         let hint = match zoom {
             Zoom::Fit(_) => tr(
                 "The page resizes with the panel. Click for a fixed 100% zoom.",
@@ -313,10 +331,12 @@ pub fn zoom_controls(ui: &mut egui::Ui, zoom: &mut Zoom, preview_open: bool) {
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
         if response.clicked() {
+            chosen = true;
             *zoom = Zoom::Fixed(1.);
             ui.ctx().request_repaint();
         }
     }
+    chosen
 }
 
 pub enum Button {
