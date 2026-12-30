@@ -16,6 +16,23 @@ pub struct Chapter {
     offsets: Vec<(usize, usize)>,
 }
 pub fn chapter(rows: &[Line], layout: &Layout, filename: &str) -> Chapter {
+    prepare(rows, layout, filename, false)
+}
+
+/// Use the same tables, values and notes as print. Word stores entire charts
+/// as pictures, so even single-series bars need a self-contained scene.
+pub fn word(rows: &[Line], layout: &Layout, filename: &str) -> std::io::Result<Vec<u8>> {
+    let Chapter {
+        document,
+        mut blocks,
+        ..
+    } = prepare(rows, layout, filename, true);
+    crate::markdown::number_headings(&mut blocks);
+    crate::resolve_footnotes(&mut blocks, &document.text, None);
+    Ok(crate::docx::export(crate::native::Product::Tall, &document, &blocks, None, None)?.bytes)
+}
+
+fn prepare(rows: &[Line], layout: &Layout, filename: &str, word: bool) -> Chapter {
     let mut document = Document::default();
     document.settings.clone_from(&layout.page);
     document.path = Some(filename.into());
@@ -26,6 +43,13 @@ pub fn chapter(rows: &[Line], layout: &Layout, filename: &str) -> Chapter {
     let mut offset = 0;
     let mut table = false;
     let defaults = notebook::columns(rows, layout);
+    let alignments = || {
+        if layout.formulas {
+            vec![0, 0, 2]
+        } else {
+            vec![0, 2]
+        }
+    };
     let mut names = &defaults;
     for r in rows {
         offsets.push((offset, r.source_start));
@@ -49,13 +73,20 @@ pub fn chapter(rows: &[Line], layout: &Layout, filename: &str) -> Chapter {
         if !r.bars.is_empty() {
             table = false;
             names = &defaults;
-            if r.plot != Plot::Bars {
-                block.kind = BlockKind::Code;
-                block.language = Some("mermaid".into());
-                block
-                    .diagram
-                    .get_or_init(|| Ok(std::sync::Arc::new(plot(r))));
-                blocks.push(block);
+            if word || r.plot != Plot::Bars {
+                // Match the native chart width limit without dropping long bar series.
+                for bars in r.bars.chunks(8) {
+                    let chart = Block {
+                        kind: BlockKind::Code,
+                        language: Some("mermaid".into()),
+                        source_start: block.source_start,
+                        ..Default::default()
+                    };
+                    chart
+                        .diagram
+                        .get_or_init(|| Ok(std::sync::Arc::new(plot(r.plot, bars))));
+                    blocks.push(chart);
+                }
                 continue;
             }
             for b in &r.bars {
@@ -84,11 +115,7 @@ pub fn chapter(rows: &[Line], layout: &Layout, filename: &str) -> Chapter {
                 header.kind = BlockKind::TableRow {
                     header: true,
                     cells,
-                    alignments: if layout.formulas {
-                        vec![0, 0, 2]
-                    } else {
-                        vec![0, 2]
-                    },
+                    alignments: alignments(),
                 };
                 blocks.push(header);
                 table = true;
@@ -121,7 +148,7 @@ pub fn chapter(rows: &[Line], layout: &Layout, filename: &str) -> Chapter {
             block.kind = BlockKind::TableRow {
                 header: false,
                 cells,
-                alignments: vec![],
+                alignments: if word { alignments() } else { vec![] },
             };
         } else {
             table = false;
@@ -180,11 +207,12 @@ impl Preview {
 
 // Use the native vector renderer for both screen and print. Paired bars
 // share a baseline. Every point has its own searchable label and value.
-fn plot(row: &Line) -> crate::mermaid::Scene {
+fn plot(kind: Plot, bars: &[notebook::Bar]) -> crate::mermaid::Scene {
     use crate::mermaid::{Border, Kind, LineStyle, Scene, Shape};
     let mut shapes = Vec::new();
-    let n = row.bars.len();
-    let grouped = row.plot == Plot::Grouped;
+    let n = bars.len();
+    let grouped = kind == Plot::Grouped;
+    let columns = kind != Plot::Line;
     let stride = 432.
         / (n as f64
             + if grouped {
@@ -193,24 +221,24 @@ fn plot(row: &Line) -> crate::mermaid::Scene {
                 0.
             });
     let y = |v: f64| 12. + (1. - v) * 124.;
-    let zero = y(row.bars[0].zero);
+    let zero = y(bars[0].zero);
     shapes.push(Shape::Path {
         points: vec![(0., zero), (432., zero)],
         arrow: false,
         style: LineStyle::Dashed,
     });
     let mut points = vec![];
-    for (i, b) in row.bars.iter().enumerate() {
+    for (i, b) in bars.iter().enumerate() {
         let x = stride * (i as f64 + 0.5 + if grouped { (i / 2) as f64 * 0.5 } else { 0. });
         let top = y(b.end);
         points.push((x, top));
-        if !grouped || b.end != b.zero {
-            let w = if grouped { stride * 0.72 } else { 5. };
+        if !columns || b.end != b.zero {
+            let w = if columns { stride * 0.72 } else { 5. };
             shapes.push(Shape::Box {
                 x: x - w / 2.,
-                y: if grouped { top.min(zero) } else { top - 2.5 },
+                y: if columns { top.min(zero) } else { top - 2.5 },
                 w,
-                h: if grouped { (top - zero).abs() } else { 5. },
+                h: if columns { (top - zero).abs() } else { 5. },
                 border: Border::Square,
                 color: if grouped { 2 + i % 2 } else { 2 },
             });
@@ -228,7 +256,7 @@ fn plot(row: &Line) -> crate::mermaid::Scene {
             });
         }
     }
-    if !grouped {
+    if !columns {
         shapes.push(Shape::Path {
             points,
             arrow: false,

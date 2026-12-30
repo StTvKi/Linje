@@ -71,7 +71,7 @@ pub use quartz::QuartzTags;
 #[cfg(target_os = "macos")]
 use quartz::begin_pdf_alt;
 #[cfg(target_os = "macos")]
-pub use quartz::editor_preview;
+use quartz::graphic_preview;
 #[cfg(windows)]
 mod drawing;
 #[cfg(windows)]
@@ -87,7 +87,64 @@ use crate::{
 #[cfg(windows)]
 use drawing::Canvas;
 #[cfg(windows)]
-pub use drawing::editor_preview;
+use drawing::graphic_preview;
+
+enum PreviewGraphic {
+    Diagram(diagram::Diagram),
+    Formula(Rc<formula::Graphic>),
+}
+
+/// Notebook charts already have a scene and no Mermaid source.
+pub(crate) fn diagram_preview(
+    settings: &Settings,
+    dark: bool,
+    scene: std::sync::Arc<crate::mermaid::Scene>,
+) -> Result<ColorImage, String> {
+    let style = settings.style();
+    let mut typesetter = Typesetter {
+        style,
+        ..Default::default()
+    };
+    let diagram = diagram::Diagram::prepare(
+        scene,
+        &mut typesetter,
+        style.secondary.regular(),
+        style.graphics.diagram_size,
+    );
+    graphic_preview(settings, dark, PreviewGraphic::Diagram(diagram))
+}
+
+pub fn editor_preview(
+    settings: &Settings,
+    dark: bool,
+    kind: crate::markdown::Element,
+    source: &str,
+) -> Result<ColorImage, String> {
+    use crate::locale::{pick as tr, tr_format};
+    use crate::markdown::Element;
+    if kind == Element::Diagram {
+        let scene = crate::mermaid::cached(source)
+            .map_err(|e| tr_format!("Line {} · {}", "Linje {} · {}", e.line + 1, e.message))?;
+        return diagram_preview(settings, dark, scene);
+    }
+    let math = crate::math::editor_expression(source).ok_or(tr(
+        "Check the brackets, commands and line breaks in this expression.",
+        "Sjekk parenteser, kommandoer og linjeskift i uttrykket.",
+    ))?;
+    let style = settings.style();
+    let mut typesetter = Typesetter {
+        style,
+        ..Default::default()
+    };
+    let graphic = Rc::new(formula::Graphic::prepare(
+        &math,
+        style.body.regular(),
+        18.,
+        &mut typesetter,
+        kind == Element::DisplayMath,
+    ));
+    graphic_preview(settings, dark, PreviewGraphic::Formula(graphic))
+}
 #[cfg(windows)]
 use shaping::Run;
 #[cfg(windows)]
@@ -4696,7 +4753,7 @@ impl<'a> Composer<'a> {
                     &page_value,
                     &page_count,
                     filename,
-                    (!self.notebook).then_some(page_metadata),
+                    Some(page_metadata),
                 );
                 if is_header
                     && self.style.section_rule > 0.0

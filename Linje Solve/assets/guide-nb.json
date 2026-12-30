@@ -174,7 +174,7 @@
           "Skriv fotnoten under beregningen."
         ]
       ],
-      "tip": "Fotnoteverktøyet setter inn begge merkene. Nye notatbøker bruker Contemporary hvis du ikke har valgt en annen standard. Velg papir, stil og desimaler i Oppsett og eksport ({layout}). Visningsavrunding påvirker ikke senere beregninger. Eksporter PDF ({pdf}) bruker forhåndsvisningen. Kopier som Markdown tar med faste resultater. Klikk på antall feil i statuslinjen for å se alle feilene og gå til en linje. Velg Fortsett ved feil for å vise — ved de berørte resultatene."
+      "tip": "Fotnoteverktøyet setter inn begge merkene. Nye notatbøker bruker Contemporary hvis du ikke har valgt en annen standard. Velg papir, stil og desimaler i Oppsett og eksport ({layout}). Visningsavrunding påvirker ikke senere beregninger. Åpne Oppsett og eksport med {pdf}. Pilen ved Eksporter PDF gir deg PDF/A-2b, PDF/X-4, Word og Markdown. Rediger → Kopier dokument som Markdown kopierer faste resultater. Klikk på antall feil i statuslinjen for å se alle feilene og gå til en linje. Velg Fortsett ved feil for å vise — ved de berørte resultatene."
     },
     {
       "title": "Regn om enheter",

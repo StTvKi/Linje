@@ -1,5 +1,7 @@
 # Brukerveiledning for Linje Solve
 
+I **Hjelp** kan du bytte mellom **Brukerveiledning** og **Skrive beregninger**. Der finner du eksempler du kan kopiere.
+
 Skriv notater og beregninger i samme dokument. Linje Solve viser resultatene ved siden av teksten og regner på nytt når du endrer en verdi. Du kan bruke programmet uten å lagre notatboken.
 
 Nye notatbøker får endelsen `.solve`. Du kan åpne en eksisterende `.tall`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.solve`-kopi.
@@ -15,7 +17,7 @@ Velg **Vis → Forslag** eller trykk **F2** for å vise eller skjule forslag. Es
 ## Velg hva du vil dele
 
 - **Regn videre senere.** Lagre `.solve`-filen med linjen `// tall-layout`. Endre én verdi og kontroller enheter, resultater og diagram før du deler filen.
-- **Bruk tallene i en tekst.** Velg **Kopier som Markdown** for en kopi med faste verdier. Kopier på nytt hvis du endrer beregningene i Linje Solve.
+- **Bruk tallene i en tekst.** Velg **Rediger → Kopier dokument som Markdown** for en kopi med faste verdier. Kopier på nytt hvis du endrer beregningene i Linje Solve.
 - **Publiser.** Kontroller synlige formler, kolonnenavn og avrunding i forhåndsvisningen. Sett notatboken inn i Binder for å lage en bok, eller eksporter en egen PDF. Prøv å kopiere viktige tall fra den ferdige filen.
 
 ## Kom i gang
@@ -32,13 +34,15 @@ Mva = Delsum * 25%
 ! Total = Delsum + Mva
 ```
 
-Marker en formel for å bruke den på nytt. Kopier, klipp ut og lim inn med ⌘C, ⌘X og ⌘V på Mac eller Ctrl+C, Ctrl+X og Ctrl+V i Windows. Velg **Kopier som Markdown** for å dele resultatene uten formler.
+Marker en formel for å bruke den på nytt. Kopier, klipp ut og lim inn med ⌘C, ⌘X og ⌘V på Mac eller Ctrl+C, Ctrl+X og Ctrl+V i Windows. Velg **Rediger → Kopier dokument som Markdown** for å dele resultatene uten formler.
 
 Endre `7,5` til `8`. Totalen øker fra **9 250,00 kr** til **9 762,50 kr**. Klikk på resultatet for å kopiere det. Plasser markøren på en gruppesum for å se hvilke linjer den omfatter. Velg **Hjelp → Skrive beregninger** for flere eksempler.
 
 ## Innstillinger og språk
 
 Åpne **Innstillinger** med ⌘, på Mac eller Ctrl+, på Windows. Velg engelsk eller norsk bokmål. Datoformatet kan følge språket eller være norsk (18.12.2026), amerikansk (12/18/2026) eller ISO 8601 (2026-12-18). Valget gjelder automatiske datoer.
+
+Under **Filer** kan du velge standardmappe og foreslått filnavn for nye notatbøker. Bruk den første overskriften med eller uten dagens dato, eller behold **Uten navn.solve**. Du kan endre både navn og mappe når du lagrer. Under **Nye notatbøker** velger du stil, papirformat, sideretning, desimaler og om beregningene skal vises. Valgene påvirker bare nye notatbøker.
 
 Velg **System**, **Lys** eller **Mørk**. Endret tekststørrelse i redigeringsfeltet påvirker ikke PDF-en.
 
@@ -86,7 +90,7 @@ Velg **Kolonnenavn** for hele dokumentet eller **Denne tabellen** for en enkelt 
 
 Velg **Diagrammer**, merk beregningene og bruk pilene for å endre rekkefølgen. Nye diagrammer legges til slutt slik at beregningsgruppene beholder resultatene. Plasser markøren på diagramlinjen og åpne verktøyet igjen for å oppdatere den. Høyreklikk på et navngitt resultat for å sette inn et diagram direkte.
 
-Bruk **Funksjoner** for å velge tidligere resultater, redigere argumenter og se svaret. **Regn om enheter** lar deg endre en omregning. **Fotnote** viser teksten ved beregningen. I **Oversikt** kan du søke, sette inn en referanse til en tidligere beregning eller kopiere en fast verdi. Verdiene må ha samme enhet. Prøv å endre en av verdiene i eksemplet.
+Bruk **Funksjoner** for å velge tidligere resultater, redigere argumenter og se svaret. **Regn om enheter** lar deg endre en omregning. **Fotnote** viser teksten ved beregningen. I **Oversikt** kan du velge overskrifter, navngitte verdier, diagrammer eller noter. Søk i listen, sett inn en referanse til en tidligere beregning eller kopier en fast verdi. Dra i skillelinjene for å endre bredden på oversikten, redigeringsfeltet og forhåndsvisningen. Verdiene må ha samme enhet. Prøv å endre en av verdiene i eksemplet.
 
 ```text
 Nord = 120 kr
@@ -100,6 +104,8 @@ Bruk opptil 64 verdier i et stolpediagram. Bruk `// @line Jan, Feb, Mar` for en 
 ## Finn og forhåndsvis
 
 Trykk ⌘F på Mac eller Ctrl+F på Windows. Trykk Enter for neste treff og Shift+Enter for forrige. Esc går tilbake til notatboken.
+
+Åpne **Finn og erstatt** med ⌥⌘F på Mac eller Ctrl+H i Windows. **Erstatt** endrer gjeldende treff. **Erstatt alle** endrer alle treff i teksten, også i navn og formler. Du kan angre hele endringen i ett trinn. Kontroller resultatene etterpå. Vil du gi en beregning nytt navn og oppdatere referansene, endrer du navnet direkte på definisjonslinjen.
 
 Velg **Delt** eller **PDF** for å se sidene. Hold ⌘ eller Ctrl mens du ruller over siden for å zoome. Klikk på synkronisering i statuslinjen for å rulle feltene sammen eller hver for seg. Klikk på en linje for å finne den i det andre feltet.
 
@@ -125,13 +131,13 @@ Revisjonen i PDF-egenskapene er uavhengig av versjonsnummeret du skriver på sid
 
 ## Lag en arkivkopi
 
-Velg **Fil → Eksporter PDF/A-2b…** for å lagre en arkivkopi av gjeldende dokument. Valget gjelder bare denne eksporten. Ta vare på den redigerbare originalen separat.
+Velg **Arkiv → Eksporter PDF/A-2b…** for å lagre en arkivkopi av gjeldende dokument. Valget gjelder bare denne eksporten. Ta vare på den redigerbare originalen separat.
 
 Linje bygger inn en sRGB-fargeprofil og kontrollerer arkivmetadata og ressurser før lagring. Bildekanter kan se litt annerledes ut fordi PDF/A slår av interpolering av bilder. Krever arkivet dokumentasjon på samsvar, kan du validere den ferdige filen med PDF/A-2b-profilen i veraPDF.
 
 ## Lag en trykkopi
 
-Velg **Fil → Eksporter PDF/X-4…**. Velg trykkeriets CMYK-profil for riktig papir og trykkmetode (.icc eller .icm), og lagre en egen PDF. Linje bygger inn profilen og beholder fargestyrt RGB-innhold for konvertering hos trykkeriet.
+Velg **Arkiv → Eksporter PDF/X-4…**. Velg trykkeriets CMYK-profil for riktig papir og trykkmetode (.icc eller .icm), og lagre en egen PDF. Linje bygger inn profilen og beholder fargestyrt RGB-innhold for konvertering hos trykkeriet.
 
 Sideformatet blir ferdig beskåret størrelse. Linje legger ikke til utfall eller skjæremerker. Lenketekst er synlig, men lenkene er ikke aktive i trykkopien. Be trykkeriet kontrollere filen før trykk, særlig hvis de krever utfall eller bare CMYK.
 
@@ -159,15 +165,17 @@ Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under *
 
 ## Oppsett og eksport
 
-Velg stil, papir og antall desimaler i **Oppsett og eksport**. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder Technical. Velg automatisk visning eller 0–12 desimaler. Visningen endrer ikke presisjonen i senere beregninger.
+Åpne **Oppsett og eksport → Dokumentstil** for å velge stil, papirformat og sideretning. Under denne delen finner du **Desimaler** og **Vis beregninger**. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder Technical. Velg automatisk visning eller 0–12 desimaler. Visningen endrer ikke presisjonen i senere beregninger.
 
-**Dokumentstruktur**, **Topptekst** og **Bunntekst** er alltid åpne. Klikk på **+** ved feltet for å sette inn `{date}`, `{filename}`, `{page}` eller `{pages}`. Prøv `Side {page} av {pages}`. Tabeller som går over flere sider, får gjentatte kolonnenavn. Under **Avanserte innstillinger** åpner du **Typografi** for skriftstørrelse og avstand eller **Marger** for sidekantene.
+**Dokumentstruktur**, **Topptekst** og **Bunntekst** er alltid åpne. Klikk på **+** ved feltet for å sette inn `{date}`, `{filename}`, `{page}` eller `{pages}`. Velg et PDF-felt som `{pdf.author}` for å bruke forfatteren fra **Rediger PDF-metadata**. Prøv `Side {page} av {pages}`. Tabeller som går over flere sider, får gjentatte kolonnenavn. Under **Avanserte innstillinger** finner du **Typografi**, **Bokstavavstand** og **Marger**. Bruk nullstillingsknappen for å gjenopprette standardverdien for ett felt.
 
 Klikk på den første feilmeldingen i statuslinjen for å markere linjen. Klikk på antall feil eller trykk ⌘4 på Mac eller Ctrl+4 i Windows for å åpne **Feil i dokumentet** nederst i vinduet. Velg en feil for å gå til linjen. Bruk **Kopier** for én feil, **Kopier alt** for hele listen eller **Lagre rapport…** for en egen tekstfil.
 
 Rett den første feilen og sjekk linjene som bruker resultatet på nytt før du deler beregningen. I kostnadsoverslaget under **Kom i gang** bør du kontrollere både Delsum og Total når du endrer timetallet. En tidligere Markdown-kopi beholder de gamle verdiene.
 
-Velg **Eksporter PDF…** for å dele sidene. Bruk **Kopier som Markdown** for å lime inn resultatene i Linje Writer eller **Eksporter Markdown…** for en egen fil. Eksporter på nytt hvis tallene endres. Fortsetter du eksporten med feil, vises **—** i stedet for resultatet på disse linjene.
+Åpne **Oppsett og eksport** med ⌘E på Mac eller Ctrl+E i Windows. Klikk på **Eksporter PDF** for å lagre sidene slik de vises i forhåndsvisningen. Pilen ved siden av knappen gir deg PDF, PDF/A-2b, PDF/X-4, **Word-dokument** og **Markdown**. Du finner de samme formatene i **Arkiv**.
+
+**Word-dokument** lagrer en egen redigerbar DOCX-fil med tabeller, noter og diagrammer som bilder. **Vis beregninger** styrer om formelkolonnen er med. Word beregner sideskiftene på nytt. **Markdown** lagrer faste resultater i en MD-fil. Velg **Rediger → Kopier dokument som Markdown** for å lime dem inn i Linje Writer. Behold notatboken og eksporter på nytt når tallene endres. Fortsetter du eksporten med feil, vises **—** i stedet for resultatet på disse linjene.
 
 | Eksempel | Notatbok | Markdown |
 | --- | --- | --- |

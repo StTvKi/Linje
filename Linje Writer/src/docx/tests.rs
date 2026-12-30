@@ -1,4 +1,11 @@
 use super::*;
+use ark_desktop::paper::Geometry;
+
+const M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+fn twips(points: f64) -> u32 {
+    (points * 20.).round() as u32
+}
 
 fn export(doc: &Document, language: Option<&str>) -> io::Result<Vec<u8>> {
     super::export(doc, language, &ImageSet::default()).map(|package| package.bytes)
@@ -128,8 +135,7 @@ fn docx_rejects_incomplete_conversions_and_does_not_fetch_images() {
 }
 
 #[test]
-fn docx_escapes_xml_controls_and_keeps_blank_documents_editable() {
-    assert_eq!(xml("<&>\"\0"), "&lt;&amp;&gt;&quot;�");
+fn docx_keeps_blank_documents_editable() {
     let bytes = export(&Document::default(), Some("en")).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("<w:body><w:p/><w:sectPr>"));
 }

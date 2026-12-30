@@ -39,7 +39,7 @@ On macOS, open the app in `dist/macos`. On Windows, extract the ZIP in `dist/win
 
 1. In Writer, save two Markdown chapters in a new folder. In Binder, choose **Create Project from Folder…**, review the chapter list and save the project. Set the reading order.
 2. Open a chapter with **Edit in Linje Writer**. Save your changes and refresh Binder. Compare **Document** and **Book**. The first chapter supplies the book’s pagination settings. Binder recalculates spacing across the book.
-3. For a cost table in a chapter, choose **Copy as Markdown** in Solve and paste the results into Writer. To calculate from the source when preparing the book, [insert the saved notebook](Linje%20Binder/help/user-guide.md#insert-pages) in Binder. Review changed inserts before publishing.
+3. For a cost table in a chapter, choose **Edit → Copy Document as Markdown** in Solve and paste the results into Writer. To calculate from the source when preparing the book, [insert the saved notebook](Linje%20Binder/help/user-guide.md#insert-pages) in Binder. Review changed inserts before publishing.
 4. For a cover, choose **Design in Linje Layout…** from the title page controls. Save the editable design, then choose **Save & Insert** and save the linked PDF. Confirm the result in Writer or review the updated form in Binder.
 5. Check the chapter selection, preview warnings, contents and page breaks under **Export → Combined PDF**. Open the finished book and try its links.
 
@@ -54,7 +54,7 @@ Drag the edge of the tool panel to make room for labels in Writer, Layout and So
 | Keep for editing | What to check when sharing |
 | --- | --- |
 | Writer Markdown, including any `linje:document` settings and local spacing comments | **Export Markdown…** replaces table formulas with their results. [Word export](Linje%20Writer/README.md#word-export) creates a separate editable DOCX. Word lays out the pages again. |
-| Solve `.solve` or older `.tall` notebook | Re-export Markdown after changing inputs. Keep the notebook for formulas and units. |
+| Solve `.solve` or older `.tall` notebook | Export editable Word tables or fixed Markdown results. Keep the notebook for formulas and units. Export again after changing inputs. |
 | Layout `.layout` or older `.folio` design | Move linked images with the source. Font substitutions can change line breaks across platforms. |
 | Binder folder with `.linje-binder.md` or an existing `.linje-studio.md` | Keep one project file per folder. Include chapters, inserts, linked covers, images and any `.ark.json` sidecars. |
 

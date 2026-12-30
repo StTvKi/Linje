@@ -18,6 +18,9 @@ pub struct Preferences {
     pub dark: bool,
     pub system_theme: bool,
     pub editor_size: u8,
+    pub suggested_name: crate::preferences::SuggestedName,
+    pub default_folder: Option<PathBuf>,
+    pub outline: bool,
     pub blank: bool,
     pub layout: Layout,
 }
@@ -32,6 +35,9 @@ impl Default for Preferences {
             dark: false,
             system_theme: false,
             editor_size: 14,
+            suggested_name: Default::default(),
+            default_folder: None,
+            outline: false,
             blank: true,
             // Layout::default() is also the on-disk meaning of a headerless notebook.
             layout: Layout {

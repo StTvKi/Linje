@@ -500,3 +500,26 @@ fn badge(p: &egui::Painter, c: egui::Pos2, edit: bool, ink: Color32, bg: Color32
         p.vline(c.x, c.y - 3.5..=c.y + 3.5, (1.5, ink));
     }
 }
+
+pub const COMPACT_WIDTH: f32 = 830.;
+
+pub fn navigator(root: &mut egui::Ui, layout_open: bool, draw: impl FnOnce(&mut egui::Ui)) {
+    let ctx = root.ctx().clone();
+    let available = root.available_width();
+    let width = if layout_open && available < 460. {
+        (available * 0.24).max(90.)
+    } else {
+        (available * 0.30).clamp(162., 218.)
+    };
+    let min = (available * 0.24).clamp(90., 136.);
+    let max = (available * 0.44).min(420.).min(available - 252.).max(min);
+    crate::chrome::Divider::Left.show(
+        root,
+        "heading-outline",
+        egui::Frame::side_top_panel(&ctx.global_style())
+            .inner_margin(egui::Margin::symmetric(8, 12)),
+        width,
+        min..=max,
+        draw,
+    );
+}

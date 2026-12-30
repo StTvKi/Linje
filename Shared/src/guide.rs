@@ -97,6 +97,39 @@ fn code(ui: &mut egui::Ui, spans: &[Span], dark: bool) {
         });
 }
 
+pub fn show(
+    ctx: &egui::Context,
+    title: &str,
+    reference: &str,
+    selected_page: &mut bool,
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    use crate::{chrome, dialog, locale::pick as tr};
+    let page = *selected_page;
+    let mut selected = page;
+    let modal = dialog::show(
+        ctx,
+        ("linje-guide", title),
+        [660.0, 584.0],
+        |ui| {
+            if chrome::control(ui, !page, tr("User Guide", "Brukerveiledning")).clicked() {
+                selected = false;
+            }
+            if chrome::control(ui, page, reference).clicked() {
+                selected = true;
+            }
+        },
+        page,
+        body,
+        |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
+    );
+    if page != selected {
+        *selected_page = selected;
+        ctx.request_repaint();
+    }
+    modal.inner || modal.should_close()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

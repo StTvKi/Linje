@@ -17,9 +17,13 @@ pub enum Tool {
     Chart(&'static str),
     Reference,
 }
-pub fn rail(root: &mut eframe::egui::Ui, active: super::visual::Active) -> Option<Tool> {
+pub fn rail(
+    root: &mut eframe::egui::Ui,
+    active: super::visual::Active,
+    navigator: bool,
+) -> Option<Tool> {
     let mut choice = None;
-    sidebar::resizable_rail(root, "tools", 275., |ui| {
+    sidebar::resizable_rail(root, "tools", if navigator { 375. } else { 275. }, |ui| {
         let calculations = [
             (
                 Tool::Name,
@@ -426,6 +430,7 @@ mod tests {
                                 result: true,
                                 ..Default::default()
                             },
+                            false,
                         )
                     });
                 }

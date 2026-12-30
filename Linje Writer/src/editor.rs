@@ -23,7 +23,7 @@ use companion::WriterWindow;
 use desktop::may_replace;
 use document::Document;
 use eframe::egui::{
-    self, Align, FontId, RichText, Vec2,
+    self, Align, FontId, RichText,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
@@ -626,7 +626,7 @@ impl Editor {
             .locale
             .format()
             .filename(&native::local_date());
-        (mode.filename(heading, &date), folder)
+        (mode.filename(heading, &date, "md"), folder)
     }
 
     fn choose_destination(&mut self, ctx: &egui::Context) {

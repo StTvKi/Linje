@@ -21,7 +21,7 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 1. Start a notebook and type `Hours = 7.5` and `Work = Hours * 900 kr` on separate lines. Change the hours and check the result.
 2. Rename `Hours` on its definition line. Linje Solve updates the formula below. Paste both lines on a new line to try a copy with its own names.
-3. Save the editable `.solve` notebook. Use **Preview** to review the pages and **Export PDF…** to share a copy.
+3. Save the editable `.solve` notebook. Use **Split** to review the pages and **Layout & Export → Export PDF** to share a copy.
 
 ## From a calculation to a report
 
@@ -36,7 +36,7 @@ Total = North + South
 // @chart North, South, Total
 ```
 
-To build the same chart in the tool window, enter only the three calculations. Choose **Charts**, select North, South and Total in order, then choose **Insert**. Place the caret on the chart line to change its type or reorder the results. Try **Functions** or **Convert** on a calculation and check the result before committing. Find earlier results in **Navigator**.
+To build the same chart in the tool window, enter only the three calculations. Choose **Charts**, select North, South and Total in order, then choose **Insert Chart**. Place the caret on the chart line to change its type or reorder the results. Try **Functions** or **Convert** on a calculation and check the result before committing. Filter **Navigator** by headings, named values, charts or notes. Use **Find and Replace** (⌥⌘F on macOS or Ctrl+H on Windows) to change matching text.
 
 Use **Split** to compare formulas with the printed page. The editor text size and preview zoom leave the paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
 
@@ -50,9 +50,11 @@ For a worked example, change the hours in the [workshop estimate](help/calculati
 
 New notebooks start in **Contemporary** unless you have set a different preference. Existing notebooks without a layout header keep **Technical**. Copy a calculation as text to reuse the formula, or click a result to copy its value.
 
-In **Layout & Export**, adjust document structure, headers and footers together. Open **Advanced Settings** for typography and margins.
+In **Settings → Files**, choose a suggested filename and default folder for new notebooks. Under **New notebooks**, set defaults for page layout, decimals and formula visibility.
 
-Keep the optional `// tall-layout` header with the notebook. **Copy as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. Linje Binder can include the original notebook in a combined PDF.
+For the open notebook, use **Layout & Export → Document Style**. Adjust document structure, headers and footers together. Open **Advanced Settings** for typography, letter spacing, margins and PDF metadata.
+
+Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. Linje Binder can include the original notebook in a combined PDF.
 
 Compare [Studio.solve](examples/Studio.solve) with [Studio.md](examples/Studio.md), or try [Measurements.solve](examples/Measurements.solve) for units and footnotes.
 

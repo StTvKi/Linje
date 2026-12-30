@@ -104,8 +104,9 @@ pub fn actions(
     let available = |a| match a {
         CopyResult | Example | Suggestions => tall,
         TabBar | NewTab | CloseTab | NextTab | PreviousTab => !tall && tabs.allows(a),
-        NewTemplate | BatchExport | BatchUpdate | ExportDocx | Spelling | SpellingPrevious
-        | SpellingNext | Replace | MarkdownGuide => !tall,
+        NewTemplate | BatchExport | BatchUpdate | Spelling | SpellingPrevious | SpellingNext => {
+            !tall
+        }
         _ => true,
     };
     let mut events = Vec::new();
@@ -237,11 +238,7 @@ pub fn actions(
                         ),
                         (
                             CopyMarkdown,
-                            if tall {
-                                tr("Copy as Markdown", "Kopier som Markdown")
-                            } else {
-                                tr("Copy Document as Markdown", "Kopier dokument som Markdown")
-                            },
+                            tr("Copy Document as Markdown", "Kopier dokument som Markdown"),
                             "",
                         ),
                         (Paste, tr("Paste", "Lim inn"), "Ctrl+V"),
@@ -323,23 +320,19 @@ pub fn actions(
                 menu(
                     tr("Help", "Hjelp"),
                     &[
+                        (Help, tr("User Guide", "Brukerveiledning"), "F1"),
                         (
-                            Example,
-                            tr("Open Example Notebook", "Åpne eksempelnotatbok"),
-                            "",
-                        ),
-                        (
-                            Help,
+                            MarkdownGuide,
                             if tall {
                                 tr("Writing Calculations", "Skrive beregninger")
                             } else {
-                                tr("User Guide", "Brukerveiledning")
+                                tr("Markdown Cheat Sheet", "Hurtigguide for Markdown")
                             },
-                            "F1",
+                            "",
                         ),
                         (
-                            MarkdownGuide,
-                            tr("Markdown Cheat Sheet", "Hurtigguide for Markdown"),
+                            Example,
+                            tr("Open Example Notebook", "Åpne eksempelnotatbok"),
                             "",
                         ),
                         (
@@ -409,7 +402,7 @@ pub fn markdown_panel(title: &str, directory: Option<&std::path::Path>) -> Optio
         .save_file()
 }
 
-pub(super) fn save_panel_in(
+pub fn save_panel_in(
     title: &str,
     pdf: bool,
     directory: Option<&std::path::Path>,

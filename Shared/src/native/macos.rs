@@ -664,24 +664,22 @@ impl Menu {
                 "",
                 command,
             );
-            if !tall {
-                item(
-                    &file,
-                    &handler,
-                    tr("Export Word Document…", "Eksporter Word-dokument…"),
-                    Action::ExportDocx,
-                    "",
-                    command,
-                );
-                item(
-                    &file,
-                    &handler,
-                    tr("Export Markdown…", "Eksporter Markdown…"),
-                    Action::ExportMarkdown,
-                    "",
-                    command,
-                );
-            }
+            item(
+                &file,
+                &handler,
+                tr("Export Word Document…", "Eksporter Word-dokument…"),
+                Action::ExportDocx,
+                "",
+                command,
+            );
+            item(
+                &file,
+                &handler,
+                tr("Export Markdown…", "Eksporter Markdown…"),
+                Action::ExportMarkdown,
+                "",
+                command,
+            );
             item(
                 &file,
                 &handler,
@@ -690,8 +688,8 @@ impl Menu {
                 "p",
                 command,
             );
-            separator(&file);
             if !tall {
+                separator(&file);
                 item(
                     &file,
                     &handler,
@@ -705,15 +703,6 @@ impl Menu {
                     &handler,
                     tr("Batch Update…", "Oppdater flere…"),
                     Action::BatchUpdate,
-                    "",
-                    command,
-                );
-            } else {
-                item(
-                    &file,
-                    &handler,
-                    tr("Export Markdown…", "Eksporter Markdown…"),
-                    Action::ExportMarkdown,
                     "",
                     command,
                 );
@@ -774,7 +763,17 @@ impl Menu {
             "c",
             command,
         );
-        if !studio && !tall {
+        if tall {
+            item(
+                &edit,
+                &handler,
+                tr("Copy Result", "Kopier resultat"),
+                Action::CopyResult,
+                "c",
+                shift,
+            );
+        }
+        if !studio {
             item(
                 &edit,
                 &handler,
@@ -832,33 +831,14 @@ impl Menu {
             shift,
         );
         if !studio {
-            if !tall {
-                item(
-                    &find,
-                    &handler,
-                    tr("Find and Replace…", "Finn og erstatt…"),
-                    Action::Replace,
-                    "f",
-                    option,
-                );
-            } else {
-                item(
-                    &edit,
-                    &handler,
-                    tr("Copy Result", "Kopier resultat"),
-                    Action::CopyResult,
-                    "c",
-                    shift,
-                );
-                item(
-                    &edit,
-                    &handler,
-                    tr("Copy as Markdown", "Kopier som Markdown"),
-                    Action::CopyMarkdown,
-                    "",
-                    command,
-                );
-            }
+            item(
+                &find,
+                &handler,
+                tr("Find and Replace…", "Finn og erstatt…"),
+                Action::Replace,
+                "f",
+                option,
+            );
         }
         let spelling = (!tall && !studio).then(|| {
             let spelling = submenu(mtm, &edit, tr("Spelling", "Stavekontroll"));
@@ -1020,7 +1000,7 @@ impl Menu {
                     "Brukerveiledning for Linje Binder",
                 )
             } else if tall {
-                tr("Writing Calculations", "Skrive beregninger")
+                tr("Linje Solve User Guide", "Brukerveiledning for Linje Solve")
             } else {
                 tr(
                     "Linje Writer User Guide",
@@ -1031,6 +1011,14 @@ impl Menu {
             "",
             command,
         );
+        if !studio {
+            let label = if tall {
+                tr("Writing Calculations", "Skrive beregninger")
+            } else {
+                tr("Markdown Cheat Sheet", "Hurtigguide for Markdown")
+            };
+            item(&help, &handler, label, Action::MarkdownGuide, "", command);
+        }
         if studio || tall {
             item(
                 &help,
@@ -1041,15 +1029,6 @@ impl Menu {
                     tr("Open Example Notebook", "Åpne eksempelnotatbok")
                 },
                 Action::Example,
-                "",
-                command,
-            );
-        } else {
-            item(
-                &help,
-                &handler,
-                tr("Markdown Cheat Sheet", "Hurtigguide for Markdown"),
-                Action::MarkdownGuide,
                 "",
                 command,
             );
@@ -1566,7 +1545,7 @@ pub fn choose_file(extensions: &[&str], prompt: &str) -> Option<PathBuf> {
     panel.URL().as_deref().map(file_path)
 }
 
-pub(super) fn save_panel_in(
+pub fn save_panel_in(
     title: &str,
     pdf: bool,
     directory: Option<&std::path::Path>,

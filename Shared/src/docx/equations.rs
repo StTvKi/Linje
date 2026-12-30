@@ -1,8 +1,8 @@
 //! Office Math from the same expression tree as the preview. Keep the
 //! equation editable even when it sits inside a link, table or note.
 use super::{Error, io, tr, xml};
-use ark_desktop::markdown::Span;
-use ark_desktop::math::{Accent, Expression};
+use crate::markdown::Span;
+use crate::math::{Accent, Expression};
 
 pub(super) fn inline(out: &mut String, expression: &Expression) {
     out.push_str("<m:oMath>");

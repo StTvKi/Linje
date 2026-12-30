@@ -28,7 +28,7 @@ enum Dialog {
     Visual,
     Columns,
     Settings,
-    Help,
+    Help(bool),
 }
 
 #[derive(Default)]
@@ -79,7 +79,8 @@ pub(crate) struct Workspace {
     find: writing::Find,
     reveal: Option<usize>,
     visual: Option<visual::Editor>,
-    navigator_open: bool,
+    preferences_error: Option<String>,
+    navigator_mode: visual::NavigatorMode,
     search_names: String,
     dialog: Option<Dialog>,
     conversion: [String; 3],
@@ -173,7 +174,8 @@ impl Workspace {
             find: Default::default(),
             reveal: None,
             visual: None,
-            navigator_open: false,
+            preferences_error: None,
+            navigator_mode: Default::default(),
             search_names: String::new(),
             dialog: None,
             conversion: ["10", "km", "mi"].map(String::from),
@@ -201,10 +203,15 @@ impl Workspace {
     }
     fn preferences_changed(&mut self, ctx: &Context) {
         self.theme(ctx);
-        if let Some(path) = &self.settings_path
-            && let Err(e) = self.saved_preferences.save(path, &self.prefs)
-        {
-            self.message = Some(e.to_string());
+        if let Some(path) = &self.settings_path {
+            self.preferences_error = self
+                .saved_preferences
+                .save(path, &self.prefs)
+                .err()
+                .map(|e| e.to_string());
+            if self.dialog != Some(Dialog::Settings) && self.preferences_error.is_some() {
+                self.message.clone_from(&self.preferences_error);
+            }
         }
     }
     fn select(&mut self, ctx: &Context, range: std::ops::Range<usize>) {
@@ -259,15 +266,46 @@ impl Workspace {
         ctx.memory_mut(|m| m.request_focus(editor_id()));
         self.changed(ctx);
     }
+    pub fn save_suggestion(&self) -> (String, Option<PathBuf>) {
+        if let Some(path) = self.path() {
+            let title = PathBuf::from(self.title()).with_extension("solve");
+            return (
+                title.to_string_lossy().into_owned(),
+                path.parent().map(ToOwned::to_owned),
+            );
+        }
+        let folder = self
+            .prefs
+            .default_folder
+            .as_ref()
+            .filter(|p| p.is_absolute() && p.is_dir())
+            .cloned();
+        let mode = self.prefs.suggested_name;
+        if mode == crate::preferences::SuggestedName::Untitled {
+            return (self.title(), folder);
+        }
+        let heading = self
+            .rows
+            .iter()
+            .find(|row| matches!(row.kind, "title" | "section") && !row.label.trim().is_empty())
+            .map_or("", |row| row.label.as_str());
+        let date = self.prefs.locale.format().filename(&native::local_date());
+        (mode.filename(heading, &date, "solve"), folder)
+    }
+    fn save_path(&self, copy: bool) -> Option<PathBuf> {
+        if !copy && let Some(path) = self.path() {
+            return Some(path.to_owned());
+        }
+        let (name, directory) = self.save_suggestion();
+        native::save_panel_in(&name, false, directory.as_deref())
+    }
     pub fn save_interactive(
         &mut self,
         ctx: &Context,
         copy: bool,
         requested: Option<PathBuf>,
     ) -> io::Result<bool> {
-        let Some(path) =
-            requested.or_else(|| native::save_path(self.path(), copy, || self.title()))
-        else {
+        let Some(path) = requested.or_else(|| self.save_path(copy)) else {
             return Ok(false);
         };
         if self
@@ -322,8 +360,7 @@ impl Workspace {
     }
 
     pub fn save(&mut self, copy: bool, requested: Option<PathBuf>) -> io::Result<bool> {
-        let path = requested
-            .or_else(|| native::save_path(self.note.path.as_deref(), copy, || self.note.title()));
+        let path = requested.or_else(|| self.save_path(copy));
         let Some(path) = path else { return Ok(false) };
         let old_title = self.note.title();
         let result = self.note.save(&path);
@@ -371,6 +408,8 @@ impl Workspace {
         } else {
             self.errors = Default::default();
             self.find = Default::default();
+            self.search_names.clear();
+            self.navigator_mode = Default::default();
             self.view = PageView::new("tall-pages");
             self.scroll_sync.reset_document();
             let mut state = TextEditState::default();
@@ -399,7 +438,11 @@ impl Workspace {
     ) -> io::Result<()> {
         if matches!(
             action,
-            Action::Export | Action::ExportArchive | Action::ExportPress
+            Action::Export
+                | Action::ExportArchive
+                | Action::ExportPress
+                | Action::ExportDocx
+                | Action::ExportMarkdown
         ) && self.note.text.trim().is_empty()
             && !self.note.layout.page.title_page.enabled
         {
@@ -431,17 +474,22 @@ impl Workspace {
         if action == Action::Print {
             return native::print_paper(self.output()).map_err(io::Error::other);
         }
-        let pdf = matches!(
-            action,
-            Action::Export | Action::ExportArchive | Action::ExportPress
-        );
-        let Some(profile) = ark_desktop::pdf::Format::for_action(action).resolve()? else {
-            return Ok(());
-        };
+        ctx.stop_dragging();
         let protected = self.note.path.clone();
-        if pdf {
-            let title = PathBuf::from(self.note.title()).with_extension("pdf");
-            let Some(path) = native::save_panel(&title.to_string_lossy(), true) else {
+        let directory = protected.as_deref().and_then(std::path::Path::parent);
+        let name = self.note.title();
+        let extension = match action {
+            Action::ExportDocx => "docx",
+            Action::ExportMarkdown => "md",
+            _ => "pdf",
+        };
+        let title = PathBuf::from(&name).with_extension(extension);
+        let title = title.to_string_lossy();
+        if extension == "pdf" {
+            let Some(profile) = ark_desktop::pdf::Format::for_action(action).resolve()? else {
+                return Ok(());
+            };
+            let Some(path) = native::save_panel_in(&title, true, directory) else {
                 return Ok(());
             };
             let target = native::SaveTarget::inspect(path)?;
@@ -455,9 +503,26 @@ impl Workspace {
             }
             return Ok(());
         }
-        native::export_file(&self.note.title(), "md", protected.as_deref(), || {
-            Ok(notebook::export(&self.rows, &self.note.layout).into_bytes())
-        })
+        let destination = if action == Action::ExportDocx {
+            native::docx_panel(&title, directory)
+        } else {
+            native::markdown_panel(&title, directory)
+        };
+        let Some(path) = destination else {
+            return Ok(());
+        };
+        native::export_to(
+            native::SaveTarget::inspect(path)?,
+            extension,
+            protected.as_deref().into_iter(),
+            || {
+                if action == Action::ExportDocx {
+                    crate::calculations::word(&self.rows, &self.note.layout, &name)
+                } else {
+                    Ok(notebook::export(&self.rows, &self.note.layout).into_bytes())
+                }
+            },
+        )
     }
     pub fn invalidate_preview(&mut self) {
         self.render = Some(Instant::now());
@@ -500,13 +565,15 @@ impl Workspace {
                 });
                 ctx.memory_mut(|m| m.request_focus(editor_id()));
             }
-            Find => {
+            Find | Replace => {
+                self.find.replace = action == Replace;
                 self.pdf_only = false;
                 self.find.open = true;
                 self.find.focus = true;
                 self.find.ensure_current(&self.note.text, self.revision);
             }
             FindPrevious | FindNext => {
+                self.pdf_only = false;
                 self.find.ensure_current(&self.note.text, self.revision);
                 let previous = action == FindPrevious;
                 if let Some(m) = self.find.next(previous) {
@@ -523,9 +590,21 @@ impl Workspace {
                 self.split = action == Split;
             }
             Diagnostics => self.errors.open = !self.errors.open,
-            PageLayout => self.panel = !self.panel,
-            Preferences => self.dialog = Some(Dialog::Settings),
-            Help => self.dialog = Some(Dialog::Help),
+            PageLayout | Export => {
+                if !self.panel {
+                    self.layout_panel.cancel_slider_drafts();
+                }
+                self.panel = action == Export || !self.panel;
+            }
+            Preferences | Help | MarkdownGuide => {
+                ctx.memory_mut(|m| m.stop_text_input());
+                self.dialog = Some(if action == Preferences {
+                    self.panel = false;
+                    Dialog::Settings
+                } else {
+                    Dialog::Help(action == MarkdownGuide)
+                });
+            }
             _ => return,
         }
         ctx.request_repaint();
@@ -585,6 +664,7 @@ impl Workspace {
         );
         // Only the settings dialog can edit layout defaults.
         let settings = (self.dialog == Some(Dialog::Settings)).then(|| self.prefs.clone());
+        let outline = self.prefs.outline;
         let blank = self.prefs.blank;
         let auto_save = self.prefs.auto_save;
         self.workspace(root);
@@ -604,7 +684,8 @@ impl Workspace {
             self.autosave.set_enabled(self.prefs.auto_save, &self.note);
             ctx.request_repaint();
         }
-        if blank != self.prefs.blank
+        if outline != self.prefs.outline
+            || blank != self.prefs.blank
             || auto_save != self.prefs.auto_save
             || settings.as_ref().is_some_and(|p| p != &self.prefs)
             || self.prefs.scroll_sync_paused != self.scroll_sync.paused
@@ -694,6 +775,56 @@ mod tests {
     }
 
     #[test]
+    fn export_opens_the_panel_and_blank_notebooks_cannot_export_files() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        for _ in 0..2 {
+            app.act(&ctx, Action::Export);
+            assert!(app.panel && app.request.is_none());
+        }
+        for action in [
+            Action::Export,
+            Action::ExportArchive,
+            Action::ExportPress,
+            Action::ExportDocx,
+            Action::ExportMarkdown,
+        ] {
+            assert!(
+                app.export(&ctx, action, |_, _| panic!("unexpected confirmation"))
+                    .is_err()
+            );
+        }
+        app.act(&ctx, Action::Preferences);
+        assert!(!app.panel && app.dialog == Some(Dialog::Settings));
+        app.act(&ctx, Action::MarkdownGuide);
+        assert!(app.dialog == Some(Dialog::Help(true)));
+        app.act(&ctx, Action::Help);
+        assert!(app.dialog == Some(Dialog::Help(false)));
+    }
+
+    #[test]
+    fn new_notebook_suggests_a_safe_name_and_existing_files_keep_their_folder() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let folder = std::env::temp_dir();
+        app.prefs.default_folder = Some(folder.clone());
+        app.prefs.suggested_name = crate::preferences::SuggestedName::FirstHeading;
+        app.note.text = "# Øst / vest.SOLVE\nTall = 3".into();
+        app.changed(&ctx);
+        assert_eq!(
+            app.save_suggestion(),
+            ("Øst vest.solve".into(), Some(folder.clone()))
+        );
+        let original = folder.join("Test ø").join("first.tall");
+        app.note.path = Some(original.clone());
+        assert_eq!(
+            app.save_suggestion(),
+            ("first.solve".into(), Some(folder.join("Test ø")))
+        );
+        assert_eq!(app.save_path(false), Some(original));
+    }
+
+    #[test]
     fn notebook_errors_require_confirmation_before_sharing() {
         let ctx = Context::default();
         let mut app = Workspace::new(None);
@@ -704,6 +835,9 @@ mod tests {
         let mut prompts = 0;
         for action in [
             Action::Export,
+            Action::ExportDocx,
+            Action::ExportArchive,
+            Action::ExportPress,
             Action::Print,
             Action::ExportMarkdown,
             Action::CopyMarkdown,
@@ -717,7 +851,7 @@ mod tests {
             })
             .unwrap();
         }
-        assert_eq!(prompts, 4);
+        assert_eq!(prompts, 7);
         assert!(ctx.output(|o| o.commands.is_empty()));
         assert!(app.preview.is_none());
 

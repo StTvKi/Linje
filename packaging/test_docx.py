@@ -1,4 +1,4 @@
-"""Check the packages produced by Linje Writer's ARK_DOCX_SAMPLES tests, offline."""
+"""Check the packages produced by Linje Writer and Solve's ARK_DOCX_SAMPLES tests, offline."""
 import posixpath
 import sys
 from pathlib import Path
@@ -116,7 +116,7 @@ def main(folder):
             check(path)
         except (KeyError, ValueError, ET.ParseError) as error:
             raise SystemExit(f"{path.name}: {error}") from error
-    print(f"Linje Writer DOCX checks passed for {len(samples)} packages")
+    print(f"Linje DOCX checks passed for {len(samples)} packages")
 
 
 if __name__ == "__main__":

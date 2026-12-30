@@ -5,6 +5,8 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::chrome;
+mod document;
+pub use document::*;
 mod storage;
 pub use storage::Snapshot;
 

@@ -1,9 +1,9 @@
 //! Store each image once, with separate drawing properties for each occurrence.
 use super::*;
-use ark_desktop::{
-    assets::{self, RemoteImages},
+use crate::{
+    assets,
     document::Settings,
-    markdown::{Element, ImageSource, Span},
+    markdown::{ImageSource, Span},
     mermaid::{Kind, Scene, Shape},
 };
 use std::collections::{HashMap, HashSet};
@@ -44,8 +44,9 @@ pub(super) struct Picture {
 
 // Describe the visible labels only. The source can contain private comments,
 // internal task IDs and values that a pie chart deliberately doesn't print.
-pub(super) fn diagram_description(scene: &Scene, language: Language) -> String {
+pub(super) fn diagram_description(scene: &Scene, language: Language, chart: bool) -> String {
     let (en, nb) = match scene.kind {
+        _ if chart => ("Chart", "Diagram"),
         Kind::Flow => ("Flowchart", "Flytskjema"),
         Kind::Sequence => ("Sequence diagram", "Sekvensdiagram"),
         Kind::Pie => ("Pie chart", "Sektordiagram"),
@@ -73,26 +74,28 @@ pub(super) fn diagram_description(scene: &Scene, language: Language) -> String {
 pub(super) struct Media<'a> {
     images: HashMap<ImageSource, Picture>,
     diagrams: HashMap<String, Picture>,
-    remote: &'a ImageSet,
+    remote: Option<&'a dyn RemoteImages>,
     page_height: f64,
+    stored: usize,
     drawing: usize,
     zip: Store,
 }
 
 impl<'a> Media<'a> {
-    pub fn new(remote: &'a ImageSet, page_height: f64) -> Self {
+    pub fn new(remote: Option<&'a dyn RemoteImages>, page_height: f64) -> Self {
         Self {
             images: HashMap::new(),
             diagrams: HashMap::new(),
             remote,
             page_height,
+            stored: 0,
             drawing: 0,
             zip: Store::default(),
         }
     }
 
     pub fn finish(self, types: &mut String) -> (Store, Vec<PathBuf>) {
-        if !self.images.is_empty() || !self.diagrams.is_empty() {
+        if self.stored > 0 {
             types.push_str(r#"<Default Extension="png" ContentType="image/png"/>"#);
         }
         let sources = self
@@ -107,7 +110,8 @@ impl<'a> Media<'a> {
     }
 
     fn store(&mut self, png: &[u8], width: f64, height: f64) -> io::Result<Picture> {
-        let id = self.images.len() + self.diagrams.len() + 1;
+        self.stored += 1;
+        let id = self.stored;
         self.zip.add(&format!("word/media/image{id}.png"), png)?;
         Ok(Picture { id, width, height })
     }
@@ -115,23 +119,27 @@ impl<'a> Media<'a> {
     pub fn diagram(
         &mut self,
         settings: &Settings,
-        scene: &Scene,
+        scene: &std::sync::Arc<Scene>,
         spans: &[Span],
     ) -> io::Result<Picture> {
         let source: String = spans.iter().map(|s| s.text.as_str()).collect();
-        if let Some(&picture) = self.diagrams.get(&source) {
+        if !spans.is_empty()
+            && let Some(&picture) = self.diagrams.get(&source)
+        {
             return Ok(picture);
         }
         // Render on light paper independently of the desktop theme. The
         // bitmap is oversampled and padded, so use its aspect ratio but
         // constrain the natural size to the scene's dimensions in points.
-        let raster = paper::editor_preview(settings, false, Element::Diagram, &source)
-            .map_err(Error::other)?;
+        let raster =
+            paper::diagram_preview(settings, false, scene.clone()).map_err(Error::other)?;
         let [w, h] = raster.resolution().map(|pixels| pixels as f64);
         let scale = (scene.width / w).min(scene.height / h);
-        let png = ark_desktop::mcp::png(&raster)?;
+        let png = crate::mcp::png(&raster)?;
         let picture = self.store(&png, w * scale, h * scale)?;
-        self.diagrams.insert(source, picture);
+        if !spans.is_empty() {
+            self.diagrams.insert(source, picture);
+        }
         Ok(picture)
     }
 
@@ -145,7 +153,7 @@ impl<'a> Media<'a> {
                 Error::other(format!("{reason} · {name}"))
             })?.bitmap,
             // An immutable snapshot has no method for starting a download.
-            ImageSource::Remote(url) => self.remote.image(url).ok_or_else(|| Error::other(tr(
+            ImageSource::Remote(url) => self.remote.and_then(|images| images.image(url)).ok_or_else(|| Error::other(tr(
                 "Load external images in Preview and wait for them to appear before exporting to Word.",
                 "Last inn eksterne bilder i forhåndsvisningen og vent til de vises før du eksporterer til Word.",
             )))?,

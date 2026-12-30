@@ -522,19 +522,12 @@ impl Paper {
 }
 
 // Use the same shaper and paint primitives as document preview and PDF.
-pub fn editor_preview(
+pub(super) fn graphic_preview(
     settings: &Settings,
     dark: bool,
-    kind: crate::markdown::Element,
-    source: &str,
+    graphic: PreviewGraphic,
 ) -> Result<ColorImage, String> {
-    use crate::markdown::Element;
-    let style = settings.style();
-    let palette = Palette::preview(style, dark);
-    let mut typesetter = Typesetter {
-        style,
-        ..Default::default()
-    };
+    let palette = Palette::preview(settings.style(), dark);
     fn raster(
         width: f64,
         height: f64,
@@ -567,33 +560,11 @@ pub fn editor_preview(
             pixmap.data(),
         ))
     }
-    if kind == Element::Diagram {
-        let scene = crate::mermaid::cached(source)
-            .map_err(|e| tr_format!("Line {} · {}", "Linje {} · {}", e.line + 1, e.message))?;
-        let d = diagram::Diagram::prepare(
-            scene,
-            &mut typesetter,
-            style.secondary.regular(),
-            style.graphics.diagram_size,
-        );
-
-        raster(d.width, d.height, palette, |c, p| {
+    match graphic {
+        PreviewGraphic::Diagram(d) => raster(d.width, d.height, palette, |c, p| {
             d.draw(c, p, p, 1., palette)
-        })
-    } else {
-        let math = crate::math::editor_expression(source).ok_or(tr(
-            "Check the brackets, commands and line breaks in this expression.",
-            "Sjekk parenteser, kommandoer og linjeskift i uttrykket.",
-        ))?;
-        let graphic = Rc::new(formula::Graphic::prepare(
-            &math,
-            style.body.regular(),
-            18.,
-            &mut typesetter,
-            kind == Element::DisplayMath,
-        ));
-
-        raster(
+        }),
+        PreviewGraphic::Formula(graphic) => raster(
             graphic.width,
             graphic.ascent + graphic.descent,
             palette,
@@ -606,7 +577,7 @@ pub fn editor_preview(
                 }
                 .draw(c, p, y)
             },
-        )
+        ),
     }
 }
 

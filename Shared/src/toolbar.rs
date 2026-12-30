@@ -537,6 +537,50 @@ pub enum Navigation {
     Done,
 }
 
+pub fn find_bar(
+    ui: &mut egui::Ui,
+    find: &mut crate::writing::Find,
+    editor: egui::Id,
+    text: &str,
+    revision: u64,
+    escape_active: bool,
+) -> (Option<Navigation>, Option<bool>) {
+    editor_tool_bar(ui, |ui| {
+        let nav = find_controls(ui, find, editor, text, revision, escape_active);
+        let replace = if find.replace && nav != Some(Navigation::Done) {
+            replace_controls(ui, find)
+        } else {
+            None
+        };
+        (nav, replace)
+    })
+}
+
+/// Returns whether to replace just the selected match or all matches.
+fn replace_controls(ui: &mut egui::Ui, find: &mut crate::writing::Find) -> Option<bool> {
+    ui.horizontal_wrapped(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut find.replacement)
+                .hint_text(tr("Replace with", "Erstatt med"))
+                .min_size(vec2(0.0, 24.0))
+                .margin(egui::Margin::symmetric(6, 3))
+                .desired_width((ui.available_width() - 12.0).clamp(32.0, 160.0)),
+        );
+        let enabled = !find.matches.is_empty();
+        let replace = ui
+            .add_enabled(enabled, egui::Button::new(tr("Replace", "Erstatt")))
+            .clicked();
+        let replace_all = ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(tr("Replace All", "Erstatt alle")),
+            )
+            .clicked();
+        (replace || replace_all).then_some(replace_all)
+    })
+    .inner
+}
+
 pub fn find_controls(
     ui: &mut egui::Ui,
     find: &mut crate::writing::Find,
@@ -545,7 +589,7 @@ pub fn find_controls(
     revision: u64,
     escape_active: bool,
 ) -> Option<Navigation> {
-    use crate::{dialog, platform};
+    use crate::platform;
     use egui::{Key, Modifiers, Vec2};
     find.ensure_current(text, revision);
     ui.horizontal_wrapped(|ui| {
@@ -576,7 +620,7 @@ pub fn find_controls(
             find.refresh(text, revision);
         }
         let total = find.matches.len();
-        dialog::status(ui, &find.status());
+        ui.add(egui::Label::new(egui::RichText::new(find.status()).weak()).extend());
         let navigation = editor_navigation(
             ui,
             [total > 0; 2],
@@ -785,6 +829,9 @@ pub fn status(
     // Reserve a separate row for diagnostics and counts when the controls
     // would otherwise push the first message outside the window.
     let rtl = egui::Layout::right_to_left(egui::Align::Center);
+    if ui.available_width() < 800. {
+        ui.spacing_mut().item_spacing.x = 3.;
+    }
     let counts = if has_diagnostics && ui.available_width() < 980. {
         ui.horizontal(|ui| ui.with_layout(rtl, counts));
         None

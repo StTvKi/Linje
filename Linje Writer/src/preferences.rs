@@ -1,90 +1,9 @@
+use crate::dialog;
 use crate::locale::pick as tr;
-use crate::{chrome, dialog};
 pub use ark_desktop::preferences::*;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SuggestedName {
-    #[default]
-    Untitled,
-    FirstHeading,
-    DateAndHeading,
-}
-
-impl SuggestedName {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Untitled => tr("Untitled.md", "Uten navn.md"),
-            Self::FirstHeading => tr("First heading", "Første overskrift"),
-            Self::DateAndHeading => tr("Date and first heading", "Dato og første overskrift"),
-        }
-    }
-
-    pub fn filename(self, heading: &str, date: &str) -> String {
-        let fallback = Self::Untitled.label();
-        if self == Self::Untitled {
-            return fallback.into();
-        }
-        // A heading is document content, never a path. Leave room for the suffix,
-        // a date and the filesystem's encoding of non-ASCII characters.
-        let mut name = String::new();
-        let mut space = false;
-        for c in heading.chars() {
-            if c.is_whitespace() || c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                space = !name.is_empty();
-                continue;
-            }
-            if name.is_empty() && c == '.' {
-                continue;
-            }
-            if name.len() + usize::from(space) + c.len_utf8() > 200 {
-                break;
-            }
-            if space {
-                name.push(' ');
-                space = false;
-            }
-            name.push(c);
-        }
-        let mut stem = name.trim_end_matches([' ', '.']);
-        if stem.to_ascii_lowercase().ends_with(".md") {
-            stem = stem[..stem.len() - 3].trim_end_matches([' ', '.']);
-        }
-        if stem.is_empty() {
-            return fallback.into();
-        }
-        if self == Self::DateAndHeading {
-            return format!("{date} {stem}.md");
-        }
-        // Windows device names remain reserved even with an extension.
-        let first = stem
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .trim_end()
-            .to_ascii_uppercase();
-        let device = matches!(
-            first.as_str(),
-            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-        ) || first
-            .strip_prefix("COM")
-            .or_else(|| first.strip_prefix("LPT"))
-            .is_some_and(|n| {
-                matches!(
-                    n,
-                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-                )
-            });
-        if device {
-            format!("_{stem}.md")
-        } else {
-            format!("{stem}.md")
-        }
-    }
-}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,92 +41,7 @@ impl Default for Preferences {
     }
 }
 
-#[derive(Default)]
-pub struct SettingsAction {
-    pub close: bool,
-    pub retry: bool,
-    pub choose_folder: bool,
-}
-
 impl Preferences {
-    fn editor(&mut self, ui: &mut egui::Ui) {
-        section(ui, tr("Editor", "Redigering"));
-        ui.horizontal_wrapped(|ui| {
-            editor_text_size(ui, &mut self.editor_size);
-            ui.add_space(12.);
-            ui.checkbox(
-                &mut self.line_numbers,
-                tr("Show line numbers", "Vis linjenumre"),
-            );
-        });
-    }
-
-    fn files(&mut self, ui: &mut egui::Ui) -> bool {
-        section(ui, tr("Files and tabs", "Filer og faner"));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 18.;
-            ui.checkbox(
-                &mut self.open_in_tabs,
-                tr("Open documents in tabs", "Åpne dokumenter i faner"),
-            )
-            .on_hover_text(tr(
-                "When off, new documents open in separate windows. Existing tabs stay open.",
-                "Når valget er av, åpnes nye dokumenter i egne vinduer. Åpne faner beholdes.",
-            ));
-            ui.checkbox(&mut self.auto_save, tr("Auto Save", "Autolagring"))
-                .on_hover_text(auto_save_hint());
-        });
-        let mut choose = false;
-        egui::Grid::new("save-defaults")
-            .spacing(egui::vec2(16., 6.))
-            .show(ui, |ui| {
-                let label = ui.label(tr("Suggested filename", "Foreslått filnavn"));
-                egui::ComboBox::from_id_salt("suggested-name")
-                    .width(200.)
-                    .selected_text(self.suggested_name.label())
-                    .show_ui(ui, |ui| {
-                        for choice in [
-                            SuggestedName::Untitled,
-                            SuggestedName::FirstHeading,
-                            SuggestedName::DateAndHeading,
-                        ] {
-                            ui.selectable_value(&mut self.suggested_name, choice, choice.label());
-                        }
-                    })
-                    .response
-                    .labelled_by(label.id);
-                ui.end_row();
-                ui.label(tr("Default folder", "Standardmappe"));
-                ui.horizontal(|ui| {
-                    if let Some(folder) = &self.default_folder {
-                        let short = folder
-                            .file_name()
-                            .unwrap_or(folder.as_os_str())
-                            .to_string_lossy();
-                        ui.add_sized([132., 22.], egui::Label::new(short).truncate())
-                            .on_hover_text(folder.display().to_string());
-                    } else {
-                        ui.label(tr("System default", "Systemstandard"));
-                    }
-                    choose = ui.button(tr("Choose…", "Velg…")).clicked();
-                    if self.default_folder.is_some()
-                        && ui.button(tr("Reset", "Tilbakestill")).clicked()
-                    {
-                        self.default_folder = None;
-                    }
-                });
-                ui.end_row();
-            });
-        dialog::status(
-            ui,
-            tr(
-                "You can change both suggestions when saving a new document.",
-                "Du kan endre både navn og mappe når du lagrer et nytt dokument.",
-            ),
-        );
-        choose
-    }
-
     fn languages(&mut self, ui: &mut egui::Ui) {
         self.locale.options(ui, true, |ui| {
             let label = ui.label(tr("Document language", "Dokumentspråk"));
@@ -237,49 +71,26 @@ impl Preferences {
         live: &mut ark_desktop::mcp::live::Live,
         path: Option<&std::path::Path>,
     ) -> SettingsAction {
-        let mut action = SettingsAction::default();
-        let modal = dialog::show(
+        document_settings(
             ctx,
-            (
-                "linje-settings",
-                tr("Linje Writer Settings", "Innstillinger for Linje Writer"),
-            ),
-            [SETTINGS_SIZE[0], SETTINGS_SIZE[1] + 56.],
-            |_| {},
-            "settings",
+            tr("Linje Writer Settings", "Innstillinger for Linje Writer"),
+            save_error,
             |ui| {
-                dialog::body_frame().show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 4.;
-                    appearance(ui, &mut self.dark, &mut self.system_theme);
-                    self.editor(ui);
-                    action.choose_folder = self.files(ui);
-                    self.languages(ui);
-                    section(ui, tr("Sharing", "Deling"));
-                    live.settings(ui, ark_desktop::native::Product::Linje, path);
-                    if path.is_none() {
-                        dialog::status(ui, tr(
-                            "Save first. MCP needs the file path to find this document.",
-                            "Lagre først. MCP trenger filstien for å finne dokumentet.",
-                        ));
-                    }
-                    dialog::status(ui, tr(
-                        "Turn on sharing, close Settings and ask your MCP client to review the text or selection. This includes unsaved edits.",
-                        "Slå på deling, lukk innstillingene og be MCP-klienten se gjennom teksten eller markeringen. Ulagrede endringer er med.",
-                    ));
-                    if let Some(error) = save_error {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
-                    }
-                });
+                appearance(ui, &mut self.dark, &mut self.system_theme);
+                document_editor(ui, &mut self.editor_size, &mut self.line_numbers);
+                let choose = document_files(
+                    ui,
+                    &mut self.auto_save,
+                    Some(&mut self.open_in_tabs),
+                    &mut self.suggested_name,
+                    &mut self.default_folder,
+                    "md",
+                );
+                self.languages(ui);
+                sharing(ui, live, ark_desktop::native::Product::Linje, path);
+                choose
             },
-            |ui, ()| {
-                let done = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
-                let retry = save_error.is_some() && ui.button(tr("Retry", "Prøv igjen")).clicked();
-                (done, retry)
-            },
-        );
-        action.close = modal.inner.0 || modal.should_close();
-        action.retry = modal.inner.1;
-        action
+        )
     }
 }
 
@@ -330,16 +141,16 @@ mod tests {
     #[test]
     fn filename_suggestions_are_single_portable_markdown_names() {
         use SuggestedName::*;
-        let name = |s| FirstHeading.filename(s, "");
+        let name = |s| FirstHeading.filename(s, "", "md");
         assert_eq!(name(" ../Årsmøte: på / Øya?  *  "), "Årsmøte på Øya.md");
         assert_eq!(name("Min fil.MD"), "Min fil.md");
         assert_eq!(name("NUL.foo"), "_NUL.foo.md");
         assert_eq!(name("lPt1"), "_lPt1.md");
-        assert_eq!(name(".. / <>:*"), Untitled.label());
-        assert_eq!(name(""), Untitled.label());
-        assert_eq!(Untitled.filename("Tittel", ""), Untitled.label());
+        assert_eq!(name(".. / <>:*"), Untitled.label("md"));
+        assert_eq!(name(""), Untitled.label("md"));
+        assert_eq!(Untitled.filename("Tittel", "", "md"), Untitled.label("md"));
         assert_eq!(
-            DateAndHeading.filename("Referat", "25.12.2026"),
+            DateAndHeading.filename("Referat", "25.12.2026", "md"),
             "25.12.2026 Referat.md"
         );
         let long = name(&"Ø🌻".repeat(100));

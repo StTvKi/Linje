@@ -424,37 +424,8 @@ pub fn show_panel(
         ui.add_space(4.0);
 
         let bounds = ui.available_rect_before_wrap();
-        let markdown = [
-            (
-                tr("Copy as Markdown", "Kopier som Markdown"),
-                Action::CopyMarkdown,
-            ),
-            (
-                tr("Export Markdown…", "Eksporter Markdown…"),
-                Action::ExportMarkdown,
-            ),
-        ];
-        let gap = 6.;
-        let half = (bounds.width() - gap) / 2.;
-        let button_font = egui::TextStyle::Button.resolve(ui.style());
-        let paired = notebook
-            && markdown.iter().all(|(name, _)| {
-                let label = ui.painter().layout_no_wrap(
-                    (*name).into(),
-                    button_font.clone(),
-                    ui.visuals().text_color(),
-                );
-                label.size().x + 12. <= half
-            });
-        let footer_height = if paired {
-            74.
-        } else if notebook {
-            106.
-        } else {
-            42.
-        };
         let footer = egui::Rect::from_min_max(
-            egui::pos2(bounds.left(), bounds.bottom() - footer_height),
+            egui::pos2(bounds.left(), bounds.bottom() - 42.0),
             bounds.right_bottom(),
         );
         let controls = egui::Rect::from_min_max(
@@ -478,7 +449,7 @@ pub fn show_panel(
             .text_styles
             .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
         style.spacing.interact_size.y = CONTROL_HEIGHT;
-        style.spacing.item_spacing.y = if notebook { 3.0 } else { 7.0 };
+        style.spacing.item_spacing.y = 7.0;
         style.spacing.indent = SECTION_INSET.into();
         style.spacing.indent_ends_with_horizontal_line = false;
         style.visuals.indent_has_left_vline = false;
@@ -524,56 +495,16 @@ pub fn show_panel(
             footer.top() + 0.5,
             ui.visuals().widgets.noninteractive.bg_stroke,
         );
-        let mut export = None;
-        let mut top = footer.top() + 10.0;
-        if notebook {
-            let width = if paired { half } else { footer.width() };
-            actions.spacing_mut().button_padding.x = 5.;
-            for (index, (title, action)) in markdown.into_iter().enumerate() {
-                let left = footer.left()
-                    + if paired {
-                        index as f32 * (width + gap)
-                    } else {
-                        0.
-                    };
-                let rect = egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, 27.));
-                let button = egui::Button::new(RichText::new(title).font(button_font.clone()))
-                    .wrap_mode(egui::TextWrapMode::Extend);
-                if actions.put(rect, button).clicked() {
-                    export = Some(action);
-                }
-                if !paired || index == 1 {
-                    top += 32.;
-                }
-            }
-        }
+        let top = footer.top() + 10.;
         let button = egui::Rect::from_min_max(egui::pos2(footer.left(), top), footer.max);
         if panel.empty_source && !options.title_page.enabled {
             actions.disable();
         }
-        if notebook {
-            if actions
-                .put(button, chrome::primary(tr("Export PDF…", "Eksporter PDF…")))
-                .clicked()
-            {
-                export = Some(Action::Export);
-            }
-        } else {
-            export = export_button(&mut actions, button);
-        }
+        let export = export_button(&mut actions, button);
         ui.advance_cursor_after_rect(bounds);
         (changed, export)
     };
-    if notebook {
-        egui::Panel::right("tall-layout")
-            .default_size(width)
-            .size_range(245.0..=max_width)
-            .frame(frame)
-            .show(root, draw)
-            .inner
-    } else {
-        chrome::Divider::Right.show(root, "page-layout", frame, width, 245.0..=max_width, draw)
-    }
+    chrome::Divider::Right.show(root, "page-layout", frame, width, 245.0..=max_width, draw)
 }
 
 fn export_button(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Action> {
@@ -719,57 +650,56 @@ fn settings(
 ) -> Option<Change> {
     let mut changed = false;
     let mut structure = None;
+    if section_open(
+        ui,
+        tr("Document Style", "Dokumentstil"),
+        &mut panel.style_open,
+        false,
+    ) {
+        section_body(ui, |ui| changed |= style_settings(ui, options, notebook));
+    }
     let language = if notebook {
-        changed |= style_settings(ui, options, true);
-        ui.add_space(4.);
-        product_settings(ui);
+        section_body(ui, product_settings);
         group_heading(ui, tr("Document Structure", "Dokumentstruktur"));
-        structure = notebook_structure(ui, options);
-        changed |= header_footer(ui, options, warnings, true, panel);
+        section_body(ui, |ui| structure = notebook_structure(ui, options));
         None
     } else {
-        if section_open(
-            ui,
-            tr("Document Style", "Dokumentstil"),
-            &mut panel.style_open,
-            false,
-        ) {
-            section_body(ui, |ui| changed |= style_settings(ui, options, false));
-        }
-        if section_open(
+        Some(product_settings)
+    };
+    if notebook
+        || section_open(
             ui,
             tr("Header & Footer", "Topptekst og bunntekst"),
             &mut panel.header_footer_open,
             std::mem::take(&mut panel.reveal_header_footer),
-        ) {
-            section_body(ui, |ui| {
-                help(
+        )
+    {
+        section_body(ui, |ui| {
+            help(
+                ui,
+                tr(
+                    "Type text or use + to insert page fields and PDF metadata.",
+                    "Skriv tekst eller bruk + for å sette inn sidefelt og PDF-metadata.",
+                ),
+            );
+            changed |= header_footer(ui, options, warnings, panel);
+            ui.add_space(3.);
+            if ActionIcon::Navigate
+                .button(
                     ui,
+                    tr("Edit PDF metadata", "Rediger PDF-metadata"),
                     tr(
-                        "Type text or use + to insert page fields and PDF metadata.",
-                        "Skriv tekst eller bruk + for å sette inn sidefelt og PDF-metadata.",
+                        "Open PDF metadata in Advanced Settings",
+                        "Åpne PDF-metadata i Avanserte innstillinger",
                     ),
-                );
-                changed |= header_footer(ui, options, warnings, false, panel);
-                ui.add_space(3.);
-                if ActionIcon::Navigate
-                    .button(
-                        ui,
-                        tr("Edit PDF metadata", "Rediger PDF-metadata"),
-                        tr(
-                            "Open PDF metadata in Advanced Settings",
-                            "Åpne PDF-metadata i Avanserte innstillinger",
-                        ),
-                    )
-                    .clicked()
-                {
-                    panel.advanced_open = true;
-                    panel.advanced.reveal(AdvancedSection::PdfMetadata);
-                }
-            });
-        }
-        Some(product_settings)
-    };
+                )
+                .clicked()
+            {
+                panel.advanced_open = true;
+                panel.advanced.reveal(AdvancedSection::PdfMetadata);
+            }
+        });
+    }
 
     ui.add_space(7.);
     let advanced = disclosure_row(
@@ -801,16 +731,16 @@ fn settings(
                 AdvancedSection::Typography,
                 tr("Typography", "Typografi"),
                 false,
-                |ui| changed |= typography_settings(ui, options, notebook),
+                |ui| changed |= typography_settings(ui, options),
+            );
+            sections.section(
+                ui,
+                AdvancedSection::LetterSpacing,
+                tr("Letter spacing", "Bokstavavstand"),
+                false,
+                |ui| changed |= panel.flow.tracking(ui, &mut options.layout),
             );
             if !notebook {
-                sections.section(
-                    ui,
-                    AdvancedSection::LetterSpacing,
-                    tr("Letter spacing", "Bokstavavstand"),
-                    false,
-                    |ui| changed |= panel.flow.tracking(ui, &mut options.layout),
-                );
                 sections.section(
                     ui,
                     AdvancedSection::Pagination,
@@ -866,7 +796,7 @@ fn settings(
                 tr("Margins", "Marger"),
                 false,
                 |ui| {
-                    changed |= page_margins(ui, options, notebook);
+                    changed |= page_margins(ui, options);
                 },
             );
             if !notebook {
@@ -910,11 +840,7 @@ fn settings(
                 },
             );
         };
-        if notebook {
-            ui.indent("advanced", body);
-        } else {
-            section_body(ui, body);
-        }
+        section_body(ui, body);
         if advanced.clicked() {
             advanced.scroll_to_me(Some(egui::Align::Min));
         }
@@ -940,14 +866,10 @@ fn section_open(ui: &mut egui::Ui, title: &str, open: &mut bool, reveal: bool) -
     *open
 }
 
-fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
+pub fn style_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
     let mut changed = false;
     let current = options.style_id();
-    let style_label = if notebook {
-        RichText::new(tr("Document style", "Dokumentstil")).font(setting_heading_font(ui))
-    } else {
-        RichText::new(tr("Style", "Stil"))
-    };
+    let style_label = RichText::new(tr("Style", "Stil"));
     changed |= setting_row(ui, style_label, |ui| {
         let mut changed = false;
         let combo = egui::ComboBox::from_id_salt("document-style")
@@ -1066,20 +988,16 @@ fn header_footer(
     ui: &mut egui::Ui,
     options: &mut Settings,
     warnings: &MarginWarnings,
-    notebook: bool,
     panel: &PanelState,
 ) -> bool {
     let mut changed = false;
     let mut choices = automatic_fields().to_vec();
-    let metadata;
-    if !notebook {
-        metadata = pdf_fields();
-        choices.extend(
-            metadata
-                .each_ref()
-                .map(|(label, token)| (*label, token.as_str())),
-        );
-    }
+    let metadata = pdf_fields();
+    choices.extend(
+        metadata
+            .each_ref()
+            .map(|(label, token)| (*label, token.as_str())),
+    );
     let title = panel
         .titles
         .iter()
@@ -1099,10 +1017,10 @@ fn header_footer(
     ] {
         ui.push_id(name, |ui| {
             group_heading(ui, name);
-            ui.spacing_mut().item_spacing.y = if notebook { 3. } else { 6. };
+            ui.spacing_mut().item_spacing.y = 6.;
             for (position, value) in FieldPosition::ALL.into_iter().zip(fields.values_mut()) {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = if notebook { 5. } else { 7. };
+                    ui.spacing_mut().item_spacing.x = 7.;
                     let label = ui
                         .allocate_ui_with_layout(
                             egui::vec2(54., CONTROL_HEIGHT),
@@ -1397,17 +1315,13 @@ fn group_heading(ui: &mut egui::Ui, name: &str) {
     ui.label(RichText::new(name).font(setting_heading_font(ui)));
 }
 
-fn typography_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
+fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
     let mut changed = false;
     let defaults = options.style().measures;
     let layout = &mut options.layout;
     for (label, hint, value, default, range, suffix) in [
         (
-            if notebook {
-                tr("Body text", "Brødtekst")
-            } else {
-                tr("Body text size", "Skriftstørrelse")
-            },
+            tr("Body text size", "Skriftstørrelse"),
             tr(
                 "Reset body text size",
                 "Nullstill skriftstørrelse for brødtekst",
@@ -1434,22 +1348,13 @@ fn typography_settings(ui: &mut egui::Ui, options: &mut Settings, notebook: bool
             " pt",
         ),
     ] {
-        changed |= measure_row(
-            ui,
-            label,
-            value,
-            default,
-            range,
-            suffix,
-            (!notebook).then_some(hint),
-        );
+        changed |= measure_row(ui, label, value, default, range, suffix, Some(hint));
     }
     changed
 }
 
-fn page_margins(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bool {
+fn page_margins(ui: &mut egui::Ui, options: &mut Settings) -> bool {
     let mut changed = false;
-    let defaults = options.style().measures;
     // Inherited margins adapt to the paper size and orientation.
     let page = crate::paper::Geometry::new(options);
     let layout = &mut options.layout;
@@ -1458,44 +1363,28 @@ fn page_margins(ui: &mut egui::Ui, options: &mut Settings, notebook: bool) -> bo
             tr("Top", "Topp"),
             tr("Reset top margin", "Nullstill toppmarg"),
             &mut layout.top,
-            if notebook { defaults.top } else { page.top },
+            page.top,
         ),
         (
             tr("Bottom", "Bunn"),
             tr("Reset bottom margin", "Nullstill bunnmarg"),
             &mut layout.bottom,
-            if notebook {
-                defaults.bottom
-            } else {
-                page.height - page.bottom
-            },
+            page.height - page.bottom,
         ),
         (
             tr("Left", "Venstre"),
             tr("Reset left margin", "Nullstill venstre marg"),
             &mut layout.left,
-            if notebook { defaults.sides } else { page.left },
+            page.left,
         ),
         (
             tr("Right", "Høyre"),
             tr("Reset right margin", "Nullstill høyre marg"),
             &mut layout.right,
-            if notebook {
-                defaults.sides
-            } else {
-                page.width - page.right
-            },
+            page.width - page.right,
         ),
     ] {
-        changed |= measure_row(
-            ui,
-            label,
-            value,
-            default,
-            24.0..=134.0,
-            " pt",
-            (!notebook).then_some(hint),
-        );
+        changed |= measure_row(ui, label, value, default, 24.0..=134.0, " pt", Some(hint));
     }
     changed
 }
@@ -1821,7 +1710,7 @@ mod tests {
     }
 
     #[test]
-    fn tall_calculations_precede_sections_and_exports_stay_together() {
+    fn solve_keeps_visible_calculation_controls_and_only_one_export_button() {
         for dark in [true, false] {
             for (width, height) in [(1180., 790.), (640., 420.)] {
                 let ctx = egui::Context::default();
@@ -1857,22 +1746,11 @@ mod tests {
                                 .center()
                                 .y
                         };
-                        let copy = label(&output, "Copy as Markdown").unwrap();
-                        let markdown = label(&output, "Export Markdown…").unwrap();
-                        assert!(!copy.intersects(markdown));
-                        assert!(copy.height() < 24. && markdown.height() < 24.);
-                        if width > 900. {
-                            assert_eq!(copy.center().y, markdown.center().y);
-                        } else {
-                            assert!(copy.bottom() < markdown.top());
-                        }
-                        assert!(y("Export Markdown…") < y("Export PDF…"));
-                        assert!(height - y("Export PDF…") < 60.);
-                        if height > 500. {
-                            assert!(y("Paper size") < y("Decimals"));
-                            assert!(y("Decimals") < y("Document Structure"));
-                            assert!(y("Advanced Settings") < y("Copy as Markdown"));
-                        }
+                        assert!(label(&output, "Copy as Markdown").is_none());
+                        assert!(label(&output, "Export Markdown…").is_none());
+                        assert!(height - y("Export PDF") < 60.);
+                        assert!(y("Document Style") < y("Decimals"));
+                        assert!(y("Decimals") < y("Document Structure"));
                     }
                 }
             }
@@ -1880,6 +1758,7 @@ mod tests {
     }
 
     struct TestPanel {
+        notebook: bool,
         ctx: egui::Context,
         options: Settings,
         panel: PanelState,
@@ -1897,6 +1776,7 @@ mod tests {
             Self {
                 ctx,
                 options: Settings::default(),
+                notebook: false,
                 panel: PanelState::default(),
                 language: None,
                 screen: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height)),
@@ -1925,14 +1805,25 @@ mod tests {
                     egui::Panel::bottom("test-status")
                         .exact_size(27.0)
                         .show(root, |_| {});
-                    result = show(
-                        root,
-                        &mut self.options,
-                        &MarginWarnings::default(),
-                        &mut self.panel,
-                        &mut self.language,
-                        ProofingLanguage::Automatic,
-                    );
+                    result = if self.notebook {
+                        show_panel(
+                            root,
+                            &mut self.options,
+                            &MarginWarnings::default(),
+                            &mut self.panel,
+                            true,
+                            |_| {},
+                        )
+                    } else {
+                        show(
+                            root,
+                            &mut self.options,
+                            &MarginWarnings::default(),
+                            &mut self.panel,
+                            &mut self.language,
+                            ProofingLanguage::Automatic,
+                        )
+                    };
                 },
             );
             (output, result.0, result.1)
@@ -1958,52 +1849,55 @@ mod tests {
     #[test]
     fn split_export_opens_above_the_button_and_dispatches_one_format() {
         for dark in [false, true] {
-            let mut test = TestPanel::new(dark, 690., 460.);
-            test.render(vec![]);
-            let output = test.render(vec![]).0;
-            let main = label(&output, "Export PDF").unwrap();
-            let arrow = egui::pos2(test.screen.right() - 30., main.center().y);
-            assert_eq!(test.click(main.center()).2, Some(Action::Export));
-            for (title, action) in [
-                ("PDF", Action::Export),
-                ("PDF/A-2b\nLong-term archiving", Action::ExportArchive),
-                ("PDF/X-4\nProfessional printing", Action::ExportPress),
-                ("Word Document\nEditable DOCX file", Action::ExportDocx),
-                (
-                    "Markdown\nMD file with fixed values",
-                    Action::ExportMarkdown,
-                ),
-            ] {
+            for notebook in [false, true] {
+                let mut test = TestPanel::new(dark, 690., 460.);
+                test.notebook = notebook;
+                test.render(vec![]);
+                let output = test.render(vec![]).0;
+                let main = label(&output, "Export PDF").unwrap();
+                let arrow = egui::pos2(test.screen.right() - 30., main.center().y);
+                assert_eq!(test.click(main.center()).2, Some(Action::Export));
+                for (title, action) in [
+                    ("PDF", Action::Export),
+                    ("PDF/A-2b\nLong-term archiving", Action::ExportArchive),
+                    ("PDF/X-4\nProfessional printing", Action::ExportPress),
+                    ("Word Document\nEditable DOCX file", Action::ExportDocx),
+                    (
+                        "Markdown\nMD file with fixed values",
+                        Action::ExportMarkdown,
+                    ),
+                ] {
+                    assert_eq!(test.click(arrow).2, None);
+                    let menu = test.render(vec![]).0;
+                    assert!(label(&menu, "Copy as Markdown").is_none());
+                    assert!(label(&menu, "Copy Document as Markdown").is_none());
+                    let entry = label(&menu, title).unwrap_or_else(|| panic!("missing {title}"));
+                    assert!(entry.top() > 0. && entry.bottom() < main.top());
+                    assert_eq!(test.click(entry.center()).2, Some(action));
+                    let closed = test.render(vec![]).0;
+                    assert!(label(&closed, "Other formats").is_none());
+                    assert_eq!(label(&closed, "Export PDF"), Some(main));
+                }
                 assert_eq!(test.click(arrow).2, None);
-                let menu = test.render(vec![]).0;
-                assert!(label(&menu, "Copy as Markdown").is_none());
-                assert!(label(&menu, "Copy Document as Markdown").is_none());
-                let entry = label(&menu, title).unwrap_or_else(|| panic!("missing {title}"));
-                assert!(entry.top() > 0. && entry.bottom() < main.top());
-                assert_eq!(test.click(entry.center()).2, Some(action));
-                let closed = test.render(vec![]).0;
-                assert!(label(&closed, "Other formats").is_none());
-                assert_eq!(label(&closed, "Export PDF"), Some(main));
+                test.render(vec![]);
+                assert_eq!(
+                    test.render(vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }])
+                    .2,
+                    None
+                );
+                assert!(label(&test.render(vec![]).0, "Other formats").is_none());
+                test.panel.empty_source = true;
+                test.render(vec![]);
+                assert_eq!(test.click(main.center()).2, None);
+                assert_eq!(test.click(arrow).2, None);
+                assert!(label(&test.render(vec![]).0, "Other formats").is_none());
             }
-            assert_eq!(test.click(arrow).2, None);
-            test.render(vec![]);
-            assert_eq!(
-                test.render(vec![egui::Event::Key {
-                    key: egui::Key::Escape,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }])
-                .2,
-                None
-            );
-            assert!(label(&test.render(vec![]).0, "Other formats").is_none());
-            test.panel.empty_source = true;
-            test.render(vec![]);
-            assert_eq!(test.click(main.center()).2, None);
-            assert_eq!(test.click(arrow).2, None);
-            assert!(label(&test.render(vec![]).0, "Other formats").is_none());
         }
     }
 

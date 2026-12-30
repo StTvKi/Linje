@@ -1,5 +1,7 @@
 # Linje Solve User Guide
 
+In **Help**, switch between **User Guide** and **Writing Calculations** for examples you can copy.
+
 Start typing on the blank page. To clear a temporary calculation, choose **New Notebook** and discard the draft.
 
 New notebooks use `.solve`. You can open an existing `.tall` file and save it in place. Use **Save As** for a separate `.solve` copy.
@@ -26,7 +28,7 @@ VAT = Subtotal * 25%
 
 Change `7.5` to `8` and the total rises from **9 250,00 kr** to **9 762,50 kr**. Click a result to copy it. Move the cursor to a group total to see its line range and item count. Hover over a result to check direct references and the preceding group break.
 
-To reuse a formula, select its text and copy, cut or paste with ⌘C, ⌘X or ⌘V on macOS and Ctrl+C, Ctrl+X or Ctrl+V on Windows. To share the results without formulas, choose **Copy as Markdown**.
+To reuse a formula, select its text and copy, cut or paste with ⌘C, ⌘X or ⌘V on macOS and Ctrl+C, Ctrl+X or Ctrl+V on Windows. To share the results without formulas, choose **Edit → Copy Document as Markdown**.
 
 - Use `=` to name a value and `ans` to reuse the previous result.
 - Use `sum()` to add the current group. A blank line, heading, text or emphasized result (`!`) ends the group.
@@ -35,7 +37,7 @@ To reuse a formula, select its text and copy, cut or paste with ⌘C, ⌘X or �
 ## Choose what to hand over
 
 - **Recalculate later.** Save the `.solve` file with its `// tall-layout` header. Change one input and check the dependent values, units and chart before sending.
-- **Reuse the numbers.** Copy as Markdown for a fixed snapshot. A later edit in Linje Solve leaves that copy unchanged. Copy again to refresh the results.
+- **Reuse the numbers.** Choose **Edit → Copy Document as Markdown** for a fixed snapshot. A later edit in Linje Solve leaves that copy unchanged. Copy again to refresh the results.
 - **Publish.** Check the visible formulas, column labels and rounding in the page preview. Insert the notebook in Binder for a book or export a separate PDF. Check important numbers by copying them from the finished file.
 
 ## Language and dates
@@ -45,6 +47,8 @@ Choose **System**, **Light** or **Dark** under **Appearance**. System follows th
 Look for blue-green lines to find chart and column settings. In a formula, blue marks a reference to another result, green marks a function and brown marks a unit.
 
 In **Settings** (⌘, on macOS or Ctrl+, on Windows), choose English or Norwegian Bokmål. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
+
+Under **Files**, choose a default folder and a suggested filename for new notebooks. Use the first heading alone or with today’s date, or keep **Untitled.solve**. Confirm the name and location when saving. **New notebooks** sets the initial page style, paper size, orientation, decimals and formula visibility. Changing these defaults leaves the open notebook unchanged.
 
 ## Mix notes and calculations
 
@@ -129,7 +133,7 @@ The currency menu inserts NOK, SEK, DKK, EUR, USD, GBP, CHF, CAD, AUD, JPY or CN
 
 Choose **Charts**, select the named results and use the arrows to change their order. New charts go at the end to preserve calculation groups. Place the cursor on the chart line to reopen and update it. Right-click a named result and choose **Add bar chart at end** for a shortcut.
 
-Choose **Functions** to pick earlier results, edit arguments and preview the answer. Use **Convert** to change a conversion and **Footnote** to edit a note at its calculation. Search **Navigator** to insert a reference to an earlier calculation or copy its current value.
+Choose **Functions** to pick earlier results, edit arguments and preview the answer. Use **Convert** to change a conversion and **Footnote** to edit a note at its calculation. In **Navigator**, choose headings, named values, charts or notes and search the list. Insert a reference to an earlier calculation or copy its current value. Drag the dividers to resize Navigator, the editor and the preview.
 
 For a chart added directly from a result, Linje Solve uses named rows from the same group with matching units. Edit the list of names to adjust the order. You can also add a chart by naming the calculations in the order you want. For example,
 
@@ -155,6 +159,8 @@ Use `// @document-columns ["Post","Beregning","Resultat"]` once to label every t
 ## Find and preview
 
 Press **⌘F** on macOS or **Ctrl+F** on Windows. Type a word or value to select its first match. With the search field focused, press Return or Shift–Return to move between matches. Press Escape to return to the notebook.
+
+Open **Find and Replace** with ⌥⌘F on macOS or Ctrl+H on Windows. **Replace** changes the current match. **Replace All** edits all matching text in one undo step. This includes names and formulas. Review the results after replacing text. To rename a calculation and update its references, edit its definition directly.
 
 Use **Split** or **PDF** to see the printed pages. Hold **⌘** on macOS or **Ctrl** on Windows and scroll over the page to zoom around the pointer. **Zoom to Fit** returns to the current page.
 
@@ -222,13 +228,15 @@ In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under
 
 ## Layout and export
 
-New notebooks start in **Contemporary** unless you have saved a different preference. Its alternating sage-green rows make figures easier to follow across the page. Notebooks without layout settings open in **Technical** with two decimal places. In **Layout & Export**, **Document Structure**, **Header** and **Footer** are always open. Click **+** beside a header or footer field to insert `{date}`, `{filename}`, `{page}` or `{pages}`. Try `Page {page} of {pages}` or clear the fields to hide numbering. The optional `// tall-layout` header stores these choices and document column names.
+New notebooks start in **Contemporary** unless you have saved a different preference. Its alternating sage-green rows make figures easier to follow across the page. Notebooks without layout settings open in **Technical** with two decimal places. In **Layout & Export**, **Document Structure**, **Header** and **Footer** are always open. Click **+** beside a header or footer field to insert `{date}`, `{filename}`, `{page}` or `{pages}`. Choose a PDF field such as `{pdf.author}` to use the author from **Edit PDF metadata**. Try `Page {page} of {pages}` or clear the fields to hide numbering. The optional `// tall-layout` header stores these choices and document column names.
 
-Choose a style, paper size and decimal places at the top of the panel. Under **Advanced Settings**, open **Typography** for text size and spacing or **Margins** for page edges. Choose from Contemporary, Signature, Corporate, Editorial, Literary, Technical and Journal. Choose **Automatic** or 0 to 12 places. The default shows trailing zeros, so `12.5` appears as **12,50**. Display precision leaves later calculations unchanged.
+Open **Document Style** for the style, paper size and orientation. Set **Decimals** and **Show calculations** below it. Under **Advanced Settings**, choose **Typography**, **Letter spacing** or **Margins**. Use the reset control to restore an inherited value. Choose from Contemporary, Signature, Corporate, Editorial, Literary, Technical and Journal. Choose **Automatic** or 0 to 12 places. The default shows trailing zeros, so `12.5` appears as **12,50**. Display precision leaves later calculations unchanged.
 
 Linje Solve keeps headings and short introductions with the first items or calculations. The style influences how much blank space Linje Solve allows before splitting a group. It prefers to keep short groups together. When moving a larger group would leave a large blank area, Linje Solve can split it between items or rows. Tables repeat their column names on each page. Linje Solve aligns matching columns across the notebook. A table that needs more room than the shared widths allow can use its own widths. A few short paragraphs may move together to avoid a nearly empty final page.
 
-Choose **Export PDF…** to share a formatted copy or **Copy as Markdown** to paste fixed results into Linje Writer. **Export Markdown…** saves the same text to a separate file. If the inputs change, update the notebook and export again.
+Open **Layout & Export** with ⌘E on macOS or Ctrl+E on Windows. Click **Export PDF** to save the page preview. Use the arrow beside it for PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. The File menu offers the same formats.
+
+**Word Document** saves a separate editable DOCX with tables, notes and chart images. **Show calculations** controls the formula column. Word lays out the pages again. **Markdown** saves fixed results to an MD file. To paste them into Linje Writer, choose **Edit → Copy Document as Markdown**. Keep the original notebook for recalculation and export again when inputs change.
 
 Click the first error in the status bar to select its line. Click the error count or press ⌘4 on Mac or Ctrl+4 on Windows to open **Document Errors** at the bottom of the window. Select any error to go to its line. Use **Copy** for one error, **Copy All** for the list or **Save Report…** for a separate text file.
 

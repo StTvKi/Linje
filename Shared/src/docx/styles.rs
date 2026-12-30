@@ -1,7 +1,7 @@
 //! Native paragraph and character styles. Keep the font, spacing and colour
 //! decisions in the shared document model and the Word units here.
 use super::*;
-use ark_desktop::{
+use crate::{
     document::{Family, Settings, Style},
     paper::Ink,
 };
@@ -127,6 +127,7 @@ pub(super) fn xml(
     language: Language,
     width: u32,
     blocks: &[markdown::Block],
+    product: &str,
 ) -> String {
     let style = settings.style();
     let (size, line, gap) = settings.body_metrics();
@@ -151,7 +152,7 @@ pub(super) fn xml(
         paragraph(
             &mut out,
             "LinjeBody",
-            "Linje Writer Body",
+            &format!("{product} Body"),
             "",
             &letter_spacing(body_spacing, size),
         );
@@ -185,7 +186,7 @@ pub(super) fn xml(
             paragraph(
                 &mut out,
                 &format!("LinjeNoToc{level}"),
-                &format!("Linje Writer {level} (no TOC)"),
+                &format!("{product} {level} (no TOC)"),
                 &props,
                 &heading_font,
             );
@@ -220,7 +221,7 @@ pub(super) fn xml(
     paragraph(
         &mut out,
         "LinjeMargin",
-        "Linje Writer Margin",
+        &format!("{product} Margin"),
         &spacing(0., 0., style.margin_size + 3.),
         &font(
             style.metadata.unwrap_or(style.secondary),
@@ -250,15 +251,15 @@ pub(super) fn xml(
         );
     }
     for (index, id, name) in [
-        (0, "LinjeTableHeader", "Linje Writer Table Header"),
-        (1, "LinjeTableText", "Linje Writer Table Text"),
+        (0, "LinjeTableHeader", "Table Header"),
+        (1, "LinjeTableText", "Table Text"),
     ] {
         let table = style.table;
         let ink = color(style, style.table_inks(index).0);
         paragraph(
             &mut out,
             id,
-            name,
+            &format!("{product} {name}"),
             &spacing(0., 0., table.size * table.leading),
             &font(style.secondary, table.size, index == 0, false, &ink),
         );
@@ -282,7 +283,7 @@ pub(super) fn xml(
         paragraph(
             &mut out,
             &format!("Linje{title}"),
-            &format!("Linje Writer {title}"),
+            &format!("{product} {title}"),
             &props,
             "",
         );
@@ -293,7 +294,7 @@ pub(super) fn xml(
             false,
             &color(style, Ink::Alert(title)),
         );
-        out.push_str(&format!(r#"<w:style w:type="character" w:styleId="Linje{title}Label"><w:name w:val="Linje Writer {title} Label"/><w:rPr>{label}</w:rPr></w:style>"#));
+        out.push_str(&format!(r#"<w:style w:type="character" w:styleId="Linje{title}Label"><w:name w:val="{product} {title} Label"/><w:rPr>{label}</w:rPr></w:style>"#));
     }
     let code = style.code;
     let mut props = rail(code.rail, 4, &color(style, Ink::Rule));
@@ -302,7 +303,7 @@ pub(super) fn xml(
     paragraph(
         &mut out,
         "LinjeCode",
-        "Linje Writer Code",
+        &format!("{product} Code"),
         &props,
         &font(Family::Menlo, code.size, false, false, &body),
     );
@@ -314,7 +315,7 @@ pub(super) fn xml(
         &body,
         (heading_spacing != 0 || body_spacing != 0).then_some(0),
     );
-    out.push_str(&format!(r#"<w:style w:type="character" w:styleId="LinjeInlineCode"><w:name w:val="Linje Writer Inline Code"/><w:rPr>{mono}</w:rPr></w:style></w:styles>"#));
+    out.push_str(&format!(r#"<w:style w:type="character" w:styleId="LinjeInlineCode"><w:name w:val="{product} Inline Code"/><w:rPr>{mono}</w:rPr></w:style></w:styles>"#));
     out
 }
 

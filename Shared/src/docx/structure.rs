@@ -1,7 +1,7 @@
 //! Generated front matter uses editable paragraphs and native Word fields.
 //! Page numbers belong to the reader's layout engine, never the PDF preview.
 use super::*;
-use ark_desktop::{
+use crate::{
     document::{Settings, TitlePage},
     markdown::Block,
 };

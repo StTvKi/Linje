@@ -223,6 +223,50 @@ mod tests {
     }
 
     #[test]
+    fn docx_keeps_notebook_tables_notes_and_distinct_charts() {
+        use std::io::Write;
+        let text = "# Kurs ø\nNord = 2 kr[^1]\nSør = Nord * 3\n\n// @chart Nord, Sør\n// @line Nord, Sør\n// @grouped Sør, Nord\n\n[^1]: Anslag";
+        let mut layout = Layout {
+            digits: Some(1),
+            columns: Some(["Post", "Regnestykke", "Beløp"].map(String::from)),
+            ..Layout::default()
+        };
+        layout.page.header.left = "{pdf.author} · {filename}".into();
+        layout.page.pdf_metadata.author = "Bjørn".into();
+        let rows = calculate(text, layout.digits);
+        assert!(rows.iter().all(|r| r.problem.is_empty()));
+        for formulas in [true, false] {
+            layout.formulas = formulas;
+            let bytes = crate::calculations::word(&rows, &layout, "Kurs ø.solve").unwrap();
+            let xml = String::from_utf8_lossy(&bytes);
+            for expected in [
+                "Kurs ø.solve",
+                "Linje Solve Table Header",
+                "Bjørn",
+                "Beløp",
+                "6,0 kr",
+                "Anslag",
+                "<w:footnoteReference ",
+                "<w:tbl>",
+                "word/media/image3.png",
+            ] {
+                assert!(xml.contains(expected), "Missing {expected}");
+            }
+            assert_eq!(xml.matches("<w:drawing>").count(), 3);
+            assert_eq!(xml.contains("Regnestykke"), formulas);
+            assert_eq!(xml.contains("Nord × 3"), formulas);
+            assert!(!xml.contains("@grouped") && !xml.contains("// tall-layout"));
+            if formulas && let Some(folder) = std::env::var_os("ARK_DOCX_SAMPLES") {
+                let path = std::path::PathBuf::from(folder).join("Solve kurs ø.docx");
+                std::fs::File::create_new(path)
+                    .unwrap()
+                    .write_all(&bytes)
+                    .unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn structure_and_measurements_round_trip_into_pdf() {
         let mut layout = Layout::default();
         layout.page.layout.landscape = true;
@@ -234,6 +278,9 @@ mod tests {
         layout.page.numbered_headings = true;
         layout.page.layout.left = Some(70.);
         layout.page.layout.body_size = Some(12.);
+        layout.page.header.left = "{pdf.number} · {pdf.author}".into();
+        layout.page.pdf_metadata.number = "B-42".into();
+        layout.page.pdf_metadata.author = "Bjørn".into();
         layout.page.footer.center = "{page} of {pages}".into();
         layout.digits = None;
         let body = "# First\nCost = 5(5+6)\n## Second\n10 km = convert(10; km; mi)";
@@ -247,6 +294,10 @@ mod tests {
         assert!(crate::native::pdf_page_text(&pdf, 0).contains("Estimate"));
         assert!(crate::native::pdf_page_text(&pdf, 1).contains("Oversikt"));
         let last = crate::native::pdf_page_text(&pdf, 2);
+        assert!(
+            last.contains("B-42") && last.contains("Bjørn") && !last.contains("{pdf."),
+            "{last}"
+        );
         assert!(
             last.contains("55") && last.contains("3 of 3") && last.contains("1.1"),
             "{last}"

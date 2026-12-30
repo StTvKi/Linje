@@ -1,7 +1,7 @@
 //! Transient notebook tools. Only a confirmed, current draft reaches the source.
 use super::*;
 use crate::dialog;
-use egui::{Layout, Ui, vec2};
+use egui::{Ui, vec2};
 use notebook::Plot;
 use std::ops::Range;
 
@@ -300,7 +300,8 @@ impl Workspace {
             self.dialog = None;
             return;
         };
-        let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut close = !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut apply = false;
         let mut change = None;
         let title = match &d.draft {
@@ -311,21 +312,40 @@ impl Workspace {
             }
             _ => tr("Functions", "Funksjoner"),
         };
-        dialog::editor(ctx, title, vec2(680., 535.), |ui| {
-            dialog::editor_title(
-                ui,
-                title,
-                if d.edit {
-                    tr("Edit", "Rediger")
+        let (size, action) = match (&d.draft, d.edit) {
+            (Draft::Note { .. }, edit) => (
+                vec2(560., 224.),
+                if edit {
+                    tr("Update Note", "Oppdater note")
                 } else {
-                    tr("New", "Ny")
+                    tr("Insert Note", "Sett inn note")
                 },
-            );
+            ),
+            (Draft::Chart { .. }, edit) => (
+                vec2(742., 510.),
+                if edit {
+                    tr("Update Chart", "Oppdater diagram")
+                } else {
+                    tr("Insert Chart", "Sett inn diagram")
+                },
+            ),
+            (Draft::Function { function, .. }, edit) => (
+                vec2(680., if function == "convert" { 340. } else { 440. }),
+                if edit {
+                    tr("Update Formula", "Oppdater formel")
+                } else {
+                    tr("Insert Formula", "Sett inn formel")
+                },
+            ),
+        };
+        dialog::editor(ctx, title, size, |ui| {
+            dialog::editor_title(ui, title, "");
             let stale = self.revision != d.revision
                 || self.note.text.get(d.range.clone()) != Some(d.original.as_str());
-            let height = (ui.available_height() - 54.).max(110.);
+            let height = (ui.available_height() - ui.spacing().interact_size.y - 14.).max(90.);
             egui::ScrollArea::vertical()
                 .max_height(height)
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if stale {
                         ui.label(tr(
@@ -373,6 +393,11 @@ impl Workspace {
                                 }
                             }
                             ui.separator();
+                            ui.label(
+                                egui::RichText::new(tr("Preview", "Forhåndsvisning"))
+                                    .weak()
+                                    .size(12.),
+                            );
                             ui.monospace(&formula);
                             if !formula.contains(['\r', '\n'])
                                 && let Some((_, r)) = &d.candidate
@@ -398,21 +423,11 @@ impl Workspace {
                         }
                     };
                 });
-            ui.add_space((ui.available_height() - 46.).max(0.));
             ui.separator();
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                apply = ui
-                    .add_enabled(
-                        change.is_some(),
-                        ark_desktop::chrome::primary(if d.edit {
-                            tr("Update", "Oppdater")
-                        } else {
-                            tr("Insert", "Sett inn")
-                        }),
-                    )
-                    .clicked();
-                close |= ui.button(tr("Cancel", "Avbryt")).clicked();
-            });
+            if let Some(confirmed) = dialog::editor_actions(ui, action, change.is_some(), "") {
+                apply = confirmed;
+                close |= !confirmed;
+            }
         });
         if apply
             && !close
@@ -474,66 +489,119 @@ impl Workspace {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(super) enum NavigatorMode {
+    #[default]
+    All,
+    Headings,
+    Values,
+    Charts,
+    Notes,
+}
+impl NavigatorMode {
+    const ALL: [Self; 5] = [
+        Self::All,
+        Self::Headings,
+        Self::Values,
+        Self::Charts,
+        Self::Notes,
+    ];
+    fn title(self) -> &'static str {
+        match self {
+            Self::All => tr("All", "Alle"),
+            Self::Headings => tr("Headings", "Overskrifter"),
+            Self::Values => tr("Named values", "Navngitte verdier"),
+            Self::Charts => tr("Charts", "Diagrammer"),
+            Self::Notes => tr("Notes", "Noter"),
+        }
+    }
+    fn of(row: &Line) -> Option<Self> {
+        match row.kind {
+            "title" | "section" => Some(Self::Headings),
+            "footnote" => Some(Self::Notes),
+            _ if row.calculation() && !row.label.is_empty() => Some(Self::Values),
+            _ if plot(row).is_some() => Some(Self::Charts),
+            _ => None,
+        }
+    }
+}
+
 mod fields;
 use fields::{chart, function_fields};
 impl Workspace {
     pub(super) fn navigator(&mut self, root: &mut Ui) {
-        if !self.navigator_open {
-            return;
-        }
         let ctx = root.ctx().clone();
         let mut selected = None;
         let mut reference = None;
         let current = self.current_row(&ctx);
-        egui::Panel::left("notebook-navigator")
-            .default_size(220.)
-            .size_range(158. ..=340.)
-            .show(root, |ui| {
-                ui.heading(tr("Navigator", "Oversikt"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.search_names)
-                        .hint_text(tr("Search", "Søk")),
-                );
-                let q = engine::key(&self.search_names);
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (i, r) in self.rows.iter().enumerate() {
-                        if !(matches!(r.kind, "title" | "section" | "footnote")
-                            || r.calculation() && !r.label.is_empty()
-                            || plot(r).is_some())
-                            || !engine::key(&r.label).contains(&q)
-                        {
-                            continue;
-                        }
-                        ui.push_id(i, |ui| {
-                            let title = if r.calculation() {
-                                format!("{}   {}", r.label, r.display_result())
-                            } else {
-                                r.label.clone()
-                            };
-                            if ui.selectable_label(i == current, title).clicked() {
-                                selected = Some(i);
-                            }
-                            if r.calculation() && r.problem.is_empty() {
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui
-                                        .add_enabled(
-                                            i < current,
-                                            egui::Button::new(tr("Reference", "Referanse")).small(),
-                                        )
-                                        .on_hover_text(tr("Insert reference", "Sett inn referanse"))
-                                        .clicked()
-                                    {
-                                        reference = Some(r.label.clone());
-                                    }
-                                    if ui.small_button(tr("Copy value", "Kopier verdi")).clicked() {
-                                        ctx.copy_text(r.display_result().into());
-                                    }
-                                });
-                            }
-                        });
+        crate::sidebar::navigator(root, self.panel, |ui| {
+            let mut counts = [0usize; 5];
+            for row in &self.rows {
+                if let Some(mode) = NavigatorMode::of(row) {
+                    counts[0] += 1;
+                    counts[mode as usize] += 1;
+                }
+            }
+            let label =
+                |mode: NavigatorMode| format!("{} ({})", mode.title(), counts[mode as usize]);
+            egui::ComboBox::from_id_salt("navigator-mode")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(label(self.navigator_mode))
+                .show_ui(ui, |ui| {
+                    for mode in NavigatorMode::ALL {
+                        ui.selectable_value(&mut self.navigator_mode, mode, label(mode));
                     }
-                });
+                })
+                .response
+                .on_hover_text(tr("Show in Navigator", "Vis i Oversikt"));
+            ui.add_space(6.);
+            ui.add(
+                egui::TextEdit::singleline(&mut self.search_names)
+                    .desired_width(ui.available_width())
+                    .hint_text(tr("Search", "Søk")),
+            );
+            let q = engine::key(&self.search_names);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for (i, r) in self.rows.iter().enumerate() {
+                    let Some(mode) = NavigatorMode::of(r) else {
+                        continue;
+                    };
+                    if (self.navigator_mode != NavigatorMode::All && mode != self.navigator_mode)
+                        || !engine::key(&r.label).contains(&q)
+                    {
+                        continue;
+                    }
+                    ui.push_id(i, |ui| {
+                        let title = if r.calculation() {
+                            format!("{}   {}", r.label, r.display_result())
+                        } else {
+                            r.label.clone()
+                        };
+                        if ui.selectable_label(i == current, title).clicked() {
+                            selected = Some(i);
+                        }
+                        if r.calculation() && r.problem.is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        i < current,
+                                        egui::Button::new(tr("Reference", "Referanse")).small(),
+                                    )
+                                    .on_hover_text(tr("Insert reference", "Sett inn referanse"))
+                                    .clicked()
+                                {
+                                    reference = Some(r.label.clone());
+                                }
+                                if ui.small_button(tr("Copy value", "Kopier verdi")).clicked() {
+                                    ctx.copy_text(r.display_result().into());
+                                }
+                            });
+                        }
+                    });
+                }
             });
+        });
         if let Some(i) = selected {
             self.select_line(&ctx, i);
         }

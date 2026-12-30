@@ -1,5 +1,5 @@
 use super::*;
-use ark_desktop::{
+use crate::{
     document::{Settings, Style},
     markdown::{Block, BlockKind, Span},
     paper::Ink,
@@ -44,7 +44,7 @@ pub(super) struct Writer<'a> {
 impl<'a> Writer<'a> {
     pub fn new(
         blocks: &[Block],
-        remote: &'a ImageSet,
+        remote: Option<&'a dyn RemoteImages>,
         page_height: f64,
         notes: notes::Notes,
         settings: &'a Settings,
@@ -302,7 +302,7 @@ impl<'a> Writer<'a> {
         if let Some(scene) = diagram {
             let image = self.media.diagram(settings, scene, &block.spans)?;
             let span = Span {
-                text: media::diagram_description(scene, language),
+                text: media::diagram_description(scene, language, block.spans.is_empty()),
                 ..Default::default()
             };
             self.media
@@ -456,8 +456,7 @@ impl<'a> Writer<'a> {
                 if self.notes.split_before(block) && !out.is_empty() {
                     sections.push(Section::Body(std::mem::take(&mut out)));
                 } else if block.is_chapter_heading()
-                    && self.settings.layout.heading1_break
-                        == ark_desktop::document::Heading1Break::Always
+                    && self.settings.layout.heading1_break == crate::document::Heading1Break::Always
                 {
                     page_break = !out.is_empty() || (shared_contents && sections.is_empty());
                 } else if pending_break {

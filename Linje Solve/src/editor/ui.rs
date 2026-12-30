@@ -29,6 +29,18 @@ fn guide() -> &'static Guide {
     cache.get_or_init(|| serde_json::from_str(source).expect("valid Linje Solve guide"))
 }
 
+fn guide_blocks() -> &'static [crate::markdown::Block] {
+    use std::sync::OnceLock;
+    static GUIDE: OnceLock<Vec<crate::markdown::Block>> = OnceLock::new();
+    static GUIDE_NB: OnceLock<Vec<crate::markdown::Block>> = OnceLock::new();
+    let (cache, source) = if crate::locale::bokmal() {
+        (&GUIDE_NB, include_str!("../../help/calculations-nb.md"))
+    } else {
+        (&GUIDE, include_str!("../../help/calculations.md"))
+    };
+    cache.get_or_init(|| crate::platform::pool(|| crate::markdown::parse(source, None)))
+}
+
 fn show_guide(ui: &mut egui::Ui) {
     let ink = |key| chrome::color(key, ui.visuals().dark_mode);
     let accent = ink("accent");
@@ -266,7 +278,10 @@ impl Workspace {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2)) {
             self.act(ctx, Action::Suggestions);
         }
-        if !self.find.open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !self.find.open
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             if self.suggestions {
                 self.suggestions = false;
                 ctx.memory_mut(|m| m.request_focus(editor_id()));
@@ -284,6 +299,8 @@ impl Workspace {
 
     pub(super) fn workspace(&mut self, root: &mut eframe::egui::Ui) {
         let ctx = &root.ctx().clone();
+        let compact = root.available_width() < crate::sidebar::COMPACT_WIDTH;
+        let navigator = self.prefs.outline && !(compact && self.panel);
         toolbar::top_panel(ctx, "tools-top").show(root, |ui| {
             ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
                 toolbar::tools_button(ui, &mut self.tools_open, &mut self.pdf_only);
@@ -291,16 +308,19 @@ impl Workspace {
                     ui,
                     tr("Navigator", "Oversikt"),
                     false,
-                    self.navigator_open && !self.pdf_only,
+                    navigator && !self.pdf_only,
                 )
                 .clicked()
                 {
-                    self.navigator_open = self.pdf_only || !self.navigator_open;
+                    self.prefs.outline = self.pdf_only || !navigator;
+                    if compact && self.prefs.outline {
+                        self.panel = false;
+                    }
                     self.pdf_only = false;
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if Button::Layout(self.panel).show(ui).clicked() {
-                        self.panel = !self.panel;
+                        self.act(ctx, Action::PageLayout);
                     }
                     ui.separator();
                     if ui
@@ -413,7 +433,7 @@ impl Workspace {
                         ) {
                             jump = Some(i);
                         }
-                    } else if self.summary.calculations > 0 {
+                    } else if self.summary.calculations > 0 && ui.available_width() >= 120. {
                         calculation_hint(ui, &self.rows[row]);
                     }
                 },
@@ -486,8 +506,9 @@ impl Workspace {
             }
             return;
         }
+        let navigator = self.prefs.outline && !(compact && self.panel);
         if self.tools_open
-            && let Some(t) = tools::rail(root, self.active_tools(ctx))
+            && let Some(t) = tools::rail(root, self.active_tools(ctx), navigator)
         {
             match t {
                 Tool::Columns => {
@@ -509,9 +530,11 @@ impl Workspace {
                 _ => self.insert(ctx, t, ""),
             }
         }
-        self.navigator(root);
+        if navigator {
+            self.navigator(root);
+        }
         if self.split {
-            crate::preview::page_panel(root, "tall-preview", false).show(root, |ui| self.page(ui));
+            crate::preview::split_panel(root, navigator, |ui| self.page(ui));
         } else {
             self.view.clear();
         }
@@ -572,21 +595,33 @@ impl Workspace {
     }
     fn find_bar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let nav = toolbar::editor_tool_bar(ui, |ui| {
-            toolbar::find_controls(
-                ui,
-                &mut self.find,
-                editor_id(),
-                &self.note.text,
-                self.revision,
-                self.dialog.is_none(),
-            )
-        });
+        let (nav, replace) = toolbar::find_bar(
+            ui,
+            &mut self.find,
+            editor_id(),
+            &self.note.text,
+            self.revision,
+            self.dialog.is_none(),
+        );
+        if let Some(all) = replace {
+            self.replace_hit(&ctx, all);
+        }
         match nav {
             Some(Navigation::Previous) => self.act(&ctx, FindPrevious),
             Some(Navigation::Next) => self.act(&ctx, FindNext),
             Some(Navigation::Done) => self.close_find(&ctx),
             None => {}
+        }
+    }
+    fn replace_hit(&mut self, ctx: &Context, all: bool) {
+        if let Some(edit) =
+            self.find
+                .replace_matches(ctx, editor_id(), &mut self.note.text, self.revision, all)
+        {
+            self.pending_rename = None;
+            self.changed(ctx);
+            let range = self.find.after_replace(edit, all);
+            self.select(ctx, range);
         }
     }
     fn editor(&mut self, ui: &mut egui::Ui) {
@@ -600,7 +635,7 @@ impl Workspace {
             .auto_shrink([false, false]);
         let scroll = area.show_viewport(ui, |ui, viewport| {
             let width = ui.available_width();
-            let result_width = (width * 0.30).clamp(108., 204.);
+            let result_width = (width * 0.30).clamp(108., 204.).min(width * 0.43);
             let size = self.prefs.editor_size.clamp(11, 22) as f32;
             let font = egui::FontId::monospace(size);
             let margin = crate::preview::text_margin(
@@ -853,23 +888,32 @@ impl Workspace {
             }
         }
     }
-    fn dialog_body(&mut self, ui: &mut egui::Ui, d: Dialog) {
-        match d {
-            Dialog::Settings => {
-                use crate::preferences;
+    fn settings(&mut self, ctx: &Context) {
+        use crate::preferences;
+        let action = preferences::document_settings(
+            ctx,
+            tr("Linje Solve Settings", "Innstillinger for Linje Solve"),
+            self.preferences_error.as_deref(),
+            |ui| {
                 preferences::appearance(ui, &mut self.prefs.dark, &mut self.prefs.system_theme);
-                preferences::editor_options(
+                preferences::document_editor(
                     ui,
                     &mut self.prefs.editor_size,
-                    &mut self.prefs.auto_save,
                     &mut self.prefs.line_numbers,
-                    None,
                 );
-                preferences::language_and_sharing(
+                let choose = preferences::document_files(
                     ui,
-                    &mut self.prefs.locale,
+                    &mut self.prefs.auto_save,
+                    None,
+                    &mut self.prefs.suggested_name,
+                    &mut self.prefs.default_folder,
+                    "solve",
+                );
+                self.prefs.locale.options(ui, true, |_| {});
+                preferences::sharing(
+                    ui,
                     &mut self.live,
-                    ark_desktop::native::Product::Tall,
+                    crate::PRODUCT,
                     self.note.path.as_deref(),
                 );
                 preferences::section(ui, tr("Startup", "Oppstart"));
@@ -885,57 +929,54 @@ impl Workspace {
                 }
                 preferences::section(ui, tr("New notebooks", "Nye notatbøker"));
                 let layout = &mut self.prefs.layout;
-                ui.horizontal_wrapped(|ui| {
-                    for style in notebook::STYLES {
-                        ui.selectable_value(
-                            &mut layout.page.document_style,
-                            Some(style),
-                            style.label(),
-                        );
-                    }
-                });
-                ui.horizontal(|ui| {
-                    for paper in crate::document::PaperSize::ALL {
-                        ui.selectable_value(&mut layout.page.layout.paper, paper, paper.label());
-                    }
-                });
+
+                crate::page_layout::style_settings(ui, &mut layout.page, true);
                 calculation_options(ui, &mut layout.digits, &mut layout.formulas);
-                ui.weak(tr(
-                    "Decimals affect display and export only.",
-                    "Desimaler påvirker bare visning og eksport.",
-                ));
-            }
-            Dialog::Help => show_guide(ui),
-            Dialog::Columns | Dialog::Visual => unreachable!(),
+                dialog::status(
+                    ui,
+                    tr(
+                        "Decimals affect display and export only.",
+                        "Desimaler påvirker bare visning og eksport.",
+                    ),
+                );
+                choose
+            },
+        );
+        if action.choose_folder
+            && let Some(folder) = native::batch_folder()
+        {
+            self.prefs.default_folder = Some(folder);
+        }
+        if action.retry {
+            self.preferences_changed(ctx);
+        }
+        if action.close {
+            self.dialog = None;
         }
     }
+
     fn show_dialog(&mut self, ctx: &Context, d: Dialog) {
-        let title = match d {
-            Dialog::Visual => return self.show_visual(ctx),
-            Dialog::Columns => {
-                self.column_dialog(ctx);
-                return;
+        match d {
+            Dialog::Visual => self.show_visual(ctx),
+            Dialog::Columns => self.column_dialog(ctx),
+            Dialog::Settings => self.settings(ctx),
+            Dialog::Help(page) => {
+                let mut selected = page;
+                let result = crate::guide::show(
+                    ctx,
+                    tr("Linje Solve Help", "Hjelp for Linje Solve"),
+                    tr("Writing Calculations", "Skrive beregninger"),
+                    &mut selected,
+                    |ui| {
+                        if page {
+                            dialog::body_frame().show(ui, show_guide);
+                        } else {
+                            crate::guide::document(ui, guide_blocks());
+                        }
+                    },
+                );
+                self.dialog = (!result).then_some(Dialog::Help(selected));
             }
-            Dialog::Settings => tr("Linje Solve Settings", "Innstillinger for Linje Solve"),
-            Dialog::Help => tr("Writing Calculations", "Skrive beregninger"),
-        };
-        let result = dialog::show(
-            ctx,
-            ("tall-dialog", title),
-            if d == Dialog::Settings {
-                crate::preferences::SETTINGS_SIZE
-            } else {
-                [590., 555.]
-            },
-            |_| {},
-            title,
-            |ui| {
-                dialog::body_frame().show(ui, |ui| self.dialog_body(ui, d));
-            },
-            |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
-        );
-        if result.inner || result.should_close() {
-            self.dialog = None;
         }
     }
 }
@@ -1015,10 +1056,11 @@ impl Workspace {
     }
     fn column_dialog(&mut self, ctx: &Context) {
         let title = tr("Column Names", "Kolonnenavn");
-        let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+        let mut close = !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let size = vec2(510., 284.);
         dialog::editor(ctx, title, size, |ui| {
-            dialog::editor_title(ui, title, "Linje Solve");
+            dialog::editor_title(ui, title, "");
             ui.add_space(8.);
             {
                 let old = self.local;
@@ -1290,6 +1332,43 @@ mod tests {
         assert!(!app.suggestions && app.panel);
         assert!(!app.dirty());
     }
+    #[test]
+    fn replace_all_recalculates_and_one_undo_restores_the_notebook() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        let source = "# Øst\nÅr = 3\nPris = År * 2";
+        app.note.text = source.into();
+        app.changed(&ctx);
+        app.pdf_only = true;
+        app.act(&ctx, Action::Replace);
+        assert!(app.find.open && app.find.replace && !app.pdf_only);
+        app.find.query = "år".into();
+        app.find.replacement = "Måneder".into();
+        app.find.refresh(&app.note.text, app.revision);
+        app.replace_hit(&ctx, true);
+        assert_eq!(app.note.text, "# Øst\nMåneder = 3\nPris = Måneder * 2");
+        assert_eq!(app.rows[2].result, "6,00");
+        assert!(app.find.matches.is_empty());
+        let _ = ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: Key::Z,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                }],
+                ..Default::default()
+            },
+            |root| app.update(root),
+        );
+        assert_eq!(app.note.text, source);
+        assert_eq!(app.find.matches.len(), 2);
+        app.act(&ctx, Action::Find);
+        assert!(!app.find.replace);
+    }
+
     #[test]
     fn enter_navigates_in_find_and_inserts_a_newline_in_the_notebook() {
         let ctx = Context::default();

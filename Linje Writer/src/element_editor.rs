@@ -333,32 +333,14 @@ impl Draft {
         done
     }
     fn actions(&self, ui: &mut Ui, hint: &str) -> Option<bool> {
-        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = match (self.kind == Element::Diagram, self.range.is_some()) {
-                (true, true) => tr("Update Diagram", "Oppdater diagram"),
-                (true, false) => tr("Insert Diagram", "Sett inn diagram"),
-                (false, true) => tr("Update Formula", "Oppdater formel"),
-                (false, false) => tr("Insert Formula", "Sett inn formel"),
-            };
-            let valid = matches!(self.preview, Some(Ok(_)));
-            if ui.add_enabled(valid, chrome::primary(label)).clicked() {
-                return Some(true);
-            }
-            if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                return Some(false);
-            }
-            ui.add(
-                egui::Label::new(
-                    RichText::new(hint)
-                        .size(12.)
-                        .color(crate::secondary_ink(ui)),
-                )
-                .truncate(),
-            )
-            .on_hover_text(hint);
-            None
-        })
-        .inner
+        let label = match (self.kind == Element::Diagram, self.range.is_some()) {
+            (true, true) => tr("Update Diagram", "Oppdater diagram"),
+            (true, false) => tr("Insert Diagram", "Sett inn diagram"),
+            (false, true) => tr("Update Formula", "Oppdater formel"),
+            (false, false) => tr("Insert Formula", "Sett inn formel"),
+        };
+        let valid = matches!(self.preview, Some(Ok(_)));
+        crate::dialog::editor_actions(ui, label, valid, hint)
     }
     fn source(&mut self, ui: &mut Ui, h: f32, id: Id) {
         let ctx = ui.ctx().clone();

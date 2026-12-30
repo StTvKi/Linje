@@ -271,6 +271,29 @@ fn rule(ui: &mut egui::Ui) {
         .hline(rect.x_range(), rect.center().y, ui.visuals().window_stroke);
 }
 
+pub fn editor_actions(ui: &mut egui::Ui, label: &str, valid: bool, hint: &str) -> Option<bool> {
+    use crate::chrome;
+    ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+        if ui.add_enabled(valid, chrome::primary(label)).clicked() {
+            return Some(true);
+        }
+        if ui.button(tr("Cancel", "Avbryt")).clicked() {
+            return Some(false);
+        }
+        ui.add(
+            egui::Label::new(
+                RichText::new(hint)
+                    .size(12.)
+                    .color(crate::secondary_ink(ui)),
+            )
+            .truncate(),
+        )
+        .on_hover_text(hint);
+        None
+    })
+    .inner
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

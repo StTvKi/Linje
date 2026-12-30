@@ -1,10 +1,7 @@
 use crate::locale::pick as tr;
 use std::sync::OnceLock;
 
-use crate::{
-    chrome, dialog,
-    markdown::{self, Block},
-};
+use crate::markdown::{self, Block};
 use ark_desktop::guide::document;
 use eframe::egui;
 const USER_GUIDE: &str = include_str!("../help/user-guide.md");
@@ -21,39 +18,13 @@ impl Guide {
 
     pub fn show(&mut self, ctx: &egui::Context) -> bool {
         let page = self.cheat_sheet;
-        let mut selected = page;
-        let modal = dialog::show(
+        ark_desktop::guide::show(
             ctx,
-            (
-                "linje-guide",
-                tr("Linje Writer Help", "Hjelp for Linje Writer"),
-            ),
-            [660.0, 584.0],
-            |ui| {
-                if chrome::control(ui, !page, tr("User Guide", "Brukerveiledning")).clicked() {
-                    selected = false;
-                }
-                if chrome::control(
-                    ui,
-                    page,
-                    tr("Markdown Cheat Sheet", "Hurtigguide for Markdown"),
-                )
-                .clicked()
-                {
-                    selected = true;
-                }
-            },
-            page,
-            |ui| {
-                document(ui, guide_blocks(page));
-            },
-            |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
-        );
-        if page != selected {
-            self.cheat_sheet = selected;
-            ctx.request_repaint();
-        }
-        modal.inner || modal.should_close()
+            tr("Linje Writer Help", "Hjelp for Linje Writer"),
+            tr("Markdown Cheat Sheet", "Hurtigguide for Markdown"),
+            &mut self.cheat_sheet,
+            |ui| document(ui, guide_blocks(page)),
+        )
     }
 }
 

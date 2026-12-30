@@ -13,6 +13,7 @@ pub mod diagnostics;
 pub mod dialog;
 pub mod document;
 mod document_style;
+pub mod docx;
 pub mod export;
 pub mod file_io;
 pub mod fonts;

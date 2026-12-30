@@ -1,7 +1,7 @@
 //! A note has one native reference. Later citations use a bookmark and
 //! NOTEREF so the definition is never duplicated or numbered twice.
 use super::*;
-use ark_desktop::{
+use crate::{
     document::{NoteNumbering, NotePlacement, NoteSettings},
     markdown::{Block, BlockKind},
 };

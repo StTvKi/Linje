@@ -4,7 +4,7 @@ use super::*;
 use markdown::{Block, BlockKind};
 use std::ops::Range;
 
-pub(super) const COMPACT_WIDTH: f32 = 830.;
+pub(super) use ark_desktop::sidebar::COMPACT_WIDTH;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum Mode {
@@ -323,24 +323,7 @@ impl Editor {
     }
 
     pub(super) fn navigator(&mut self, root: &mut egui::Ui) {
-        let ctx = root.ctx().clone();
-        let available = root.available_width();
-        let width = if self.page_layout_open && available < 460. {
-            (available * 0.24).max(90.)
-        } else {
-            (available * 0.30).clamp(162., 218.)
-        };
-        let min = (available * 0.24).clamp(90., 136.);
-        let max = (available * 0.44).min(420.).min(available - 252.).max(min);
-        chrome::Divider::Left.show(
-            root,
-            "heading-outline",
-            egui::Frame::side_top_panel(&ctx.global_style())
-                .inner_margin(egui::Margin::symmetric(8, 12)),
-            width,
-            min..=max,
-            |ui| self.navigator_list(ui),
-        );
+        ark_desktop::sidebar::navigator(root, self.page_layout_open, |ui| self.navigator_list(ui));
     }
 
     fn navigator_list(&mut self, ui: &mut egui::Ui) {

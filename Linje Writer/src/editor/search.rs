@@ -1,5 +1,4 @@
 use super::*;
-use crate::locale::pick as tr;
 
 impl Editor {
     pub(super) fn navigate_find(&mut self, ctx: &egui::Context, previous: bool) {
@@ -102,89 +101,35 @@ impl Editor {
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui, escape_active: bool) {
         use toolbar::Navigation;
         let ctx = ui.ctx().clone();
-        let found = toolbar::editor_tool_bar(ui, |ui| {
-            let nav = toolbar::find_controls(
-                ui,
-                &mut self.tab.find,
-                Self::text_id(),
-                &self.tab.document.text,
-                self.tab.source_revision,
-                escape_active,
-            );
-            let done = nav == Some(Navigation::Done);
-            let (replace, replace_all) = if self.tab.find.replace && !done {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.tab.find.replacement)
-                            .hint_text(tr("Replace with", "Erstatt med"))
-                            .min_size(Vec2::new(0.0, 24.0))
-                            .margin(egui::Margin::symmetric(6, 3))
-                            .desired_width((ui.available_width() - 12.0).clamp(32.0, 160.0)),
-                    );
-                    let enabled = !self.tab.find.matches.is_empty();
-                    let replace = ui
-                        .add_enabled(enabled, egui::Button::new(tr("Replace", "Erstatt")))
-                        .clicked();
-                    let replace_all = ui
-                        .add_enabled(
-                            enabled,
-                            egui::Button::new(tr("Replace All", "Erstatt alle")),
-                        )
-                        .clicked();
-                    (replace, replace_all)
-                })
-                .inner
-            } else {
-                (false, false)
-            };
-            (nav, replace, replace_all, done)
-        });
-        let (nav, replace, replace_all, done) = found;
-        if done {
-            self.close_find(&ctx);
-        } else if let Some(direction) = nav {
-            self.navigate_find(&ctx, direction == Navigation::Previous);
-        } else if replace || replace_all {
-            self.replace_hit(&ctx, replace_all);
+        let found = toolbar::find_bar(
+            ui,
+            &mut self.tab.find,
+            Self::text_id(),
+            &self.tab.document.text,
+            self.tab.source_revision,
+            escape_active,
+        );
+        match found {
+            (Some(Navigation::Done), _) => self.close_find(&ctx),
+            (Some(direction), _) => self.navigate_find(&ctx, direction == Navigation::Previous),
+            (_, Some(all)) => self.replace_hit(&ctx, all),
+            _ => {}
         }
     }
     pub(super) fn replace_hit(&mut self, ctx: &egui::Context, replace_all: bool) {
-        let selection = self.tab.find.current.unwrap_or(0);
-        let start = self.tab.find.matches[if replace_all { 0 } else { selection }]
-            .chars
-            .start;
-        let replacement = &self.tab.find.replacement;
-        let end = start + replacement.chars().count();
-        writing::edit_with_undo(
+        if let Some(edit) = self.tab.find.replace_matches(
             ctx,
             Self::text_id(),
             &mut self.tab.document.text,
-            |text, _| {
-                if replace_all {
-                    for found in self.tab.find.matches.iter().rev() {
-                        text.replace_range(found.bytes.clone(), replacement);
-                    }
-                } else {
-                    text.replace_range(self.tab.find.matches[selection].bytes.clone(), replacement);
-                }
-                writing::cursors(start..end)
-            },
-        );
-        self.document_changed(true);
-        self.tab
-            .find
-            .ensure_current(&self.tab.document.text, self.tab.source_revision);
-        let mut range = start..end;
-        if !replace_all && !self.tab.find.matches.is_empty() {
-            let i = self
-                .tab
+            self.tab.source_revision,
+            replace_all,
+        ) {
+            self.document_changed(true);
+            self.tab
                 .find
-                .matches
-                .partition_point(|hit| hit.chars.start < end)
-                % self.tab.find.matches.len();
-            self.tab.find.current = Some(i);
-            range = self.tab.find.matches[i].chars.clone();
+                .ensure_current(&self.tab.document.text, self.tab.source_revision);
+            let range = self.tab.find.after_replace(edit, replace_all);
+            self.select_in_document(ctx, range, true);
         }
-        self.select_in_document(ctx, range, true);
     }
 }

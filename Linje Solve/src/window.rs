@@ -62,10 +62,12 @@ impl NotebookWindow {
         if !self.notebook.dirty() {
             return self.replace(ctx, next);
         }
-        self.window.ask(
+        let (name, directory) = self.notebook.save_suggestion();
+        self.window.ask_in(
             ctx,
-            &self.notebook.title(),
+            &name,
             self.notebook.path().is_none(),
+            directory.as_deref(),
             next,
         );
         Ok(())
@@ -114,12 +116,15 @@ impl NotebookWindow {
                     .save_interactive(ctx, action == SaveAs, None)
                     .map_err(|e| e.to_string())?;
             }
-            Export | ExportArchive | ExportPress | Print | CopyMarkdown | ExportMarkdown => self
-                .notebook
-                .export(ctx, action, native::confirm_output)
-                .map_err(|e| e.to_string())?,
+            ExportDocx | ExportArchive | ExportPress | Print | CopyMarkdown | ExportMarkdown => {
+                self.notebook
+                    .export(ctx, action, native::confirm_output)
+                    .map_err(|e| e.to_string())?
+            }
             Close => self.request(ctx, Replacement::Close)?,
             About => {
+                ctx.memory_mut(|m| m.stop_text_input());
+                self.notebook.panel = false;
                 self.about = Some(about::About::new(
                     PRODUCT,
                     env!("CARGO_PKG_VERSION"),
@@ -177,7 +182,13 @@ impl NotebookWindow {
             self.about = None;
         }
         if let Some(action) = self.notebook.request.take() {
-            self.perform(ctx, action)?;
+            if action == Action::Export {
+                self.notebook
+                    .export(ctx, action, native::confirm_output)
+                    .map_err(|e| e.to_string())?;
+            } else {
+                self.perform(ctx, action)?;
+            }
         }
         if close && !self.modal() {
             self.perform(ctx, Action::Close)?;

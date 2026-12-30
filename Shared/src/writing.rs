@@ -287,6 +287,44 @@ pub struct Find {
 }
 
 impl Find {
+    pub fn replace_matches(
+        &mut self,
+        ctx: &egui::Context,
+        id: egui::Id,
+        text: &mut String,
+        revision: u64,
+        all: bool,
+    ) -> Option<Range<usize>> {
+        self.ensure_current(text, revision);
+        let index = if all { 0 } else { self.current.unwrap_or(0) };
+        let start = self.matches.get(index)?.chars.start;
+        let range = start..start + self.replacement.chars().count();
+        edit_with_undo(ctx, id, text, |text, _| {
+            if all {
+                for found in self.matches.iter().rev() {
+                    text.replace_range(found.bytes.clone(), &self.replacement);
+                }
+            } else {
+                text.replace_range(self.matches[index].bytes.clone(), &self.replacement);
+            }
+            cursors(range.clone())
+        });
+        Some(range)
+    }
+
+    /// Call after the editor updates the revision and refreshes the matches.
+    pub fn after_replace(&mut self, range: Range<usize>, all: bool) -> Range<usize> {
+        if all || self.matches.is_empty() {
+            return range;
+        }
+        let i = self
+            .matches
+            .partition_point(|hit| hit.chars.start < range.end)
+            % self.matches.len();
+        self.current = Some(i);
+        self.matches[i].chars.clone()
+    }
+
     pub fn status(&self) -> String {
         let total = self.matches.len();
         match self.current {

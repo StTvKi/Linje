@@ -1857,7 +1857,7 @@ fn only_command_wheel_zooms_and_both_directions_are_bounded() {
         phase: egui::TouchPhase::Move,
         source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Line,
-        delta: Vec2::new(0.0, delta),
+        delta: egui::Vec2::new(0.0, delta),
         modifiers: egui::Modifiers {
             mac_cmd: command,
             command,
@@ -1880,7 +1880,7 @@ fn only_command_wheel_zooms_and_both_directions_are_bounded() {
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    Vec2::new(width, 660.),
+                    egui::Vec2::new(width, 660.),
                 )),
                 events,
                 ..Default::default()

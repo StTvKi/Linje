@@ -1,7 +1,7 @@
 //! Map parsed Markdown lists to Word numbering instances. Child paragraphs
 //! share the parent's instance while their level has a compatible format.
 use super::{W, content::run};
-use ark_desktop::markdown::Block;
+use crate::markdown::Block;
 
 const LEVELS: usize = 9;
 const STEP: u32 = 360;
