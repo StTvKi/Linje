@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 mod controls;
 mod model;
 pub(super) use model::image_size;
-use model::{Part, parts, render, seed};
+#[cfg(test)]
+use model::render;
+use model::{Part, parts, seed};
 struct Preview {
     source: String,
     texture: Option<egui::TextureHandle>,
@@ -61,10 +63,10 @@ impl Draft {
     }
     fn refresh(&mut self, editor: &Editor, ctx: &Context) {
         self.pending = None;
-        let result =
-            render(&self.seed, &self.base, &self.parts, self.action).and_then(|source| {
+        let result = model::render_with_lines(&self.seed, &self.base, &self.parts, self.action)
+            .and_then(|(source, lines)| {
                 let page = editor.layout(&source);
-                let line = self.parts[self.edit_part].line;
+                let line = lines[self.edit_part];
                 let block = page
                     .blocks
                     .iter()
@@ -759,5 +761,30 @@ fn shape_picker_preserves_natural_proportions_until_height_is_set() {
             source::Shape::Circle => assert_eq!(r.w, r.h),
             _ => {}
         }
+    }
+}
+
+#[test]
+fn new_group_preview_follows_each_box_after_earlier_lines_move() {
+    let ctx = Context::default();
+    let editor = Editor::new(&ctx, None, None);
+    for action in [Action::Row, Action::Layers] {
+        let mut draft = Draft::new("", action, None, 1).unwrap();
+        draft.parts[0].props.insert("pad".into(), "2".into());
+        draft.parts[1].story = "One\nTwo\nThree".into();
+        draft.parts[1].props.insert("fill".into(), "mint".into());
+        draft.parts[2].story = "Siste boks".into();
+        draft.edit_part = 2;
+        draft.refresh(&editor, &ctx);
+        let preview = draft.preview.as_ref().unwrap();
+        assert!(preview.error.is_none(), "{:?}", preview.error);
+        let paper = editor.layout(&preview.source);
+        assert_eq!(paper.blocks.len(), 2);
+        let expected = paper.blocks[1].frame.rect;
+        let actual = preview.focus.unwrap().0;
+        assert_eq!(
+            (actual.x, actual.y, actual.w, actual.h),
+            (expected.x, expected.y, expected.w, expected.h)
+        );
     }
 }

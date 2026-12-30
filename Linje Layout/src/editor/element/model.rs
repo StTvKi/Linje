@@ -195,7 +195,7 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
                 if a == Action::Layers && i > 0 {
                     s.push_str("    anchor: middle right\n    width: 50%\n");
                 }
-                s.push_str("\n\n");
+                s.push('\n');
             }
             s.push_str(&format!("End {tag}\n"));
         }
@@ -230,13 +230,24 @@ pub(super) fn render(
     current: &[Part],
     a: Action,
 ) -> Result<String, String> {
+    Ok(render_with_lines(seed, base, current, a)?.0)
+}
+
+/// The base headers are stable patch addresses. Inserting even a single
+/// property changes the line numbers in Paper, so return the checked map too.
+pub(super) fn render_with_lines(
+    seed: &str,
+    base: &[Part],
+    current: &[Part],
+    a: Action,
+) -> Result<(String, Vec<usize>), String> {
     let current = &current[..base.len()];
     let mut lines: Vec<_> = seed.split_inclusive('\n').map(String::from).collect();
     for (b, c) in base.iter().zip(current).rev() {
         c.patch(b, &mut lines)?;
     }
     let s = lines.concat();
-    if s != seed {
+    let locations = if s != seed {
         let after = parts(&s, base[0].line, a)?;
         if after.len() != current.len()
             || current.iter().zip(&after).any(|(c, n)| {
@@ -247,8 +258,11 @@ pub(super) fn render(
         {
             return Err(unsupported());
         }
-    }
-    Ok(s)
+        after.iter().map(|p| p.line).collect()
+    } else {
+        base.iter().map(|p| p.line).collect()
+    };
+    Ok((s, locations))
 }
 
 pub(in crate::editor) fn image_size(
