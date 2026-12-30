@@ -3,6 +3,9 @@
 use super::{Border, DiagramError, Kind, Label, LineStyle, Scene, Shape, SourceLine, tr};
 use std::fmt::Write;
 
+mod table;
+pub use table::{TableLink, cell};
+
 pub const MAX_POINTS: usize = 64;
 pub const MAX_SERIES: usize = 6;
 

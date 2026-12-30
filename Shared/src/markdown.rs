@@ -1,6 +1,8 @@
 use crate::locale::{pick as tr, tr_format};
+mod charts;
 #[cfg(target_os = "macos")]
 mod macos;
+pub use charts::{chart_binding, chart_table_cells, refresh_table_charts};
 mod tracking;
 #[cfg(target_os = "macos")]
 use macos::parse_inner;
@@ -653,6 +655,9 @@ fn finish_blocks(
     if details {
         if source.contains('=') && source.contains('|') {
             calculate_tables(positions, &mut blocks);
+        }
+        if source.contains("%% linje:table") {
+            charts::resolve(positions, &mut blocks);
         }
         crate::footnotes::resolve_indexed(&mut blocks, source, &positions.characters, path);
         tracking::attach(&mut blocks, positions);
@@ -1413,7 +1418,15 @@ pub fn table_at(
     blocks: &[Block],
     caret: usize,
 ) -> Result<Option<(Range<usize>, crate::sheet::Sheet)>, &'static str> {
-    let positions = SourcePositions::new(source);
+    table_at_position(&SourcePositions::new(source), blocks, caret)
+}
+
+fn table_at_position(
+    positions: &SourcePositions<'_>,
+    blocks: &[Block],
+    caret: usize,
+) -> Result<Option<(Range<usize>, crate::sheet::Sheet)>, &'static str> {
+    let source = positions.text;
     let byte = positions
         .characters
         .get(caret)
@@ -1428,7 +1441,7 @@ pub fn table_at(
         else {
             continue;
         };
-        let Some((range, line, count)) = table_bounds(&positions, &blocks[i..]) else {
+        let Some((range, line, count)) = table_bounds(positions, &blocks[i..]) else {
             continue;
         };
         if byte < range.start || byte > range.end {
