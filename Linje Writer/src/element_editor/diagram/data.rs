@@ -494,7 +494,9 @@ impl Data {
             "Lim inn en tabell med overskrifter øverst til venstre. Velg en verdi i raden eller serien du vil slette.",
         ));
         let remaining = height - (ui.cursor().top() - top) - 60.;
-        grid.chart_data(ui, &mut self.sheet, remaining.clamp(140., 400.));
+        // Fit the four starter rows and both headers without a second
+        // vertical scroll inside the compact form.
+        grid.chart_data(ui, &mut self.sheet, remaining.clamp(206., 400.));
         self.plots.resize(self.sheet.align.len() - 1, default);
         // A smaller pasted dataset can truncate the only visible series.
         if self.visible() == 0 {

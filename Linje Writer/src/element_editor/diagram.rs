@@ -88,6 +88,14 @@ impl Sheet {
                         ui.separator();
                     }
                     let header = ui.cursor().top() - top;
+                    if matches!(model, Model::XY(_)) {
+                        // Keep the route to the grid visible even before the first scroll.
+                        let scroll = &mut ui.spacing_mut().scroll;
+                        scroll.floating_allocated_width = 7.;
+                        scroll.floating_width = 5.;
+                        scroll.dormant_handle_opacity = 0.58;
+                        scroll.foreground_color = true;
+                    }
                     egui::ScrollArea::vertical()
                         .id_salt("diagram-fields")
                         .auto_shrink([false, false])
@@ -387,7 +395,27 @@ impl Tools {
                 tr("Source", "Kilde")
             };
             body.push_id(("diagram-body", self.index), |ui| {
-                if wide {
+                // A short, full-width preview shrinks a chart until its labels
+                // disappear. Leave room for both groups of data buttons and
+                // scroll the fields independently of the chart.
+                if !wide
+                    && self.sheet.visual
+                    && matches!(self.sheet.model, Some(Model::XY(_)))
+                    && ui.available_width() >= 590.
+                    && height >= 160.
+                {
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(
+                            vec2(384., height),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.label(RichText::new(edit).weak().size(12.));
+                                self.sheet.fields(ui, draft, height - 23.);
+                            },
+                        );
+                        ui.vertical(|ui| self.sheet.preview(ui, draft, height - 23., settings));
+                    });
+                } else if wide {
                     ui.columns(2, |cols| {
                         cols[0].label(RichText::new(edit).weak().size(12.));
                         self.sheet.fields(&mut cols[0], draft, height - 23.);

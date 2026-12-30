@@ -708,11 +708,15 @@ impl CellGrid {
         let cols = self.state.sheet.align.len();
         let rows = self.state.sheet.rows.len();
         let gutter = if self.chart { 54. } else { 40. };
-        let width = ((ui.available_width() - gutter - 10.) / cols as f32).max(if cols >= 7 {
-            96.0
+        let minimum = if self.chart {
+            // A category column and two series fit beside a compact preview.
+            88.
+        } else if cols >= 7 {
+            96.
         } else {
-            120.0
-        });
+            120.
+        };
+        let width = ((ui.available_width() - gutter - 10.) / cols as f32).max(minimum);
         self.widths.resize(cols, None);
         let mut edges = Vec::with_capacity(cols + 1);
         edges.push(gutter);
@@ -998,7 +1002,12 @@ impl CellGrid {
         }
         egui::Frame::new()
             .stroke(ui.visuals().window_stroke)
-            .show(ui, |ui| self.grid(ui, h));
+            .show(ui, |ui| {
+                // The chart form scrolls as a whole. Reserve the grid's full
+                // viewport even when only its header is initially in view.
+                ui.set_height(h);
+                self.grid(ui, h);
+            });
         if *sheet != self.state.sheet {
             sheet.clone_from(&self.state.sheet);
         }

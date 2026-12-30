@@ -748,6 +748,47 @@ fn chart_grid_refuses_blank_values_formula_errors_and_incompatible_units() {
 }
 
 #[test]
+fn compact_chart_has_room_for_the_series_controls_and_a_separate_preview() {
+    for dark in [false, true] {
+        let mut w = window(4, dark, 740., 535.);
+        let out = w.frame(vec![]).0;
+        let label = |name: &str| {
+            out.shapes
+                .iter()
+                .find_map(|item| {
+                    let egui::Shape::Text(text) = &item.shape else {
+                        return None;
+                    };
+                    let rect = text.visual_bounding_rect();
+                    (text.galley.text() == name && item.clip_rect.contains_rect(rect))
+                        .then_some(rect)
+                })
+                .unwrap_or_else(|| panic!("missing {name}"))
+        };
+        let preview = label("Preview");
+        assert!(label("Delete series").right() < preview.left());
+        assert!(label("Details").y_range().intersects(preview.y_range()));
+        w.click("Bar");
+        assert!(w.draft.body.contains("bar "));
+        w.frame(vec![
+            egui::Event::PointerMoved(label("Chart title").center()),
+            egui::Event::MouseWheel {
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0., -500.),
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+        for _ in 0..12 {
+            w.frame(vec![]);
+        }
+        w.click("52");
+        assert_eq!(w.click("Insert Diagram"), Some(true));
+    }
+}
+
+#[test]
 fn compact_charts_keep_actions_visible_and_special_sources_intact() {
     let mut w = window(4, true, 640., 430.);
     assert_eq!(w.click("Insert Diagram"), Some(true));
