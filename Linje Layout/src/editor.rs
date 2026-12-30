@@ -217,11 +217,19 @@ impl Editor {
         self.install(ctx, self.layout(&self.doc.text));
         self.value_form = form;
     }
-    fn confirm(&mut self) -> io::Result<bool> {
+    fn confirm(&mut self, ctx: &Context) -> io::Result<bool> {
+        self.confirm_with(ctx, native::confirmation)
+    }
+    fn confirm_with(
+        &mut self,
+        ctx: &Context,
+        ask: impl FnOnce(&str, &str, &[&str]) -> isize,
+    ) -> io::Result<bool> {
         if !self.doc.dirty() {
             return Ok(true);
         }
-        match native::confirmation(
+        self.saves.checkpoint(ctx, true, &self.doc);
+        match ask(
             &ark_desktop::tr_format!(
                 "Save changes to “{}”?",
                 "Lagre endringer i «{}»?",
@@ -271,7 +279,7 @@ impl Editor {
         self.refresh(ctx);
     }
     fn open(&mut self, ctx: &Context, path: PathBuf) -> io::Result<()> {
-        if self.confirm()? {
+        if self.confirm(ctx)? {
             self.replace(ctx, Document::read(path)?)
         }
         Ok(())
@@ -401,7 +409,7 @@ impl Editor {
         }
         match a {
             Corporate | Editorial | Minimal => {
-                if self.confirm()? {
+                if self.confirm(ctx)? {
                     let source = match a {
                         Corporate => include_str!("../templates/Corporate.layout"),
                         Editorial => include_str!("../templates/Editorial.layout"),
@@ -418,7 +426,7 @@ impl Editor {
                 }
             }
             New | Example => {
-                if self.confirm()? {
+                if self.confirm(ctx)? {
                     if a == Example {
                         self.replace(ctx, Document::example());
                     } else {
@@ -468,7 +476,7 @@ impl Editor {
                 }
             }
             Close => {
-                if self.confirm()? {
+                if self.confirm(ctx)? {
                     self.saves.saved();
                     self.closing = true;
                     native::terminate_after_event(ctx)
@@ -1387,6 +1395,12 @@ impl Editor {
 }
 
 impl eframe::App for Editor {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if !self.closing {
+            self.saves.checkpoint(&Context::default(), true, &self.doc);
+        }
+    }
+
     fn raw_input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         if self.screenshot.is_some() {
             input.events.clear();
@@ -1440,43 +1454,51 @@ impl eframe::App for Editor {
                 self.window_fill = Some(fill);
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) {
+        let modal = self.settings_open
+            || self.about.is_some()
+            || self.pictures.is_some()
+            || self.element.is_some()
+            || self.image_export.is_some();
+        let actions = native::actions(root, modal);
+        let requested = ctx.input(|i| i.viewport().close_requested());
+        if requested {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            Self::report(self.perform(ctx, Action::Close));
-            if self.closing {
-                return;
-            }
         }
-        if let Some(path) = self
-            .path
-            .take()
-            .or_else(native::next_open_file)
-            .or_else(|| {
-                ctx.input(|i| {
-                    i.raw
-                        .dropped_files
-                        .first()
-                        .map(|file| file.path().to_owned())
+        let close = requested || actions.contains(&Action::Close);
+        if close && modal {
+            Self::report(self.perform(ctx, Action::Close));
+            return;
+        }
+        if !close
+            && let Some(path) = self
+                .path
+                .take()
+                .or_else(native::next_open_file)
+                .or_else(|| {
+                    ctx.input(|i| {
+                        i.raw
+                            .dropped_files
+                            .first()
+                            .map(|file| file.path().to_owned())
+                    })
                 })
-            })
         {
             Self::report(self.open(ctx, path));
         }
-        for action in native::actions(
-            root,
-            self.settings_open
-                || self.about.is_some()
-                || self.pictures.is_some()
-                || self.element.is_some()
-                || self.image_export.is_some(),
-        ) {
-            Self::report(self.perform(ctx, action));
-            if self.closing {
-                return;
+        for action in actions {
+            if action == Action::Close {
+                break;
             }
+            Self::report(self.perform(ctx, action));
         }
         Self::report(self.cover_bar(root));
         self.workspace(root);
+        // Include text received with the close request. Ask once, before any
+        // pending Auto Save can run or a second close can dismiss the prompt.
+        if close {
+            Self::report(self.perform(ctx, Action::Close));
+            return;
+        }
         if self.settings_open {
             self.show_settings(ctx);
         }
@@ -1490,7 +1512,7 @@ impl eframe::App for Editor {
         // Save the latest buffer after input and preference changes in this frame.
         // The status bar reports failures without interrupting typing.
         if self.screenshot.is_none() {
-            let _ = self.saves.update(ctx, false, &mut self.doc);
+            let _ = self.saves.tick(ctx, self.prefs.auto_save, &mut self.doc);
         }
         if let Some(path) = &self.screenshot
             && chrome::capture_window(ctx, path, &mut self.frame)

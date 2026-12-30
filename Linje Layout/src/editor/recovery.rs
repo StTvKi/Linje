@@ -302,18 +302,20 @@ fn file_saves_and_locked_drafts_are_independent() {
         .find(|p| p.extension().is_some_and(|ext| ext == "json"))
         .unwrap();
     assert_eq!(Recovery::read(&draft).unwrap().text, e.doc.text);
-    e.saves.update(&ctx, false, &mut e.doc).unwrap();
-    assert_eq!(e.saves.label(true, &e.doc), "Saving…");
+    e.saves.tick(&ctx, e.prefs.auto_save, &mut e.doc).unwrap();
+    assert_eq!(e.saves.label(true, &e.doc), "Unsaved changes");
     let before = e.prefs;
     e.prefs.auto_save = false;
     e.apply_preferences(&ctx, before);
-    e.saves.update(&ctx, true, &mut e.doc).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1550));
+    e.saves.tick(&ctx, e.prefs.auto_save, &mut e.doc).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "Box\r\n\r\nØy");
     assert!(draft.exists());
     let before = e.prefs;
     e.prefs.auto_save = true;
     e.apply_preferences(&ctx, before);
-    e.saves.update(&ctx, true, &mut e.doc).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1550));
+    e.saves.tick(&ctx, e.prefs.auto_save, &mut e.doc).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "Box\r\n\r\nØy 1");
     assert!(!draft.exists() && !e.doc.dirty());
     assert_eq!(e.saves.label(true, &e.doc), "All changes saved");
@@ -321,12 +323,72 @@ fn file_saves_and_locked_drafts_are_independent() {
     e.doc.text.push_str(" 2");
     e.refresh(&ctx);
     fs::write(&path, "Changed elsewhere").unwrap();
-    assert!(e.saves.update(&ctx, true, &mut e.doc).is_err());
+    std::thread::sleep(std::time::Duration::from_millis(1550));
+    assert!(e.saves.tick(&ctx, e.prefs.auto_save, &mut e.doc).is_err());
     assert_eq!(e.saves.label(true, &e.doc), "Could not save");
     assert_eq!(fs::read_to_string(&path).unwrap(), "Changed elsewhere");
     let copy = Recovery::read(&draft).unwrap();
     assert_eq!(copy.text, e.doc.text);
     assert!(!e.saves.eligible(&copy));
+    drop(e);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn closing_checkpoints_the_latest_edit_and_requires_a_successful_save_or_discard() {
+    let ctx = Context::default();
+    let dir = std::env::temp_dir().join(format!("Linje Layout ø close {}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("Ny øy.layout");
+    fs::write(&path, "Box\n\nØy").unwrap();
+    let drafts = dir.join("Recovery");
+    let mut e = Editor::new(&ctx, None, None);
+    e.saves = ark_desktop::autosave::Autosave::with_directory(drafts.clone());
+    e.replace(&ctx, Document::read(path.clone()).unwrap());
+    let read_draft = || {
+        let draft = fs::read_dir(&drafts)
+            .unwrap()
+            .flatten()
+            .map(|f| f.path())
+            .find(|p| p.extension().is_some_and(|ext| ext == "json"))
+            .unwrap();
+        Recovery::read(&draft).unwrap().text
+    };
+    assert!(
+        e.confirm_with(&ctx, |_, _, _| panic!("clean document"))
+            .unwrap()
+    );
+    for auto_save in [true, false] {
+        e.prefs.auto_save = auto_save;
+        e.doc.text.push_str(" 1");
+        e.refresh(&ctx);
+        e.doc.text.push_str(" 2");
+        e.refresh(&ctx);
+        assert!(
+            !e.confirm_with(&ctx, |title, _, buttons| {
+                assert!(title.contains("Ny øy"));
+                assert_eq!(buttons, ["Save", "Cancel", "Discard"]);
+                1
+            })
+            .unwrap()
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "Box\n\nØy");
+        assert!(e.doc.dirty() && e.saves.draft_current() && !e.closing);
+        assert_eq!(read_draft(), e.doc.text);
+    }
+    assert!(e.confirm_with(&ctx, |_, _, _| 0).unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), e.doc.text);
+    assert!(!e.doc.dirty() && !e.saves.draft_current());
+    assert_eq!(e.saves.label(false, &e.doc), "Saved");
+    e.doc.text.push_str(" 3");
+    e.refresh(&ctx);
+    fs::write(&path, "External edit").unwrap();
+    assert!(e.confirm_with(&ctx, |_, _, _| 0).is_err());
+    assert!(e.doc.dirty() && !e.closing);
+    assert_eq!(read_draft(), e.doc.text);
+    assert_eq!(e.saves.label(false, &e.doc), "Could not save");
+    assert!(e.confirm_with(&ctx, |_, _, _| 2).unwrap());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "External edit");
     drop(e);
     fs::remove_dir_all(dir).unwrap();
 }
