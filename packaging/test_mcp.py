@@ -574,7 +574,9 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
     for app, path, source in [
         ("Linje Writer", "Blå plan.md",
          "# Første\n\nOne line. ÆØÅ æøå – fin flyt.\n\n$$ x = 12 $$\n\n"
-         '```mermaid\nxychart\n    title "Monthly sales"\n    x-axis [Jan, Feb, Mar]\n'
+         'Month | Sales | Plan\n--- | --- | ---\nJan | 3 | 4\nFeb | -2 | 4\nMar | 5 | =C1\n\n'
+         '```mermaid\nxychart\n    %% linje:table A B,C *\n    title "Monthly sales"\n'
+         '    x-axis "Month" [OldJan, OldFeb, OldMar]\n'
          '    bar "Sales" [3, -2, 5]\n    line "Plan" [4, 4, 4]\n```\n\n#### A\n\n#### B'),
         ("Linje Layout", "Blå forside.layout", "## Første\n\n- Første punkt\n- Andre punkt\n\n##### A\n\n##### B"),
         ("Linje Solve", "Blå tall.solve", "Summa = 2 + 3\n\n## Første\n## Andre\n# Tittel\n## Del"),
@@ -584,6 +586,9 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
             (folder / "Logo.png").write_bytes((root / "Shared/assets/Writer.png").read_bytes())
             incomplete = source.replace("[4, 4, 4]", "[4, 4]")
             issues = call("validate", path=path, source=incomplete)["issues"]
+            assert any("Mermaid" in issue for issue in issues), issues
+            detached = source.replace("```mermaid", "Separate section.\n\n```mermaid")
+            issues = call("validate", path=path, source=detached)["issues"]
             assert any("Mermaid" in issue for issue in issues), issues
             logo = call("validate", path=path, source="![Logo](Logo.png)")
             assert logo["valid"], (folder, logo["path"], logo["issues"])
@@ -621,7 +626,9 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
         assert proof["pdf_details"]["headings"]["by_level"] == counts + [0] * 4, proof
         if app == "Linje Writer":
             assert "ÆØÅ æøå – fin flyt." in proof["text"], proof["text"]
-            assert "Monthly sales" in proof["text"] and "xychart" not in proof["text"], proof["text"]
+            assert "Monthly sales" in proof["text"] and not any(
+                stale in proof["text"] for stale in ("xychart", "OldJan", "OldFeb", "OldMar")
+            ), proof["text"]
         assert b"<pdfaid:part>" not in (folder / (app + ".pdf")).read_bytes()
         check_archive(call, folder, app, path=path)
         if app == "Linje Layout":
@@ -645,7 +652,9 @@ with tempfile.TemporaryDirectory(prefix="ark mcp ø Å ") as tmp, ExitStack() as
     call("export_pdf", pdf_path="Book.pdf")
     proof = call("inspect_pdf", path="Book.pdf")
     check_pdf_details(proof, folder / "Book.pdf", "Linje Binder")
-    assert "Monthly sales" in proof["text"] and "xychart" not in proof["text"], proof["text"]
+    assert "Monthly sales" in proof["text"] and not any(
+        stale in proof["text"] for stale in ("xychart", "OldJan", "OldFeb", "OldMar")
+    ), proof["text"]
     assert proof["pdf_details"]["headings"]["by_level"][1:] == [2, 0, 0, 0, 0], proof
     check_archive(call, folder, "Linje Binder")
     assert proof["sha256"] == hashlib.sha256((folder/"Book.pdf").read_bytes()).hexdigest()
