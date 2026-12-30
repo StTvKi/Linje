@@ -2808,7 +2808,7 @@ fn create_chart_from_table_keeps_the_editor_draft_and_document_undo_separate() {
     editor.select_in_document(&ctx, 3..3, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Create chart from table");
-    click(&mut editor, "Line chart");
+    click(&mut editor, "Line");
     click(&mut editor, "Insert Diagram");
     assert!(editor.tab.document.text.starts_with(source));
     assert!(editor.tab.document.text.contains("line \"Besøk\" [3, 4]"));
