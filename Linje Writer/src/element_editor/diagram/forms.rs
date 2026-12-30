@@ -14,7 +14,11 @@ fn field(
         .hint_text(name)
         .desired_width(width.max(32.))
         .show(ui);
-    let warning = rule.warning(value);
+    let warning = if select || input.response.has_focus() {
+        None
+    } else {
+        rule.warning(value)
+    };
     if warning.is_some() {
         ui.painter().rect_stroke(
             input.response.rect,
@@ -304,6 +308,10 @@ impl Forms {
         } else {
             false
         }
+    }
+
+    pub fn grid_message(&self) -> Option<&str> {
+        self.grid.as_ref()?.message()
     }
 
     pub fn show(&mut self, ui: &mut Ui, model: &mut Model, height: f32, creating: bool) {

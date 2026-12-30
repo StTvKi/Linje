@@ -180,3 +180,30 @@ fn deleting_a_nested_root_and_editing_a_script_are_reversible() {
     w.type_in("ab");
     assert_eq!(w.draft.markdown(), "${ab}^{23}$");
 }
+
+#[test]
+fn unfinished_source_does_not_interrupt_typing_or_enable_insertion() {
+    use super::super::test_window::position;
+    let mut w = Window::new(false, 1050., 780.);
+    w.click("Source");
+    w.type_in(r"\unsupported");
+    let editing = w.frame(vec![]).0;
+    let problem = w
+        .draft
+        .preview
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .err()
+        .unwrap()
+        .clone();
+    assert!(position(&editing, &problem).is_none());
+    w.click("Preview");
+    let after = w.frame(vec![]).0;
+    let warning = position(&after, &problem).unwrap();
+    let apply = position(&after, "Insert Formula").unwrap();
+    assert!((warning.y - apply.y).abs() < 3.);
+    assert_eq!(position(&editing, "Preview"), position(&after, "Preview"));
+    assert_eq!(w.click("Insert Formula"), None);
+    assert_eq!(w.draft.body, r"\unsupported");
+}

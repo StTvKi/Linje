@@ -1155,3 +1155,69 @@ fn chart_buttons_and_descriptive_grid_labels_fit_the_two_column_layout() {
         }
     }
 }
+
+#[test]
+fn enabling_manual_limits_starts_at_the_visible_scale() {
+    let raw = "~~~mermaid\nxychart\n    x-axis [\"A\", \"B\"]\n    line [-18, 165]\n~~~";
+    let mut w = edit_chart(raw, false);
+    w.click("Y-axis range");
+    assert!(
+        w.draft.markdown().contains("y-axis -50 --> 200"),
+        "{}",
+        w.draft.markdown()
+    );
+    assert!(matches!(w.draft.preview, Some(Ok(_))));
+}
+
+#[test]
+fn y_range_allows_intermediate_values_without_moving_fields_or_losing_focus() {
+    let raw = "Column 1 | Column 2\n--- | ---\n12 | 12\n6 | 4\n\n~~~mermaid\nxychart\n    %% linje:table A B *\n    x-axis \"Column 1\" [\"12\", \"6\"]\n    y-axis 0 --> 100\n    line \"Column 2\" [12, 4]\n~~~";
+    let positions = |out: &egui::FullOutput, word: &str| {
+        out.shapes
+            .iter()
+            .filter_map(|item| match &item.shape {
+                egui::Shape::Text(t) if t.galley.text().contains(word) => Some(t.pos),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for dark in [false, true] {
+        let mut w = edit_chart(raw, dark);
+        let start = w.frame(vec![]).0;
+        let max = positions(&start, "Max");
+        assert_eq!(max.len(), 1);
+        let apply = positions(&start, "Update Diagram");
+        let previous = preview_id(&w);
+        w.click("100");
+        w.key(Key::A, Modifiers::COMMAND);
+        w.type_in("5");
+        check_frozen_preview(&mut w, previous);
+        let partial = w.frame(vec![]).0;
+        assert_eq!(positions(&partial, "Max"), max);
+        assert!(positions(&partial, "Set the Y-axis maximum to 12").is_empty());
+        assert_eq!(positions(&partial, "Update Diagram"), apply);
+        w.type_in("0");
+        assert!(
+            w.draft.markdown().contains("y-axis 0 --> 50"),
+            "{}",
+            w.draft.markdown()
+        );
+        let new_preview = preview_id(&w);
+        assert_ne!(new_preview, previous);
+        w.key(Key::Backspace, Modifiers::NONE);
+        check_frozen_preview(&mut w, new_preview);
+        w.key(if dark { Key::Tab } else { Key::Enter }, Modifiers::NONE);
+        let invalid = w.frame(vec![]).0;
+        let warning = positions(&invalid, "Set the Y-axis maximum to 12");
+        assert_eq!(warning.len(), 1);
+        assert!((warning[0].y - apply[0].y).abs() < 5.);
+        assert_eq!(positions(&invalid, "Max"), max);
+        assert_eq!(positions(&invalid, "Update Diagram"), apply);
+        assert_eq!(w.click("Update Diagram"), None);
+        w.click("5");
+        w.key(Key::A, Modifiers::COMMAND);
+        w.type_in("75");
+        assert_eq!(w.click("Update Diagram"), Some(true));
+        assert!(w.draft.markdown().contains("y-axis 0 --> 75"));
+    }
+}

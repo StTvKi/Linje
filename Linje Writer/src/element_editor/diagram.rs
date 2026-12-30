@@ -23,6 +23,7 @@ struct Sheet {
     visual: bool,
     history: History<Option<Model>>,
     forms: forms::Forms,
+    pending: dialog::PendingEdit,
     error: Option<String>,
     last_valid: Option<egui::TextureHandle>,
 }
@@ -37,6 +38,7 @@ impl Sheet {
             history: History::new(body, model.clone()),
             model,
             forms: Default::default(),
+            pending: Default::default(),
             error: None,
             last_valid: None,
         }
@@ -149,12 +151,6 @@ impl Sheet {
                     if let Model::Flow(g) = model {
                         self.forms.flow_actions(ui, g);
                     }
-                    if matches!(model, Model::XY(_))
-                        && let Some(error) = &self.error
-                    {
-                        ui.colored_label(crate::chrome::ink(ui, "error"), error);
-                        ui.separator();
-                    }
                     let header = ui.cursor().top() - top;
                     if matches!(model, Model::XY(_)) {
                         // Keep the route to the grid visible even before the first scroll.
@@ -209,6 +205,7 @@ impl Sheet {
             }
         }
         let changed = body != draft.body || old != self.model;
+        self.pending.active(ui.ctx(), changed);
         if changed {
             self.history
                 .source_with_format(ui.ctx(), &draft.body, self.model.clone());
@@ -489,7 +486,6 @@ impl Tools {
             });
             ui.add_space(3.);
             if let Some(broken) = self.sheet.broken(&draft.body) {
-                ui.colored_label(crate::chrome::ink(ui, "error"), &broken.message);
                 if let Some(source) = &broken.snapshot {
                     let use_copy = ui
                         .horizontal_wrapped(|ui| {
@@ -646,18 +642,22 @@ impl Tools {
                         });
                 }
             });
-            let hint = if let Some(broken) = self.sheet.broken(&draft.body) {
-                if broken.snapshot.is_some() {
-                    tr(
-                        "To update, fix the link or choose Use as fixed copy.",
-                        "Rett koblingen eller velg Bruk som fast kopi for å oppdatere.",
-                    )
-                } else {
-                    tr(
-                        "Check the table and the link in Markdown.",
-                        "Kontroller tabellen og koblingen i Markdown.",
-                    )
-                }
+            let grid_message = self
+                .sheet
+                .forms
+                .grid_message()
+                .filter(|_| self.sheet.visual);
+            let error =
+                grid_message.or_else(|| draft.preview.as_ref()?.as_ref().err().map(String::as_str));
+            let pending =
+                self.sheet.pending.is_active() && error.is_some() && grid_message.is_none();
+            let hint = if pending {
+                tr(
+                    "Finish editing to check this value.",
+                    "Skriv ferdig for å kontrollere verdien.",
+                )
+            } else if let Some(error) = error {
+                error
             } else if self.sheet.model.is_none() {
                 tr(
                     "This diagram uses source editing.",
@@ -668,8 +668,6 @@ impl Tools {
                     "Writer adds the code fences.",
                     "Writer legger til kodegjerdet.",
                 )
-            } else if let Some(error) = &self.sheet.error {
-                error
             } else if matches!(self.sheet.model, Some(Model::Flow(_))) {
                 tr(
                     "Select a step or connection to insert after it.",
@@ -696,6 +694,7 @@ impl Tools {
                     "Bare det valgte diagrammet settes inn.",
                 )
             };
+            let show_error = !pending && error.is_some();
             done = if let Some(output) = &self.output {
                 let valid = matches!(draft.preview, Some(Ok(_))) && self.replace_table().is_some();
                 let label = if output.replace {
@@ -703,9 +702,9 @@ impl Tools {
                 } else {
                     tr("Insert Diagram", "Sett inn diagram")
                 };
-                dialog::editor_actions(ui, label, valid, hint)
+                dialog::editor_actions_with_status(ui, label, valid, hint, show_error)
             } else {
-                draft.actions(ui, hint)
+                draft.actions(ui, hint, show_error)
             };
         });
         done

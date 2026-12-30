@@ -148,19 +148,15 @@ impl Data {
             labels: rows[1..].iter().map(|r| r[0].trim().to_owned()).collect(),
             ..Default::default()
         };
-        let range = match &chart.y_range {
-            None => None,
-            Some([a, b]) => match (number(a), number(b)) {
-                (Some(lo), Some(hi)) if lo < hi => Some(lo..=hi),
-                _ => {
-                    return Err(tr(
-                        "Enter a minimum below the maximum.",
-                        "Angi et minimum under maksimum.",
-                    )
-                    .into());
-                }
-            },
-        };
+        if let Some([a, b]) = &chart.y_range
+            && !matches!((number(a), number(b)), (Some(lo), Some(hi)) if lo < hi)
+        {
+            return Err(tr(
+                "Enter a minimum below the maximum.",
+                "Angi et minimum under maksimum.",
+            )
+            .into());
+        }
         if let Some(i) = chart.labels.iter().position(String::is_empty) {
             let row = i + 1;
             return Err(tr_format!(
@@ -181,7 +177,7 @@ impl Data {
             };
             for (r, row) in rows.iter().enumerate().skip(1) {
                 let at = tr_format!("Row {r} · Series {c}", "Rad {r} · Serie {c}");
-                let (value, n, u) = cell(&row[c]).ok_or_else(|| {
+                let (value, _, u) = cell(&row[c]).ok_or_else(|| {
                     let raw = row[c].trim();
                     if raw.starts_with('#') && raw.ends_with('!') {
                         let reason =
@@ -202,17 +198,12 @@ impl Data {
                         "{at} · Bruk samme enhet i alle dataserier."
                     ));
                 }
-                if let Some(range) = &range
-                    && !range.contains(&n)
-                {
-                    return Err(tr_format!(
-                        "{at} · Extend the Y-axis range to include {value}.",
-                        "{at} · Utvid Y-aksegrensene slik at de omfatter {value}."
-                    ));
-                }
                 series.values.push(value);
             }
             chart.series.push(series);
+        }
+        if let Some((_, _, message)) = chart.range_warning() {
+            return Err(message);
         }
         if chart.series.is_empty() {
             return Err(tr(
@@ -282,14 +273,22 @@ impl Data {
                 .checkbox(&mut manual, tr("Y-axis range", "Y-aksegrenser"))
                 .changed()
             {
-                self.bounds = manual.then(|| ["0".into(), "100".into()]);
+                self.bounds = manual.then(|| {
+                    self.chart()
+                        .map(|c| c.axis_bounds())
+                        .unwrap_or_else(|_| ["0".into(), "100".into()])
+                });
             }
             if let Some([min, max]) = &mut self.bounds {
-                for (hint, s) in [("Min", min), (tr("Max", "Maks"), max)] {
+                for (key, hint, s) in [("min", "Min", min), ("max", tr("Max", "Maks"), max)] {
                     ui.horizontal(|ui| {
                         let label = ui.label(hint);
-                        ui.add(egui::TextEdit::singleline(s).desired_width(51.))
-                            .labelled_by(label.id);
+                        ui.add(
+                            egui::TextEdit::singleline(s)
+                                .id_salt(("chart-value-axis", key))
+                                .desired_width(51.),
+                        )
+                        .labelled_by(label.id);
                     });
                 }
             }

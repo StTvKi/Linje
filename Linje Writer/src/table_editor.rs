@@ -60,6 +60,7 @@ pub struct CellGrid {
     reveal: bool,
     message: String,
     results: calculation::Results,
+    first_error: Option<Cell>,
     dirty: bool,
     picking: Option<Id>,
     deferred: Vec<Event>,
@@ -125,6 +126,7 @@ impl CellGrid {
             reveal: true,
             message: String::new(),
             results: calculation::Results::new(),
+            first_error: None,
             dirty: true,
             picking: None,
             deferred: Vec::new(),
@@ -133,6 +135,7 @@ impl CellGrid {
     }
     fn checkpoint(&mut self) {
         self.dirty = true;
+        self.message.clear();
         if self.chart {
             return;
         } // One undo timeline for all diagram fields.
@@ -149,7 +152,6 @@ impl CellGrid {
         }
         self.past.push(self.state.clone());
         self.future.clear();
-        self.message.clear();
     }
     fn history(&mut self, redo: bool) {
         let (from, to) = if redo {
@@ -766,6 +768,7 @@ impl CellGrid {
             area = area.scroll_offset(off);
         }
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let typing = self.typing_in_cell(ui.ctx());
         area.show_viewport(ui, |ui, viewport| {
             let origin = ui.min_rect().min;
             ui.set_min_size(vec2(edges[cols], (rows + 1) as f32 * cell_h));
@@ -889,6 +892,7 @@ impl CellGrid {
                         ui.interact(rect, ui.scope_id().with((r, c)), Sense::click_and_drag());
                     let (value, error) = match self.results.get(&(r, c)) {
                         Some(Ok(v)) => (v.as_str(), None),
+                        Some(Err(_)) if typing => (self.state.sheet.rows[r][c].as_str(), None),
                         Some(Err(code)) => (
                             *code,
                             Some(crate::locale::table_message(calculation::explanation(code))),
@@ -954,6 +958,28 @@ impl CellGrid {
         });
     }
 
+    pub fn message(&self) -> Option<&str> {
+        (!self.message.is_empty()).then_some(self.message.as_str())
+    }
+
+    fn typing_in_cell(&self, ctx: &egui::Context) -> bool {
+        self.editing || ctx.memory(|m| m.has_focus(Id::unique("table-value")))
+    }
+
+    fn calculation_issue(&self) -> Option<String> {
+        let cell = if matches!(self.results.get(&self.state.active), Some(Err(_))) {
+            self.state.active
+        } else {
+            self.first_error?
+        };
+        let code = self.results.get(&cell)?.as_ref().err()?;
+        Some(format!(
+            "{} · {}",
+            sheet::address(cell),
+            crate::locale::table_message(calculation::explanation(code))
+        ))
+    }
+
     pub fn active_cell(&self) -> Cell {
         self.state.active
     }
@@ -997,9 +1023,6 @@ impl CellGrid {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.), Sense::hover());
             self.edit_field(ui, rect, false);
         });
-        if !self.message.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.message);
-        }
         self.chart_frame(ui, h);
         if *sheet != self.state.sheet {
             sheet.clone_from(&self.state.sheet);
@@ -1032,7 +1055,7 @@ impl TableEditor {
     }
     fn show_with(&mut self, ctx: &egui::Context, confirm: impl FnOnce() -> bool) -> Option<bool> {
         let inline = self.cells.editing;
-        let dismiss = self.cells.keyboard(ctx);
+        let dismiss = !egui::Popup::is_any_open(ctx) && self.cells.keyboard(ctx);
         let mut result = None;
         crate::dialog::editor(
             ctx,
@@ -1104,6 +1127,12 @@ impl TableEditor {
                 ui.add_space(5.0);
                 if std::mem::take(&mut self.cells.dirty) {
                     self.cells.results = calculation::calculate(&self.cells.state.sheet);
+                    self.cells.first_error = self
+                        .cells
+                        .results
+                        .iter()
+                        .filter_map(|(&cell, value)| value.is_err().then_some(cell))
+                        .min();
                 }
                 let mut body = crate::dialog::editor_body(ui);
                 egui::Frame::new()
@@ -1111,57 +1140,50 @@ impl TableEditor {
                     .stroke(ui.visuals().window_stroke)
                     .corner_radius(3)
                     .show(&mut body, |ui| self.cells.grid(ui, ui.available_height()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(chrome::primary(if self.range.is_some() {
-                            tr("Update Table", "Oppdater tabell")
-                        } else {
-                            tr("Insert Table", "Sett inn tabell")
-                        }))
-                        .clicked()
-                    {
-                        if self.cells.state.sheet.rows[0]
-                            .iter()
-                            .all(|v| v.trim().is_empty())
-                        {
-                            self.cells.message = tr(
-                                "Enter at least one column heading.",
-                                "Skriv inn minst én kolonneoverskrift.",
-                            )
-                            .into();
-                        } else {
-                            result = Some(true)
-                        }
-                    }
-                    if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                        result = Some(false)
-                    }
-                    let hint = if self.cells.picking.is_some() {
+                let label = if self.range.is_some() {
+                    tr("Update Table", "Oppdater tabell")
+                } else {
+                    tr("Insert Table", "Sett inn tabell")
+                };
+                let valid = self.cells.state.sheet.rows[0]
+                    .iter()
+                    .any(|v| !v.trim().is_empty());
+                let editing = self.cells.typing_in_cell(ctx);
+                let issue = if let Some(message) = self.cells.message() {
+                    Some(message.to_owned())
+                } else if !valid && (!editing || self.cells.state.active.0 != 0) {
+                    Some(
                         tr(
-                            "Click a data cell to insert its reference.",
-                            "Klikk på en datacelle for å sette inn en referanse.",
+                            "Enter at least one column heading.",
+                            "Skriv inn minst én kolonneoverskrift.",
                         )
-                    } else if let Some(Err(code)) = self.cells.results.get(&self.cells.state.active)
-                    {
-                        crate::locale::table_message(calculation::explanation(code))
-                    } else if self.cells.message.is_empty() {
-                        tr(
-                            "Paste into the field above to keep all text in one cell.",
-                            "Lim inn i feltet over for å beholde all tekst i én celle.",
-                        )
-                    } else {
-                        &self.cells.message
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(hint)
-                                .size(12.0)
-                                .color(crate::secondary_ink(ui)),
-                        )
-                        .truncate(),
+                        .to_owned(),
                     )
-                    .on_hover_text(hint);
-                });
+                } else if !editing {
+                    self.cells.calculation_issue()
+                } else {
+                    None
+                };
+                let hint = if let Some(message) = &issue {
+                    message.as_str()
+                } else if self.cells.picking.is_some() {
+                    tr(
+                        "Click a data cell to insert its reference.",
+                        "Klikk på en datacelle for å sette inn en referanse.",
+                    )
+                } else {
+                    tr(
+                        "Paste into the field above to keep all text in one cell.",
+                        "Lim inn i feltet over for å beholde all tekst i én celle.",
+                    )
+                };
+                result = crate::dialog::editor_actions_with_status(
+                    ui,
+                    label,
+                    valid,
+                    hint,
+                    issue.is_some(),
+                );
             },
         );
         if dismiss || result == Some(false) {
@@ -1666,6 +1688,46 @@ mod interaction {
             physical_key: None,
         }
     }
+    #[test]
+    fn invalid_formula_waits_for_enter_and_reports_the_cell_in_the_footer() {
+        let ctx = egui::Context::default();
+        let mut editor = TableEditor::new(None);
+        let mut frame = |events| {
+            crate::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900., 600.))),
+                    events,
+                    ..Default::default()
+                },
+                |root| assert_eq!(editor.show_with(root.ctx(), || panic!("discard")), None),
+            )
+        };
+        let position = |frame: &egui::FullOutput, label: &str| {
+            frame.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.pos.y + t.galley.size().y / 2.)
+                }
+                _ => None,
+            })
+        };
+        let enter = || key(Key::Enter, Modifiers::NONE);
+        let issue = "A1 · Cannot divide by zero.";
+        frame(vec![]);
+        frame(vec![enter(), Event::Text("=1/".into())]);
+        frame(vec![Event::Text("0".into())]);
+        let editing = frame(vec![]);
+        assert!(position(&editing, issue).is_none());
+        assert!(position(&editing, "#DIV/0!").is_none());
+        frame(vec![enter()]);
+        let after = frame(vec![]);
+        let footer = position(&after, "Insert Table").unwrap();
+        assert_eq!(position(&editing, "Insert Table"), Some(footer));
+        assert!((position(&after, issue).unwrap() - footer).abs() < 3.);
+        assert!(position(&after, "#DIV/0!").is_some());
+        assert_eq!(editor.cells.state.sheet.rows[1][0], "=1/0");
+    }
+
     #[test]
     fn clicking_value_field_routes_arrows_selection_and_paste_to_one_cell() {
         let ctx = egui::Context::default();

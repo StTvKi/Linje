@@ -59,6 +59,8 @@ pub struct Window {
     phase: Phase,
     worker: Option<Worker>,
     notice: String,
+    notice_error: bool,
+    pending: dialog::PendingEdit,
     focus: Option<egui::Id>,
 }
 
@@ -73,6 +75,8 @@ impl Window {
             phase: Phase::Setup,
             worker: None,
             notice: String::new(),
+            notice_error: false,
+            pending: Default::default(),
             focus: ctx.memory(|m| m.focused()),
         };
         window.add(paths);
@@ -119,6 +123,7 @@ impl Window {
             Ok(None) => return,
             Err(e) => {
                 self.notice = e.to_string();
+                self.notice_error = true;
                 return;
             }
         };
@@ -181,6 +186,7 @@ impl Window {
                 repaint.request_repaint();
             });
         if let Err(e) = worker {
+            self.notice_error = true;
             self.notice = tr_format!(
                 "Could not start the operation. {e}",
                 "Kunne ikke starte oppgaven. {e}"
@@ -244,6 +250,7 @@ impl Window {
                     row.status = Status::Cancelled;
                 }
             }
+            self.notice_error = !stopped;
             self.notice = if stopped {
                 tr(
                     "Cancelled. Completed files are listed above.",
@@ -312,6 +319,7 @@ impl Window {
             let mut content = dialog::editor_body(ui);
             let body = content.available_height();
             let setting_up = self.worker.is_none() && self.phase == Phase::Setup;
+            let mut edited = false;
             if setting_up {
                 content.columns(2, |c| {
                     let ui = &mut c[0];
@@ -378,7 +386,7 @@ impl Window {
                                 },
                             );
                             ui.add_space(5.);
-                            options(ui, &mut self.changes);
+                            edited = options(ui, &mut self.changes);
                         });
                 });
             } else if let Some(worker) = &self.worker {
@@ -458,9 +466,15 @@ impl Window {
                 self.list(&mut content, body - 34., false);
             }
             let validation = self.changes.validate().err();
+            let editing = self.pending.active(ctx, edited);
+            let mut problem = false;
             let mut hint = if !self.notice.is_empty() {
+                problem = self.notice_error;
                 self.notice.clone()
-            } else if let Some(error) = &validation {
+            } else if let Some(error) = &validation
+                && !editing
+            {
+                problem = true;
                 error.to_string()
             } else if self.phase == Phase::ConfirmRestore {
                 tr(
@@ -468,6 +482,14 @@ impl Window {
                     "Filer redigert etter oppdateringen blir ikke endret.",
                 )
                 .into()
+            } else if !setting_up
+                && let Some(row) = self
+                    .rows
+                    .iter()
+                    .find(|r| matches!(r.status, Status::Failed(_)))
+            {
+                problem = true;
+                row.description().1
             } else if self.phase == Phase::Results {
                 tr(
                     "Hover over a result for the full path or reason.",
@@ -511,11 +533,20 @@ impl Window {
                     {
                         self.stop()
                     }
-                    hint = tr(
-                        "Stopping keeps completed files.",
-                        "Ferdige filer beholdes selv om du stopper.",
-                    )
-                    .into();
+                    if self.worker.as_ref().is_some_and(|w| w.review.is_some()) {
+                        hint = tr(
+                            "Review the PDF/X-4 warnings before exporting.",
+                            "Se gjennom PDF/X-4-varslene før eksport.",
+                        )
+                        .into();
+                        problem = true;
+                    } else if !problem {
+                        hint = tr(
+                            "Stopping keeps completed files.",
+                            "Ferdige filer beholdes selv om du stopper.",
+                        )
+                        .into();
+                    }
                 } else {
                     let mut run = None;
                     match self.phase {
@@ -597,15 +628,7 @@ impl Window {
                         self.start(task, active, language, ctx)
                     }
                 }
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&hint)
-                            .size(12.)
-                            .color(crate::secondary_ink(ui)),
-                    )
-                    .truncate(),
-                )
-                .on_hover_text(hint);
+                dialog::footer_status(ui, &hint, problem);
             });
         });
         if close {
@@ -850,7 +873,8 @@ fn edit_choice<T>(
     }
 }
 
-fn options(ui: &mut Ui, v: &mut Overrides) {
+fn options(ui: &mut Ui, v: &mut Overrides) -> bool {
+    let mut edited = false;
     choice(
         ui,
         tr("Document style", "Dokumentstil"),
@@ -885,9 +909,11 @@ fn options(ui: &mut Ui, v: &mut Overrides) {
             MarginFields::default,
         );
         if let Edit::Set(fields) = edit {
-            ui.push_id(("fields", label), |ui| {
-                page_layout::margin_settings(ui, fields, &[])
-            });
+            edited |= ui
+                .push_id(("fields", label), |ui| {
+                    page_layout::margin_settings(ui, fields, &[])
+                })
+                .inner;
             ui.separator();
         }
     }
@@ -965,7 +991,7 @@ fn options(ui: &mut Ui, v: &mut Overrides) {
                 if let Edit::Set(value) = edit {
                     let mut shown = Some(*value);
                     ui.push_id(i, |ui| {
-                        page_layout::layout_measure(
+                        edited |= page_layout::layout_measure(
                             ui,
                             tr("Value", "Verdi"),
                             &mut shown,
@@ -979,6 +1005,7 @@ fn options(ui: &mut Ui, v: &mut Overrides) {
             }
         });
     }
+    edited
 }
 
 #[cfg(test)]

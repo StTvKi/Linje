@@ -136,7 +136,9 @@ impl Draft {
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context, settings: &Settings) -> Option<bool> {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+        if !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
             return Some(false);
         }
         let (heading, detail) = match self.fields {
@@ -161,10 +163,10 @@ impl Draft {
             ui.add_space(4.);
             let mut body = dialog::editor_body(ui);
             let mut valid = true;
-            let mut reveal_error = false;
+            let mut editing_title = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                                .id_salt(("structure-draft", self.range.as_ref().map(|r| r.start)))
+                .id_salt(("structure-draft", self.range.as_ref().map(|r| r.start)))
                 .show(&mut body, |ui| {
                     ui.spacing_mut().item_spacing.y = 7.;
                     match &mut self.fields {
@@ -184,7 +186,6 @@ impl Draft {
                                     }
                                     Err(e) => {
                                         self.error = Some(e.to_string());
-                                        reveal_error = true;
                                     }
                                 }
                             }
@@ -226,7 +227,7 @@ impl Draft {
                             depth,
                             ..
                         } => {
-                            field(
+                            editing_title = field(
                                 ui,
                                 tr("Title", "Tittel"),
                                 title,
@@ -248,46 +249,43 @@ impl Draft {
                                 page_layout::contents_depth_picker(ui, depth);
                             });
                             valid = !title.contains("-->") && !title.contains(['\r', '\n']);
-                            if valid {
-                                page_layout::help(ui, tr(
-                                    "End a heading with {-toc} to omit it from the list.",
-                                    "Avslutt en overskrift med {-toc} for å utelate den fra listen.",
-                                ));
-                            } else {
-                                ui.colored_label(
-                                    ui.visuals().error_fg_color,
-                                    tr("Use a single line without -->.", "Bruk én linje uten -->."),
-                                );
-                            }
-                        }
-                    }
-                    if let Some(message) = &self.error {
-                        let error = ui.colored_label(ui.visuals().error_fg_color, message);
-                        if reveal_error {
-                            error.scroll_to_me(Some(egui::Align::Max));
+                            page_layout::help(ui, tr(
+                                "End a heading with {-toc} to omit it from the list.",
+                                "Avslutt en overskrift med {-toc} for å utelate den fra listen.",
+                            ));
                         }
                     }
                 });
             self.initial = false;
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                let action = if self.range.is_some() {
-                    tr("Update", "Oppdater")
-                } else {
-                    tr("Insert", "Sett inn")
-                };
-                if ui.add_enabled(valid, chrome::primary(action)).clicked() {
-                    done = Some(true);
+            let action = if self.range.is_some() {
+                tr("Update", "Oppdater")
+            } else {
+                tr("Insert", "Sett inn")
+            };
+            let (message, error) = match &self.fields {
+                Fields::Contents { .. } if !valid && editing_title => {
+                    (tr("Editing title…", "Redigerer tittel …"), false)
                 }
-                if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                    done = Some(false);
+                Fields::Contents { .. } if !valid => (
+                    tr("Use a single line without -->.", "Bruk én linje uten -->."),
+                    true,
+                ),
+                Fields::Title { .. } if self.error.is_some() => {
+                    (self.error.as_deref().unwrap_or_default(), true)
                 }
-            });
+                Fields::Title { .. } if !valid => (
+                    tr("Designing in Linje Layout", "Redigerer i Linje Layout"),
+                    false,
+                ),
+                _ => ("", false),
+            };
+            done = dialog::editor_actions_with_status(ui, action, valid, message, error);
         });
         done
     }
 }
 
-fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
+fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) -> bool {
     let label = ui.label(label);
     let response = ui
         .add(
@@ -299,6 +297,7 @@ fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, focus: bool) {
     if focus {
         response.request_focus();
     }
+    response.has_focus()
 }
 
 #[test]

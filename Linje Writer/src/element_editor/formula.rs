@@ -20,6 +20,7 @@ pub(super) struct Tools {
     selection: Option<egui::text::CCursorRange>,
     palette: Palette,
     history: History<usize>,
+    pending: dialog::PendingEdit,
 }
 
 fn char_at(text: &str, offset: usize) -> usize {
@@ -52,6 +53,7 @@ impl Tools {
             selection: None,
             palette: Palette::default(),
             history: History::new(body, active),
+            pending: Default::default(),
         }
     }
 
@@ -302,7 +304,9 @@ impl Tools {
         draft: &mut Draft,
         settings: &Settings,
     ) -> Option<bool> {
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
             if self.palette.close() {
                 return None;
             }
@@ -324,6 +328,8 @@ impl Tools {
             dialog::editor_title(ui, title, "");
             self.tabs(ui, draft);
             ui.add_space(3.);
+            let before = draft.body.clone();
+            let mut incomplete = None;
             let mut body = dialog::editor_body(ui);
             let height = body.available_height();
             egui::ScrollArea::vertical()
@@ -370,7 +376,7 @@ impl Tools {
                             egui::Sense::hover(),
                         );
                         ui.painter().rect_filled(area, 5, egui::Color32::WHITE);
-                        let message = if empty {
+                        incomplete = Some(if empty {
                             tr(
                                 "Type a formula or choose a template above.",
                                 "Skriv en formel eller velg en mal ovenfor.",
@@ -380,19 +386,22 @@ impl Tools {
                                 "Fill in the empty fields to preview the formula.",
                                 "Fyll ut de tomme feltene for å se formelen.",
                             )
-                        };
-                        ui.painter().text(
-                            area.center(),
-                            egui::Align2::CENTER_CENTER,
-                            message,
-                            egui::FontId::proportional(13.),
-                            crate::chrome::color("muted", false),
-                        );
+                        });
                     } else {
                         draft.show_preview(ui, ph, settings, None);
                     }
                 });
-            let hint = if self.visual {
+            let editing = self.pending.active(ctx, draft.body != before);
+            let error = draft
+                .preview
+                .as_ref()
+                .and_then(|p| p.as_ref().err())
+                .filter(|_| !editing);
+            let hint = if let Some(error) = error {
+                error.as_str()
+            } else if let Some(hint) = incomplete {
+                hint
+            } else if self.visual {
                 tr(
                     "Tab moves between fields. Select text to wrap it.",
                     "Tab flytter mellom felt. Merk tekst for å omslutte den.",
@@ -408,7 +417,7 @@ impl Tools {
                     "Writer legger til dollartegnene.",
                 )
             };
-            done = draft.actions(ui, hint);
+            done = draft.actions(ui, hint, error.is_some());
         });
         done
     }

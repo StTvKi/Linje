@@ -1646,9 +1646,6 @@ impl Editor {
             }
             return;
         }
-        if let Some(error) = self.tab.paper.cover_error() {
-            ui.colored_label(ui.visuals().error_fg_color, error.to_string());
-        }
         self.external_images_notice(ui);
         self.tab.view.show(
             ui,
@@ -1694,7 +1691,7 @@ impl Editor {
         images: &remote_images::RemoteImages,
         paper: Option<&Paper>,
     ) -> Vec<Warning> {
-        if doc.text.is_empty() {
+        if doc.text.is_empty() && !doc.settings.title_page.enabled {
             return vec![];
         }
         let mut issues = ark_desktop::export::located(doc, blocks, Some(images));

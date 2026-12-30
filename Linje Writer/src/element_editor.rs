@@ -9,7 +9,7 @@ use crate::{
     writing::{self, Insertion},
 };
 use eframe::egui::{
-    self, Id, Key, Layout, RichText, TextEdit, Ui,
+    self, Id, Key, RichText, TextEdit, Ui,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
     vec2,
@@ -410,7 +410,7 @@ impl Draft {
         self.diagram = Some(tools);
         done
     }
-    fn actions(&self, ui: &mut Ui, hint: &str) -> Option<bool> {
+    fn actions(&self, ui: &mut Ui, hint: &str, error: bool) -> Option<bool> {
         let label = match (self.kind == Element::Diagram, self.range.is_some()) {
             (true, true) => tr("Update Diagram", "Oppdater diagram"),
             (true, false) => tr("Insert Diagram", "Sett inn diagram"),
@@ -418,7 +418,7 @@ impl Draft {
             (false, false) => tr("Insert Formula", "Sett inn formel"),
         };
         let valid = matches!(self.preview, Some(Ok(_)));
-        crate::dialog::editor_actions(ui, label, valid, hint)
+        crate::dialog::editor_actions_with_status(ui, label, valid, hint, error)
     }
     fn source(&mut self, ui: &mut Ui, h: f32, id: Id) {
         let ctx = ui.ctx().clone();
@@ -479,30 +479,25 @@ impl Draft {
         );
         let inner = rect.shrink(12.);
         // A fallback is only for painting. Actions always check the current draft.
-        let current = self.preview.as_ref().unwrap().as_ref();
-        match current.or_else(|message| fallback.ok_or(message)) {
-            Ok(texture) => {
-                let original = texture.resolution_vec2();
-                let scale = (inner.width() / original.x)
-                    .min(inner.height() / original.y)
-                    .min(0.56);
-                ui.put(inner, egui::Image::new((texture.id(), original * scale)));
-            }
-            Err(message) => {
-                ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-                    ui.set_clip_rect(inner);
-                    ui.label(
-                        RichText::new(if self.kind == Element::Diagram {
-                            tr("Check the diagram", "Kontroller diagrammet")
-                        } else {
-                            tr("Check the source", "Kontroller koden")
-                        })
-                        .strong()
-                        .color(chrome::color("text", false)),
-                    );
-                    ui.label(RichText::new(message).color(chrome::color("muted", false)));
-                });
-            }
+        if let Some(texture) = self
+            .preview
+            .as_ref()
+            .and_then(|p| p.as_ref().ok())
+            .or(fallback)
+        {
+            let original = texture.resolution_vec2();
+            let scale = (inner.width() / original.x)
+                .min(inner.height() / original.y)
+                .min(0.56);
+            ui.put(inner, egui::Image::new((texture.id(), original * scale)));
+        } else {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                tr("Preview unavailable", "Ingen forhåndsvisning"),
+                egui::FontId::proportional(13.),
+                chrome::color("muted", false),
+            );
         }
     }
 }

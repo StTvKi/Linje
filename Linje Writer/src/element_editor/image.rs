@@ -277,6 +277,7 @@ impl Draft {
             let height = body.available_height();
             let geo = paper::Geometry::new(settings);
             body.spacing_mut().item_spacing.x = 12.;
+            let mut editing_url = false;
             body.columns(2, |cols| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -285,51 +286,69 @@ impl Draft {
                         if self.stale {
                             ui.disable();
                         }
-                        self.fields(ui, geo)
+                        editing_url = self.fields(ui, geo);
                     });
                 self.preview(&mut cols[1], height, geo);
             });
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if self.range.is_some() {
-                    tr("Update Image", "Oppdater bilde")
+            let label = if self.range.is_some() {
+                tr("Update Image", "Oppdater bilde")
+            } else {
+                tr("Insert Image", "Sett inn bilde")
+            };
+            let valid = self.valid();
+            let (message, error) = if let Some(error) = &self.error
+                && (self.stale || !self.remote)
+            {
+                (error.as_str(), true)
+            } else if self.remote && !valid {
+                if self.url.trim().is_empty() || editing_url {
+                    (
+                        tr(
+                            "Enter the image’s HTTPS address.",
+                            "Skriv inn HTTPS-adressen til bildet.",
+                        ),
+                        false,
+                    )
                 } else {
-                    tr("Insert Image", "Sett inn bilde")
-                };
-                if ui
-                    .add_enabled(self.valid(), chrome::primary(label))
-                    .clicked()
-                {
-                    done = Some(true);
+                    (
+                        tr(
+                            "Enter a direct HTTPS address without login details.",
+                            "Oppgi en direkte HTTPS-adresse uten innloggingsdetaljer.",
+                        ),
+                        true,
+                    )
                 }
-                if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                    done = Some(false);
-                }
-            });
+            } else if !valid {
+                (
+                    tr(
+                        "Choose an image to continue.",
+                        "Velg et bilde for å fortsette.",
+                    ),
+                    false,
+                )
+            } else {
+                ("", false)
+            };
+            done = dialog::editor_actions_with_status(ui, label, valid, message, error);
         });
         done
     }
 
-    fn fields(&mut self, ui: &mut Ui, geo: paper::Geometry) {
+    fn fields(&mut self, ui: &mut Ui, geo: paper::Geometry) -> bool {
+        let mut editing_url = false;
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.remote, false, tr("Local file", "Lokal fil"));
             ui.selectable_value(&mut self.remote, true, tr("Web address", "Nettadresse"));
         });
         if self.remote {
-            ui.add(
-                TextEdit::singleline(&mut self.url)
-                    .hint_text("https://…")
-                    .desired_width(f32::INFINITY),
-            );
-            if !self.url.trim().is_empty() && !self.valid() {
-                ui.colored_label(
-                    ui.visuals().error_fg_color,
-                    tr(
-                        "Enter a direct HTTPS address without login details.",
-                        "Oppgi en direkte HTTPS-adresse uten innloggingsdetaljer.",
-                    ),
-                );
-            }
+            editing_url = ui
+                .add(
+                    TextEdit::singleline(&mut self.url)
+                        .hint_text("https://…")
+                        .desired_width(f32::INFINITY),
+                )
+                .has_focus();
         } else {
             ui.horizontal(|ui| {
                 if ui.button(tr("Choose Image…", "Velg bilde…")).clicked()
@@ -398,6 +417,7 @@ impl Draft {
                     });
             });
         }
+        editing_url
     }
 
     fn preview(&self, ui: &mut Ui, height: f32, geo: paper::Geometry) {
@@ -417,8 +437,8 @@ impl Draft {
                 "After inserting, choose Load External Images in Preview to allow this download.",
                 "Etter innsetting velger du Last inn eksterne bilder i forhåndsvisningen for å tillate nedlasting.",
             ))
-        } else if let Some(error) = &self.error {
-            Some(error.as_str())
+        } else if self.stale || self.error.is_some() && self.preview.is_none() {
+            Some(tr("Preview unavailable", "Ingen forhåndsvisning"))
         } else if self.preview.is_none() {
             Some(tr(
                 "Choose an image to see it here.",
@@ -428,11 +448,7 @@ impl Draft {
             None
         };
         if let Some(message) = message {
-            let color = if (self.stale || !self.remote) && self.error.is_some() {
-                crate::chrome::color("error", false)
-            } else {
-                crate::chrome::color("muted", false)
-            };
+            let color = crate::chrome::color("muted", false);
             let galley = painter.layout(
                 message.into(),
                 egui::FontId::proportional(14.),
@@ -698,4 +714,47 @@ fn compact_image_editor_keeps_actions_visible_in_both_themes() {
             Some(false)
         );
     }
+}
+
+#[test]
+fn incomplete_image_address_does_not_move_the_caption_or_steal_focus() {
+    use super::test_window::{enter, form_frame, position};
+    let ctx = egui::Context::default();
+    crate::chrome::install(&ctx, true);
+    let doc = Document::default();
+    let mut draft = Draft::new(&doc, 0, None).unwrap();
+    draft.remote = true;
+    let mut frame = |events| form_frame(&ctx, events, |ctx| draft.show(ctx, &doc.settings));
+    frame(vec![]);
+    let initial = frame(vec![]);
+    let before = position(&initial, "Caption").unwrap();
+    let pos = position(&initial, "https://…").unwrap();
+    for pressed in [true, false] {
+        frame(vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+    let focus = ctx.memory(|m| m.focused()).unwrap();
+    let warning = "Enter a direct HTTPS address without login details.";
+    for partial in ["https", ":/"] {
+        let editing = frame(vec![egui::Event::Text(partial.into())]);
+        assert!(position(&editing, warning).is_none());
+        assert!(ctx.memory(|m| m.has_focus(focus)));
+        assert_eq!(position(&editing, "Caption"), Some(before));
+    }
+    frame(vec![enter()]);
+    let after = frame(vec![]);
+    assert_eq!(position(&after, "Caption"), Some(before));
+    assert!(
+        (position(&after, warning).unwrap().y - position(&after, "Insert Image").unwrap().y).abs()
+            < 3.
+    );
+    assert_eq!(draft.url, "https:/");
+    assert!(!draft.valid());
 }

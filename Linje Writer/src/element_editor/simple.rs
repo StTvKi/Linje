@@ -17,6 +17,7 @@ pub struct Draft {
     fields: Fields,
     initial: Fields,
     focus: bool,
+    pending: dialog::PendingEdit,
 }
 
 fn callouts() -> [(&'static str, &'static str); 5] {
@@ -131,6 +132,7 @@ impl Draft {
             initial: fields.clone(),
             fields,
             focus: true,
+            pending: Default::default(),
         })
     }
 
@@ -281,7 +283,9 @@ impl Draft {
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context) -> Option<bool> {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+        if !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
             return Some(false);
         }
         let title = match self.kind {
@@ -294,6 +298,7 @@ impl Draft {
         dialog::editor(ctx, title, dialog::Size::Small, |ui| {
             dialog::editor_title(ui, title, "");
             let mut body = dialog::editor_body(ui);
+            let mut changed = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(&mut body, |ui| {
@@ -309,6 +314,7 @@ impl Draft {
                                 .hint_text("https://")
                                 .desired_width(f32::INFINITY),
                         );
+                        changed = label.changed() || url.changed();
                         if self.fields.body.is_empty() {
                             label
                         } else {
@@ -318,11 +324,13 @@ impl Draft {
                         let code = self.kind == Element::Code;
                         if code {
                             ui.label(tr("Language (optional)", "Språk (valgfritt)"));
-                            ui.add(
-                                TextEdit::singleline(&mut self.fields.detail)
-                                    .hint_text("rust, python, json, sql")
-                                    .desired_width(f32::INFINITY),
-                            );
+                            changed = ui
+                                .add(
+                                    TextEdit::singleline(&mut self.fields.detail)
+                                        .hint_text("rust, python, json, sql")
+                                        .desired_width(f32::INFINITY),
+                                )
+                                .changed();
                         } else {
                             ui.horizontal_wrapped(|ui| {
                                 for (token, caption) in callouts() {
@@ -352,13 +360,12 @@ impl Draft {
                             edit
                         })
                     };
+                    changed |= focus.changed();
                     if self.focus && !ui.is_sizing_pass() {
                         focus.request_focus();
                         self.focus = false;
                     }
-                    if let Some(why) = self.problem() {
-                        ui.weak(why);
-                    } else if link {
+                    if link && !self.fields.body.is_empty() {
                         ui.label(
                             RichText::new(&self.fields.body)
                                 .underline()
@@ -366,22 +373,19 @@ impl Draft {
                         );
                     }
                 });
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                let apply = if self.existing {
-                    tr("Update", "Oppdater")
-                } else {
-                    tr("Insert", "Sett inn")
-                };
-                if ui
-                    .add_enabled(self.problem().is_none(), chrome::primary(apply))
-                    .clicked()
-                {
-                    done = Some(true);
-                }
-                if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                    done = Some(false);
-                }
-            });
+            let apply = if self.existing {
+                tr("Update", "Oppdater")
+            } else {
+                tr("Insert", "Sett inn")
+            };
+            let editing = self.pending.active(ctx, changed);
+            let problem = self.problem();
+            let (hint, error) = match problem {
+                Some(_) if editing => (tr("Editing…", "Redigerer …"), false),
+                Some(message) => (message, self.existing || self.fields != self.initial),
+                None => ("", false),
+            };
+            done = dialog::editor_actions_with_status(ui, apply, problem.is_none(), hint, error);
         });
         done
     }

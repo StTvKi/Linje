@@ -211,7 +211,9 @@ impl Draft {
     }
 
     pub(super) fn show(&mut self, ctx: &egui::Context) -> Option<bool> {
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+        if !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
             return Some(false);
         }
         let title = if self.selected.is_some() {
@@ -223,7 +225,7 @@ impl Draft {
         dialog::editor(ctx, title, dialog::Size::Small, |ui| {
             dialog::editor_title(ui, title, "");
             let mut body = dialog::editor_body(ui);
-            let mut valid = true;
+            let mut editing = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(&mut body, |ui| {
@@ -248,15 +250,12 @@ impl Draft {
                                     .id(id)
                                     .desired_width(228.),
                             );
+                            editing = response.has_focus();
                             if response.changed() {
                                 note.rejected = false;
                             }
                             (response, false)
                         });
-                        if let Some(message) = note.error() {
-                            ui.colored_label(ui.visuals().error_fg_color, message);
-                            valid = false;
-                        }
                         let default = self.settings.placement.label();
                         let inherited = tr_format!("Default · {default}", "Standard · {default}");
                         let mut placement = self.settings.overrides.get(&note.id).copied();
@@ -305,17 +304,21 @@ impl Draft {
                         self.settings.overrides.clear();
                     }
                 });
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(valid, chrome::primary(tr("Update", "Oppdater")))
-                    .clicked()
-                {
-                    done = Some(true);
-                }
-                if ui.button(tr("Cancel", "Avbryt")).clicked() {
-                    done = Some(false);
-                }
-            });
+            let problem = self.selected.as_ref().and_then(Selected::error);
+            let pending =
+                problem.is_some() && editing && !self.selected.as_ref().is_some_and(|n| n.rejected);
+            let message = if pending {
+                tr("Editing note name…", "Redigerer notenavn …")
+            } else {
+                problem.unwrap_or_default()
+            };
+            done = dialog::editor_actions_with_status(
+                ui,
+                tr("Update", "Oppdater"),
+                problem.is_none(),
+                message,
+                problem.is_some() && !pending,
+            );
         });
         done
     }
@@ -345,6 +348,35 @@ fn picker<'a, T: Copy + PartialEq + 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renaming_defers_errors_and_keeps_note_controls_in_place() {
+        use super::super::test_window::{enter, form_frame, position};
+        let ctx = egui::Context::default();
+        let doc = Document::from_markdown("A[^n1].\n\n[^n1]: Text");
+        let content = markdown::EditorContent::from_blocks(&markdown::parse(&doc.text, None));
+        let mut draft = Draft::new(&doc, 1, Some(&content.notes[0]), 2).unwrap();
+        let mut frame = |events| form_frame(&ctx, events, |ctx| draft.show(ctx));
+        frame(vec![]);
+        let initial = frame(vec![]);
+        let before = position(&initial, "Position").unwrap();
+        let focused = ctx.memory(|m| m.focused()).unwrap();
+        let warning = "Use letters, numbers, hyphens or underscores.";
+        frame(vec![egui::Event::Text("a ".into())]);
+        let editing = frame(vec![egui::Event::Text("b".into())]);
+        assert_eq!(position(&editing, "Position"), Some(before));
+        assert!(position(&editing, warning).is_none());
+        assert!(ctx.memory(|m| m.has_focus(focused)));
+        frame(vec![enter()]);
+        let after = frame(vec![]);
+        assert_eq!(position(&after, "Position"), Some(before));
+        assert!(
+            (position(&after, warning).unwrap().y - position(&after, "Update").unwrap().y).abs()
+                < 3.
+        );
+        assert_eq!(draft.selected.as_ref().unwrap().name, "a b");
+        assert!(!draft.prepare(&doc));
+    }
 
     #[test]
     fn note_names_reserve_unresolved_markers_and_saved_positions() {

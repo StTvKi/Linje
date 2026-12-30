@@ -94,3 +94,39 @@ impl Window {
         self.frame(vec![Event::Text(value.into())]);
     }
 }
+
+pub(super) fn form_frame(
+    ctx: &Context,
+    events: Vec<Event>,
+    mut show: impl FnMut(&Context) -> Option<bool>,
+) -> FullOutput {
+    crate::desktop::test_frame(
+        ctx,
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(910., 600.))),
+            events,
+            ..Default::default()
+        },
+        |root| assert_eq!(show(root.ctx()), None),
+    )
+}
+
+pub(super) fn position(frame: &FullOutput, label: &str) -> Option<Pos2> {
+    frame.shapes.iter().find_map(|shape| {
+        let egui::Shape::Text(text) = &shape.shape else {
+            return None;
+        };
+        let rect = Rect::from_min_size(text.pos, text.galley.size());
+        (text.galley.text() == label && shape.clip_rect.contains_rect(rect)).then(|| rect.center())
+    })
+}
+
+pub(super) fn enter() -> Event {
+    Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
