@@ -175,6 +175,7 @@ impl Editor {
                 &mut self.tab.document.text,
                 |text, before| {
                     let after = change.apply(text, before);
+                    markdown::refresh_table_charts(text, after.primary.index.0);
                     if let Some(caret) = note_caret {
                         at = caret;
                         return writing::cursors(at..at);

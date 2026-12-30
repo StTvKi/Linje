@@ -1619,6 +1619,14 @@ impl Editor {
             }
         }
         if output.response.changed() {
+            if let Some(range) = output.state.cursor.char_range()
+                && markdown::refresh_table_charts(
+                    &mut self.tab.document.text,
+                    range.primary.index.0,
+                )
+            {
+                self.tab.history.finish_source_edit(&self.tab.document.text);
+            }
             self.tab.selected_heading = None;
             self.document_changed(true);
             ui.ctx().request_repaint();

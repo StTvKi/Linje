@@ -3086,3 +3086,52 @@ fn tabs_sync_across_windows_and_open_templates_as_untitled_copies() {
     assert!(!first.tab_menu().enabled);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn linked_chart_and_table_edits_share_one_document_undo_step() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = "Måned | Besøk\n--- | ---\nJan | 3\nFeb | 4";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 3..3, true);
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
+    click(&mut editor, "Create chart from table");
+    click(&mut editor, "Insert Diagram");
+    let linked = editor.tab.document.text.clone();
+    assert!(linked.contains("%% linje:table A B *"), "{linked}");
+    editor.layout_document();
+    ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
+    accessible_frame(&mut editor, &ctx, vec![]);
+    let at = linked[..linked.find('3').unwrap()].chars().count();
+    editor.select_in_document(&ctx, at..at + 1, true);
+    accessible_frame(&mut editor, &ctx, vec![]);
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("12".into())]);
+    let typed = editor.tab.document.text.clone();
+    assert!(typed.contains("bar \"Besøk\" [12, 4]"), "{typed}");
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, linked);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, typed);
+    editor.layout_document();
+    editor.select_in_document(&ctx, 3..3, true);
+    click(&mut editor, "Edit Table");
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::Paste(
+            "Måned\tBesøk\nMar\t6\nApr\t8\nMai\t=B1+B2".into(),
+        )],
+    );
+    click(&mut editor, "Update Table");
+    let changed = editor.tab.document.text.clone();
+    assert!(changed.contains("bar \"Besøk\" [6, 8, 14]"), "{changed}");
+    assert!(changed.contains("[\"Mar\", \"Apr\", \"Mai\"]"));
+    assert!(changed.contains("=B1+B2"));
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, typed);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
+    assert_eq!(editor.tab.document.text, changed);
+}
