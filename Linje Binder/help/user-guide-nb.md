@@ -10,6 +10,19 @@ Marker tekst i et felt og bruk ⌘C for å kopiere eller ⌘X for å klippe ut. 
 
 Binder viser linje- og stolpediagrammer fra Mermaid i forhåndsvisningen av kapitlet og boka og i eksportert PDF. For koblede diagrammer henter Binder gjeldende verdier fra tabellen over i samme lagrede kapittel. Rediger tabellen i Writer og lagre kapitlet. Binder prøver å holde tabellen og det første diagrammet sammen. Faste kopier beholder sine egne verdier.
 
+## Utforsk prosjektet og sammenlign kapitler
+
+Når du åpner et prosjekt eller en mappe, kommer du til **Prosjekt**. Innholdet følger leserekkefølgen. Velg en status for å avgrense listen, og klikk på et kapittel for å åpne **Dokument**. Under **Prosjektverktøy** finner du blant annet manglende filer, prosjektoversikt som PDF og filhistorikk. **Ordne kapitler** åpner dokumentlisten. Når du drar et kapittel til en ny plass, lagrer Binder rekkefølgen i prosjektfilen og oppretter den ved behov. Markdown-filene blir liggende i mappene sine.
+
+1. I **Galleri** ser du førstesiden av hvert tilgjengelige Markdown-dokument. Bytt mellom **Små** og **Store**, eller søk etter tittel eller filsti. Hold pekeren over et utropstegn for å lese varselet.
+2. Klikk på **Velg to for å sammenligne** og velg to kort. Det første åpnes til venstre. I **Sammenlign** kan du velge andre filer fra listene eller bla gjennom prosjektet med pilene. **Åpne** tar deg til ett dokument.
+3. Velg **Forhåndsvisning** for å zoome og rulle på hver side for seg. **Kilde** viser den lagrede Markdown-teksten med metadata. Sidene ruller sammen. **Forrige** og **Neste** hopper mellom grupper av forskjeller. Et plusstegn viser at linjen bare finnes på den siden. Binder ser bort fra UTF-8-signaturen og forskjeller mellom linjeskiftene CRLF og LF.
+4. Etter en endring i Writer kan du lagre filen og oppdatere Binder (⌘R). Forsvinner en fil, velger du selv hvilken fil som skal erstatte den i sammenligningen. Velg **Bok** for å kontrollere hele publikasjonen.
+
+Galleri og sammenligning viser lagrede filer. Avkryssingene for redigering og eksport beholdes. Første gang du går rett til **Sammenlign**, prioriterer Binder to avkryssede dokumenter. Ellers vises det aktive dokumentet og neste kapittel. Du kan gå tilbake til det samme paret eller velge **Bruk avkryssede filer** for å se et nytt par.
+
+**Hvor endringer lagres** viser hvilken prosjektfil som inneholder felles innstillinger og leserekkefølge. **Egenskaper** viser hvilke Markdown-filer du redigerer. Åpne fillisten i gjennomgangen for å se nøyaktig hvilke filer som er klare til oppdatering. Uferdige skjemaer er lokale utkast. Når du lagrer både prosjekt- og filendringer, lagrer Binder prosjektet først. Kontroller resultatet for hvert kapittel.
+
 ## Kontroller endringer før lagring
 
 I Egenskaper kan du åpne dokumentstruktur, topptekst og bunntekst hver for seg. Velg **Juster enkeltverdier** for å endre for eksempel venstre marg i flere kapitler. Hvert kapittel beholder de øvrige målene. Bruk **Fra stil** for å fjerne en lokal verdi. **Bruk** i et verktøy oppdaterer utkastet. **Avbryt** går tilbake til de tidligere valgene. Se gjennom endringene før du skriver til kapitlene.

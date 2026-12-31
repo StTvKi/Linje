@@ -22,8 +22,10 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 ## Try Linje Binder
 
 1. Choose **Open Project…** and select a folder of Markdown documents. To work with sample files, choose **Help → Create Example Folder…**.
-2. Select a chapter to preview it. Open **Properties** to review the page layout, structure, headers and footers together. Review the affected files before you confirm an update.
-3. Set the reading order and preview a combined PDF before exporting. Document control is optional.
+2. Start in **Project**. Check the contents, status and missing files. **Where changes are saved** explains the shared project file, each Markdown file and local drafts.
+3. In **Gallery**, scan the first pages. Choose **Select two to compare** and click two documents. Review them side by side as pages or switch to **Source** to step through differences. Comparison leaves your editing and export selection intact.
+4. Open **Document** for one chapter. In **Properties**, check the affected files before you confirm an update. **Arrange chapters** on the project dashboard opens the list for reordering.
+5. Choose **Book** to check all chapters in reading order. Review the chosen chapters in **Export → Combined PDF** before exporting. Document control is optional.
 
 In **Properties**, open the scope list to check which files are affected. Use **Adjust individual values** for a single margin across different chapters. Confirm the draft, then review the changes. In **Insert pages…**, inspect the file and its position before accepting an update. Check the output names in Export for missing values and collisions.
 

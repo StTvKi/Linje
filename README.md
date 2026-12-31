@@ -39,7 +39,7 @@ On macOS, open the app in `dist/macos`. On Windows, extract the ZIP in `dist/win
 ## Try a project
 
 1. In Writer, save two Markdown chapters in a new folder. In Binder, choose **Create Project from Folder…**, review the chapter list and save the project. Set the reading order.
-2. Open a chapter with **Edit in Linje Writer**. Save your changes and refresh Binder. Compare **Document** and **Book**. The first chapter supplies the book’s pagination settings. Binder recalculates spacing across the book.
+2. Check the project dashboard in Binder. Open **Gallery**, choose **Select two to compare** and review both pages or their Markdown source. Edit a chapter with **Edit in Linje Writer**, save and refresh Binder. Choose **Book** to review the result. The first chapter supplies the book’s pagination settings. Binder recalculates spacing across the book.
 3. For a cost table in a chapter, choose **Edit → Copy Document as Markdown** in Solve and paste the results into Writer. To calculate from the source when preparing the book, [insert the saved notebook](Linje%20Binder/help/user-guide.md#insert-pages) in Binder. Review changed inserts before publishing.
 4. For a cover, choose **Design in Linje Layout…** from the title page controls. Save the editable design, then choose **Save & Insert** and save the linked PDF. Confirm the result in Writer or review the updated form in Binder.
 5. Check the chapter selection, preview warnings, contents and page breaks under **Export → Combined PDF**. Open the finished book and try its links.

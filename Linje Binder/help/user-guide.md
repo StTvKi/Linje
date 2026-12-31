@@ -10,6 +10,19 @@ In a text field, select text and press ⌘C to copy or ⌘X to cut. Press ⌘V t
 
 Binder shows Mermaid line and bar charts in the chapter preview, book preview and exported PDF. For linked charts, Binder reads the current values from the preceding table in the same saved chapter. Edit the table in Writer and save the chapter. Binder tries to keep the table and the first chart together. Fixed copies keep their own values.
 
+## Explore a project and compare chapters
+
+Open a project or folder to see **Project**. The contents follow reading order. Choose a status to narrow this list, then click a chapter to open **Document**. Look under **Project tools** for missing files, the project overview PDF and file history. **Arrange chapters** opens the document list. Dragging a chapter saves its new position in the project file, creating that file if needed. The Markdown files stay in their folders.
+
+1. In **Gallery**, scan the first page of every available Markdown document. Switch between **Small** and **Large**, or search by title or file path. Point to an exclamation mark to read a preview warning.
+2. Click **Select two to compare**, then choose two cards. The first opens on the left. In **Compare**, choose other files from the lists or use the arrows to step through the project. **Open** takes you to one document.
+3. Choose **Preview** to zoom and scroll each side independently. Choose **Source** for the saved Markdown, including metadata. The panes scroll together. **Previous** and **Next** jump between groups of differences. A plus marks a line found only on that side. Binder ignores the UTF-8 byte order mark and differences between CRLF and LF.
+4. After a change in Writer, save the file and refresh Binder (⌘R). If a file disappears, choose its replacement explicitly. To check the whole publication, use **Book**.
+
+Gallery and comparison use saved files. Your checked files for editing and export stay selected. The first time you open **Compare** directly, two checked documents take priority. Otherwise Binder starts with the active document and the next chapter. You can return to the same pair or choose **Use checked files** for a new pair.
+
+**Where changes are saved** identifies the project file for shared settings and reading order. **Properties** shows the Markdown files you are editing. Open the file list in the review to see exactly which files are ready to update. Unfinished forms are local drafts. When saving both project and file changes, Binder saves the project first. Check the result for each chapter.
+
 ## Review changes before saving
 
 In Properties, expand document structure, header and footer independently. Choose **Adjust individual values** to change just the left margin across chapters. Each chapter keeps its other measurements. Choose **Style default** to clear a local measurement. **Apply** updates the draft. **Cancel** returns to your previous choices. Review changes before writing to chapters.
