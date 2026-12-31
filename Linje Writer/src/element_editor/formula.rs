@@ -5,7 +5,7 @@ use crate::history::History;
 use eframe::egui::{
     self, Id, Key, Modifiers, RichText, TextEdit, Ui, text_edit::TextEditState, vec2,
 };
-use fields::Fields;
+use fields::{Fields, Kind, Span};
 use palette::Insert;
 use std::sync::Arc;
 
@@ -13,6 +13,7 @@ mod fields;
 mod input;
 mod layout;
 mod palette;
+mod selection;
 
 pub(super) struct Tools {
     visual: bool,
@@ -24,6 +25,8 @@ pub(super) struct Tools {
     // A source selection may cross several fields or end inside a command.
     // Restore it when switching straight back without moving or editing.
     source_selection: Option<(Range<usize>, Range<usize>)>,
+    marked: Option<Span>,
+    placing: Option<Kind>,
     history: History<usize>,
     pending: dialog::PendingEdit,
     parsed: String,
@@ -58,6 +61,8 @@ impl Tools {
             reveal_edit: false,
             selection: None,
             source_selection: None,
+            marked: None,
+            placing: None,
             history: History::new(body, active),
             pending: Default::default(),
             parsed: body.to_owned(),
@@ -68,6 +73,8 @@ impl Tools {
     fn view(&mut self, body: &str) -> Option<Arc<Fields>> {
         if body != self.parsed {
             self.source_selection = None;
+            self.marked = None;
+            self.placing = None;
             self.fields = Fields::read(body).map(Arc::new);
             body.clone_into(&mut self.parsed);
         }
@@ -77,6 +84,8 @@ impl Tools {
     // The editor, the source buffer and the visual fields each have their
     // own character indices. Only the original byte offsets are shared.
     pub(super) fn focus_bytes(&mut self, body: &str, range: Range<usize>) {
+        self.placing = None;
+        self.marked = None;
         if self.visual
             && let Some(view) = self.view(body)
         {
@@ -98,6 +107,9 @@ impl Tools {
     }
 
     fn selection_bytes(&self, body: &str, field: Option<&fields::Field>) -> Range<usize> {
+        if let Some(span) = &self.marked {
+            return span.bytes.clone();
+        }
         let byte = |pos| match field {
             Some(f) => f.input.byte(pos, f.bytes.end),
             None => char_at(body, pos),
@@ -121,19 +133,33 @@ impl Tools {
         }
     }
 
-    fn insert(&mut self, draft: &mut Draft, insert: Insert) {
+    fn insert(&mut self, draft: &mut Draft, insert: Insert, position: Option<usize>) {
         let fields = self.view(&draft.body).filter(|_| self.visual);
         let field = fields.as_ref().and_then(|v| v.slots.get(self.active));
-        let bounds = field.map_or(0..draft.body.len(), |f| f.bytes.clone());
         let range = self.selection_bytes(&draft.body, field);
         let (value, at) = match insert {
             Insert::Symbol(ch) => (ch.to_string(), ch.len_utf8()),
-            Insert::Shape(kind) => kind.wrap(&draft.body[range.clone()]),
+            Insert::Shape(kind) => {
+                let selected = &draft.body[range.clone()];
+                if let Some(position) = position {
+                    kind.wrap_at(selected, position)
+                } else if self.marked.is_some() && kind.count() > 1 {
+                    self.placing = Some(kind);
+                    return;
+                } else {
+                    kind.wrap(selected)
+                }
+            }
+        };
+        let single = if let Some(span) = &self.marked {
+            span.single.then(|| span.bytes.clone())
+        } else {
+            field.filter(|f| f.single).map(|f| f.bytes.clone())
         };
         let mut offset = range.start + at;
         let mut body = draft.body.clone();
         body.replace_range(range, &value);
-        if field.is_some_and(|f| f.single) {
+        if let Some(bounds) = single {
             let tail = draft.body.len() - bounds.end;
             body.insert(body.len() - tail, '}');
             body.insert(bounds.start, '{');
@@ -179,10 +205,17 @@ impl Tools {
                 self.focus_bytes(&draft.body, range.clone());
                 if visual && let Some(view) = &available {
                     let projected = self.selection_bytes(&draft.body, view.slots.get(self.active));
-                    self.source_selection = Some((projected, range));
+                    if projected != range
+                        && let Some(span) = view.matching(&range)
+                    {
+                        self.mark(ui.ctx(), span);
+                    } else {
+                        self.source_selection = Some((projected, range));
+                    }
                 }
             }
             if self.visual
+                && self.marked.is_none()
                 && ui.available_width() > 340.
                 && let Some(parent) = available
                     .as_ref()
@@ -223,7 +256,9 @@ impl Tools {
                     draft.prefix = a.into();
                     draft.suffix = b.into();
                     draft.preview = None;
-                    ui.ctx().memory_mut(|m| m.request_focus(self.id()));
+                    if self.marked.is_none() {
+                        ui.ctx().memory_mut(|m| m.request_focus(self.id()));
+                    }
                 }
             });
         });
@@ -231,7 +266,6 @@ impl Tools {
 
     fn fields(&mut self, ui: &mut Ui, draft: &mut Draft, view: &Fields, h: f32) {
         let ctx = ui.ctx().clone();
-        self.active = self.active.min(view.slots.len() - 1);
         if ctx.memory(|m| m.has_focus(self.id())) {
             let back = ctx.input(|i| i.modifiers.shift);
             if let Some(next) = view.next(self.active, back)
@@ -252,10 +286,11 @@ impl Tools {
                 self.history.boundary();
             }
         }
-        let plan = layout::Plan::measure(ui, view, self.active);
+        let plan = layout::Plan::measure(ui, view, self.active, self.marked.as_ref());
         let reveal_edit = std::mem::take(&mut self.reveal_edit);
         let mut edit = None;
         let mut activate = None;
+        let mut extend = None;
         egui::Frame::new()
             .fill(ui.visuals().extreme_bg_color)
             .corner_radius(6)
@@ -313,7 +348,17 @@ impl Tools {
                             if compact && !response.changed() {
                                 layout::insertion_point(ui, rect, response.hovered());
                             }
-                            if response.has_focus() || response.clicked() || response.changed() {
+                            // Keep native text selection within a field. As soon
+                            // as a drag crosses fields, snap to complete pieces.
+                            if let Some(other) = plan.extend_to(&response, origin, i, self.active)
+                                && let Some(span) = view.between(i, other)
+                            {
+                                extend = Some(span);
+                                ctx.memory_mut(|m| m.surrender_focus(id));
+                            } else if response.has_focus()
+                                || response.clicked()
+                                || response.changed()
+                            {
                                 activate = Some(i);
                             }
                             if focus || response.gained_focus() || (reveal_edit && self.active == i)
@@ -340,11 +385,16 @@ impl Tools {
                         }
                     });
             });
-        if let Some(i) = activate
-            && i != self.active
-        {
-            self.active = i;
-            self.history.boundary();
+        if let Some(span) = extend {
+            self.mark(&ctx, span);
+        } else if let Some(i) = activate {
+            self.marked = None;
+            self.placing = None;
+            if i != self.active {
+                self.active = i;
+                self.source_selection = None;
+                self.history.boundary();
+            }
         }
         let changed = edit.is_some();
         let id = self.id();
@@ -375,24 +425,36 @@ impl Tools {
     ) -> Option<bool> {
         if egui::Popup::is_any_open(ctx) {
             // Let Escape reach the popup, then continue editing at the previous selection.
-            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if self.marked.is_none() && ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.focus = self.selection.map(|s| {
                     let [a, b] = s.sorted_cursors();
                     a.index.0..b.index.0
                 });
             }
-        } else if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            return Some(false);
+        } else if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+            && self.placing.take().is_none()
+        {
+            if self.marked.is_none() {
+                return Some(false);
+            }
+            self.clear_mark();
         }
         if let Some(active) = self.history.input(ctx, self.id(), &mut draft.body) {
             self.active = active;
             self.focus = Some(0..0);
             draft.preview = None;
         }
-        if self.visual && self.view(&draft.body).is_none() {
-            self.visual = false;
-            let end = draft.body.chars().count();
-            self.focus = Some(end..end);
+        if self.visual {
+            if let Some(view) = self.view(&draft.body) {
+                self.active = self.active.min(view.slots.len() - 1);
+                if !egui::Popup::is_any_open(ctx) {
+                    self.selection_keys(ctx, draft, &view);
+                }
+            } else {
+                self.visual = false;
+                let end = draft.body.chars().count();
+                self.focus = Some(end..end);
+            }
         }
         // On the first frame after a mode switch egui has not installed
         // TextEdit's arrow filter yet. Keep the caret in its field.
@@ -416,10 +478,35 @@ impl Tools {
                 .auto_shrink([false, false])
                 .show(&mut body, |ui| {
                     let top = ui.cursor().top();
-                    if let Some(insert) = palette::show(ui) {
-                        self.insert(draft, insert);
+                    let short = height < 290.;
+                    if short {
+                        ui.spacing_mut().item_spacing.y = 2.;
                     }
-                    ui.add_space(5.);
+                    if let Some(kind) = self.placing {
+                        ui.horizontal(|ui| {
+                            ui.strong(kind.name());
+                            ui.separator();
+                            ui.label(tr(
+                                "Where should the selection go?",
+                                "Hvor skal det merkede stå?",
+                            ));
+                        });
+                        if let Some(index) = layout::Plan::placement(ui, kind) {
+                            self.insert(draft, Insert::Shape(kind), Some(index));
+                        }
+                    } else {
+                        if let Some(insert) = palette::show(ui, short) {
+                            self.insert(draft, insert, None);
+                        }
+                        if self.visual
+                            && let Some(view) = self.view(&draft.body)
+                        {
+                            self.selection_bar(ui, draft, &view);
+                        }
+                    }
+                    if !short {
+                        ui.add_space(5.);
+                    }
                     // In a short window put the preview label beside the preview,
                     // leaving room for both rows of a fraction and its result.
                     let remaining = height - (ui.cursor().top() - top);
@@ -492,14 +579,24 @@ impl Tools {
                 .as_ref()
                 .and_then(|p| p.as_ref().err())
                 .filter(|_| !editing);
-            let hint = if let Some(error) = error {
+            let hint = if self.placing.is_some() {
+                tr(
+                    "Click a field to place the selection. Esc goes back.",
+                    "Klikk i et felt for å plassere det merkede. Esc går tilbake.",
+                )
+            } else if self.marked.is_some() {
+                tr(
+                    "Choose a template above. Esc clears the selection.",
+                    "Velg en mal ovenfor. Esc opphever markeringen.",
+                )
+            } else if let Some(error) = error {
                 error.as_str()
             } else if let Some(hint) = incomplete {
                 hint
             } else if self.visual {
                 tr(
-                    "Tab moves between fields. Select text to wrap it.",
-                    "Tab flytter mellom felt. Merk tekst for å omslutte den.",
+                    "Drag across fields to select. Tab moves between fields.",
+                    "Dra over felt for å merke. Tab flytter mellom felt.",
                 )
             } else if self.fields.is_none() {
                 tr(
@@ -512,7 +609,18 @@ impl Tools {
                     "Writer legger til dollartegnene.",
                 )
             };
-            done = draft.actions(ui, hint, error.is_some());
+            if self.placing.is_some() {
+                // A choice of position is still provisional. Going back must
+                // never discard the draft or commit an unfinished change.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr("Back", "Tilbake")).clicked() {
+                        self.placing = None;
+                    }
+                    dialog::footer_status(ui, hint, false);
+                });
+            } else {
+                done = draft.actions(ui, hint, error.is_some());
+            }
         });
         done
     }

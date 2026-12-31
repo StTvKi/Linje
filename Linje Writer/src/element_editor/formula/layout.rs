@@ -1,6 +1,6 @@
 //! Measure the editable fields independently from the paper preview. The
 //! paint order may differ from keyboard order (e.g. upper and lower bounds).
-use super::fields::{Fields, Kind, Piece, Row, edge_label};
+use super::fields::{Fields, Kind, Piece, Row, Span, edge_label};
 use eframe::egui::{self, Align2, FontId, Rect, Ui, Vec2, vec2};
 
 pub(super) const EDGE_WIDTH: f32 = 80.;
@@ -10,6 +10,7 @@ pub(super) struct Plan {
     size: Vec2,
     pub inputs: Vec<(usize, Rect)>,
     marks: Vec<(Vec2, Mark)>,
+    highlight: Option<Rect>,
 }
 
 enum Mark {
@@ -47,6 +48,10 @@ pub(super) fn insertion_point(ui: &Ui, rect: Rect, hovered: bool) {
 impl Plan {
     fn add(&mut self, other: Self, offset: Vec2) {
         self.size = self.size.max(other.size + offset);
+        if let Some(rect) = other.highlight {
+            let rect = rect.translate(offset);
+            self.highlight = Some(self.highlight.map_or(rect, |r| r.union(rect)));
+        }
         self.inputs.extend(
             other
                 .inputs
@@ -219,7 +224,7 @@ impl Plan {
         out
     }
 
-    pub fn measure(ui: &Ui, fields: &Fields, active: usize) -> Self {
+    pub fn measure(ui: &Ui, fields: &Fields, active: usize, selected: Option<&Span>) -> Self {
         let mut build = |i: usize| {
             let f = &fields.slots[i];
             let text = f.input.value.as_str();
@@ -253,24 +258,81 @@ impl Plan {
                     i,
                     Rect::from_min_size(egui::pos2(2., 1.), size - vec2(4., 2.)),
                 )],
+                highlight: selected
+                    .filter(|s| s.slots.contains(&i) && !text.is_empty())
+                    .map(|_| Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
             }
         };
-        fn row(r: &Row, build: &mut impl FnMut(usize) -> Plan) -> Plan {
+        fn row(r: &Row, build: &mut impl FnMut(usize) -> Plan, selected: Option<&Span>) -> Plan {
             Plan::horizontal(
                 r.0.iter()
                     .map(|piece| match piece {
                         Piece::Text(i) => build(*i),
-                        Piece::Group(kind, items) => {
-                            Plan::group(*kind, items.iter().map(|r| row(r, build)).collect())
+                        Piece::Group(kind, items, span) => {
+                            let mut plan = Plan::group(
+                                *kind,
+                                items.iter().map(|r| row(r, build, selected)).collect(),
+                            );
+                            // Enclose the radical, fraction bar and other marks only
+                            // when the complete structure belongs to the selection.
+                            if selected.is_some_and(|s| s.contains(span)) {
+                                plan.highlight =
+                                    Some(Rect::from_min_size(egui::Pos2::ZERO, plan.size));
+                            }
+                            plan
                         }
                     })
                     .collect(),
             )
         }
-        let mut plan = row(&fields.row, &mut build);
+        let mut plan = row(&fields.row, &mut build, selected);
         plan.inputs.sort_by_key(|(index, _)| *index);
         plan
+    }
+
+    // Use the same layout as the real expression. The user can choose a
+    // position by sight, even in a matrix or an operator with several limits.
+    pub fn placement(ui: &mut Ui, kind: Kind) -> Option<usize> {
+        let (source, _) = kind.wrap("");
+        let mut view = Fields::read(&source).expect("palette template");
+        for (index, field) in view.slots.iter_mut().filter(|f| f.required).enumerate() {
+            use super::tr;
+            match kind {
+                Kind::Fraction => {
+                    field.label = if index == 0 {
+                        tr("Above the line", "Over streken")
+                    } else {
+                        tr("Below the line", "Under streken")
+                    }
+                    .into()
+                }
+                Kind::Matrix(_, cols) => {
+                    field.label = format!("{}, {}", index / cols + 1, index % cols + 1)
+                }
+                _ => {}
+            }
+        }
+        let plan = Self::measure(ui, &view, 0, None);
+        let (area, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), plan.size.y.max(74.)),
+            egui::Sense::hover(),
+        );
+        let origin = area.center() - plan.size * 0.5;
+        plan.paint(ui, origin);
+        let mut chosen = None;
+        for (index, (id, rect)) in plan
+            .inputs
+            .iter()
+            .filter(|(id, _)| view.slots[*id].required)
+            .enumerate()
+        {
+            let button = egui::Button::new(egui::RichText::new(&view.slots[*id].label).size(13.));
+            if ui.place(rect.translate(origin.to_vec2()), button).clicked() {
+                chosen = Some(index);
+            }
+        }
+        chosen
     }
 
     // An empty outer field already carries its label. Once it has text, keep
@@ -309,6 +371,15 @@ impl Plan {
     }
 
     pub fn paint(&self, ui: &Ui, origin: egui::Pos2) {
+        if let Some(rect) = self.highlight {
+            ui.painter().rect(
+                rect.translate(origin.to_vec2()).expand(2.),
+                5,
+                crate::chrome::ink(ui, "selected"),
+                (1.5, crate::chrome::ink(ui, "focus")),
+                egui::StrokeKind::Inside,
+            );
+        }
         let ink = ui.visuals().text_color();
         for (offset, mark) in &self.marks {
             let p = origin + *offset;

@@ -108,22 +108,33 @@ impl Kind {
         .into()
     }
 
-    // Return the next field to focus, relative to the inserted source.
-    pub fn wrap(self, selected: &str) -> (String, usize) {
-        let d = self.delimiters();
-        let mut text = d[0].to_owned();
-        let mut focus = None;
-        let primary = match self {
+    pub fn primary(self) -> usize {
+        match self {
             Sum | Integral => 2,
             Limit | NthRoot => 1,
             _ => 0,
-        };
-        let count = match self {
+        }
+    }
+
+    pub fn count(self) -> usize {
+        match self {
             Matrix(r, c) => r * c,
-            _ => d.len() - 1,
-        };
+            _ => self.delimiters().len() - 1,
+        }
+    }
+
+    pub fn wrap(self, selected: &str) -> (String, usize) {
+        self.wrap_at(selected, self.primary())
+    }
+
+    // Return the next field to focus, relative to the inserted source.
+    pub fn wrap_at(self, selected: &str, position: usize) -> (String, usize) {
+        let d = self.delimiters();
+        let mut text = d[0].to_owned();
+        let mut focus = None;
+        let count = self.count();
         for i in 0..count {
-            if i == primary && !selected.is_empty() {
+            if i == position && !selected.is_empty() {
                 text.push_str(selected);
             } else {
                 focus.get_or_insert(text.len());
@@ -178,29 +189,58 @@ pub(super) struct Parent {
 
 impl Parent {
     pub fn remove(&self, body: &mut String) -> usize {
-        let start = self.bytes.start;
-        // In x^\sqrt{2}, removing the root must leave an empty exponent.
-        // Between a control word and a letter, keep the word delimited.
-        let replacement = if self.argument {
-            "{}"
-        } else if body[self.bytes.end..].starts_with(|c: char| c.is_ascii_alphabetic())
-            && body[..start].rsplit_once('\\').is_some_and(|(_, word)| {
+        replace_part(body, self.bytes.clone(), self.argument, "")
+    }
+}
+
+impl Span {
+    pub fn replace(&self, body: &mut String, replacement: &str) -> usize {
+        replace_part(body, self.bytes.clone(), self.single, replacement)
+    }
+}
+
+// Keep a command and a following letter separate at both joins after a cut
+// or paste. An unbraced argument must remain present even when emptied.
+fn replace_part(body: &mut String, range: Range<usize>, single: bool, replacement: &str) -> usize {
+    fn joins(left: &str, right: &str) -> bool {
+        right.starts_with(|c: char| c.is_ascii_alphabetic())
+            && left.rsplit_once('\\').is_some_and(|(_, word)| {
                 !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic())
             })
-        {
-            " "
-        } else {
-            ""
-        };
-        body.replace_range(self.bytes.clone(), replacement);
-        start + usize::from(!replacement.is_empty())
     }
+    let mut value = if single {
+        format!("{{{replacement}}}")
+    } else {
+        replacement.to_owned()
+    };
+    let tail = &body[range.end..];
+    if joins(
+        &body[..range.start],
+        if value.is_empty() { tail } else { &value },
+    ) {
+        value.insert(0, ' ');
+    }
+    let offset = range.start + value.len() - usize::from(single);
+    if joins(&value, tail) {
+        value.push(' ');
+    }
+    body.replace_range(range, &value);
+    offset
+}
+
+// A complete piece of source and the visual fields it contains. A bare
+// argument (e.g. the root in x^\sqrt{2}) must stay a single atom on edit.
+#[derive(Clone, Debug)]
+pub(super) struct Span {
+    pub bytes: Range<usize>,
+    pub slots: Range<usize>,
+    pub single: bool,
 }
 
 #[derive(Debug)]
 pub(super) enum Piece {
     Text(usize),
-    Group(Kind, Vec<Row>),
+    Group(Kind, Vec<Row>, Span),
 }
 
 #[derive(Debug, Default)]
@@ -210,6 +250,14 @@ pub(super) struct Row(pub Vec<Piece>);
 pub(super) struct Fields {
     pub row: Row,
     pub slots: Vec<Field>,
+    pub fractions: Vec<FractionParts>,
+}
+
+#[derive(Debug)]
+pub(super) struct FractionParts {
+    pub slots: Range<usize>,
+    pub top: Range<usize>,
+    pub bottom: Range<usize>,
 }
 
 impl Fields {
@@ -227,11 +275,13 @@ impl Fields {
         let mut reader = Reader {
             text,
             slots: vec![],
+            fractions: vec![],
         };
         let row = reader.row(&root, 0, tr("Type a formula", "Skriv en formel").into());
         Some(Self {
             row,
             slots: reader.slots,
+            fractions: reader.fractions,
         })
     }
     pub fn incomplete(&self, body: &str) -> bool {
@@ -258,6 +308,7 @@ impl Fields {
 struct Reader<'a> {
     text: &'a str,
     slots: Vec<Field>,
+    fractions: Vec<FractionParts>,
 }
 
 impl Reader<'_> {
@@ -445,7 +496,7 @@ impl Reader<'_> {
         };
         let first = self.slots.len();
         let rows = args
-            .into_iter()
+            .iter()
             .enumerate()
             .map(|(i, arg)| self.argument(arg, depth, kind.label(i)))
             .collect();
@@ -457,9 +508,21 @@ impl Reader<'_> {
                 argument,
             });
         }
-        let mut group = Piece::Group(kind, rows);
+        let span = Span {
+            bytes: range,
+            slots: first..self.slots.len(),
+            single: argument,
+        };
+        if kind == Fraction {
+            self.fractions.push(FractionParts {
+                slots: span.slots.clone(),
+                top: args[0].bytes.clone(),
+                bottom: args[1].bytes.clone(),
+            });
+        }
+        let mut group = Piece::Group(kind, rows, span.clone());
         if let Some((l, r)) = fence {
-            group = Piece::Group(Fence(l, r), vec![Row(vec![group])]);
+            group = Piece::Group(Fence(l, r), vec![Row(vec![group])], span);
         }
         (group, used)
     }

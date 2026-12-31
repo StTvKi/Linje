@@ -329,7 +329,13 @@ Writer includes Latin Modern Math. The preview and PDF use it for all seven docu
 
 Try `\left(\frac{a}{b}\right)^2` in **Source**. The parentheses grow with the fraction. `\frac` follows the surrounding formula, `\tfrac` keeps a fraction compact and `\dfrac` gives it display size. In a formula on its own line, `\lim_{x\to 0}` places the condition below the function.
 
-The tall buttons insert templates immediately. The shorter buttons below open menus. Choose characters from **Greek**, **Relations** and **Symbols**, or use **Accents** to add a mark such as a bar above a letter. **Matrix** offers one to four rows and columns. Tab moves across each row. Press Esc to close a menu and return to the field.
+To put what you have written under a fraction line, click **Select formula**, **Fraction**, then **Below the line**. Type the top part in the empty field. Choose **Above the line** to start the other way round. To reverse a fraction later, click inside it and choose **Swap top and bottom**.
+
+To work on a smaller part, click inside it and choose **Select more**. Repeat to include the next part around it. You can also drag across fields or hold Shift and click a second field. The outline shows which complete parts will move. Press ⌘A in a filled field to select its text, then ⌘A again to select the formula.
+
+Choose a template for the outlined part. For a power, click where you want it to go in the example. For a matrix, choose the size and click a cell. **Back** or Esc lets you change templates. Esc again clears the outline. To move a part to an existing field, cut it with ⌘X, click the destination and paste with ⌘V. Use ⌘Z to undo.
+
+The tall buttons insert templates at the caret. Selecting text within a field uses the template’s default position. The shorter buttons below open menus. Choose characters from **Greek**, **Relations** and **Symbols**, or use **Accents** to add a mark such as a bar above a letter. **Matrix** offers one to four rows and columns. Tab moves across each row. Press Esc to close a menu and return to the field.
 
 To remove a structure, click in one of its fields and choose **Remove** followed by its name.
 

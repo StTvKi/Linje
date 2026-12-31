@@ -38,17 +38,24 @@ impl Icon {
         }
     }
 
-    fn button(&self, ui: &mut Ui, width: f32, icons: bool) -> Option<Insert> {
+    fn button(&self, ui: &mut Ui, width: f32, icons: bool, compact: bool) -> Option<Insert> {
         let name = self.name();
         let menu = match self {
             Self::Part(kind) => {
                 let r = ui
-                    .add_sized(vec2(width, 54.), egui::Button::new("").corner_radius(5))
+                    .add_sized(
+                        vec2(width, if compact { 46. } else { 54. }),
+                        egui::Button::new("").corner_radius(5),
+                    )
                     .accessible_name(name);
                 let ink = ui.style().interact(&r).text_color();
-                self.paint(ui, r.rect.center_top() + vec2(0., 17.), ink);
+                self.paint(
+                    ui,
+                    r.rect.center_top() + vec2(0., if compact { 15. } else { 17. }),
+                    ink,
+                );
                 ui.painter().text(
-                    r.rect.center_bottom() - vec2(0., 14.),
+                    r.rect.center_bottom() - vec2(0., if compact { 9. } else { 14. }),
                     Align2::CENTER_CENTER,
                     name,
                     FontId::proportional(12.),
@@ -62,7 +69,7 @@ impl Icon {
         let open = Popup::is_id_open(ui.ctx(), popup);
         let r = ui
             .add_sized(
-                vec2(width, 34.),
+                vec2(width, if compact { 28. } else { 34. }),
                 egui::Button::new("").selected(open).corner_radius(5),
             )
             .accessible_name(name);
@@ -236,7 +243,7 @@ impl Menu {
     }
 }
 
-fn row<const N: usize>(ui: &mut Ui, keys: [Icon; N]) -> Option<Insert> {
+fn row<const N: usize>(ui: &mut Ui, keys: [Icon; N], compact: bool) -> Option<Insert> {
     let gap = 4.;
     let menus = matches!(keys[0], Icon::More(_));
     // Keep the labels in narrow windows. Drop the menu icons before wrapping.
@@ -274,7 +281,7 @@ fn row<const N: usize>(ui: &mut Ui, keys: [Icon; N]) -> Option<Insert> {
             let fits = sizes.iter().all(|width| *width <= equal);
             for (key, min) in row.iter().zip(sizes) {
                 let width = if fits { equal } else { (min + extra).floor() };
-                if let Some(value) = key.button(ui, width, icons) {
+                if let Some(value) = key.button(ui, width, icons, compact) {
                     insert = Some(value);
                 }
             }
@@ -283,7 +290,7 @@ fn row<const N: usize>(ui: &mut Ui, keys: [Icon; N]) -> Option<Insert> {
     insert
 }
 
-pub(super) fn show(ui: &mut Ui) -> Option<Insert> {
+pub(super) fn show(ui: &mut Ui, compact: bool) -> Option<Insert> {
     use Icon::*;
     use Kind::*;
     let parts = [
@@ -304,8 +311,10 @@ pub(super) fn show(ui: &mut Ui) -> Option<Insert> {
         More(Menu::Relations),
         More(Menu::Signs),
     ];
-    let part = row(ui, parts);
-    ui.add_space(2.);
-    let menu = row(ui, menus);
+    let part = row(ui, parts, compact);
+    if !compact {
+        ui.add_space(2.);
+    }
+    let menu = row(ui, menus, compact);
     part.or(menu)
 }

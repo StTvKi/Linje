@@ -268,7 +268,13 @@ Latin Modern Math følger med Writer. Forhåndsvisningen og PDF-en bruker den i 
 
 Prøv `\left(\frac{a}{b}\right)^2` i **Kilde**. Parentesene vokser med brøken. `\frac` følger formelen rundt, `\tfrac` gir en kompakt brøk og `\dfrac` gir samme størrelse som på egen linje. Når formelen står på egen linje, plasserer `\lim_{x\to 0}` betingelsen under funksjonsnavnet.
 
-De høye knappene setter inn en mal med én gang. De lave knappene med pil åpner menyer. Velg tegn under **Gresk**, **Relasjoner** og **Symboler**, eller bruk **Aksenter** til å sette en strek eller et annet tegn over en bokstav. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Esc lukker menyen og tar deg tilbake til feltet.
+Vil du sette det du har skrevet under en brøkstrek? Velg **Merk hele formelen**, **Brøk** og **Under streken**. Skriv inn det som skal stå over streken i det tomme feltet. Velg **Over streken** for å gjøre det motsatt. Du kan også klikke i en brøk senere og velge **Bytt over og under**.
+
+Vil du bare bruke en del av formelen, klikker du i den og velger **Utvid markering**. Gjenta for å ta med mer av det som står rundt. Du kan også dra over flere felt eller holde Shift inne og klikke i et annet felt. Rammen viser hvilke deler som blir med. Trykk ⌘A i et utfylt felt for å merke teksten og ⌘A én gang til for å merke hele formelen.
+
+Velg en mal for det du har merket med rammen. For en potens klikker du der du vil plassere det merkede i eksemplet. For en matrise velger du størrelse og klikker i en celle. **Tilbake** eller Esc lar deg velge en annen mal. Esc igjen opphever markeringen. Du kan flytte en del til et eksisterende felt ved å klippe den ut med ⌘X, klikke i feltet og lime inn med ⌘V. Du kan angre med ⌘Z.
+
+De høye knappene setter inn en mal ved markøren. Tekst som er merket inne i ett felt, får standardplassen i malen. De lave knappene med pil åpner menyer. Velg tegn under **Gresk**, **Relasjoner** og **Symboler**, eller bruk **Aksenter** til å sette en strek eller et annet tegn over en bokstav. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Esc lukker menyen og tar deg tilbake til feltet.
 
 Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
 

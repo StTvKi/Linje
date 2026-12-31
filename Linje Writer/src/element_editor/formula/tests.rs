@@ -638,3 +638,261 @@ fn removing_an_unbraced_argument_keeps_the_outer_structure_editable() {
     w.type_in("z");
     assert_eq!(w.draft.body, "z");
 }
+
+fn formula_window(source: &str, dark: bool, width: f32, height: f32) -> Window {
+    let mut w = Window::new(dark, width, height);
+    let text = format!("${source}$");
+    w.draft = Draft::new(Element::InlineMath, &text, Some(0..text.len()), None).unwrap();
+    w.frame(vec![]);
+    w.frame(vec![]);
+    w
+}
+
+#[test]
+fn a_complete_reopened_formula_fits_on_either_side_of_a_new_fraction() {
+    let original = r"5\frac{y}{4}4\sqrt{\sqrt[{2}]{3}1-2}x";
+    for (dark, width, height, place) in [
+        (false, 640., 430., "Above the line"),
+        (true, 1050., 800., "Below the line"),
+    ] {
+        let mut w = formula_window(original, dark, width, height);
+        w.click("Select formula");
+        w.click("Fraction");
+        assert_eq!(w.draft.body, original);
+        w.click(place);
+        let expected = if dark {
+            format!(r"\frac{{}}{{{original}}}")
+        } else {
+            format!(r"\frac{{{original}}}{{}}")
+        };
+        assert_eq!(w.draft.body, expected);
+        w.type_in("7");
+        assert_eq!(w.draft.body, expected.replacen("{}", "{7}", 1));
+        assert!(w.draft.formula.as_ref().unwrap().visual);
+        assert_eq!(w.click("Update Formula"), Some(true));
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, expected);
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, original);
+    }
+}
+
+#[test]
+fn expand_from_a_field_through_the_surrounding_root_then_the_full_argument() {
+    let original = r"u+\dfrac{2\sqrt{\beta}+1}{b}=c";
+    let mut w = formula_window(original, true, 990., 700.);
+    w.click("β");
+    for selection in [
+        r"\sqrt{\beta}",
+        r"2\sqrt{\beta}+1",
+        r"\dfrac{2\sqrt{\beta}+1}{b}",
+        original,
+    ] {
+        w.click("Select more");
+        let selected = w.draft.formula.as_ref().unwrap().marked.as_ref().unwrap();
+        assert_eq!(&w.draft.body[selected.bytes.clone()], selection);
+    }
+    w.click("Deselect");
+    w.click("β");
+    w.click("Select more");
+    w.click("Select more");
+    w.click("Power");
+    w.click("Exponent");
+    w.type_in("3");
+    assert_eq!(w.draft.body, r"u+\dfrac{{3}^{2\sqrt{\beta}+1}}{b}=c");
+    assert_eq!(w.click("Update Formula"), Some(true));
+}
+
+#[test]
+fn moving_a_selection_to_a_matrix_and_back_never_edits_until_placed() {
+    let mut w = formula_window(r"x^2", false, 640., 430.);
+    w.click("2");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.key(Key::A, Modifiers::COMMAND);
+    w.click("Fraction");
+    assert_eq!(w.key(Key::Escape, Modifiers::NONE), None);
+    assert_eq!(w.draft.body, "x^2");
+    w.click("Matrix");
+    w.click("2×2");
+    w.click("2, 1");
+    assert_eq!(w.draft.body, r"\begin{pmatrix}&\\x^2&\end{pmatrix}");
+    w.type_in("a");
+    assert_eq!(w.draft.body, r"\begin{pmatrix}a&\\x^2&\end{pmatrix}");
+    w.key(Key::Z, Modifiers::COMMAND);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, "x^2");
+}
+
+#[test]
+fn reverse_a_fraction_after_insertion_including_nested_and_bare_arguments() {
+    for (original, expected) in [
+        (
+            r"\tfrac {\sqrt{9}}  {\alpha}",
+            r"\tfrac {\alpha}  {\sqrt{9}}",
+        ),
+        (r"\frac1q", r"\frac{q}{1}"),
+        (r"\frac{\frac{q}{2}}{3}", r"\frac{\frac{2}{q}}{3}"),
+    ] {
+        let mut w = formula_window(original, false, 1050., 740.);
+        if original.contains("sqrt") {
+            w.click("9");
+        }
+        if original.contains("{q}") {
+            w.click("q");
+        }
+        w.click("Swap top and bottom");
+        assert_eq!(w.draft.body, expected);
+        assert_eq!(w.click("Update Formula"), Some(true));
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, original);
+    }
+}
+
+#[test]
+fn selection_cuts_and_wraps_whole_parts_without_changing_source_outside_them() {
+    let source = r"\alpha\sqrt{5}\frac{1}{2}x";
+    let mut w = formula_window(source, true, 1010., 755.);
+    let view = Fields::read(source).unwrap();
+    let between = view
+        .between(
+            view.at(source.find('2').unwrap()),
+            view.at(source.find('5').unwrap()),
+        )
+        .unwrap();
+    assert_eq!(&source[between.bytes.clone()], r"\sqrt{5}\frac{1}{2}");
+    w.draft.formula.as_mut().unwrap().mark(&w.ctx, between);
+    let out = w.frame(vec![egui::Event::Cut]).0;
+    assert_eq!(w.draft.body, r"\alpha x");
+    assert!(
+        out.platform_output
+            .commands
+            .iter()
+            .any(|c| matches!(c, egui::OutputCommand::CopyText(s) if s == r"\sqrt{5}\frac{1}{2}"))
+    );
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, source);
+    let mut w = formula_window(r"x^\sqrt{5}", false, 940., 740.);
+    w.click("5");
+    w.click("Select more");
+    w.click("Vector");
+    assert_eq!(w.draft.body, r"x^{\vec{\sqrt{5}}}");
+    w.click("Select formula");
+    w.click("Source");
+    w.click("Visual");
+    w.click("Root");
+    assert_eq!(w.draft.body, r"\sqrt{x^{\vec{\sqrt{5}}}}");
+}
+
+#[test]
+fn drag_and_shift_click_select_neighboring_structures_as_a_unit() {
+    use egui::Event;
+    for shift in [false, true] {
+        let mut w = formula_window(r"u+\sqrt{9}+\frac{7}{13}=v", true, 1000., 720.);
+        let frame = w.frame(vec![]).0;
+        let start = position(&frame, "9").unwrap();
+        let end = position(&frame, "13").unwrap();
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: if shift {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            },
+        };
+        if shift {
+            w.click_at(start);
+            w.frame(vec![Event::PointerMoved(end), button(end, true)]);
+        } else {
+            w.frame(vec![Event::PointerMoved(start), button(start, true)]);
+            w.frame(vec![Event::PointerMoved(end)]);
+        }
+        w.frame(vec![button(end, false)]);
+        w.click("Root");
+        assert_eq!(
+            w.draft.body, r"u+\sqrt{\sqrt{9}+\frac{7}{13}}=v",
+            "shift {shift}"
+        );
+    }
+}
+
+#[test]
+fn placement_can_be_changed_or_cancelled_before_editing() {
+    let mut w = formula_window(r"q_i", true, 640., 430.);
+    w.click("Select formula");
+    w.click("Nth root");
+    w.click("Back");
+    w.click("Fraction");
+    assert_eq!(w.key(Key::Escape, Modifiers::NONE), None);
+    assert_eq!(w.key(Key::Escape, Modifiers::NONE), None);
+    assert_eq!(w.draft.body, "q_i");
+    assert!(w.draft.formula.as_ref().unwrap().marked.is_none());
+    w.click("Select formula");
+    w.click("Fraction");
+    w.key(Key::Enter, Modifiers::NONE);
+    assert_eq!(w.draft.body, r"\frac{q_i}{}");
+    w.click("Swap top and bottom");
+    w.type_in("5");
+    assert_eq!(w.draft.body, r"\frac{5}{q_i}");
+}
+
+#[test]
+fn every_palette_position_retains_the_original_selection_once_and_focuses_an_empty_field() {
+    let part = r"\sqrt{2}+\alpha";
+    for kind in [
+        Fraction,
+        NthRoot,
+        Power,
+        Index,
+        Sum,
+        Integral,
+        Limit,
+        Matrix(4, 4),
+    ] {
+        for slot in 0..kind.count() {
+            let (body, at) = kind.wrap_at(part, slot);
+            let view = Fields::read(&body).unwrap();
+            assert_eq!(body.matches(part).count(), 1);
+            let field = &view.slots[view.at(at)];
+            assert!(field.required && field.bytes.is_empty(), "{body} at {at}");
+        }
+    }
+}
+
+#[test]
+fn selected_parts_survive_a_source_round_trip_and_fit_above_the_canvas() {
+    let mut w = formula_window(r"1+\sqrt{5}=7", false, 640., 430.);
+    w.click("5");
+    w.click("Select more");
+    w.click("Source");
+    w.click("Visual");
+    w.click("Power");
+    let out = w.frame(vec![]).0;
+    let prompt = position(&out, "Where should the selection go?").unwrap();
+    let exponent = position(&out, "Exponent").unwrap();
+    let base = position(&out, "Base").unwrap();
+    assert!(prompt.y < exponent.y && exponent.y < base.y);
+    assert!(base.y < position(&out, "5").unwrap().y);
+    w.click("Base");
+    w.type_in("3");
+    assert_eq!(w.draft.body, r"1+{\sqrt{5}}^{3}=7");
+}
+
+#[test]
+fn moving_a_root_between_existing_fields_and_swapping_keeps_the_caret_in_the_root() {
+    let mut w = formula_window(r"\frac{1+\sqrt{81}}{2}", true, 900., 740.);
+    w.click("81");
+    w.click("Select more");
+    w.frame(vec![egui::Event::Cut]);
+    assert_eq!(w.draft.body, r"\frac{1+}{2}");
+    w.click("2");
+    w.key(Key::End, Modifiers::NONE);
+    w.frame(vec![egui::Event::Paste(r"\sqrt{81}".into())]);
+    assert_eq!(w.draft.body, r"\frac{1+}{2\sqrt{81}}");
+    w.click("81");
+    w.key(Key::End, Modifiers::NONE);
+    w.click("Swap top and bottom");
+    w.type_in("0");
+    assert_eq!(w.draft.body, r"\frac{2\sqrt{810}}{1+}");
+}
