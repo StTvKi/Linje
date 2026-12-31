@@ -130,13 +130,13 @@ fn selections_symbols_matrix_and_undo_stay_in_the_draft() {
 }
 
 #[test]
-fn visual_scripts_and_source_fallback_keep_original_bytes() {
+fn visual_scripts_and_commands_keep_original_bytes() {
     let mut w = Window::new(false, 980., 680.);
-    for (text, visual) in [
-        (r"$2x^2+y_i$", true),
-        (r"$\frac{x^{2}}{3}$", true),
-        ("$$\n  \\dfrac{\\alpha}{\\sqrt{3}}  \n$$", false),
-        (r"$\mathbf{F}=\mathrm{ma}$", false),
+    for text in [
+        r"$2x^2+y_i$",
+        r"$\frac{x^{2}}{3}$",
+        "$$\n  \\dfrac{\\alpha}{\\sqrt{3}}  \n$$",
+        r"$\mathbf{F}=\mathrm{ma}$",
     ] {
         let doc = crate::document::Document::from_markdown(text);
         let blocks = markdown::parse(text, None);
@@ -149,11 +149,10 @@ fn visual_scripts_and_source_fallback_keep_original_bytes() {
         w.draft = draft;
         w.frame(vec![]);
         w.frame(vec![]);
-        assert_eq!(w.draft.formula.as_ref().unwrap().visual, visual, "{text}");
-        if visual {
-            w.click("Source");
-            w.click("Visual");
-        }
+        assert!(w.draft.formula.as_ref().unwrap().visual, "{text}");
+        w.click("Source");
+        w.click("Visual");
+        assert!(w.draft.formula.as_ref().unwrap().visual, "{text}");
         assert_eq!(w.draft.markdown(), text);
         assert_eq!(w.click("Update Formula"), Some(true));
     }
@@ -206,4 +205,232 @@ fn unfinished_source_does_not_interrupt_typing_or_enable_insertion() {
     assert_eq!(position(&editing, "Preview"), position(&after, "Preview"));
     assert_eq!(w.click("Insert Formula"), None);
     assert_eq!(w.draft.body, r"\unsupported");
+}
+
+#[test]
+fn all_fixture_formulas_reopen_as_fields_and_switch_without_rewriting() {
+    let text = include_str!("../../../../Shared/tests/fixtures/math.md");
+    let doc = crate::document::Document::from_markdown(text);
+    let blocks = markdown::parse(text, None);
+    let targets = markdown::editor_targets(text, &blocks);
+    assert_eq!(targets.len(), 60);
+    let mut w = Window::new(false, 1000., 720.);
+    for target in targets {
+        let source = &text[target.bytes.clone()];
+        let Editor::Graphic(draft) = Editor::open(
+            target.kind,
+            None,
+            &doc,
+            &blocks,
+            target.start(),
+            Some(&target),
+        )
+        .unwrap() else {
+            panic!("{source}")
+        };
+        w.draft = draft;
+        let tools = w.draft.formula.as_ref().unwrap();
+        assert!(tools.visual, "{source}");
+        for slot in &tools.fields.as_ref().unwrap().slots {
+            assert_eq!(
+                slot.input.source(&w.draft.body, 0).0,
+                w.draft.body[slot.bytes.clone()],
+                "{source}"
+            );
+        }
+        w.frame(vec![]);
+        w.click("Source");
+        assert!(!w.draft.formula.as_ref().unwrap().visual, "{source}");
+        w.click("Visual");
+        assert!(w.draft.formula.as_ref().unwrap().visual, "{source}");
+        assert_eq!(w.draft.markdown(), source);
+        assert_eq!(w.click("Update Formula"), Some(true), "{source}");
+    }
+}
+
+#[test]
+fn edit_source_then_fields_and_reopen_from_disk_at_the_denominator() {
+    use crate::document::Document;
+    let mut w = Window::new(true, 1000., 720.);
+    w.click("Own line");
+    w.click("Source");
+    w.type_in(r"\left(\dfrac{\alpha+2}{\sqrt[3]{9}}\right)^2");
+    for _ in 0..r"}}\right)^2".len() {
+        w.key(Key::ArrowLeft, Modifiers::NONE);
+    }
+    w.click("Visual");
+    assert!(w.draft.formula.as_ref().unwrap().visual);
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("27");
+    assert_eq!(
+        w.draft.body,
+        r"\left(\dfrac{\alpha+2}{\sqrt[3]{27}}\right)^2"
+    );
+    w.click("Source");
+    w.type_in("0");
+    assert_eq!(
+        w.draft.body,
+        r"\left(\dfrac{\alpha+2}{\sqrt[3]{270}}\right)^2"
+    );
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert!(w.draft.body.contains("{27}"));
+    w.click("Visual");
+    assert_eq!(w.click("Insert Formula"), Some(true));
+
+    let original = format!(
+        "\u{feff}Øvelse 📝\r\n\r\n{}\r\n",
+        w.draft.markdown().replace('\n', "\r\n")
+    );
+    let path = std::env::temp_dir().join(format!("Writer formel ø {}.md", std::process::id()));
+    Document::from_markdown(&original)
+        .save(path.clone())
+        .unwrap();
+    let mut doc = Document::load(path.clone()).unwrap();
+    let blocks = markdown::parse(&doc.text, None);
+    let targets = markdown::editor_targets(&doc.text, &blocks);
+    let caret = doc.text[..doc.text.find("27").unwrap()].chars().count();
+    let Editor::Graphic(draft) = Editor::open(
+        Element::InlineMath,
+        None,
+        &doc,
+        &blocks,
+        caret,
+        targets.first(),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    w.draft = draft;
+    w.frame(vec![]);
+    assert!(w.draft.formula.as_ref().unwrap().visual);
+    w.key(Key::A, Modifiers::COMMAND);
+    w.type_in("64");
+    assert_eq!(w.click("Update Formula"), Some(true));
+    Editor::Graphic(w.draft)
+        .finish(&doc.text)
+        .unwrap()
+        .apply(&mut doc.text, writing::cursors(0..0));
+    doc.save(path.clone()).unwrap();
+    let result = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(result, original.replace("27", "64"));
+    let word = crate::docx::export(&doc, None, &Default::default()).unwrap();
+    let xml = String::from_utf8_lossy(&word.bytes);
+    for structure in ["<m:d>", "<m:f>", "<m:rad>", "<m:sSup>", ">64<"] {
+        assert!(xml.contains(structure), "{structure}");
+    }
+}
+
+#[test]
+fn selection_wraps_original_symbol_spelling_and_preserves_adjacent_text() {
+    let mut w = Window::new(false, 980., 680.);
+    let text = r"$\frac{\alphaα\alpha}{\beta}$";
+    w.draft = Draft::new(Element::InlineMath, text, Some(0..text.len()), None).unwrap();
+    w.frame(vec![]);
+    w.key(Key::ArrowRight, Modifiers::NONE);
+    w.key(Key::Delete, Modifiers::NONE);
+    assert_eq!(w.draft.body, r"\frac{\alpha\alpha}{\beta}");
+    w.key(Key::ArrowLeft, Modifiers::SHIFT);
+    w.click("Source");
+    w.click("Visual");
+    w.click("Root");
+    assert_eq!(w.draft.body, r"\frac{\sqrt{\alpha}\alpha}{\beta}");
+    w.key(Key::Z, Modifiers::COMMAND);
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), text);
+    assert_eq!(w.key(Key::Escape, Modifiers::NONE), Some(false));
+}
+
+#[test]
+fn source_order_keeps_both_scripts_and_each_matrix_cell_editable() {
+    for (body, expected) in [
+        (r"x_i^2", r"x_{j}^2"),
+        (r"x^2_i", r"x^{j}_i"),
+        (r"\sqrt[3]{9}", r"\sqrt[3]{j}"),
+        (r"\tfrac {1}  {\mathrm{m}}", r"\tfrac {1}  {\mathrm{j}}"),
+        (
+            r"\begin{bmatrix}1&2\\3&4\end{bmatrix}",
+            r"\begin{bmatrix}1&j\\3&4\end{bmatrix}",
+        ),
+        (
+            r"\frac{1}{2}+\begin{matrix}1&2\\3\end{matrix}",
+            r"\frac{1}{j}+\begin{matrix}1&2\\3\end{matrix}",
+        ),
+    ] {
+        let mut w = Window::new(false, 980., 680.);
+        let text = format!("$${body}$$");
+        w.draft = Draft::new(Element::DisplayMath, &text, Some(0..text.len()), None).unwrap();
+        w.frame(vec![]);
+        w.tab();
+        w.key(Key::A, Modifiers::COMMAND);
+        w.type_in("j");
+        assert_eq!(w.draft.body, expected, "{body}");
+        assert_eq!(w.click("Update Formula"), Some(true));
+    }
+}
+
+#[test]
+fn invalid_source_can_be_corrected_before_returning_to_fields() {
+    let mut w = Window::new(false, 980., 680.);
+    w.click("Source");
+    w.type_in(r"\frac{\alpha}{");
+    w.click("Visual");
+    assert!(!w.draft.formula.as_ref().unwrap().visual);
+    assert_eq!(w.click("Insert Formula"), None);
+    w.click(r"\frac{\alpha}{");
+    w.key(Key::End, Modifiers::NONE);
+    w.type_in("3}");
+    w.click("Visual");
+    assert!(w.draft.formula.as_ref().unwrap().visual);
+    assert_eq!(w.draft.body, r"\frac{\alpha}{3}");
+}
+
+#[test]
+fn paste_and_continue_across_commands_without_losing_the_caret() {
+    let mut w = Window::new(false, 980., 680.);
+    w.frame(vec![egui::Event::Paste(r"\sqrt{\alpha}".into())]);
+    w.type_in("+");
+    assert_eq!(w.draft.body, r"\sqrt{\alpha}+");
+    w.frame(vec![egui::Event::Paste(r"\alpha".into())]);
+    w.type_in("a");
+    w.type_in("b");
+    w.key(Key::Delete, Modifiers::NONE);
+    assert_eq!(w.draft.body, r"\sqrt{\alpha}+\alpha ab");
+    w.click("Source");
+    w.type_in("c");
+    assert_eq!(w.draft.body, r"\sqrt{\alpha}+\alpha abc");
+}
+
+#[test]
+fn line_breaks_and_escaped_characters_survive_a_visual_edit() {
+    let mut w = Window::new(false, 980., 680.);
+    let text = "$$\n  \\frac{\\alpha\n + \\%}{\\sqrt{3}}\n$$";
+    w.draft = Draft::new(Element::DisplayMath, text, Some(0..text.len()), None).unwrap();
+    w.frame(vec![]);
+    w.key(Key::End, Modifiers::NONE);
+    w.type_in("+1");
+    w.click("Source");
+    w.click("Visual");
+    assert_eq!(w.draft.markdown(), text.replace(r"\%", r"\%+1"));
+    assert_eq!(w.click("Update Formula"), Some(true));
+}
+
+#[test]
+fn removing_an_unbraced_argument_keeps_the_outer_structure_editable() {
+    let mut w = Window::new(false, 980., 680.);
+    let text = r"$x^\sqrt{3}+y$";
+    w.draft = Draft::new(Element::InlineMath, text, Some(0..text.len()), None).unwrap();
+    w.frame(vec![]);
+    w.tab();
+    w.click("Remove root");
+    assert_eq!(w.draft.body, "x^{}+y");
+    assert!(w.draft.preview.is_none());
+    w.type_in("2");
+    assert_eq!(w.draft.body, "x^{2}+y");
+    w.click("Source");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.click("Visual");
+    w.click("Source");
+    w.type_in("z");
+    assert_eq!(w.draft.body, "z");
 }

@@ -11,7 +11,7 @@ pub(super) struct Plan {
 }
 
 enum Mark {
-    Glyph(&'static str, f32),
+    Glyph(String, f32),
     Line(Vec2),
 }
 
@@ -30,11 +30,11 @@ impl Plan {
     fn line(&mut self, x: f32, y: f32, w: f32, h: f32) {
         self.marks.push((vec2(x, y), Mark::Line(vec2(w, h))));
     }
-    fn glyph(s: &'static str, width: f32, height: f32, font: f32) -> Self {
+    fn glyph(s: &str, width: f32, height: f32, font: f32) -> Self {
         let size = vec2(width, height);
         Self {
             size,
-            marks: vec![(size * 0.5, Mark::Glyph(s, font))],
+            marks: vec![(size * 0.5, Mark::Glyph(s.into(), font))],
             ..Default::default()
         }
     }
@@ -101,6 +101,31 @@ impl Plan {
                     vec2(x, if kind == Index { out.size.y - dy } else { 0. }),
                 );
             }
+            Scripts { upper_first } => {
+                let base = children.remove(0);
+                if !upper_first {
+                    children.reverse();
+                }
+                out = Self::horizontal(vec![base, Self::vertical(children, 4.)]);
+            }
+            Fence(left, right) => {
+                let body = children.remove(0);
+                let h = body.size.y;
+                let delimiter = |ch: char| {
+                    if ch == '.' {
+                        Self::default()
+                    } else {
+                        Self::glyph(&ch.to_string(), 22., h, h.min(46.))
+                    }
+                };
+                out = Self::horizontal(vec![delimiter(left), body, delimiter(right)]);
+            }
+            Braces => out = children.remove(0),
+            Styled(_) => {
+                let label = kind.name();
+                let tag = Self::glyph(label, 8. * label.chars().count() as f32, 15., 11.);
+                out = Self::vertical(vec![tag, children.remove(0)], 1.);
+            }
             Sum | Integral => {
                 let low = children.remove(0);
                 let high = children.remove(0);
@@ -137,11 +162,6 @@ impl Plan {
                     y += h + 3.;
                     out.size = vec2(x + 5., y);
                 }
-                for (x, dx) in [(2., 6.), (out.size.x - 2., -6.)] {
-                    out.line(x, 1., dx, 0.);
-                    out.line(x, 1., 0., y - 2.);
-                    out.line(x, y - 1., dx, 0.);
-                }
             }
             Vector | Bar | Hat | Dot | DoubleDot | Tilde => {
                 out.add(children.remove(0), vec2(0., 11.));
@@ -162,7 +182,7 @@ impl Plan {
                     };
                     out.marks.push((
                         vec2(x, if kind == Hat { 10. } else { 5. }),
-                        Mark::Glyph(sign, 19.),
+                        Mark::Glyph(sign.into(), 19.),
                     ));
                 }
             }
@@ -170,10 +190,10 @@ impl Plan {
         out
     }
 
-    pub fn measure(ui: &Ui, body: &str, fields: &Fields, active: usize) -> Self {
+    pub fn measure(ui: &Ui, fields: &Fields, active: usize) -> Self {
         let mut build = |i: usize| {
             let f = &fields.slots[i];
-            let text = &body[f.bytes.clone()];
+            let text = f.input.value.as_str();
             let compact = !f.required && text.is_empty() && active != i;
             let width = if compact {
                 20.

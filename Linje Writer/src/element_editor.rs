@@ -99,6 +99,15 @@ impl Editor {
             let range = target.bytes.clone();
             let raw = &source[range.clone()];
             let mut draft = Draft::new(target.kind, raw, Some(range), None)?;
+            if let Some(tools) = &mut draft.formula {
+                let start = target.start() + draft.prefix.chars().count();
+                if let Some(pos) = caret.checked_sub(start)
+                    && pos > 0
+                    && let Some((byte, _)) = draft.body.char_indices().nth(pos)
+                {
+                    tools.focus_bytes(&draft.body, byte..byte);
+                }
+            }
             if target.kind == Element::Diagram {
                 diagram::bind_table(&mut draft, source, blocks, target.bytes.start);
             }

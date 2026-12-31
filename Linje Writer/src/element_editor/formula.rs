@@ -7,8 +7,10 @@ use eframe::egui::{
 };
 use fields::Fields;
 use palette::{Insert, Palette};
+use std::sync::Arc;
 
 mod fields;
+mod input;
 mod layout;
 mod palette;
 
@@ -18,9 +20,14 @@ pub(super) struct Tools {
     focus: Option<Range<usize>>,
     // TextEdit collapses its selection when a palette button takes focus.
     selection: Option<egui::text::CCursorRange>,
+    // A source selection may cross several fields or end inside a command.
+    // Restore it when switching straight back without moving or editing.
+    source_selection: Option<(Range<usize>, Range<usize>)>,
     palette: Palette,
     history: History<usize>,
     pending: dialog::PendingEdit,
+    parsed: String,
+    fields: Option<Arc<Fields>>,
 }
 
 fn char_at(text: &str, offset: usize) -> usize {
@@ -31,7 +38,7 @@ fn char_at(text: &str, offset: usize) -> usize {
 
 impl Tools {
     pub fn new(body: &str, selected: Range<usize>) -> Self {
-        let fields = Fields::read(body);
+        let fields = Fields::read(body).map(Arc::new);
         let mut active = 0;
         let mut focus = selected.clone();
         if let Some(view) = &fields {
@@ -40,20 +47,69 @@ impl Tools {
             } else {
                 view.at(char_at(body, selected.start))
             };
-            let bytes = &view.slots[active].bytes;
-            let start = body[..bytes.start].chars().count();
-            let len = body[bytes.clone()].chars().count();
-            focus = selected.start.saturating_sub(start).min(len)
-                ..selected.end.saturating_sub(start).min(len);
+            let input = &view.slots[active].input;
+            focus = input.index(char_at(body, selected.start))
+                ..input.index(char_at(body, selected.end));
         }
         Self {
             visual: fields.is_some(),
             active,
             focus: Some(focus),
             selection: None,
+            source_selection: None,
             palette: Palette::default(),
             history: History::new(body, active),
             pending: Default::default(),
+            parsed: body.to_owned(),
+            fields,
+        }
+    }
+
+    fn view(&mut self, body: &str) -> Option<Arc<Fields>> {
+        if body != self.parsed {
+            self.source_selection = None;
+            self.fields = Fields::read(body).map(Arc::new);
+            body.clone_into(&mut self.parsed);
+        }
+        self.fields.clone()
+    }
+
+    // The editor, the source buffer and the visual fields each have their
+    // own character indices. Only the original byte offsets are shared.
+    pub(super) fn focus_bytes(&mut self, body: &str, range: Range<usize>) {
+        if self.visual
+            && let Some(view) = self.view(body)
+        {
+            self.active = view.at(range.start);
+            let field = &view.slots[self.active];
+            let start = field.input.index(range.start);
+            let end = if range.end <= field.bytes.end {
+                field.input.index(range.end)
+            } else {
+                start
+            };
+            self.focus = Some(start..end);
+        } else {
+            self.visual = false;
+            self.focus =
+                Some(body[..range.start].chars().count()..body[..range.end].chars().count());
+        }
+        self.selection = None;
+    }
+
+    fn selection_bytes(&self, body: &str, field: Option<&fields::Field>) -> Range<usize> {
+        let byte = |pos| match field {
+            Some(f) => f.input.byte(pos, f.bytes.end),
+            None => char_at(body, pos),
+        };
+        if let Some(selection) = self.selection {
+            let [a, b] = selection.sorted_cursors();
+            byte(a.index.0)..byte(b.index.0)
+        } else if let Some(range) = &self.focus {
+            byte(range.start)..byte(range.end)
+        } else {
+            let end = field.map_or(body.len(), |f| f.bytes.end);
+            end..end
         }
     }
 
@@ -66,18 +122,10 @@ impl Tools {
     }
 
     fn insert(&mut self, draft: &mut Draft, insert: Insert) {
-        let fields = Fields::read(&draft.body).filter(|_| self.visual);
+        let fields = self.view(&draft.body).filter(|_| self.visual);
         let field = fields.as_ref().and_then(|v| v.slots.get(self.active));
         let bounds = field.map_or(0..draft.body.len(), |f| f.bytes.clone());
-        let text = &draft.body[bounds.clone()];
-        let range = self
-            .selection
-            .take()
-            .map(|r| {
-                let [a, b] = r.sorted_cursors();
-                bounds.start + char_at(text, a.index.0)..bounds.start + char_at(text, b.index.0)
-            })
-            .unwrap_or(bounds.end..bounds.end);
+        let range = self.selection_bytes(&draft.body, field);
         let (value, at) = match insert {
             Insert::Symbol(ch) => (ch.to_string(), ch.len_utf8()),
             Insert::Shape(kind) => kind.wrap(&draft.body[range.clone()]),
@@ -95,19 +143,7 @@ impl Tools {
     }
 
     fn apply(&mut self, draft: &mut Draft, body: String, offset: usize) {
-        let start = if self.visual {
-            if let Some(view) = Fields::read(&body) {
-                self.active = view.at(offset);
-                view.slots[self.active].bytes.start
-            } else {
-                self.visual = false;
-                0
-            }
-        } else {
-            0
-        };
-        let caret = body[start..offset].chars().count();
-        self.focus = Some(caret..caret);
+        self.focus_bytes(&body, offset..offset);
         draft.body = body;
         draft.preview = None;
         self.history.command(&draft.body, self.active);
@@ -115,42 +151,53 @@ impl Tools {
 
     fn tabs(&mut self, ui: &mut Ui, draft: &mut Draft) {
         ui.horizontal(|ui| {
-            let available = Fields::read(&draft.body);
+            let available = self.view(&draft.body);
             let mut visual = self.visual;
             ui.add_enabled_ui(available.is_some(), |ui| {
                 ui.selectable_value(&mut visual, true, tr("Visual", "Visuell"));
             })
             .response
             .on_disabled_hover_text(tr(
-                "Edit this notation in Source.",
-                "Rediger denne skrivemåten i Kilde.",
+                "Check the formula in Source before switching to Visual.",
+                "Sjekk formelen i Kilde før du bytter til Visuell.",
             ));
             ui.selectable_value(&mut visual, false, tr("Source", "Kilde"));
             if visual != self.visual {
+                let field = available
+                    .as_ref()
+                    .filter(|_| self.visual)
+                    .and_then(|v| v.slots.get(self.active));
+                let mut range = self.selection_bytes(&draft.body, field);
+                if !visual
+                    && let Some((projected, original)) = self.source_selection.take()
+                    && projected == range
+                {
+                    range = original;
+                }
                 self.visual = visual;
                 self.palette.close();
                 self.history.boundary();
-                self.active = available
-                    .as_ref()
-                    .and_then(|v| v.slots.iter().position(|f| !f.before))
-                    .unwrap_or(0);
-                self.focus = Some(0..0);
+                self.focus_bytes(&draft.body, range.clone());
+                if visual && let Some(view) = &available {
+                    let projected = self.selection_bytes(&draft.body, view.slots.get(self.active));
+                    self.source_selection = Some((projected, range));
+                }
             }
             if self.visual
                 && ui.available_width() > 340.
-                && let Some((kind, range)) = available
+                && let Some(parent) = available
                     .as_ref()
                     .and_then(|v| v.slots.get(self.active))
                     .and_then(|f| f.parent.as_ref())
             {
-                let name = kind.name().to_lowercase();
+                let name = parent.kind.name().to_lowercase();
                 if ui
                     .small_button(tr_format!("Remove {name}", "Fjern {name}"))
                     .clicked()
                 {
                     let mut body = draft.body.clone();
-                    body.replace_range(range.clone(), "");
-                    self.apply(draft, body, range.start);
+                    let offset = parent.remove(&mut body);
+                    self.apply(draft, body, offset);
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -201,12 +248,12 @@ impl Tools {
                 })
             {
                 self.active = next;
-                let len = draft.body[view.slots[next].bytes.clone()].chars().count();
+                let len = view.slots[next].input.value.chars().count();
                 self.focus = Some(len..len);
                 self.history.boundary();
             }
         }
-        let plan = layout::Plan::measure(ui, &draft.body, view, self.active);
+        let plan = layout::Plan::measure(ui, view, self.active);
         let mut edit = None;
         let mut activate = None;
         egui::Frame::new()
@@ -239,7 +286,7 @@ impl Tools {
                                 ctx.memory_mut(|m| m.request_focus(id));
                                 ui.scroll_to_rect(rect.expand(5.), None);
                             }
-                            let mut value = draft.body[slot.bytes.clone()].to_owned();
+                            let mut value = slot.input.clone();
                             let small = rect.width() < 24.;
                             if small
                                 && !ui.rect_contains_pointer(rect)
@@ -273,11 +320,16 @@ impl Tools {
                                     response.scroll_to_me(None);
                                 }
                             }
-                            if response.changed() {
+                            if response.changed() && value.value != slot.input.value {
+                                let caret = TextEditState::load(&ctx, id)
+                                    .and_then(|s| s.cursor.char_range())
+                                    .map_or(0, |r| r.primary.index.0);
+                                let (mut value, offset) = value.source(&draft.body, caret);
                                 if slot.single {
                                     value = format!("{{{value}}}");
                                 }
-                                edit = Some((slot.bytes.clone(), value));
+                                let offset = slot.bytes.start + usize::from(slot.single) + offset;
+                                edit = Some((slot.bytes.clone(), value, offset, caret));
                             }
                         }
                     });
@@ -289,13 +341,23 @@ impl Tools {
             self.history.boundary();
         }
         let changed = edit.is_some();
-        if let Some((range, value)) = edit {
+        let id = self.id();
+        if let Some((range, value, offset, caret)) = edit {
             draft.body.replace_range(range, &value);
             draft.preview = None;
-            self.history.source(&ctx, &draft.body);
+            // Pasting a structure, or finishing a command, can change the
+            // number of fields and the length of the visible text.
+            if !self.view(&draft.body).is_some_and(|view| {
+                let i = view.at(offset);
+                i == self.active && view.slots[i].input.index(offset) == caret
+            }) {
+                self.focus_bytes(&draft.body, offset..offset);
+            }
+            self.history
+                .source_with_format(&ctx, &draft.body, self.active);
             ctx.request_repaint();
         }
-        self.history.selection(&ctx, self.id(), changed);
+        self.history.selection(&ctx, id, changed);
     }
 
     pub fn show(
@@ -317,10 +379,17 @@ impl Tools {
             self.focus = Some(0..0);
             draft.preview = None;
         }
-        if self.visual && Fields::read(&draft.body).is_none() {
+        if self.visual && self.view(&draft.body).is_none() {
             self.visual = false;
             let end = draft.body.chars().count();
             self.focus = Some(end..end);
+        }
+        // On the first frame after a mode switch egui has not installed
+        // TextEdit's arrow filter yet. Keep the caret in its field.
+        if ctx.memory(|m| m.has_focus(self.id()))
+            && ctx.input(|i| i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowRight))
+        {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
         }
         let title = tr("Math Editor", "Formelredigering");
         let mut done = None;
@@ -344,7 +413,7 @@ impl Tools {
                     let free = (height - (ui.cursor().top() - top) - 31.).max(179.);
                     let h = (free * 0.60).max(106.);
                     if self.visual
-                        && let Some(view) = Fields::read(&draft.body)
+                        && let Some(view) = self.view(&draft.body)
                     {
                         self.fields(ui, draft, &view, h);
                     } else {
@@ -356,11 +425,11 @@ impl Tools {
                         self.history.source(ctx, &draft.body);
                         self.history.selection(ctx, id, draft.body != old);
                     }
-                    if ctx.memory(|m| m.has_focus(self.id())) {
+                    if self.focus.is_none() && ctx.memory(|m| m.has_focus(self.id())) {
                         self.selection =
                             TextEditState::load(ctx, self.id()).and_then(|s| s.cursor.char_range());
                     }
-                    let fields = Fields::read(&draft.body);
+                    let fields = self.view(&draft.body);
                     let empty = draft.body.trim().is_empty();
                     let missing = fields.as_ref().is_some_and(|v| v.incomplete(&draft.body));
                     ui.label(
@@ -406,7 +475,7 @@ impl Tools {
                     "Tab moves between fields. Select text to wrap it.",
                     "Tab flytter mellom felt. Merk tekst for å omslutte den.",
                 )
-            } else if Fields::read(&draft.body).is_none() {
+            } else if self.fields.is_none() {
                 tr(
                     "This expression uses source editing.",
                     "Dette uttrykket redigeres i Kilde.",

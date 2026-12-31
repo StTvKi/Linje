@@ -330,7 +330,9 @@ Try `\left(\frac{a}{b}\right)^2` in **Source**. The parentheses grow with the fr
 
 Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** offers one to four rows and columns. Tab moves across each row. To remove a structure, click in one of its fields and choose **Remove** followed by its name.
 
-**Source** shows the formula without the surrounding dollar signs. Writer opens this view when a formula cannot be shown as editable fields. **Cancel** leaves the document unchanged.
+**Source** shows the formula without the surrounding dollar signs. Type `\dfrac{\alpha+2}{\sqrt[3]{9}}`, place the caret next to `9` and choose **Visual**. Change the number under the root to `27` and switch back to **Source**. The numerator still reads `\alpha+2`. After saving and reopening the document, you can also place the caret next to the number in Markdown and click the pencil to return to that field.
+
+Switching views keeps the source intact. Some commands appear as code within a field, including a matrix with unequal row lengths. If **Visual** is unavailable, check the commands and brackets in **Source**. **Cancel** leaves the document unchanged. You can undo the entire insertion or update in one step.
 
 ### Insert a diagram
 

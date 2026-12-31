@@ -138,6 +138,8 @@ $x^2$
 
 $$ \frac{1}{2} $$
 
+$$ \dfrac{\alpha+2}{\sqrt[3]{9}} $$
+
 $$ \left(\frac{a+b}{c+d}\right)^2 $$
 
 $$ \lim_{x\to 0}\frac{\sin x}{x}=1 $$

@@ -2,6 +2,8 @@ use std::{ops::Range, sync::Arc};
 
 use crate::markdown::{Block, BlockKind, Span};
 
+const MAX_FORMULA_BYTES: usize = 2048;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
     Normal,
@@ -141,7 +143,7 @@ impl Expression {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum Accent {
     Bar,
     Hat,
@@ -165,13 +167,91 @@ impl Accent {
     }
 }
 
+/// Spans in the original, undelimited formula. Retains braces, argument
+/// boundaries and the source order of subscript and superscript.
+#[derive(Debug)]
+pub struct SourcePart {
+    pub bytes: Range<usize>,
+    pub kind: SourceKind,
+    pub children: Vec<Self>,
+}
+
+#[derive(Debug)]
+pub enum SourceKind {
+    Row,
+    Braces,
+    /// Single-symbol commands have a display character. Other leaves
+    /// (including named functions and explicit spacing) keep their spelling.
+    Leaf(Option<char>),
+    Scripts {
+        upper_first: bool,
+    },
+    Fraction,
+    Root,
+    Accent(Accent),
+    Styled(Variant),
+    Fenced(char, char),
+    Matrix {
+        widths: Vec<usize>,
+        fence: Option<(char, char)>,
+    },
+}
+
+struct SourceMap {
+    len: usize,
+    parts: Vec<SourcePart>,
+}
+
+/// Use the document grammar even for a draft with empty template arguments.
+/// Page composition and export never build the additional source map.
+pub fn editor_parts(text: &str) -> Option<SourcePart> {
+    if text.len() > MAX_FORMULA_BYTES {
+        return None;
+    }
+    let mut parser = Parser::new(text);
+    parser.map = Some(SourceMap {
+        len: text.len(),
+        parts: Vec::new(),
+    });
+    parser.row(&[])?;
+    parser.map?.parts.pop()
+}
+
 struct Parser<'a> {
     rest: &'a str,
     depth: usize,
     in_text: bool,
+    map: Option<SourceMap>,
 }
 
 impl<'a> Parser<'a> {
+    fn new(rest: &'a str) -> Self {
+        Self {
+            rest,
+            depth: 0,
+            in_text: false,
+            map: None,
+        }
+    }
+
+    fn mark(&self) -> (usize, usize) {
+        (
+            self.rest.len(),
+            self.map.as_ref().map_or(0, |m| m.parts.len()),
+        )
+    }
+
+    fn record(&mut self, (remaining, first): (usize, usize), kind: SourceKind) {
+        if let Some(map) = &mut self.map {
+            let children = map.parts.split_off(first);
+            map.parts.push(SourcePart {
+                bytes: map.len - remaining..map.len - self.rest.len(),
+                kind,
+                children,
+            });
+        }
+    }
+
     fn eat(&mut self, token: &str) -> bool {
         if let Some(rest) = self.rest.strip_prefix(token) {
             self.rest = rest;
@@ -186,6 +266,7 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.depth += 1;
+        let start = self.mark();
         let mut row = Vec::new();
         while !self.rest.is_empty()
             && !stop.iter().any(|token| {
@@ -193,7 +274,9 @@ impl<'a> Parser<'a> {
                     && (*token != "\\right" || !self.rest.starts_with("\\rightarrow"))
             })
         {
+            let item = self.mark();
             let base = self.atom()?;
+            let after_base = self.rest;
             let (mut sub, mut sup) = (None, None);
             loop {
                 let rest = self.rest.trim_start();
@@ -211,6 +294,14 @@ impl<'a> Parser<'a> {
                 *script = Some(Box::new(self.argument()?));
             }
             row.push(if sub.is_some() || sup.is_some() {
+                if self.map.is_some() {
+                    self.record(
+                        item,
+                        SourceKind::Scripts {
+                            upper_first: after_base.trim_start().starts_with('^'),
+                        },
+                    );
+                }
                 Expression::Scripts {
                     base: Box::new(base),
                     sub,
@@ -221,6 +312,7 @@ impl<'a> Parser<'a> {
             });
         }
         self.depth -= 1;
+        self.record(start, SourceKind::Row);
         Some(Expression::Row(row))
     }
 
@@ -240,6 +332,10 @@ impl<'a> Parser<'a> {
         let Expression::Text(value) = self.argument()? else {
             return None;
         };
+        // The fence owns its delimiters. Only its content is an argument.
+        if let Some(map) = &mut self.map {
+            map.parts.pop();
+        }
         value
             .chars()
             .next()
@@ -247,6 +343,32 @@ impl<'a> Parser<'a> {
     }
 
     fn atom(&mut self) -> Option<Expression> {
+        if self.map.is_none() {
+            return self.parse_atom();
+        }
+        let start = self.mark();
+        let result = self.parse_atom()?;
+        let kind = match &result {
+            Expression::Row(_) => SourceKind::Braces,
+            Expression::Text(s) => SourceKind::Leaf(s.chars().next()),
+            Expression::Operator(s) => SourceKind::Leaf(s.chars().next().filter(|c| !c.is_ascii())),
+            Expression::Space(_) => SourceKind::Leaf(None),
+            Expression::Fraction(..) => SourceKind::Fraction,
+            Expression::Root(..) => SourceKind::Root,
+            Expression::Accent(accent, _) => SourceKind::Accent(*accent),
+            Expression::Styled(style, _) => SourceKind::Styled(*style),
+            Expression::Fenced(left, _, right) => SourceKind::Fenced(*left, *right),
+            Expression::Matrix { rows, fence } => SourceKind::Matrix {
+                widths: rows.iter().map(Vec::len).collect(),
+                fence: *fence,
+            },
+            Expression::Scripts { .. } => unreachable!("scripts are attached in row"),
+        };
+        self.record(start, kind);
+        Some(result)
+    }
+
+    fn parse_atom(&mut self) -> Option<Expression> {
         if self.eat("{") {
             let expression = self.row(&["}"])?;
             return self.eat("}").then_some(expression);
@@ -475,14 +597,10 @@ fn symbol(command: &str) -> Option<&'static str> {
 
 fn parse(text: &str) -> Option<Arc<Expression>> {
     let text = text.trim();
-    if text.is_empty() || text.len() > 2048 {
+    if text.is_empty() || text.len() > MAX_FORMULA_BYTES {
         return None;
     }
-    let mut parser = Parser {
-        rest: text,
-        depth: 0,
-        in_text: false,
-    };
+    let mut parser = Parser::new(text);
     let result = parser.row(&[])?;
     parser.rest.is_empty().then(|| Arc::new(result))
 }
@@ -657,7 +775,7 @@ fn scan_inline(line: &str, offset: usize, candidates: &mut Vec<Formula>) {
                     && (index == 0 || bytes[index - 1] != b'$') =>
                 {
                     let mut end = index + 1;
-                    while end < bytes.len() && end - index <= 2048 {
+                    while end < bytes.len() && end - index <= MAX_FORMULA_BYTES {
                         if bytes[end] == b'\\' {
                             end += 2;
                             continue;

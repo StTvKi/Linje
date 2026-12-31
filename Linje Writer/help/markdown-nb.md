@@ -92,6 +92,8 @@ Velg **Matematikk → Brøk**, skriv `x+2`, trykk Tab og skriv `3`. Kontroller f
 ```text
 Hastigheten er $v = s/t$.
 
+$$ \dfrac{\alpha+2}{\sqrt[3]{9}} $$
+
 $$ \left(\frac{a+b}{c+d}\right)^2 $$
 
 $$ \lim_{x\to 0}\frac{\sin x}{x}=1 $$

@@ -269,7 +269,9 @@ Prøv `\left(\frac{a}{b}\right)^2` i **Kilde**. Parentesene vokser med brøken. 
 
 Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
 
-**Kilde** viser formelen uten dollartegnene rundt. Writer åpner denne visningen når en formel ikke kan vises som redigerbare felt. **Avbryt** lar dokumentet stå uendret. Du kan angre hele innsettingen eller oppdateringen i ett steg.
+**Kilde** viser formelen uten dollartegnene rundt. Skriv `\dfrac{\alpha+2}{\sqrt[3]{9}}`, sett markøren ved `9` og velg **Visuell**. Endre tallet i rotuttrykket til `27` og gå tilbake til **Kilde**. Telleren har fortsatt skrivemåten `\alpha+2`. Du kan også sette markøren ved tallet i Markdown og åpne formelen med blyanten etter at du har lagret og åpnet dokumentet på nytt.
+
+Du kan bytte visning uten å endre kildeteksten. Noen kommandoer vises som kode i et felt, for eksempel en matrise med ulikt antall kolonner i radene. Hvis **Visuell** er utilgjengelig, sjekk kommandoer og parenteser i **Kilde**. **Avbryt** lar dokumentet stå uendret. Du kan angre hele innsettingen eller oppdateringen i ett steg.
 
 ### Sett inn et diagram
 

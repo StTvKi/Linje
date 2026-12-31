@@ -1,6 +1,7 @@
-//! A lossless view of the templates Writer can edit as fields. All ranges
-//! refer to the draft. Shared math remains the authority for rendering/export.
-use super::{Range, tr, tr_format};
+//! Project the shared parser's source ranges onto the visual editor.
+//! Only the structure is reconstructed. Edits use the original draft.
+use super::{Range, input::Input, tr, tr_format};
+use crate::math::{self, Accent, SourceKind as Part, SourcePart, Variant};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Kind {
@@ -19,11 +20,14 @@ pub(super) enum Kind {
     Dot,
     DoubleDot,
     Tilde,
+    Scripts { upper_first: bool },
+    Fence(char, char),
+    Styled(Variant),
+    Braces,
 }
 use Kind::*;
 
 pub(super) const ACCENTS: [Kind; 5] = [Bar, Hat, Dot, DoubleDot, Tilde];
-const BASIC: [Kind; 7] = [Fraction, Root, NthRoot, Sum, Integral, Limit, Vector];
 
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -43,6 +47,13 @@ impl Kind {
             Dot => tr("Dot", "Prikk"),
             DoubleDot => tr("Double dot", "To prikker"),
             Tilde => "Tilde",
+            Scripts { .. } => tr("Scripts", "Indeks og potens"),
+            Fence(..) => tr("Delimiters", "Parenteser"),
+            Styled(Variant::Text) => tr("Text", "Tekst"),
+            Styled(Variant::Bold) => tr("Bold", "Fet skrift"),
+            Styled(Variant::Operator) => tr("Operator", "Operator"),
+            Styled(_) => tr("Upright", "Rett skrift"),
+            Braces => tr("Group", "Gruppe"),
         }
     }
     fn delimiters(self) -> &'static [&'static str] {
@@ -62,6 +73,7 @@ impl Kind {
             Dot => &[r"\dot{", "}"],
             DoubleDot => &[r"\ddot{", "}"],
             Tilde => &[r"\tilde{", "}"],
+            _ => unreachable!("only palette templates can wrap a selection"),
         }
     }
     fn label(self, index: usize) -> String {
@@ -69,7 +81,15 @@ impl Kind {
             Fraction => [tr("Numerator", "Teller"), tr("Denominator", "Nevner")][index],
             NthRoot if index == 0 => tr("Degree", "Grad"),
             Root | NthRoot => tr("Radicand", "Rotuttrykk"),
-            Power | Index if index == 0 => tr("Base", "Grunntall"),
+            Power | Index | Scripts { .. } if index == 0 => tr("Base", "Grunntall"),
+            Scripts { upper_first } => {
+                return if upper_first == (index == 1) {
+                    Power.label(1)
+                } else {
+                    Index.label(1)
+                };
+            }
+            Styled(_) => self.name(),
             Power => tr("Exponent", "Eksponent"),
             Index => self.name(),
             Sum | Integral => [
@@ -131,13 +151,42 @@ impl Kind {
 
 #[derive(Debug)]
 pub(super) struct Field {
+    pub input: Input,
     pub bytes: Range<usize>,
     pub label: String,
     pub required: bool,
     pub depth: usize,
     pub before: bool,
     pub single: bool,
-    pub parent: Option<(Kind, Range<usize>)>,
+    pub parent: Option<Parent>,
+}
+
+#[derive(Debug)]
+pub(super) struct Parent {
+    pub kind: Kind,
+    bytes: Range<usize>,
+    argument: bool,
+}
+
+impl Parent {
+    pub fn remove(&self, body: &mut String) -> usize {
+        let start = self.bytes.start;
+        // In x^\sqrt{2}, removing the root must leave an empty exponent.
+        // Between a control word and a letter, keep the word delimited.
+        let replacement = if self.argument {
+            "{}"
+        } else if body[self.bytes.end..].starts_with(|c: char| c.is_ascii_alphabetic())
+            && body[..start].rsplit_once('\\').is_some_and(|(_, word)| {
+                !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic())
+            })
+        {
+            " "
+        } else {
+            ""
+        };
+        body.replace_range(self.bytes.clone(), replacement);
+        start + usize::from(!replacement.is_empty())
+    }
 }
 
 #[derive(Debug)]
@@ -157,16 +206,13 @@ pub(super) struct Fields {
 
 impl Fields {
     pub fn read(text: &str) -> Option<Self> {
-        if text.len() > 2100 || text.contains(['\n', '\r', '\t']) {
-            return None;
-        }
+        let root = math::editor_parts(text)?;
         let mut reader = Reader {
             text,
-            pos: 0,
             slots: vec![],
         };
-        let row = reader.row(0, tr("Type a formula", "Skriv en formel").into())?;
-        (reader.pos == text.len()).then_some(Self {
+        let row = reader.row(&root, 0, tr("Type a formula", "Skriv en formel").into());
+        Some(Self {
             row,
             slots: reader.slots,
         })
@@ -178,9 +224,8 @@ impl Fields {
     }
     pub fn at(&self, offset: usize) -> usize {
         self.slots
-            .iter()
-            .position(|s| s.bytes.contains(&offset) || s.bytes.end == offset)
-            .unwrap_or(0)
+            .partition_point(|s| s.bytes.end < offset)
+            .min(self.slots.len() - 1)
     }
     pub fn next(&self, current: usize, reverse: bool) -> Option<usize> {
         let mut iter = self.slots.iter().enumerate().filter(|(_, s)| !s.before);
@@ -195,155 +240,212 @@ impl Fields {
 
 struct Reader<'a> {
     text: &'a str,
-    pos: usize,
     slots: Vec<Field>,
 }
 
 impl Reader<'_> {
-    fn rest(&self) -> &str {
-        &self.text[self.pos..]
-    }
-    fn take(&mut self, token: &str) -> bool {
-        if !self.rest().starts_with(token) {
-            return false;
-        }
-        self.pos += token.len();
-        true
-    }
-    fn row(&mut self, depth: usize, label: String) -> Option<Row> {
-        if depth > 12 {
-            return None;
-        }
-        let mut parts = vec![];
-        loop {
-            let start = self.pos;
-            self.pos += self
-                .rest()
-                .find(['\\', '{', '}', '^', '_', '$', '&'])
-                .unwrap_or(self.rest().len());
-            // A shorthand script binds to the last atom, e.g. the x in 2x^2.
-            let shorthand = self.rest().starts_with(['^', '_']);
-            if shorthand {
-                let base = self.text[start..self.pos].chars().next_back()?;
-                if !base.is_alphanumeric() {
-                    return None;
-                }
-                self.pos -= base.len_utf8();
+    fn field(
+        &mut self,
+        bytes: Range<usize>,
+        leaves: &[SourcePart],
+        depth: usize,
+        label: String,
+        required: bool,
+        single: bool,
+    ) -> Piece {
+        let mut input = Input::default();
+        for leaf in leaves {
+            let raw = &self.text[leaf.bytes.clone()];
+            if let Part::Leaf(Some(ch)) = leaf.kind
+                && raw.starts_with('\\')
+            {
+                input.push(ch, leaf.bytes.clone());
+            } else {
+                input.literal(self.text, leaf.bytes.clone());
             }
-            let end = self.pos;
-            let more = shorthand
-                || self.rest().starts_with(['\\', '{'])
-                    && !self.rest().starts_with(r"\\")
-                    && !self.rest().starts_with(r"\end{");
-            let required = !more && parts.is_empty();
-            let before = more && start == end;
-            parts.push(Piece::Text(self.slots.len()));
-            self.slots.push(Field {
-                bytes: start..end,
-                depth,
-                required,
-                before,
-                single: false,
-                parent: None,
-                label: if required {
-                    label.clone()
-                } else if before {
-                    tr("Before", "Før").into()
-                } else {
-                    tr("Continue", "Fortsett").into()
-                },
-            });
-            if !more {
-                break;
-            }
-            let first = self.slots.len();
-            let group = self.group(depth + 1, shorthand)?;
-            let Piece::Group(kind, _) = &group else {
-                return None;
-            };
-            for field in &mut self.slots[first..] {
-                field.parent.get_or_insert((*kind, end..self.pos));
-            }
-            parts.push(group);
         }
-        Some(Row(parts))
-    }
-    fn argument(&mut self, depth: usize, label: String) -> Option<Row> {
-        if self.take("{") {
-            let row = self.row(depth, label)?;
-            return self.take("}").then_some(row);
-        }
-        let ch = self.rest().chars().next().filter(|c| c.is_alphanumeric())?;
-        let start = self.pos;
-        self.pos += ch.len_utf8();
         let id = self.slots.len();
         self.slots.push(Field {
-            bytes: start..self.pos,
+            input,
+            bytes,
             label,
             depth,
-            required: true,
+            required,
+            single,
             before: false,
-            single: true,
             parent: None,
         });
-        Some(Row(vec![Piece::Text(id)]))
+        Piece::Text(id)
     }
-    fn group(&mut self, depth: usize, shorthand: bool) -> Option<Piece> {
-        if shorthand || self.rest().starts_with('{') {
-            let base = self.argument(depth, Power.label(0))?;
-            let kind = if self.take("^") {
-                Power
-            } else if self.take("_") {
-                Index
+
+    fn row(&mut self, row: &SourcePart, depth: usize, label: String) -> Row {
+        let mut nodes = row.children.as_slice();
+        let mut parts = vec![];
+        let mut start = row.bytes.start;
+        loop {
+            let n = nodes
+                .iter()
+                .take_while(|p| matches!(p.kind, Part::Leaf(_)))
+                .count();
+            let (leaves, tail) = nodes.split_at(n);
+            let end = tail.first().map_or(row.bytes.end, |p| p.bytes.start);
+            let required = tail.is_empty() && parts.is_empty();
+            let before = !tail.is_empty() && start == end;
+            let hint = if required {
+                label.clone()
+            } else if before {
+                tr("Before", "Før").into()
             } else {
-                return None;
+                tr("Continue", "Fortsett").into()
             };
-            let script = self.argument(depth, kind.label(1))?;
-            return Some(Piece::Group(kind, vec![base, script]));
-        }
-        if self.take(Matrix(0, 0).delimiters()[0]) {
-            let mut cells = vec![];
-            let mut cols = None;
-            let mut n = 0;
-            loop {
-                cells.push(self.row(depth, String::new())?);
-                n += 1;
-                if n > 16 || cells.len() > 256 {
-                    return None;
-                }
-                if self.take("&") {
-                    continue;
-                }
-                if *cols.get_or_insert(n) != n {
-                    return None;
-                }
-                if self.take(Matrix(0, 0).delimiters()[1]) {
-                    break;
-                }
-                if !self.take(r"\\") {
-                    return None;
-                }
-                n = 0;
+            parts.push(self.field(start..end, leaves, depth, hint, required, false));
+            self.slots.last_mut().unwrap().before = before;
+            if tail.is_empty() {
+                break;
             }
-            let kind = Matrix(cells.len() / n, n);
-            for (i, cell) in cells.iter().enumerate() {
-                if let [Piece::Text(id)] = cell.0.as_slice() {
-                    self.slots[*id].label = kind.label(i);
+            let (piece, used) = self.group(tail, depth + 1, false);
+            parts.push(piece);
+            start = tail[used - 1].bytes.end;
+            nodes = &tail[used..];
+        }
+        Row(parts)
+    }
+
+    fn argument(&mut self, part: &SourcePart, depth: usize, label: String) -> Row {
+        match part.kind {
+            Part::Braces => self.row(&part.children[0], depth, label),
+            Part::Row => self.row(part, depth, label),
+            Part::Leaf(_) => Row(vec![self.field(
+                part.bytes.clone(),
+                std::slice::from_ref(part),
+                depth,
+                label,
+                true,
+                true,
+            )]),
+            _ => Row(vec![
+                self.group(std::slice::from_ref(part), depth + 1, true).0,
+            ]),
+        }
+    }
+
+    // Only associate the operand and differential with the operator when
+    // Writer's explicit template boundaries are present. Never guess how
+    // much of an unbraced sum or integral belongs to it.
+    fn template(&self, nodes: &[SourcePart]) -> Option<(Kind, usize)> {
+        let op = &nodes[0];
+        let body = nodes.get(1)?;
+        if !matches!(body.kind, Part::Braces)
+            || !matches!(op.kind, Part::Scripts { upper_first: false })
+        {
+            return None;
+        }
+        let name = &self.text[op.children[0].bytes.clone()];
+        match (name, op.children.len()) {
+            (r"\sum", 3) => Some((Sum, 2)),
+            (r"\lim", 2) => Some((Limit, 2)),
+            (r"\int", 3)
+                if nodes.len() >= 5
+                    && matches!(nodes[4].kind, Part::Braces)
+                    && &self.text[body.bytes.end..nodes[4].bytes.start] == r"\,d" =>
+            {
+                Some((Integral, 5))
+            }
+            _ => None,
+        }
+    }
+
+    fn group(&mut self, nodes: &[SourcePart], depth: usize, argument: bool) -> (Piece, usize) {
+        let part = &nodes[0];
+        let mut args: Vec<_> = part.children.iter().collect();
+        let mut used = 1;
+        let mut fence = None;
+        let kind = match &part.kind {
+            Part::Fraction => Fraction,
+            Part::Root if args.len() == 2 => {
+                // The palette wraps the degree in braces, handwritten roots
+                // often omit them. Both expose the degree as one argument.
+                if let [degree] = args[0].children.as_slice()
+                    && matches!(degree.kind, Part::Braces)
+                {
+                    args[0] = degree;
+                }
+                NthRoot
+            }
+            Part::Root => Root,
+            Part::Accent(accent) => match accent {
+                Accent::Bar => Bar,
+                Accent::Hat => Hat,
+                Accent::Vector => Vector,
+                Accent::Dot => Dot,
+                Accent::DoubleDot => DoubleDot,
+                Accent::Tilde => Tilde,
+            },
+            Part::Styled(v) => Styled(*v),
+            Part::Braces => Braces,
+            Part::Fenced(l, r) => Fence(*l, *r),
+            Part::Matrix {
+                widths,
+                fence: delimiters,
+            } => {
+                let cols = widths[0];
+                if widths.iter().any(|&n| n != cols) {
+                    // A ragged matrix has no rectangular grid. Keep just
+                    // this part as editable source inside the surrounding row.
+                    return (
+                        self.field(
+                            part.bytes.clone(),
+                            &nodes[..1],
+                            depth,
+                            tr("Matrix source", "Matrisekilde").into(),
+                            true,
+                            false,
+                        ),
+                        1,
+                    );
+                }
+                fence = *delimiters;
+                Matrix(widths.len(), cols)
+            }
+            Part::Scripts { upper_first } => {
+                if let Some((kind, n)) = self.template(nodes) {
+                    used = n;
+                    args.remove(0);
+                    args.push(&nodes[1]);
+                    if kind == Integral {
+                        args.push(&nodes[4]);
+                    }
+                    kind
+                } else if args.len() == 3 {
+                    Scripts {
+                        upper_first: *upper_first,
+                    }
+                } else if *upper_first {
+                    Power
+                } else {
+                    Index
                 }
             }
-            return Some(Piece::Group(kind, cells));
-        }
-        let kind = BASIC
+            Part::Row | Part::Leaf(_) => unreachable!("row and leaf handled by caller"),
+        };
+        let first = self.slots.len();
+        let rows = args
             .into_iter()
-            .chain(ACCENTS)
-            .find(|k| self.take(k.delimiters()[0]))?;
-        let mut rows = vec![];
-        for (i, sep) in kind.delimiters()[1..].iter().enumerate() {
-            rows.push(self.row(depth, kind.label(i))?);
-            if !self.take(sep) {
-                return None;
-            }
+            .enumerate()
+            .map(|(i, arg)| self.argument(arg, depth, kind.label(i)))
+            .collect();
+        let range = part.bytes.start..nodes[used - 1].bytes.end;
+        for field in &mut self.slots[first..] {
+            field.parent.get_or_insert_with(|| Parent {
+                kind,
+                bytes: range.clone(),
+                argument,
+            });
         }
-        Some(Piece::Group(kind, rows))
+        let mut group = Piece::Group(kind, rows);
+        if let Some((l, r)) = fence {
+            group = Piece::Group(Fence(l, r), vec![Row(vec![group])]);
+        }
+        (group, used)
     }
 }
