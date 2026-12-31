@@ -402,11 +402,13 @@ Open the run URL or use `gh run watch RUN_ID --exit-status` with the matching ID
 
 Windows MCP uses Hayro to render saved PDF pages, Linje Layout regions and cover bitmaps on the CPU. The previous Windows.Data.Pdf path returned PNGs but the stdio processes crashed on exit on a Windows 11 test machine. Desktop windows still use Windows.Data.Pdf. Check complex imported pages in a PDF reader as well, especially transparency, annotations and substituted fonts. The Windows license inventory includes Hayro’s PDFium font substitutes, Adobe CMaps and colour profiles.
 
-After building all four ZIPs, run the full MCP suite from the workspace root with Python 3. The Windows workflow runs the same command.
+After building all four ZIPs, run the full MCP suite from the workspace root with Python 3 and Cargo. The Windows workflow runs the same command.
 
 ```powershell
 python -X utf8 -B packaging/test_mcp.py
 ```
+
+The suite reads workspace versions from Cargo offline. The default Windows run requires exactly one ZIP per product with the expected version in its filename. The suite also checks each server's name and version, even when you pass a binary directory. Two commits can share a version. For a clean retest, record `git rev-parse HEAD`, start with an empty `dist\windows` and rebuild all four apps from that checkout before running the suite.
 
 The test extracts the four executables from the ZIPs in `dist\windows` and gives them a temporary `LOCALAPPDATA`. It checks one `preview_pdf` call at 256 pixels and then three at 256, 400 and 256 pixels in a new process per app. All eight processes must return the requested widths and exit with code zero after EOF. It also reviews and saves two Linje Solve inserts, checks Binder history and publishes a draft. Add `--smoke` for a shorter check that skips affected chapters, mixed books, archive restoration and linked covers. These tests do not register any servers.
 

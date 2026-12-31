@@ -19,6 +19,12 @@ if smoke:
 if len(sys.argv) > 2 or not __debug__:
     raise SystemExit("Run test_mcp.py [--smoke] [binary-directory] with assertions enabled.")
 
+metadata = subprocess.check_output(
+    ["cargo", "metadata", "--locked", "--offline", "--no-deps", "--format-version", "1"],
+    cwd=root,
+)
+versions = {p["name"]: p["version"] for p in json.loads(metadata)["packages"]}
+
 # Keep even the real release binaries away from the user's settings and history.
 scratch = tempfile.TemporaryDirectory(prefix="Linje test ø ")
 atexit.register(scratch.cleanup)
@@ -43,7 +49,12 @@ def executable(app):
     # Use the verified ZIP, never a similarly named executable on PATH.
     out = home / app / (app + ".exe")
     if not out.exists():
-        archive, = (root / "dist/windows").glob(app + "-*-windows-x64.zip")
+        directory = root / "dist/windows"
+        archive = directory / f"{app}-{versions[package]}-windows-x64.zip"
+        found = list(directory.glob(app + "-*-windows-x64.zip"))
+        if found != [archive]:
+            raise SystemExit(f"Expected only {archive.name} in {directory}, found {[p.name for p in found]}. "
+                             "Rebuild with BYGG.cmd before testing.")
         with ZipFile(archive) as z:
             member, = [n for n in z.namelist() if n.replace("\\", "/") == app + "/" + out.name]
             out.parent.mkdir(exist_ok=True)
@@ -204,8 +215,14 @@ def stop_server(process):
     process.stdout.close()
 
 
-def server(servers, app, folder):
+def check_server(app, init):
     package = app.lower().replace(" ", "-")
+    info = init["serverInfo"]
+    assert info["name"] == package, (app, info)
+    assert info["version"] == versions[package], (app, "expected", versions[package], "got", info)
+
+
+def server(servers, app, folder):
     process = subprocess.Popen([executable(app), "--mcp"], cwd=folder, env=environment,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                text=True, encoding="utf-8")
@@ -230,7 +247,7 @@ def server(servers, app, folder):
         return result.get("structuredContent")
 
     init = request("initialize", protocolVersion="2025-06-18")
-    assert init["serverInfo"]["name"] == package
+    check_server(app, init)
     tools = {tool["name"] for tool in request("tools/list")["tools"]}
     assert {"export_pdf", "inspect_pdf", "preview_pdf"} <= tools
     assert "inspect_pdf" in init["instructions"]
@@ -313,6 +330,7 @@ def preview_shutdown(app, folder, widths):
             assert actual == width, f"expected width {width}, got {actual}"
             received.append(actual)
         assert len(lines) == len(requests), f"{len(lines)}/{len(requests)} replies"
+        check_server(app, json.loads(lines[0])["result"])
     except (AssertionError, ValueError, KeyError, IndexError, TypeError) as error:
         raise AssertionError(f"valid PNG widths {received}, {status}, {error}") from error
     assert run.returncode == 0, f"valid PNG widths {received}, {status}"
