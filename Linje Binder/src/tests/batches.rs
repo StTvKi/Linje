@@ -440,7 +440,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     app.root = Some(root.0.clone());
     app.library = root.scan();
     app.filter();
-    let height = std::cell::Cell::new(900.);
+    let height = std::cell::Cell::new(600.);
     let run = |app: &mut Studio, events| {
         ark_desktop::desktop::test_frame(
             &ctx,
@@ -502,10 +502,33 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
         let pos = label(app, name);
         click(app, pos);
     };
+    let scroll = |app: &mut Studio, over: &str, delta| {
+        let pos = label(app, over);
+        run(
+            app,
+            vec![
+                Event::PointerMoved(pos),
+                Event::MouseWheel {
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., delta),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        for _ in 0..24 {
+            run(app, vec![]);
+        }
+    };
     app.desk.collective = true;
     app.action(&ctx, native::STUDIO_UPDATE);
+    // The platform menu and font metrics affect how many sections fit at once.
+    scroll(&mut app, "Paper size", -700.);
     press(&mut app, "Tags");
+    label(&mut app, "Separate tags with commas");
     assert!(!draft.exists());
+    height.set(900.);
     press(&mut app, "Document control");
     press(&mut app, "Draft");
     press(&mut app, "Approved");
@@ -769,23 +792,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     );
     assert!(app.marked.is_empty());
     press(&mut app, "Table of contents");
-    let contents = label(&mut app, "Table of contents");
-    run(
-        &mut app,
-        vec![
-            Event::PointerMoved(contents),
-            Event::MouseWheel {
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Unknown,
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0., -140.),
-                modifiers: Modifiers::NONE,
-            },
-        ],
-    );
-    for _ in 0..24 {
-        run(&mut app, vec![]);
-    }
+    scroll(&mut app, "Table of contents", -140.);
     press(&mut app, "Heading 2");
     press(&mut app, "Heading 6");
     press(&mut app, "Title page");
