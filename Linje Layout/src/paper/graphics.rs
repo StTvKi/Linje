@@ -101,6 +101,11 @@ mod tests {
         let p = Paper::layout(crate::EXAMPLE);
         let width = 420;
         let preview = p.preview_page(0, width as usize);
+        assert_eq!(
+            preview.resolution(),
+            [width as usize, p.pixel_height(width) as usize]
+        );
+        assert!(preview.pixels().iter().all(|pixel| pixel.a() == 255));
         for (f, kind) in [
             (ImageFormat::Png, image::ImageFormat::Png),
             (ImageFormat::Jpeg, image::ImageFormat::Jpeg),
@@ -126,7 +131,9 @@ mod tests {
                     reference.len() * 4
                 } else {
                     0
-                }
+                },
+                "{f:?} differs from preview by {diff} across {} color channels",
+                reference.len()
             );
             assert!(p.image_bytes(f, 1, width).is_err());
             assert!(p.image_bytes(f, 0, u32::MAX).is_err());

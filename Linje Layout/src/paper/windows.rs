@@ -14,6 +14,36 @@ use krilla::{
 };
 use std::{io, rc::Rc};
 
+// Windows.Data.Pdf can leave translucent pixels at page edges. Composite
+// over white paper before either the preview or a file encoder sees them.
+fn paper_rgb(image: image::DynamicImage) -> Vec<u8> {
+    let rgba = image.into_rgba8();
+    let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
+    for &image::Rgba([r, g, b, a]) in rgba.pixels() {
+        let color = [r, g, b];
+        if a == 255 {
+            rgb.extend_from_slice(&color);
+        } else {
+            let alpha = u16::from(a);
+            rgb.extend(
+                color.map(|c| ((u16::from(c) * alpha + 255 * (255 - alpha) + 127) / 255) as u8),
+            );
+        }
+    }
+    rgb
+}
+
+#[test]
+fn translucent_edges_blend_with_white_paper() {
+    let pixels =
+        image::RgbaImage::from_raw(3, 1, vec![1, 2, 3, 0, 0, 128, 255, 128, 5, 8, 13, 255])
+            .unwrap();
+    assert_eq!(
+        paper_rgb(pixels.into()),
+        [255, 255, 255, 127, 191, 255, 5, 8, 13]
+    );
+}
+
 #[derive(Default)]
 pub(super) struct Typesetter {
     fonts: Vec<String>,
@@ -460,7 +490,7 @@ impl Paper {
                 "Uventet bildestørrelse.",
             )));
         }
-        Ok(image.into_rgb8().into_raw())
+        Ok(paper_rgb(image))
     }
 
     pub fn preview_region(&self, page: usize, pixels: usize, area: Rect) -> ColorImage {
@@ -472,9 +502,9 @@ impl Paper {
             .render("Preview", page..page + 1, &[], area)
             .and_then(|(pdf, _)| ark_desktop::pdf_preview::raster(&pdf, (w as u32, h as u32)))
         {
-            Ok(image) => ColorImage::from_rgba_unmultiplied(
+            Ok(image) => ColorImage::from_rgb(
                 [image.width() as usize, image.height() as usize],
-                &image.into_rgba8(),
+                &paper_rgb(image),
             ),
             Err(e) => {
                 eprintln!(
