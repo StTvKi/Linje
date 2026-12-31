@@ -649,7 +649,9 @@ impl Changes {
 }
 
 fn replace_body(text: &str, original: &str, body: &str, settings: &Settings) -> io::Result<String> {
-    let crlf = text.contains("\r\n");
+    // Document::from_markdown normalizes only files with uniform CRLF.
+    // Mixed endings are already part of the body and must stay intact.
+    let crlf = text.contains("\r\n") && text.split("\r\n").all(|part| !part.contains('\n'));
     let encoded = |s: &str| {
         if crlf {
             s.replace('\n', "\r\n")

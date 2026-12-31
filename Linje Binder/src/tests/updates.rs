@@ -41,6 +41,30 @@ fn reviewed_updates_and_restore_keep_line_endings_and_unknown_fields() {
 }
 
 #[test]
+fn reviewed_replacements_preserve_mixed_line_endings() {
+    let root = Folder::new("mixed-endings");
+    let changes = Changes {
+        find: "Old".into(),
+        replacement: "New".into(),
+        ..Default::default()
+    };
+    for original in [
+        "# Old\n\nFirst\r\nLast\n",
+        "# Old\r\n\r\nFirst\nLast\r\n",
+        "<!-- linje:document\r\n{\"extra\":42}\r\n-->\r\n\r\n# Old\n\nLast\n",
+    ] {
+        let path = root.put("Mixed.md", original);
+        let receipt = apply(&root.first(), &changes).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            original.replace("Old", "New")
+        );
+        receipt.restore().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    }
+}
+
+#[test]
 fn conflicts_before_and_after_update_never_replace_newer_work() {
     let root = Folder::new("conflict");
     let path = root.put("a.md", "original");
