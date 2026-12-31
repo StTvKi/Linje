@@ -262,6 +262,14 @@ fn folder_worker_and_keyboard_navigation_refresh_the_right_preview() {
         );
     };
     let deadline = Instant::now() + Duration::from_secs(10);
+    while app.library.entries.is_empty() {
+        frame(&mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(Instant::now() < deadline, "{}", app.notice);
+    }
+    assert!(app.active_view() == ui::View::Dashboard);
+    click_label(&ctx, &mut app, "Document", 0.);
+    assert!(app.active_view() == ui::View::Document);
     while app.preview.is_none() {
         frame(&mut app, vec![]);
         std::thread::sleep(Duration::from_millis(5));
@@ -361,6 +369,24 @@ fn library_performance() {
         draw(&mut app);
     }
     let frame = start.elapsed() / 20;
+    for (view, label) in [
+        (ui::View::Dashboard, "dashboard"),
+        (ui::View::Gallery, "gallery"),
+    ] {
+        app.switch_view(view);
+        let start = Instant::now();
+        draw(&mut app);
+        let initial = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..20 {
+            draw(&mut app);
+        }
+        println!(
+            "1000 documents · {label} first frame {initial:?} · subsequent frame {:?}",
+            start.elapsed() / 20
+        );
+    }
+    app.switch_view(ui::View::Document);
     app.start_search();
     app.query = "document".into();
     let start = Instant::now();
@@ -1474,4 +1500,169 @@ fn create_from_folder_save_and_return_to_library_from_project_menu() {
         fs::read_to_string(root.0.join("A.md")).unwrap(),
         "# Kapittel"
     );
+}
+
+fn workspace_has(output: &egui::FullOutput, text: &str) -> bool {
+    output.shapes.iter().any(|item| {
+        matches!(&item.shape, egui::Shape::Text(t)
+        if t.galley.text() == text && item.clip_rect.contains(t.pos+t.galley.size()*0.5))
+    })
+}
+
+#[test]
+fn project_gallery_and_comparison_keep_file_selection_and_saved_contents() {
+    let folder = Folder::new("Bok med mellomrom");
+    let first = folder.put("A.md", "# Alpha\n\nSame\n\nOne");
+    let second = folder.put("B.md", "# Beta\n\nSame\n\nTwo");
+    let third = folder.put("C Å.md", "# Gamma\n\nSame\n\nThree");
+    let mut project = project::Project::open(&folder.0).unwrap();
+    project.values.name = "Lesetest".into();
+    project.rules.reading_order = vec!["C Å.md".into(), "A.md".into(), "B.md".into()];
+    project.save().unwrap();
+    let original = [&first, &second, &third, &project.path].map(|p| fs::read(p).unwrap());
+    let ctx = Context::default();
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.root = Some(folder.0.clone());
+    app.library = folder.scan();
+    app.filter();
+    app.select(Some(0));
+    app.marked.insert(1);
+    app.switch_view(ui::View::Dashboard);
+    for _ in 0..3 {
+        draw_workspace(&ctx, &mut app, vec![]);
+    }
+    let dashboard = draw_workspace(&ctx, &mut app, vec![]);
+    for label in ["Alpha", "Beta", "Gamma", "Where changes are saved"] {
+        assert!(workspace_has(&dashboard, label), "Missing {label}");
+    }
+    click_label(&ctx, &mut app, "Gallery", 0.);
+    click_label(&ctx, &mut app, "Select two to compare", 0.);
+    click_label(&ctx, &mut app, "Gamma", 0.);
+    assert!(app.active_view() == ui::View::Gallery);
+    click_label(&ctx, &mut app, "Alpha", 0.);
+    assert!(app.active_view() == ui::View::Compare);
+    let pages = draw_workspace(&ctx, &mut app, vec![]);
+    for text in ["Alpha", "Gamma", "1 page"] {
+        assert!(workspace_has(&pages, text), "{text}");
+    }
+    assert!(!workspace_has(&pages, "Beta"));
+    click_label(&ctx, &mut app, "Source", 0.);
+    click_label(&ctx, &mut app, "Next", 0.);
+    let source = draw_workspace(&ctx, &mut app, vec![]);
+    assert!(
+        workspace_has(&source, "Same")
+            && workspace_has(&source, "One")
+            && workspace_has(&source, "Three")
+    );
+    click_label(&ctx, &mut app, "Select in gallery", 0.);
+    click_label(&ctx, &mut app, "Cancel", 0.);
+    assert!(app.active_view() == ui::View::Compare);
+    click_label(&ctx, &mut app, "Swap sides", 0.);
+    click_label(&ctx, &mut app, "Preview", 0.);
+    assert_eq!(app.marked, BTreeSet::from([1]));
+    assert_eq!(app.current, Some(0));
+    assert_eq!(app.targets()[0].path, second);
+    assert_eq!(
+        original,
+        [&first, &second, &third, &project.path].map(|p| fs::read(p).unwrap())
+    );
+    // A saved edit and another file appearing before the pair in scan order
+    // must update both views without silently changing which files are compared.
+    folder.put("00.md", "# Inserted");
+    fs::write(&third, "# Gamma\n\nRevised").unwrap();
+    let refresh = |app: &mut Studio| {
+        app.refresh(&ctx);
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while app.job.is_some() {
+            app.poll(&ctx);
+            std::thread::sleep(Duration::from_millis(3));
+            assert!(Instant::now() < deadline);
+        }
+    };
+    refresh(&mut app);
+    click_label(&ctx, &mut app, "Source", 0.);
+    let refreshed = draw_workspace(&ctx, &mut app, vec![]);
+    assert!(workspace_has(&refreshed, "Revised") && workspace_has(&refreshed, "One"));
+    assert_eq!(app.targets()[0].path, second);
+    fs::remove_file(&first).unwrap();
+    refresh(&mut app);
+    let missing = draw_workspace(&ctx, &mut app, vec![]);
+    assert!(workspace_has(
+        &missing,
+        "File unavailable. Choose another file."
+    ));
+    assert!(!workspace_has(&missing, "One"));
+    click_label(&ctx, &mut app, "Project", 0.);
+    click_label(&ctx, &mut app, "Gamma", 0.);
+    assert!(app.active_view() == ui::View::Document);
+    assert_eq!(app.selected().unwrap().source.path, third);
+    assert_eq!(app.targets()[0].path, second);
+}
+
+#[test]
+fn gallery_opens_a_filtered_document_and_compare_handles_a_single_file() {
+    let root = Folder::new("Browse");
+    root.put("One.md", "# One");
+    let other = root.put("Sub/Two.md", "# Two");
+    let ctx = Context::default();
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.root = Some(root.0.clone());
+    app.library = root.scan();
+    app.folder = Some(PathBuf::new());
+    app.filter();
+    assert_eq!(app.visible.len(), 1);
+    app.switch_view(ui::View::Gallery);
+    click_label(&ctx, &mut app, "Two", 0.);
+    assert_eq!(app.selected().unwrap().source.path, other);
+    assert!(app.active_view() == ui::View::Document);
+    assert_eq!(app.visible.len(), 2);
+    click_label(&ctx, &mut app, "Book", 0.);
+    assert!(app.book_preview.as_ref().unwrap().is_ok());
+    click_label(&ctx, &mut app, "Project", 0.);
+    assert!(app.book_preview.is_none());
+    app.close_project();
+    fs::remove_file(other).unwrap();
+    app.library = root.scan();
+    app.root = Some(root.0.clone());
+    app.filter();
+    app.switch_view(ui::View::Compare);
+    click_label(&ctx, &mut app, "Show project", 0.);
+    assert!(app.active_view() == ui::View::Dashboard);
+}
+
+#[test]
+fn dashboard_arranges_a_folder_without_rewriting_chapters() {
+    let folder = Folder::new("Ordne");
+    let a = folder.put("A.md", "# First");
+    let b = folder.put("B.md", "# Second");
+    let ctx = Context::default();
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.root = Some(folder.0.clone());
+    app.library = folder.scan();
+    app.filter();
+    app.switch_view(ui::View::Dashboard);
+    click_label(&ctx, &mut app, "Arrange chapters", 0.);
+    assert!(app.active_view() == ui::View::Document && app.desk.flat);
+    assert!(app.notice.contains("creates a project file"));
+    assert!(!folder.0.join(project::FILE).exists());
+    app.move_document(1, 0).unwrap();
+    click_label(&ctx, &mut app, "Project", 0.);
+    let output = draw_workspace(&ctx, &mut app, vec![]);
+    let y = |label: &str| {
+        output
+            .shapes
+            .iter()
+            .find_map(|item| match &item.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(y("Second") < y("First"));
+    let reopened = folder.scan();
+    let mut order = [0, 1];
+    reopened.reading_order(&mut order);
+    assert_eq!(reopened.entries[order[0]].source.path, b);
+    assert_eq!(fs::read_to_string(a).unwrap(), "# First");
+    assert_eq!(fs::read_to_string(b).unwrap(), "# Second");
 }

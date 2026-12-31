@@ -98,6 +98,18 @@ impl Filter {
             Self::Labels => tr("Different table labels", "Andre rader og etiketter"),
         }
     }
+    fn caption(self, library: &Library) -> &str {
+        let names = library
+            .project
+            .as_ref()
+            .and_then(|p| p.rules.status_names.as_ref());
+        match (names, self) {
+            (Some(names), Self::Stage(stage)) => names.display(stage as usize),
+            (Some(names), Self::Changed) => names.display(4),
+            _ => self.label(),
+        }
+    }
+
     fn accepts(self, e: &Entry, today: &str) -> bool {
         match self {
             Self::All => true,
@@ -156,6 +168,7 @@ struct Studio {
     category: Option<String>,
     tree: categories::Tree,
     desk: ui::Workspace,
+    browser: ui::Browser,
     matches: Vec<usize>,
     query: String,
     search: search::Search,
@@ -233,6 +246,7 @@ impl Studio {
             category: None,
             tree: Default::default(),
             desk: Default::default(),
+            browser: Default::default(),
             matches: vec![],
             query: String::new(),
             search: Default::default(),
@@ -327,6 +341,7 @@ impl Studio {
             self.save_preferences();
         }
         self.library.project = Some(project);
+        self.refresh_preview();
         Ok(())
     }
     fn selected(&self) -> Option<&Entry> {
@@ -425,6 +440,7 @@ impl Studio {
         })());
     }
     fn refresh_preview(&mut self) {
+        self.browser.invalidate();
         if self.book_preview.is_some() {
             self.refresh_book();
         }
@@ -573,7 +589,12 @@ impl Studio {
             ctx.memory_mut(|m| m.stop_text_input());
         }
         match action {
-            Diagnostics if self.root.is_some() => self.warnings.open = !self.warnings.open,
+            Diagnostics if self.root.is_some() => {
+                if self.active_view() != ui::View::Book {
+                    self.switch_view(ui::View::Document);
+                }
+                self.warnings.open = !self.warnings.open;
+            }
             New => self.panel = Some(Panel::NewProject(Default::default(), String::new())),
             native::STUDIO_NEW_FOLDER => {
                 self.panel = Some(Panel::NewFolder(String::new(), String::new()))
@@ -591,13 +612,17 @@ impl Studio {
             }
             Find if self.root.is_none() => self.recent.focus_search = true,
             Find => {
+                self.switch_view(ui::View::Document);
                 self.desk.navigation = true;
                 if ctx.content_rect().width() < 990. {
                     self.desk.properties = Some(false);
                 }
                 self.focus_search = true;
             }
-            FindNext | FindPrevious => self.step(action == FindNext),
+            FindNext | FindPrevious => {
+                self.switch_view(ui::View::Document);
+                self.step(action == FindNext);
+            }
             Preferences => self.panel = Some(Panel::Settings),
             About => {
                 self.panel = Some(Panel::About(about::About::new(
@@ -620,7 +645,10 @@ impl Studio {
                 self.batch = Some(Library::default());
                 self.panel = Some(Panel::Pick(action == BatchExport))
             }
-            native::STUDIO_UPDATE if self.root.is_some() => self.desk.properties = Some(true),
+            native::STUDIO_UPDATE if self.root.is_some() => {
+                self.switch_view(ui::View::Document);
+                self.desk.properties = Some(true);
+            }
             native::STUDIO_EXPORT_SELECTION if !self.selection_indices().is_empty() => {
                 self.panel = Some(Panel::export(self.library.project.as_deref()))
             }
@@ -768,6 +796,9 @@ impl Studio {
             i.consume_key(Modifiers::COMMAND, Key::R) || i.consume_key(Modifiers::NONE, Key::F5)
         }) {
             self.refresh(ctx);
+            return;
+        }
+        if self.active_view() != ui::View::Document {
             return;
         }
         if !ctx.egui_wants_keyboard_input() || ctx.memory(|m| m.has_focus(ui::search_id())) {

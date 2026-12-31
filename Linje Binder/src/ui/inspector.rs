@@ -844,6 +844,39 @@ impl Studio {
         ctx.request_repaint();
     }
 
+    // Properties lists the editing scope. Review lists only the files ready to write.
+    pub(crate) fn file_scope_menu<'a>(
+        ui: &mut Ui,
+        caption: &str,
+        len: usize,
+        source: impl Fn(usize) -> &'a Source,
+    ) -> egui::Response {
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding.x = 18.;
+            let response = toolbar::menu_button(ui, Button::new(caption), |ui| {
+                ui.set_width(350.);
+                let height = ui.text_style_height(&egui::TextStyle::Body);
+                egui::ScrollArea::vertical().max_height(245.).show_rows(
+                    ui,
+                    height,
+                    len,
+                    |ui, rows| {
+                        for index in rows {
+                            let file = source(index);
+                            line(ui, file.relative.display().to_string())
+                                .on_hover_text(file.path.display().to_string());
+                        }
+                    },
+                );
+            })
+            .response;
+            let ink = ui.style().interact(&response).text_color();
+            Icon::Down.draw(ui, response.rect.right_center() - vec2(10., 0.), ink);
+            response
+        })
+        .inner
+    }
+
     pub(super) fn inspector(&mut self, ui: &mut Ui) {
         let enabled = ui.is_enabled();
         let active = matches!(
@@ -877,7 +910,14 @@ impl Studio {
         let temporary = self.batch.is_some();
         let entries = self.edit_entries(scope);
         let n = entries.len();
+        let omitted = self.gaps(scope, false).len();
         let caption = match scope {
+            _ if omitted > 0 => {
+                tr_format!(
+                    "{n} available · {omitted} omitted",
+                    "{n} tilgjengelige · {omitted} utelatt"
+                )
+            }
             batch::Scope::Pending => {
                 tr_format!("Awaiting approval · {n}", "Venter på godkjenning · {n}")
             }
@@ -886,9 +926,12 @@ impl Studio {
             batch::Scope::Visible => {
                 tr_format!("Visible documents · {n}", "Synlige dokumenter · {n}")
             }
-            _ if temporary => tr_format!("Temporary files · {n}", "Midlertidige filer · {n}"),
+            _ if temporary => tr_format!("Temporary batch · {n}", "Engangsjobb · {n}"),
             _ if !self.has_marks() && !self.group_active() && n == 1 => {
                 tr("Current document", "Gjeldende dokument").into()
+            }
+            _ if self.has_marks() && n > 1 && !changes.batch.rows.is_empty() => {
+                tr_format!("Selected files · {n}", "Valgte filer · {n}")
             }
             _ if self.has_marks() && n > 1 => {
                 tr_format!(
@@ -898,22 +941,31 @@ impl Studio {
             }
             _ => self.scope_caption(),
         };
-        chrome::section(ui, tr("Properties", "Egenskaper"));
-        ui.menu_button(RichText::new(&caption).color(secondary_ink(ui)), |ui| {
-            ui.set_max_width(370.);
-            egui::ScrollArea::vertical()
-                .max_height(245.)
-                .show(ui, |ui| {
-                    for entry in &entries {
-                        ui.label(entry.source.relative.display().to_string());
-                    }
-                });
+        ui.horizontal(|ui| {
+            chrome::section(ui, tr("Properties", "Egenskaper"));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let target = if active && self.drafts.dirty() {
+                    tr("Markdown · Draft", "Markdown · Utkast")
+                } else {
+                    "Markdown"
+                };
+                line(ui, RichText::new(target).small().color(secondary_ink(ui))).on_hover_text(tr(
+                    "Review and confirm to update the Markdown files. Project settings stay unchanged.",
+                    "Se gjennom og bekreft for å oppdatere Markdown-filene. Prosjektinnstillingene beholdes.",
+                ));
+            });
         });
+        if n == 0 {
+            ui.weak(caption);
+        } else {
+            Self::file_scope_menu(ui, &caption, n, |i| &entries[i].source)
+                .on_hover_text(tr("Show files", "Vis filer"));
+        }
         if n > 1 && !pending {
             if temporary || self.group_active() || scope == batch::Scope::Visible {
                 ui.label(tr(
-                    "Changes apply to all listed files.",
-                    "Endringene gjelder alle filer i listen.",
+                    "Shared settings for all listed files",
+                    "Felles innstillinger for alle i listen",
                 ));
             }
             if options::panel_action(ui, tr("Edit by file…", "Rediger per fil…")).clicked() {
@@ -921,8 +973,8 @@ impl Studio {
             }
             if !changes.batch.rows.is_empty() {
                 ui.weak(tr(
-                    "Individual cells take priority.",
-                    "Enkeltceller har prioritet.",
+                    "Values set by file override shared values.",
+                    "Verdier per fil overstyrer felles verdier.",
                 ));
             }
         } else if n == 1 {
@@ -943,7 +995,7 @@ impl Studio {
         }
         ui.spacing_mut().interact_size.y = 24.;
         ui.spacing_mut().indent = 9.;
-        ui.spacing_mut().item_spacing.y = 5.;
+        ui.spacing_mut().item_spacing.y = 3.;
         ui.visuals_mut().indent_has_left_vline = false;
         let sync = entries[0].source.project.is_some();
         let height = (ui.available_height()
@@ -1013,6 +1065,10 @@ impl Studio {
                                 tr("Review Changes", "Se gjennom endringer")
                             }),
                         )
+                        .on_hover_text(tr(
+                            "Check the proposed changes before writing to the Markdown files.",
+                            "Kontroller endringene før de skrives til Markdown-filene.",
+                        ))
                         .clicked();
                 } else if sync {
                     review = ui

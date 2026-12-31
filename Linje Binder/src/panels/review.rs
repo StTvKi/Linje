@@ -108,17 +108,23 @@ impl Studio {
                 }
                 if ready.is_empty() {
                     ui.strong(tr("No files to update", "Ingen filer å oppdatere"));
-                } else if messages.len() == 1 {
-                    ui.strong(tr("1 file ready", "1 fil klar"));
                 } else {
-                    ui.label(crate::locale::tr_format!(
-                        "{} of {} ready",
-                        "{} av {} klare",
-                        ready.len(),
-                        messages.len()
-                    ));
-                }
-                if !ready.is_empty() {
+                    let caption = if messages.len() == 1 {
+                        tr("1 file ready", "1 fil klar").to_owned()
+                    } else {
+                        tr_format!(
+                            "{} of {} ready",
+                            "{} av {} klare",
+                            ready.len(),
+                            messages.len()
+                        )
+                    };
+                    Self::file_scope_menu(ui, &caption, ready.len(), |i| &ready[i]).on_hover_text(
+                        tr(
+                            "Show all files ready to update across all pages",
+                            "Vis alle filer som er klare til oppdatering på tvers av sider",
+                        ),
+                    );
                     toggle = ui
                         .button(if showing {
                             tr("Show Changes", "Vis endringer")
@@ -275,8 +281,12 @@ impl Studio {
                 );
                 let hint = if showing && self.image_session().loading() {
                     tr("Loading external images…", "Laster eksterne bilder…")
+                } else if ready.is_empty() {
+                    tr("No changes saved", "Ingen endringer lagret")
+                } else if project.is_some() {
+                    tr("Project and Markdown files", "Prosjekt og Markdown-filer")
                 } else {
-                    ""
+                    tr("Markdown files only", "Bare Markdown-filer")
                 };
                 self.drafts.footer_status(ui, hint, false);
                 actions
@@ -489,8 +499,8 @@ fn review_labels(ui: &mut Ui, conflicts: usize) -> bool {
 fn review_notice(ui: &mut Ui, project: bool, ready: usize, approved: Option<usize>) {
     if project {
         ui.label(tr(
-            "Saving updates the project and writes the listed changes to ready files only.",
-            "Prosjektet lagres. Bare filer som er klare, blir oppdatert.",
+            "Binder saves the project first. It then updates only the ready Markdown files.",
+            "Binder lagrer prosjektet først. Deretter oppdateres bare Markdown-filene som er klare.",
         ));
     }
     ui.weak(tr("Binder backs up originals and skips files changed after review.", "Binder sikkerhetskopierer originalene og hopper over filer som er endret etter gjennomgangen."));

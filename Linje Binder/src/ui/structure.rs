@@ -108,7 +108,7 @@ impl Studio {
 
     pub(crate) fn scope_caption(&self) -> String {
         if self.batch.is_some() {
-            return tr("Temporary files", "Midlertidige filer").into();
+            return tr("Temporary batch", "Engangsjobb").into();
         }
         if self.has_marks() {
             return crate::locale::tr_format!(
