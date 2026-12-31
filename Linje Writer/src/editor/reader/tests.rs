@@ -188,8 +188,14 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     ed.export_to(&ctx, SaveTarget::inspect(file.0.clone()).unwrap(), bytes)
         .unwrap();
     until(&mut ed, &ctx, |r| r.view.images.contains_key(&1));
+    // A fast renderer can finish before a stray scroll animation changes the page.
+    let offset = ed.tab.reader.as_ref().unwrap().view.geometry.offset;
+    for _ in 0..30 {
+        let _ = frame(&mut ed, &ctx, vec![], 1120.);
+    }
     let r = ed.tab.reader.as_ref().unwrap();
     assert_eq!(r.view.current, 1);
+    assert_eq!(r.view.geometry.offset, offset);
     assert_eq!(r.view.zoom, toolbar::Zoom::Fixed(1.4));
     assert_eq!(ed.tabs.others.len(), 1);
 }

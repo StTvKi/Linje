@@ -315,7 +315,12 @@ impl View {
                 g.offset.x = page.left() + r.center().x * page.width() - viewport.x * 0.5;
             }
         }
-        if changed || jump.is_some() {
+        // egui checks overscroll against the previous frame's bounds. A valid
+        // offset after zoom or reload must not start a fling back to the old page.
+        let reposition = changed || jump.is_some();
+        let rubber_band = ui.spacing().scroll.kinetic.rubber_band;
+        if reposition {
+            ui.spacing_mut().scroll.kinetic.rubber_band = false;
             scroll = scroll.scroll_offset(
                 g.offset
                     .clamp(Vec2::ZERO, (g.size - viewport).max(Vec2::ZERO)),
@@ -389,8 +394,11 @@ impl View {
                 }
             }
         });
+        if reposition {
+            ui.spacing_mut().scroll.kinetic.rubber_band = rubber_band;
+        }
         let offset = out.state.clamped_offset();
-        if jump.is_none() && !changed && (offset.y - self.geometry.offset.y).abs() > 0.01 {
+        if !reposition && (offset.y - self.geometry.offset.y).abs() > 0.01 {
             self.outline.pinned = None;
             self.waiting_for = None;
         }
