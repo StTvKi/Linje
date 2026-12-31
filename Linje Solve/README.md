@@ -40,7 +40,7 @@ To build the same chart in the tool window, enter only the three calculations. C
 
 Use **Split** to compare formulas with the printed page. In [Settings → Appearance](help/calculations.md#appearance), try **Midnight** to distinguish names, references, operators and numbers in a formula. Choose **High contrast** for white text on black or **Office** for a light editor with a proportional sans-serif font.
 
-The theme, editor text size and preview zoom leave the results and paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing.
+The theme, editor text size and preview zoom leave the results and paper layout unchanged. Check the displayed precision and choose whether to include formulas before sharing. Solve uses twelve fractional places internally and full internal precision for named references. The default display uses two fixed decimal places; changing the display precision does not round the values used in dependent calculations.
 
 ## Check the results
 
@@ -56,7 +56,7 @@ In **Settings → Files**, choose a suggested filename and default folder for ne
 
 In **Layout & Export**, open **Document Style** for paper size, decimals, formula visibility and document structure. Open **Header & Footer** for text and page fields. **Advanced Settings** contains document language, typography, letter spacing, margins and PDF metadata. You can open and close each section independently.
 
-Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. Linje Binder can include the original notebook in a combined PDF.
+Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. The resulting Markdown is readable on its own, without executable notebook formulas or live links to the source notebook. Linje Binder can include the original notebook in a combined PDF.
 
 Compare [Studio.solve](examples/Studio.solve) with [Studio.md](examples/Studio.md), or try [Measurements.solve](examples/Measurements.solve) for units and footnotes.
 
@@ -72,13 +72,19 @@ Use regular PDF for interactive reading, PDF/A-2b for an archive copy or PDF/X-4
 
 ## Optional Codex integration
 
-Ask Codex to draft an editable .solve notebook with named formulas. Linje Solve evaluates the calculations, identifies errors by line and previews the result. Review suggested edits to open text in Linje Solve.
+Ask Codex to draft an editable .solve notebook with named formulas. Linje Solve evaluates the calculations, identifies errors by line and previews the result. Review suggested edits to open text in Linje Solve. Use Solve's own named values, references and calculation tools when related results should update together, rather than entering separately calculated or rounded copies of those values. Export fixed results when a standalone document is intended.
 
 Enable sharing in Settings for this window only to include unsaved text. See [Codex and MCP](../BUILD.md#codex-and-mcp) for setup and access to saved files.
 
 ## Development
 
 Run `cargo test --locked -p linje-solve` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
+
+For implementation work, start with `src/window.rs` for window commands, `src/editor/` for notebook editing and tools, and `Shared/src/calculations` for the shared notebook engine and native document blocks. The product's reference and block-copy logic starts in `src/editor/references.rs`; MCP tools start in `src/editor/assistant.rs`. Inspect the existing implementation and preserve its full behaviour.
+
+Use the paired notebooks and Markdown examples as stable regression fixtures. The recorded expectations include **1 184,33 kr** per person in Studio.solve and **30,00 m³** with a footnote in Measurements. Compare actual fixed Markdown with the expected output before changing it, and verify that the Markdown can be opened and exported as PDF in Writer without the notebook.
+
+For relevant calculation or publication changes, check internal results before formatting, displayed values, fixed Markdown and a Binder insert. Select cases from the actual affected features and existing tests, including dependent references, chart provenance, column names and local overrides when these are involved. For changes to reference editing, exercise duplicate-name pastes, dependent expressions, chart labels and undo. For affected multi-page exports, check formula visibility, repeated headers, table tag order and saved metadata. Use the relevant workspace checks for styles, output profiles and both platforms.
 
 ## License
 

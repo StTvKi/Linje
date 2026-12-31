@@ -59,7 +59,7 @@ In saved Writer chapters, a linked Mermaid chart follows the values in the table
 
 New documents follow the project style. Empty projects start in **Contemporary**. To check a change across several files, select them and open **Properties → Page layout**. Review page settings, document structure, headers and footers together. Check overrides before updating files.
 
-For shared fields such as **Company** or **Client**, open **Project Settings → General** from the header or footer editor, the gear, or a review that reports a missing project value. Binder keeps your Properties edits as a draft while you save the project. Review the document changes separately.
+For shared fields such as **Company** or **Client**, open **Project Settings → General** from the header or footer editor, the gear, or a review that reports a missing project value. Binder keeps your Properties edits as a draft while you save the project. Review the document changes separately. Use the corresponding linked field when a header or footer should follow a project value or a document's metadata; keep plain text for intentionally independent wording.
 
 Keep the hidden `.linje-binder.md` file, Markdown chapters, linked images and inserted pages together. A project setting can change the preview without rewriting the chapters. Use **File History…** to compare saved versions before restoring a file.
 
@@ -81,7 +81,7 @@ Use regular PDF for interactive reading, PDF/A-2b for an archive copy or PDF/X-4
 
 ## Optional Codex integration
 
-Use Binder MCP to organize saved chapters, inspect the project, preview a book and publish a combined PDF. Use Linje Writer for standalone writing and chapter text. Review proposed edits before saving. Live sharing exposes the project selection. Approve documents in Binder.
+Use Binder MCP to organize saved chapters, inspect the project, preview a book and publish a combined PDF. Use Linje Writer for standalone writing and chapter text. Review proposed edits before saving. Live sharing exposes the project selection. Approve documents in Binder. When a value should follow project settings or document metadata, use Binder's native fields and links rather than copying the same value independently into multiple documents or their headers and footers.
 
 Use `inspect_project` to find saved chapters in `membership.outside`. For a new book, save the first chapter in Linje Writer and use `set_membership` with `mode="fixed"` and `add=["Welcome.md"]`. Review the proposal before applying. Use `remove` to exclude chapters while keeping the files, or `mode="follow_folder"` to include all readable chapters automatically.
 
@@ -89,7 +89,7 @@ Enable selection sharing in Settings for this window only. See [Codex and MCP](.
 
 ## Development
 
-Run `cargo test --locked -p linje-binder` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
+Run `cargo test --locked -p linje-binder` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks. For Binder MCP implementation work, start with `src/assistant.rs` and the shared MCP services; see the [workspace MCP documentation](../BUILD.md#codex-and-mcp).
 
 ## License
 

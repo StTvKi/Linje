@@ -81,7 +81,7 @@ Back up the folder before migrating. In Writer, Solve and Layout, save a new or 
 
 ## Optional automation
 
-Each app includes a [local MCP server](BUILD.md#codex-and-mcp) for saved files in a chosen workspace. A connected client receives requested content. Sharing unsaved text requires enabling access in the relevant editor window. Review proposed edits in the app. Binder shares the selection and keeps approvals in its interface.
+Each app includes a [local MCP server](BUILD.md#codex-and-mcp) for saved files in a chosen workspace. A connected client receives requested content. Sharing unsaved text requires enabling access in the relevant editor window. Review proposed edits in the app. Binder shares the selection and keeps approvals in its interface. When a header or footer should follow document metadata or a shared setting, use the app's linked fields rather than entering independent copies of the same value. Ordinary text remains available for intentionally fixed content.
 
 ## Choose a PDF
 
