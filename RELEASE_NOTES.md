@@ -33,6 +33,10 @@ Editing windows keep messages in a fixed footer. Finish typing a value and leave
 
 ## Binder 0.42.0
 
+Open **Project** to see chapters in reading order, filter by status and check which settings belong to the project, each Markdown file or a local draft. **Gallery** shows the first page of each available chapter. Select two cards to compare saved pages or step through differences in the Markdown source. The comparison leaves your editing and export selection intact.
+
+Reviewed text replacements preserve mixed LF and CRLF line endings. Restoring a chapter also restores its original line endings.
+
 Check the scope of a change, adjust individual margins and preview inserted pages and export names. Cancel a task independently of earlier property edits.
 
 Review warnings for a chapter or the complete book. Combined PDFs recalculate spacing across the book using the first chapter’s settings and retain local adjustments. Individual PDFs use each document’s settings. The document bar reserves space for actions beside long titles.
@@ -46,6 +50,10 @@ Open sections of **Layout & Export** independently to compare settings. Use the 
 Open **Document Errors** from the status bar, select a calculation to correct it, or copy and save a report. If you continue an export with errors, affected results appear as dashes. Keep the notebook to recalculate after sharing fixed Markdown results.
 
 ## Layout 0.16.2
+
+Choose **Border & Accent** to set the stripe color and edge. Use **Content → Text direction → Vertical** to stack upright letters. **Size & Position** groups placement and dimensions. Shared settings apply across a row and individual boxes can keep their own values.
+
+On Windows, Layout blends translucent page edges against the same white paper in previews and PNG, JPEG and WebP exports.
 
 Preview every box while creating a row or layer group. Choose a distribution, set shared values and click a box to edit its content or appearance in the same window. The tools panel marks the selected object with a single pencil. Moving a box keeps its local settings with its content.
 

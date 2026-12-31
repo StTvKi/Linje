@@ -260,6 +260,10 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 31 December 2026, [macOS run 52937220263](https://github.com/StTvKi/Linje/actions/runs/52937220263) passed at `6d7653a`. The runner tested the workspace, built all four packages and ran the MCP and Layout export checks.
+
+The Binder UI branch at `dac040b` passed the workspace suite on Apple silicon with macOS 27.3. A separate release-mode test used 1,000 Markdown documents. It measured the time to draw the dashboard and gallery before all thumbnails finished loading. Local checks covered light and dark windows, selecting two files, changing the comparison mode, preserving the export selection and refreshing changed or missing files. The packaged Binder build passed the cross-app MCP tests.
+
 On 31 December 2026, the dependency update at `9227cba` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six packages passed 1,181 tests and the DOCX checks covered 29 packages. PDF reader tests checked escaped attributes, Unicode text, revision values and preservation of existing Info fields. The distribution notice check covered each app on both Mac architectures and Windows x64.
 
 On 31 December 2026, the dialog changes through `4125048` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,180 tests. All 14 tests omitted from the main run passed in release mode. Clippy, the 29 DOCX checks, PDFKit role checks, font inspection and text extraction checks also passed.
@@ -359,6 +363,10 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 31 December 2026, [Windows run 52937211612](https://github.com/StTvKi/Linje/actions/runs/52937211612) passed at `6d7653a`. The Windows runner built and checked all four packages, tested DOCX samples and ran the MCP suite against the four ZIPs.
+
+For the later Binder and Layout changes, verify that a reviewed replacement and restore preserve a chapter containing both LF and CRLF line endings. Compare a Layout page with its PNG and lossless WebP exports at the same width, including the outermost pixels. Check JPEG at the same size allowing for compression. In Binder, open the example folder, select two gallery cards, switch between Preview and Source and confirm that the checked export selection stays intact. Repeat at 100% and 150% scaling. The earlier desktop test predates the new Binder views.
 
 On 31 December 2026, `9227cba` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. This check covers the PDF reader code and the updated dependency graph. It does not exercise native Windows file dialogs, rendering, printing or screen readers.
 

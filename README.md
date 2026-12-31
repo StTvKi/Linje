@@ -15,14 +15,14 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 - **A report or article.** In Writer, edit Markdown beside the page preview. Add calculated tables, images, footnotes, formulas or Mermaid diagrams. Turn a table or selected cells into a [line or bar chart](Linje%20Writer/help/user-guide.md#insert-a-diagram). Linked charts follow the table values in Writer and in Binder publications. Use Navigator to find headings, notes, page breaks and local spacing changes. See [Markdown examples](Linje%20Writer/help/markdown.md).
 - **An estimate.** Open [Studio.solve](Linje%20Solve/examples/Studio.solve) in Solve. Change the number of places and check the price per person. Reuse named values in formulas and charts. Compare the editable notebook with the [fixed Markdown results](Linje%20Solve/examples/Studio.md).
 - **A poster or cover.** In Layout, choose **File → Open Example** for a copy of the [tour](Linje%20Layout/examples/Tour.layout). Change one shared colour and see it update in several boxes. Use rows, columns or layers to [arrange a page](Linje%20Layout/SYNTAX.md).
-- **A book or a collection of files.** In Binder, choose **Help → Create Example Folder…** for four chapters. Search, review changes by file and publish separate PDFs or a book. Document control and approvals are optional. Use a temporary batch for a one-time job across folders.
+- **A book or a collection of files.** In Binder, choose **Help → Create Example Folder…** for four chapters. Check the project dashboard, browse first pages in **Gallery** and compare two chapters side by side. Review changes by file and publish separate PDFs or a book. Document control and approvals are optional. Use a temporary batch for a one-time job across folders.
 
 ## Project status
 
-**Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for the new themes, editing tools, PDF reader and export choices.
+**Development builds.** Each app has its own version. See [changes since the first source snapshot](RELEASE_NOTES.md) for Binder’s project views, Layout’s editing tools, themes, the PDF reader and export choices. Check the [desktop test runs](https://github.com/StTvKi/Linje/actions/workflows/linje.yml) for the exact revision you plan to use.
 
-- **macOS 13 or later.** The four [macOS packages](BUILD.md#macos-verification) at `ee64e4e` passed local checks on Apple silicon. Local builds use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `97dfa6a`.
-- **Windows 11 x64.** All four unsigned ZIPs passed [Windows verification](BUILD.md#windows-verification) on GitHub Actions at `f7abd57`. The newer code at `ee64e4e` passed a Windows type check on macOS. Native builds and desktop checks for the new themes, PDF reader and display scaling are still pending.
+- **macOS 13 or later.** All four packages passed [macOS verification](BUILD.md#macos-verification) on GitHub Actions at `6d7653a`. Local builds use ad hoc signing and are unnotarized. A [one-hour window test](BUILD.md#macos-window-lifetime) used instrumented builds at `97dfa6a`.
+- **Windows 11 x64.** All four unsigned ZIPs passed [Windows verification](BUILD.md#windows-verification) on GitHub Actions at `6d7653a`. Manual Windows checks of the new Binder views at different display scales remain open.
 - **Document checks.** [Manual PDF testing with VoiceOver and NVDA](BUILD.md#manual-screen-reader-tests) and manual testing of Writer exports in Microsoft Word remain open. Check the exported file in the application your readers use.
 
 ## Build

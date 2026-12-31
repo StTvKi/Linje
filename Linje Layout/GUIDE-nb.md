@@ -158,7 +158,7 @@ Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under *
 
 Klikk på **Eksporter PDF** for å lagre hele dokumentet som PDF. Pilen på samme knapp åpner en meny med PDF/A-2b, PDF/X-4 og bildeformater. Du finner de samme valgene i **Arkiv**.
 
-Velg **PNG** for tekst og grafikk, **JPEG** for foto eller **WebP** for et tapsfritt bilde til nett. Kontroller sidetallet og forhåndsvisningen. Angi bredden i piksler eller velg en ppi-verdi for å regne den ut fra papirbredden. Høyden følger sideforholdet. **Maks** gir opptil 16 megapiksler og 8192 piksler per sidekant.
+Velg **PNG** for tekst og grafikk, **JPEG** for foto eller **WebP** for et tapsfritt bilde til nett. Kontroller sidetallet og forhåndsvisningen. Angi bredden i piksler eller velg en ppi-verdi for å regne den ut fra papirbredden. Høyden følger sideforholdet. På Windows bruker forhåndsvisningen og disse tre bildeformatene samme hvite papirbakgrunn ved delvis gjennomsiktige sidekanter. **Maks** gir opptil 16 megapiksler og 8192 piksler per sidekant.
 
 **SVG** beholder figurer, linjer, fargeoverganger og tekst som skalerbare elementer. Bilder bygges inn som PNG. Visningen bruker skrifter på mottakerens maskin. Skrifterstatning kan endre utseendet. Velg PDF for trykk eller PNG for et bilde med fast utseende. Bare **Lagre og sett inn** sender en forside tilbake til programmet som ba om den.
 

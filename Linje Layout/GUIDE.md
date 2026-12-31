@@ -232,7 +232,7 @@ In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under
 
 Click **Export PDF** to save the full document as a PDF. The arrow on the same button offers PDF/A-2b, PDF/X-4 and image formats. These choices are also in **File**.
 
-Choose **PNG** for lettering and graphics, **JPEG** for photos or **WebP** for a lossless web image. Check the page number and preview. Enter the pixel width or use a ppi preset to calculate it from the paper width. Height follows the page proportions. **Max** uses up to 16 megapixels and 8192 pixels per side.
+Choose **PNG** for lettering and graphics, **JPEG** for photos or **WebP** for a lossless web image. Check the page number and preview. Enter the pixel width or use a ppi preset to calculate it from the paper width. Height follows the page proportions. On Windows, the preview and these three formats use the same white paper behind translucent page edges. **Max** uses up to 16 megapixels and 8192 pixels per side.
 
 **SVG** keeps shapes, strokes, gradients and text scalable. Pictures are embedded as PNG. The viewer supplies fonts, so a different font can change the appearance. Choose PDF for print or PNG for a fixed page image. Only **Save & Insert** returns a cover to the requesting app.
 
