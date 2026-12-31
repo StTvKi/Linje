@@ -18,6 +18,7 @@ pub(super) struct Tools {
     visual: bool,
     active: usize,
     focus: Option<Range<usize>>,
+    reveal_edit: bool,
     // TextEdit collapses its selection when a palette button takes focus.
     selection: Option<egui::text::CCursorRange>,
     // A source selection may cross several fields or end inside a command.
@@ -54,6 +55,7 @@ impl Tools {
             visual: fields.is_some(),
             active,
             focus: Some(focus),
+            reveal_edit: false,
             selection: None,
             source_selection: None,
             history: History::new(body, active),
@@ -251,6 +253,7 @@ impl Tools {
             }
         }
         let plan = layout::Plan::measure(ui, view, self.active);
+        let reveal_edit = std::mem::take(&mut self.reveal_edit);
         let mut edit = None;
         let mut activate = None;
         egui::Frame::new()
@@ -264,10 +267,12 @@ impl Tools {
                     .auto_shrink([false, false])
                     .max_height(h - 14.)
                     .show(ui, |ui| {
-                        let size =
-                            vec2(ui.available_width(), h - 14.).max(plan.size + vec2(16., 0.));
-                        let (canvas, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                        let origin = canvas.center() - plan.size * 0.5;
+                        let (origin, jump) = plan.canvas(ui, view, h - 14.);
+                        if let Some(offset) = jump {
+                            self.source_selection = None;
+                            self.history.boundary();
+                            self.focus_bytes(&draft.body, offset..offset);
+                        }
                         plan.paint(ui, origin);
                         ui.visuals_mut().weak_text_color =
                             Some(crate::chrome::ink(ui, "secondary"));
@@ -283,10 +288,9 @@ impl Tools {
                                 writing::set_selection(&mut state, self.focus.take().unwrap());
                                 state.store(&ctx, id);
                                 ctx.memory_mut(|m| m.request_focus(id));
-                                ui.scroll_to_rect(rect.expand(5.), None);
                             }
                             let mut value = slot.input.clone();
-                            let compact = slot.compact(self.active == i);
+                            let compact = view.compact(i, self.active);
                             let mut field = TextEdit::singleline(&mut value)
                                 .id(id)
                                 .font(egui::FontId::proportional(16.))
@@ -311,9 +315,16 @@ impl Tools {
                             }
                             if response.has_focus() || response.clicked() || response.changed() {
                                 activate = Some(i);
-                                if response.gained_focus() {
-                                    response.scroll_to_me(None);
-                                }
+                            }
+                            if focus || response.gained_focus() || (reveal_edit && self.active == i)
+                            {
+                                // The first character in an edge field adds a control
+                                // beside it on the following layout pass.
+                                let margin = vec2(layout::EDGE_WIDTH + 6., 5.);
+                                ui.scroll_to_rect(
+                                    rect.expand2(margin).intersect(ui.min_rect()),
+                                    None,
+                                );
                             }
                             if response.changed() && value.value != slot.input.value {
                                 let caret = TextEditState::load(&ctx, id)
@@ -339,6 +350,7 @@ impl Tools {
         let id = self.id();
         if let Some((range, value, offset, caret)) = edit {
             draft.body.replace_range(range, &value);
+            self.reveal_edit = true;
             draft.preview = None;
             // Pasting a structure, or finishing a command, can change the
             // number of fields and the length of the visible text.

@@ -93,6 +93,113 @@ fn continue_is_visible_before_hover_and_appends_outside_the_fraction() {
 }
 
 #[test]
+fn before_and_continue_frame_a_root_even_after_typing_and_deleting() {
+    for dark in [false, true] {
+        let mut w = Window::new(dark, 640., 430.);
+        w.click("Root");
+        let edges = |w: &mut Window| {
+            let frame = w.frame(vec![egui::Event::PointerGone]).0;
+            let left = position(&frame, "Before").unwrap();
+            let right = position(&frame, "Continue").unwrap();
+            let root = position(&frame, "Radicand").unwrap();
+            assert!(left.x < root.x && root.x < right.x);
+            assert_eq!(left.y, right.y);
+            (left, right)
+        };
+        let initial = edges(&mut w);
+        w.click("Before");
+        w.type_in("4");
+        assert_eq!(w.draft.body, r"4\sqrt{}");
+        edges(&mut w);
+        w.key(Key::Backspace, Modifiers::NONE);
+        assert_eq!(edges(&mut w), initial);
+        w.click("Radicand");
+        assert_eq!(edges(&mut w), initial);
+        w.type_in("9");
+        w.click("Continue");
+        w.type_in("+1");
+        w.click("Before");
+        w.type_in("2");
+        w.click("Before");
+        w.type_in("a=");
+        assert_eq!(w.draft.body, r"a=2\sqrt{9}+1");
+    }
+}
+
+#[test]
+fn continue_can_append_text_symbols_and_more_templates_repeatedly() {
+    let mut w = Window::new(true, 980., 680.);
+    w.click("Root");
+    w.type_in("9");
+    w.click("Continue");
+    w.type_in("+1");
+    w.key(Key::A, Modifiers::COMMAND);
+    w.click("Continue");
+    w.type_in("+2");
+    assert_eq!(w.draft.body, r"\sqrt{9}+1+2");
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.body, r"\sqrt{9}+1");
+    w.click("Continue");
+    w.click("Symbols");
+    w.click("±");
+    w.click("Continue");
+    w.click("Fraction");
+    w.type_in("3");
+    w.tab();
+    w.type_in("4");
+    w.click("Continue");
+    w.click("Root");
+    w.type_in("5");
+    w.click("Continue");
+    w.type_in("+6");
+    let expected = r"\sqrt{9}+1±\frac{3}{4}\sqrt{5}+6";
+    assert_eq!(w.draft.body, expected);
+    w.click("Source");
+    w.click("Visual");
+    w.click("Continue");
+    w.type_in("+7");
+    assert_eq!(w.draft.body, format!("{expected}+7"));
+    assert_eq!(w.click("Insert Formula"), Some(true));
+}
+
+#[test]
+fn continue_stays_in_reach_when_a_chain_grows_past_the_window() {
+    let mut w = Window::new(false, 640., 430.);
+    w.ctx
+        .global_style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    for n in 1..=6 {
+        w.click("Root");
+        for value in [n.to_string(), "+".into()] {
+            w.type_in(&value);
+            // Lay out the new content, then apply the scroll target.
+            w.frame(vec![]);
+            w.frame(vec![]);
+            w.click("Continue");
+        }
+    }
+    w.type_in("7");
+    assert_eq!(
+        w.draft.body,
+        r"\sqrt{1}+\sqrt{2}+\sqrt{3}+\sqrt{4}+\sqrt{5}+\sqrt{6}+7"
+    );
+}
+
+#[test]
+fn edge_actions_preserve_command_spelling_and_only_move_the_caret() {
+    let mut w = Window::new(false, 980., 680.);
+    let source = r"$\alpha$";
+    w.draft = Draft::new(Element::InlineMath, source, Some(0..source.len()), None).unwrap();
+    w.frame(vec![]);
+    w.click("Before");
+    w.click("Continue");
+    assert_eq!(w.draft.markdown(), source);
+    w.type_in("b");
+    w.click("Before");
+    w.type_in("a=");
+    assert_eq!(w.draft.body, r"a=\alpha b");
+}
+
+#[test]
 fn nested_insertion_points_can_be_clicked_or_reached_with_tab() {
     let mut w = Window::new(false, 980., 680.);
     w.click("Fraction");

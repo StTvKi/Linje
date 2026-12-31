@@ -1,11 +1,13 @@
 //! Measure the editable fields independently from the paper preview. The
 //! paint order may differ from keyboard order (e.g. upper and lower bounds).
-use super::fields::{Fields, Kind, Piece, Row};
+use super::fields::{Fields, Kind, Piece, Row, edge_label};
 use eframe::egui::{self, Align2, FontId, Rect, Ui, Vec2, vec2};
+
+pub(super) const EDGE_WIDTH: f32 = 80.;
 
 #[derive(Default)]
 pub(super) struct Plan {
-    pub size: Vec2,
+    size: Vec2,
     pub inputs: Vec<(usize, Rect)>,
     marks: Vec<(Vec2, Mark)>,
 }
@@ -221,8 +223,10 @@ impl Plan {
         let mut build = |i: usize| {
             let f = &fields.slots[i];
             let text = f.input.value.as_str();
-            let width = if f.compact(active == i) {
+            let width = if fields.compact(i, active) {
                 20.
+            } else if fields.edge(i) && !f.required && text.is_empty() {
+                EDGE_WIDTH
             } else {
                 let label = if text.is_empty() { &f.label } else { text };
                 let size = ui
@@ -267,6 +271,41 @@ impl Plan {
         let mut plan = row(&fields.row, &mut build);
         plan.inputs.sort_by_key(|(index, _)| *index);
         plan
+    }
+
+    // An empty outer field already carries its label. Once it has text, keep
+    // the same control beside it as a shortcut into the existing field.
+    pub fn canvas(&self, ui: &mut Ui, fields: &Fields, height: f32) -> (egui::Pos2, Option<usize>) {
+        let first = &fields.slots[0];
+        let last = fields.slots.last().unwrap();
+        let before = !first.input.value.is_empty();
+        let after = !last.input.value.is_empty();
+        let left = if before { EDGE_WIDTH } else { 0. };
+        let right = if after { EDGE_WIDTH } else { 0. };
+        let size = vec2(ui.available_width(), height).max(self.size + vec2(left + right + 16., 0.));
+        let (canvas, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let origin = canvas.center() - self.size * 0.5 + vec2((left - right) * 0.5, 0.);
+        let mut jump = None;
+        let muted = crate::chrome::ink(ui, "secondary");
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = crate::chrome::ink(ui, "code");
+        for (show, start, x, offset) in [
+            (before, true, origin.x - left, first.bytes.start),
+            (after, false, origin.x + self.size.x, last.bytes.end),
+        ] {
+            if show {
+                let rect = Rect::from_min_size(
+                    egui::pos2(x + 2., canvas.center().y - 16.),
+                    vec2(EDGE_WIDTH - 4., 32.),
+                );
+                let label = egui::RichText::new(edge_label(start))
+                    .size(13.)
+                    .color(muted);
+                if ui.put(rect, egui::Button::new(label)).clicked() {
+                    jump = Some(offset);
+                }
+            }
+        }
+        (origin, jump)
     }
 
     pub fn paint(&self, ui: &Ui, origin: egui::Pos2) {

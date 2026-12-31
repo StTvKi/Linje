@@ -161,10 +161,11 @@ pub(super) struct Field {
     pub parent: Option<Parent>,
 }
 
-impl Field {
-    // The final Continue field keeps its full label even before it gets focus.
-    pub fn compact(&self, active: bool) -> bool {
-        !active && !self.required && self.input.value.is_empty() && (self.before || self.depth > 0)
+pub(super) fn edge_label(before: bool) -> &'static str {
+    if before {
+        tr("Before", "Før")
+    } else {
+        tr("Continue", "Fortsett")
     }
 }
 
@@ -212,6 +213,15 @@ pub(super) struct Fields {
 }
 
 impl Fields {
+    pub fn edge(&self, i: usize) -> bool {
+        i == 0 || i + 1 == self.slots.len()
+    }
+
+    pub fn compact(&self, i: usize, active: usize) -> bool {
+        let field = &self.slots[i];
+        i != active && !self.edge(i) && !field.required && field.input.value.is_empty()
+    }
+
     pub fn read(text: &str) -> Option<Self> {
         let root = math::editor_parts(text)?;
         let mut reader = Reader {
@@ -300,10 +310,8 @@ impl Reader<'_> {
             let before = !tail.is_empty() && start == end;
             let hint = if required {
                 label.clone()
-            } else if before {
-                tr("Before", "Før").into()
             } else {
-                tr("Continue", "Fortsett").into()
+                edge_label(before || parts.is_empty()).into()
             };
             parts.push(self.field(start..end, leaves, depth, hint, required, false));
             self.slots.last_mut().unwrap().before = before;
