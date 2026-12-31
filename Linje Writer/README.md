@@ -20,16 +20,16 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 ## Try Linje Writer
 
 1. Choose **File → New Document** and type `# Workshop`, a blank line and a short paragraph.
-2. Open **Preview** and try **Contemporary** in **Layout & Export**. For a ready-made comparison table, start with **New from Template… → Decision Brief**. Click the warning count in the status bar to review issues. Select a warning to visit its source or the page settings.
+2. Choose **Split** to see the page beside your text or **PDF** to see the page alone. Try **Contemporary** in **Layout & Export**. For a ready-made comparison table, start with **New from Template… → Decision Brief**. Click the warning count in the status bar to review issues. Select a warning to visit its source or the page settings.
 3. Save the Markdown file, then choose **Export PDF** to create a separate PDF.
 
 ## Set up a writing session
 
 Choose a theme in [Settings → Appearance](help/user-guide.md#appearance). **High contrast** gives you white text on black. **Midnight** highlights links, formulas and code on a dark background. Try a code block marked `python` to distinguish keywords, strings, numbers and comments. **Office** uses a light background and a proportional sans-serif font. The theme and editor text size leave the typeset page and saved PDF unchanged.
 
-Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. The status bar always shows the word count.
+Use **Settings → Files and tabs** to choose a default folder and suggest a name from the first heading, optionally with a date. The save dialog lets you change both. These are suggestions for the first save of a new document; they do not change the location or name of a previously saved file. The status bar always shows the word count.
 
-For English menus and Norwegian spelling and callout titles, keep the display language in English and choose **Norsk bokmål** under **Layout & Export → Advanced Settings → Document language**. In the source, keep tags such as `[!TIP]` in English. Open **Navigator** beside **Tools** to find headings, local letter spacing adjustments, manual page breaks and notes. **Fit** follows the window, while a percentage stays fixed.
+For English menus and Norwegian spelling and callout titles, keep the display language in English and choose **Norsk bokmål** under **Layout & Export → Advanced Settings → Document language**. In the source, keep tags such as `[!TIP]` in English. Open **Navigator** beside **Tools** to find headings, local letter spacing adjustments, manual page breaks and notes. The two panels can be opened independently. **Fit** follows the window, while a percentage stays fixed.
 
 ## Read a PDF
 
@@ -45,7 +45,7 @@ Choose **File → Save As…** to save a copy or replace an existing file after 
 
 Keep the `linje:document` comment with the text to preserve page settings. Move local images and linked PDF covers with the Markdown file. Check the preview after moving the document. External images require permission to load.
 
-In Linje Solve, choose **Copy as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
+In Linje Solve, choose **Edit → Copy Document as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
 
 Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Turning Auto Save off cancels pending automatic writes. Local recovery drafts stay active. Closing with unsaved changes gives you a choice to save, discard or keep editing. If the file changes on disk, compare versions and save a separate copy to keep both.
 
@@ -107,7 +107,7 @@ Missing images, invalid or unsupported Mermaid blocks, linked PDF covers and som
 
 ## PDF output in the current source
 
-Use **Layout & Export → Advanced Settings → PDF metadata** to review public details. In **Header & Footer**, use **+** to mix PDF fields such as `{pdf.revision}` with text and page numbers. Values marked **Binder** follow the saved document control fields. Test heading bookmarks, descriptive links, image descriptions and note return links in the saved PDF. Linked cover pages keep their appearance but lose their original navigation and tags. For several documents, review the selection and warnings in **Batch Export**.
+Use **Layout & Export → Advanced Settings → PDF metadata** to review public details. In **Header & Footer**, use **+** to mix PDF fields such as `{pdf.revision}` with text and page numbers. Values marked **Binder** follow the saved document control fields. Use a linked field when running text is meant to follow document metadata or a Binder value, and literal text when the wording should remain independent. Test heading bookmarks, descriptive links, image descriptions and note return links in the saved PDF. Linked cover pages keep their appearance but lose their original navigation and tags. For several documents, review the selection and warnings in **Batch Export**.
 
 Manual testing of exported PDFs with VoiceOver and NVDA is still pending. See the [screen reader test plan](../BUILD.md#manual-screen-reader-tests).
 
@@ -115,13 +115,21 @@ Use regular PDF for interactive reading, PDF/A-2b for an archive copy or PDF/X-4
 
 ## Optional Codex integration
 
-Ask Codex to write a standalone report through Linje Writer MCP and deliver both Markdown and PDF. No existing file is required. Reuse metadata such as `{pdf.author}` for running text. Keep the layout comment intact and review changes to open text in the editor.
+Ask Codex to write a standalone report through Linje Writer MCP and deliver both Markdown and PDF. No existing file is required. Reuse native dynamic fields such as `{pdf.author}` for running text that should follow metadata or Binder's document settings, instead of entering disconnected copies of the same value. Use Writer's existing calculation and document structures rather than manually duplicating results that are meant to stay linked. Keep the layout comment intact and review changes to open text in the editor.
 
 Enable sharing in Settings for this window only to include unsaved text. See [Codex and MCP](../BUILD.md#codex-and-mcp) for setup and access to saved files.
 
 ## Development
 
 Run `cargo test --locked -p linje-writer` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
+
+For implementation work, start with `src/editor.rs` for document actions, `src/table_editor.rs` for table editing and `src/assistant.rs` for Markdown MCP tools. Inspect the relevant shared document, layout and export implementation as well. For style compatibility, keep `editorial_v2` (current two-column Editorial) distinct from the legacy single-column style and preserve the existing [legacy mappings](../README.md#files-and-compatibility).
+
+Select regression checks according to the actual affected functionality, including related paths in [BUILD.md](../BUILD.md). For table-editing changes, check cell commit and navigation, reference updates, local undo, applying the table and cancellation. For note changes, check existing identifiers, mixed notes, numbering, chapter boundaries and reference/link behaviour. For batch updates or restore operations, use copies and confirm that preflight, backups and detection of edits after review remain intact. When changing batch export, check the affected PDF profiles and a partial failure without discarding successful output.
+
+For pagination changes, use the existing [paragraph and page checks](../BUILD.md#inspect-paragraph-and-page-choices) and [rendering checks](../BUILD.md#rendering-checks). Verify that automatically recalculated results agree across preview and export and that authored local settings, including explicit 0% and cleared overrides, round-trip correctly. Those checks are not a complete specification of the pagination engine.
+
+For window, tab or file changes, exercise the affected routing, save/discard/cancel, live sharing and recovery flows on each relevant platform. Use the [macOS window lifetime](../BUILD.md#macos-window-lifetime) and [Windows verification](../BUILD.md#windows-verification) procedures for relevant native behaviour.
 
 ## License
 

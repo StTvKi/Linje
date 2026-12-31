@@ -2,7 +2,9 @@
 
 In **Help**, switch between **User Guide** and **Writing Calculations** for examples you can copy.
 
-Start typing on the blank page. To clear a temporary calculation, choose **New Notebook** and discard the draft.
+Solve starts with a blank notebook by default. To clear a temporary calculation, choose **New Notebook** and discard the draft.
+
+Choose **Help → Open Example Notebook** to try the workshop budget in an unsaved copy. To see it each time you start Solve, enable **Settings → Startup → Show example at startup**.
 
 New notebooks use `.solve`. You can open an existing `.tall` file and save it in place. Use **Save As** for a separate `.solve` copy.
 
