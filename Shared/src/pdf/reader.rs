@@ -43,9 +43,10 @@ pub(crate) fn normalized([x, y, w, h]: [f64; 4], rotation: i64, coords: [f64; 4]
 pub type Fields = BTreeMap<String, String>;
 
 fn xmp(data: &[u8], out: &mut Fields) {
-    use quick_xml::{Reader, events::Event};
+    use quick_xml::{Reader, XmlVersion, events::Event};
     let mut reader = Reader::from_reader(data);
     reader.config_mut().expand_empty_elements = true;
+    let mut version = XmlVersion::Implicit1_0;
     let mut value = String::new();
     let mut field = None;
     let mut depth = 0;
@@ -77,10 +78,15 @@ fn xmp(data: &[u8], out: &mut Fields) {
     };
     loop {
         match reader.read_event() {
+            Ok(Event::Decl(decl)) => {
+                if let Ok(declared) = decl.xml_version() {
+                    version = declared;
+                }
+            }
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                 for attr in e.attributes().flatten() {
                     if let Some(k) = key(attr.key.as_ref())
-                        && let Ok(v) = attr.unescape_value()
+                        && let Ok(v) = attr.decoded_and_normalized_value(version, reader.decoder())
                     {
                         insert(k, &v)
                     }
@@ -554,6 +560,19 @@ mod tests {
         assert_eq!(b[2].destination.unwrap().top, Some(0.75));
         assert_eq!(b[3].destination.unwrap().top, None);
     }
+    #[test]
+    fn reader_xmp_decodes_escaped_attributes_with_or_without_a_declaration() {
+        for declaration in ["", r#"<?xml version="1.0" encoding="UTF-8"?>"#] {
+            let xml = format!(
+                r#"{declaration}<rdf:Description dc:title="Kyst &amp; fjell &#x2013; &#197;lesund" ark:Revision="A&amp;B"/>"#
+            );
+            let mut fields = Fields::new();
+            xmp(xml.as_bytes(), &mut fields);
+            assert_eq!(fields["Title"], "Kyst & fjell – Ålesund");
+            assert_eq!(fields["Revision"], "A&B");
+        }
+    }
+
     #[test]
     fn reader_xmp_preserves_revision_escapes_and_info() {
         let mut fields = Fields::new();

@@ -24,7 +24,7 @@ unicode-linebreak = "0.1"
 unicode-bidi = "0.3"
 hayro-syntax = { version = "0.4", optional = true }
 lopdf.workspace = true
-quick-xml = { version = "0.38", optional = true }
+quick-xml = { version = "0.41", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = { version = "0.30", default-features = false }
