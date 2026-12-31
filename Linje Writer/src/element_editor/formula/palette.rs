@@ -2,9 +2,9 @@ use super::{
     fields::{ACCENTS, Kind},
     tr,
 };
-use eframe::egui::{self, Align2, FontId, RichText, Ui, vec2};
+use eframe::egui::{self, Align2, FontId, Popup, RichText, Ui, vec2};
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, Hash)]
 enum Menu {
     Greek,
     Signs,
@@ -17,11 +17,6 @@ enum Menu {
 pub(super) enum Insert {
     Shape(Kind),
     Symbol(char),
-}
-
-#[derive(Default)]
-pub(super) struct Palette {
-    menu: Option<Menu>,
 }
 
 enum Icon {
@@ -42,17 +37,70 @@ impl Icon {
             },
         }
     }
-    fn button(&self, ui: &mut Ui, width: f32, selected: bool) -> bool {
-        use Kind::*;
+
+    fn button(&self, ui: &mut Ui, width: f32, icons: bool) -> Option<Insert> {
         let name = self.name();
-        let r = ui.add_sized(
-            vec2(width, 54.),
-            egui::Button::new("").selected(selected).corner_radius(5),
-        );
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+        let menu = match self {
+            Self::Part(kind) => {
+                let r = ui
+                    .add_sized(vec2(width, 54.), egui::Button::new("").corner_radius(5))
+                    .accessible_name(name);
+                let ink = ui.style().interact(&r).text_color();
+                self.paint(ui, r.rect.center_top() + vec2(0., 17.), ink);
+                ui.painter().text(
+                    r.rect.center_bottom() - vec2(0., 14.),
+                    Align2::CENTER_CENTER,
+                    name,
+                    FontId::proportional(12.),
+                    ink,
+                );
+                return r.clicked().then_some(Insert::Shape(*kind));
+            }
+            Self::More(menu) => menu,
+        };
+        let popup = ui.make_persistent_id(("math-menu", menu));
+        let open = Popup::is_id_open(ui.ctx(), popup);
+        let r = ui
+            .add_sized(
+                vec2(width, 34.),
+                egui::Button::new("").selected(open).corner_radius(5),
+            )
+            .accessible_name(name);
+        ui.ctx().accesskit_node_builder(r.id, |node| {
+            node.set_has_popup(egui::accesskit::HasPopup::Menu);
+            node.set_expanded(open);
+        });
         let painter = ui.painter();
         let ink = ui.style().interact(&r).text_color();
-        let center = r.rect.center_top() + vec2(0., 17.);
+        let center = r.rect.center();
+        if icons {
+            self.paint(ui, r.rect.left_center() + vec2(24., 0.), ink);
+        }
+        painter.text(
+            center + vec2(if icons { 6. } else { -8. }, 0.),
+            Align2::CENTER_CENTER,
+            name,
+            FontId::proportional(13.),
+            ink,
+        );
+        let p = r.rect.right_center() - vec2(14., 0.);
+        let dy = if open { -2. } else { 2. };
+        painter.add(egui::Shape::line(
+            vec![p + vec2(-4., -dy), p + vec2(0., dy), p + vec2(4., -dy)],
+            (1.5, ink),
+        ));
+        Popup::menu(&r)
+            .id(popup)
+            .accessible_name(name)
+            .gap(4.)
+            .width(menu.width())
+            .show(|ui| menu.choices(ui))
+            .and_then(|response| response.inner)
+    }
+
+    fn paint(&self, ui: &Ui, center: egui::Pos2, ink: egui::Color32) {
+        use Kind::*;
+        let painter = ui.painter();
         let text = |x, y, size, s: &str| {
             painter.text(
                 center + vec2(x, y),
@@ -118,97 +166,58 @@ impl Icon {
             Self::Part(Limit) => text(0., 0., 17., "lim"),
             _ => unreachable!(),
         }
-        text(0., 23., 12., name);
-        if matches!(self, Self::More(_)) {
-            let p = r.rect.right_top() + vec2(-10., 10.);
-            painter.add(egui::Shape::convex_polygon(
-                vec![p + vec2(-3., -2.), p + vec2(3., -2.), p + vec2(0., 2.)],
-                ink,
-                egui::Stroke::NONE,
-            ));
-        }
-        r.clicked()
     }
 }
 
-impl Palette {
-    pub fn close(&mut self) -> bool {
-        self.menu.take().is_some()
+impl Menu {
+    fn width(self) -> f32 {
+        match self {
+            Self::Matrix => 204.,
+            Self::Accents => 150.,
+            Self::Greek => 444.,
+            Self::Relations => 300.,
+            Self::Signs => 228.,
+        }
     }
-    pub fn show(&mut self, ui: &mut Ui) -> Option<Insert> {
-        use Icon::*;
-        use Kind::*;
-        use Menu as M;
+
+    fn choices(self, ui: &mut Ui) -> Option<Insert> {
+        ui.spacing_mut().item_spacing = vec2(4., 4.);
         let mut insert = None;
-        let keys = [
-            Part(Fraction),
-            Part(Root),
-            Part(Power),
-            Part(Index),
-            Part(Sum),
-            Part(Integral),
-            Part(Limit),
-            Part(NthRoot),
-            Part(Vector),
-            More(M::Matrix),
-            More(M::Accents),
-            More(M::Greek),
-            More(M::Relations),
-            More(M::Signs),
-        ];
-        let columns = if ui.available_width() >= 524. {
-            7
-        } else if ui.available_width() >= 445. {
-            6
-        } else {
-            4
-        };
-        let width = ((ui.available_width() - 4. * (columns - 1) as f32) / columns as f32).floor();
-        for row in keys.chunks(columns) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.;
-                for key in row {
-                    let selected = matches!(key,More(m) if Some(*m)==self.menu);
-                    if key.button(ui, width, selected) {
-                        match key {
-                            Part(kind) => insert = Some(Insert::Shape(*kind)),
-                            More(menu) => self.menu = (!selected).then_some(*menu),
+        match self {
+            Self::Matrix => {
+                ui.label(tr("Rows × columns", "Rader × kolonner"));
+                for r in 1..=4 {
+                    ui.horizontal(|ui| {
+                        for c in 1..=4 {
+                            if ui
+                                .add_sized(vec2(44., 28.), egui::Button::new(format!("{r}×{c}")))
+                                .clicked()
+                            {
+                                insert = Some(Insert::Shape(Kind::Matrix(r, c)));
+                            }
                         }
+                    });
+                }
+            }
+            Self::Accents => {
+                for (kind, s) in ACCENTS.into_iter().zip(["ā", "â", "ȧ", "ä", "ã"]) {
+                    if ui.button(format!("{s}  {}", kind.name())).clicked() {
+                        insert = Some(Insert::Shape(kind));
                     }
                 }
-            });
-        }
-        if let Some(menu) = self.menu {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(4., 4.);
-                match menu {
-                    M::Matrix => {
-                        ui.label(tr("Rows × columns", "Rader × kolonner"));
-                        for r in 1..=4 {
-                            for c in 1..=4 {
-                                if ui.button(format!("{r}×{c}")).clicked() {
-                                    insert = Some(Insert::Shape(Matrix(r, c)));
-                                }
-                            }
-                        }
-                    }
-                    M::Accents => {
-                        for (kind, s) in ACCENTS.into_iter().zip(["ā", "â", "ȧ", "ä", "ã"]) {
-                            if ui.button(format!("{s}  {}", kind.name())).clicked() {
-                                insert = Some(Insert::Shape(kind));
-                            }
-                        }
-                    }
-                    _ => {
-                        let chars = match menu {
-                            M::Greek => "αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΥΦΨΩ",
-                            M::Relations => "=≠≈≡<>≤≥→←⇒∈∉",
-                            _ => "±∓×·÷∞∂∇∀∃∏°%()[]",
-                        };
-                        for ch in chars.chars() {
+            }
+            _ => {
+                let rows: &[&str] = match self {
+                    Self::Greek => &["αβγδεζηθικλμ", "νξοπρστυφχψω", "ΓΔΘΛΞΠΣΥΦΨΩ"],
+                    Self::Relations => &["=≠≈≡<>≤≥", "→←⇒∈∉"],
+                    _ => &["±∓×·÷∞", "∂∇∀∃∏", "°%()[]"],
+                };
+                for row in rows {
+                    ui.horizontal(|ui| {
+                        for ch in row.chars() {
                             if ui
                                 .add_sized(
-                                    vec2(30., 29.),
+                                    vec2(32., 29.),
                                     egui::Button::new(RichText::new(ch.to_string()).size(17.)),
                                 )
                                 .clicked()
@@ -216,13 +225,87 @@ impl Palette {
                                 insert = Some(Insert::Symbol(ch));
                             }
                         }
-                    }
+                    });
                 }
-            });
+            }
         }
         if insert.is_some() {
-            self.close();
+            ui.close();
         }
         insert
     }
+}
+
+fn row<const N: usize>(ui: &mut Ui, keys: [Icon; N]) -> Option<Insert> {
+    let gap = 4.;
+    let menus = matches!(keys[0], Icon::More(_));
+    // Keep the labels in narrow windows. Drop the menu icons before wrapping.
+    let widths = keys.each_ref().map(|key| {
+        let size = if menus { 13. } else { 12. };
+        let text = ui.painter().layout_no_wrap(
+            key.name().into(),
+            FontId::proportional(size),
+            ui.visuals().text_color(),
+        );
+        text.size().x.ceil() + if menus { 34. } else { 12. }
+    });
+    let full = ui.available_width();
+    let icons = menus
+        && widths
+            .iter()
+            .all(|width| (width + 40. + gap) * N as f32 <= full);
+    let natural = widths.iter().sum::<f32>() + gap * (keys.len() - 1) as f32;
+    let columns = if natural <= full {
+        keys.len()
+    } else {
+        keys.len().div_ceil(2)
+    };
+    let mut insert = None;
+    for (row, sizes) in keys.chunks(columns).zip(widths.chunks(columns)) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            if menus {
+                let fill = crate::chrome::ink(ui, "paper");
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
+            }
+            let available = full - gap * (row.len() - 1) as f32;
+            let equal = (available / row.len() as f32).floor();
+            let extra = (available - sizes.iter().sum::<f32>()) / row.len() as f32;
+            let fits = sizes.iter().all(|width| *width <= equal);
+            for (key, min) in row.iter().zip(sizes) {
+                let width = if fits { equal } else { (min + extra).floor() };
+                if let Some(value) = key.button(ui, width, icons) {
+                    insert = Some(value);
+                }
+            }
+        });
+    }
+    insert
+}
+
+pub(super) fn show(ui: &mut Ui) -> Option<Insert> {
+    use Icon::*;
+    use Kind::*;
+    let parts = [
+        Part(Fraction),
+        Part(Root),
+        Part(NthRoot),
+        Part(Power),
+        Part(Index),
+        Part(Vector),
+        Part(Sum),
+        Part(Integral),
+        Part(Limit),
+    ];
+    let menus = [
+        More(Menu::Matrix),
+        More(Menu::Accents),
+        More(Menu::Greek),
+        More(Menu::Relations),
+        More(Menu::Signs),
+    ];
+    let part = row(ui, parts);
+    ui.add_space(2.);
+    let menu = row(ui, menus);
+    part.or(menu)
 }

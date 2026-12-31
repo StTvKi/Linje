@@ -15,6 +15,33 @@ enum Mark {
     Line(Vec2),
 }
 
+pub(super) fn insertion_point(ui: &Ui, rect: Rect, hovered: bool) {
+    let ink = |name| crate::chrome::ink(ui, name);
+    let r = Rect::from_center_size(rect.center(), vec2(12., 18.));
+    if hovered {
+        ui.painter().rect(
+            r.expand(1.),
+            3,
+            ink("over"),
+            (1., ink("accent")),
+            egui::StrokeKind::Inside,
+        );
+    } else {
+        ui.painter().extend(egui::Shape::dashed_line(
+            &[
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ],
+            (1., ink("secondary").gamma_multiply(0.65)),
+            3.,
+            3.,
+        ));
+    }
+}
+
 impl Plan {
     fn add(&mut self, other: Self, offset: Vec2) {
         self.size = self.size.max(other.size + offset);
@@ -194,8 +221,7 @@ impl Plan {
         let mut build = |i: usize| {
             let f = &fields.slots[i];
             let text = f.input.value.as_str();
-            let compact = !f.required && text.is_empty() && active != i;
-            let width = if compact {
+            let width = if f.compact(active == i) {
                 20.
             } else {
                 let label = if text.is_empty() { &f.label } else { text };
@@ -203,7 +229,7 @@ impl Plan {
                     .painter()
                     .layout_no_wrap(
                         label.into(),
-                        FontId::proportional(16.),
+                        FontId::proportional(if text.is_empty() { 13. } else { 16. }),
                         ui.visuals().text_color(),
                     )
                     .size();

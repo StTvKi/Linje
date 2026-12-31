@@ -261,13 +261,16 @@ Under **Nettadresse** bruker du en direkte HTTPS-adresse til bildet. Velg **Last
 1. Velg **Matematikk** til venstre. Velg **I tekst** for å ha formelen i en setning eller **Egen linje** for å vise den separat.
 2. Velg **Brøk** under **Visuell**. Skriv `x+2` i telleren, trykk Tab og skriv `3` i nevneren. Shift+Tab tar deg tilbake.
 3. Hvis du vil ha kvadratroten av telleren, merker du `x+2` og klikker på **Rot**. Du kan også klikke i et tomt felt og velge en mal der.
-4. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. **Oppdater formel** beholder plasseringen.
+4. Klikk i **Fortsett** til høyre for brøken og skriv `+1`. Da kommer tillegget utenfor brøken. De små stiplede feltene lar deg skrive før eller etter en del av formelen.
+5. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. **Oppdater formel** beholder plasseringen.
 
 Latin Modern Math følger med Writer. Forhåndsvisningen og PDF-en bruker den i alle de sju dokumentstilene. Variabler vises i matematisk kursiv. Skriv `\sin x` for å få funksjonsnavnet i rett skrift, `\mathrm{m}` for en måleenhet, `\mathbf{v}` for en vektor i fet skrift og `\text{medgått tid}` for ord i dokumentets skrifttype.
 
 Prøv `\left(\frac{a}{b}\right)^2` i **Kilde**. Parentesene vokser med brøken. `\frac` følger formelen rundt, `\tfrac` gir en kompakt brøk og `\dfrac` gir samme størrelse som på egen linje. Når formelen står på egen linje, plasserer `\lim_{x\to 0}` betingelsen under funksjonsnavnet.
 
-Bruk **Gresk**, **Relasjoner** og **Symboler** for å sette inn tegn. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
+De høye knappene setter inn en mal med én gang. De lave knappene med pil åpner menyer. Velg tegn under **Gresk**, **Relasjoner** og **Symboler**, eller bruk **Aksenter** til å sette en strek eller et annet tegn over en bokstav. Under **Matrise** kan du velge fra én til fire rader og kolonner. Tab går gjennom én rad om gangen. Esc lukker menyen og tar deg tilbake til feltet.
+
+Klikk i et felt og velg **Fjern** med navnet på delen du vil fjerne.
 
 **Kilde** viser formelen uten dollartegnene rundt. Skriv `\dfrac{\alpha+2}{\sqrt[3]{9}}`, sett markøren ved `9` og velg **Visuell**. Endre tallet i rotuttrykket til `27` og gå tilbake til **Kilde**. Telleren har fortsatt skrivemåten `\alpha+2`. Du kan også sette markøren ved tallet i Markdown og åpne formelen med blyanten etter at du har lagret og åpnet dokumentet på nytt.
 

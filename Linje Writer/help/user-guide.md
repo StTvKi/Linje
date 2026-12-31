@@ -322,13 +322,16 @@ Drag the title or the dotted grip to move an editor within Linje Writer. Drag an
 1. Choose **Math** on the left. Select **Inline** to keep the formula in a sentence or **Own line** to display it separately.
 2. In **Visual**, choose **Fraction**. Type `x+2` in the numerator, press Tab and type `3` in the denominator. Shift+Tab takes you back.
 3. To put the numerator under a square root, select `x+2` and click **Root**. You can also click an empty field and choose a template there.
-4. Check the preview and choose **Insert Formula**. To edit it later, place the caret inside the formula and click the pencil on **Math**. **Update Formula** keeps its placement.
+4. Click **Continue** to the right of the fraction and type `+1` to add it outside the fraction. The small dashed boxes let you type before or after part of a formula.
+5. Check the preview and choose **Insert Formula**. To edit it later, place the caret inside the formula and click the pencil on **Math**. **Update Formula** keeps its placement.
 
 Writer includes Latin Modern Math. The preview and PDF use it for all seven document styles. Variables appear in math italics. Write `\sin x` for an upright function name, `\mathrm{m}` for a unit, `\mathbf{v}` for a bold vector and `\text{elapsed time}` for words in the document font.
 
 Try `\left(\frac{a}{b}\right)^2` in **Source**. The parentheses grow with the fraction. `\frac` follows the surrounding formula, `\tfrac` keeps a fraction compact and `\dfrac` gives it display size. In a formula on its own line, `\lim_{x\to 0}` places the condition below the function.
 
-Use **Greek**, **Relations** and **Symbols** to enter characters. **Matrix** offers one to four rows and columns. Tab moves across each row. To remove a structure, click in one of its fields and choose **Remove** followed by its name.
+The tall buttons insert templates immediately. The shorter buttons below open menus. Choose characters from **Greek**, **Relations** and **Symbols**, or use **Accents** to add a mark such as a bar above a letter. **Matrix** offers one to four rows and columns. Tab moves across each row. Press Esc to close a menu and return to the field.
+
+To remove a structure, click in one of its fields and choose **Remove** followed by its name.
 
 **Source** shows the formula without the surrounding dollar signs. Type `\dfrac{\alpha+2}{\sqrt[3]{9}}`, place the caret next to `9` and choose **Visual**. Change the number under the root to `27` and switch back to **Source**. The numerator still reads `\alpha+2`. After saving and reopening the document, you can also place the caret next to the number in Markdown and click the pencil to return to that field.
 

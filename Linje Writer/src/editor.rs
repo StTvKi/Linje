@@ -35,6 +35,24 @@ use preferences::Preferences;
 const DATE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const LAYOUT_DELAY: Duration = Duration::from_millis(180);
 
+pub(crate) fn install_fonts(ctx: &egui::Context) {
+    use egui::{FontFamily, FontInsert, FontPriority, InsertFontFamily};
+
+    fonts::install_fonts(ctx);
+    // Keep the usual UI and source fonts, falling back for symbols such as ∓ and ∇.
+    ctx.add_font(FontInsert::new(
+        "Latin Modern Math",
+        egui::FontData::from_static(include_bytes!("../../Shared/assets/latinmodern-math.otf")),
+        [FontFamily::Proportional, FontFamily::Monospace]
+            .into_iter()
+            .map(|family| InsertFontFamily {
+                family,
+                priority: FontPriority::Lowest,
+            })
+            .collect(),
+    ));
+}
+
 enum Replacement {
     Open(WriterWindow),
     CloseTab,
@@ -223,7 +241,7 @@ impl Editor {
             }
         }
         preferences.theme.apply(ctx);
-        fonts::install_fonts(ctx);
+        install_fonts(ctx);
         let tab = Tab::new(document, autosave, &preferences, 0);
         let mut tabs = Tabs::default();
         // A multi-file capture must stay in its isolated window.

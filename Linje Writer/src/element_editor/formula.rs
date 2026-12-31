@@ -6,7 +6,7 @@ use eframe::egui::{
     self, Id, Key, Modifiers, RichText, TextEdit, Ui, text_edit::TextEditState, vec2,
 };
 use fields::Fields;
-use palette::{Insert, Palette};
+use palette::Insert;
 use std::sync::Arc;
 
 mod fields;
@@ -23,7 +23,6 @@ pub(super) struct Tools {
     // A source selection may cross several fields or end inside a command.
     // Restore it when switching straight back without moving or editing.
     source_selection: Option<(Range<usize>, Range<usize>)>,
-    palette: Palette,
     history: History<usize>,
     pending: dialog::PendingEdit,
     parsed: String,
@@ -57,7 +56,6 @@ impl Tools {
             focus: Some(focus),
             selection: None,
             source_selection: None,
-            palette: Palette::default(),
             history: History::new(body, active),
             pending: Default::default(),
             parsed: body.to_owned(),
@@ -175,7 +173,6 @@ impl Tools {
                     range = original;
                 }
                 self.visual = visual;
-                self.palette.close();
                 self.history.boundary();
                 self.focus_bytes(&draft.body, range.clone());
                 if visual && let Some(view) = &available {
@@ -268,10 +265,12 @@ impl Tools {
                     .max_height(h - 14.)
                     .show(ui, |ui| {
                         let size =
-                            vec2(ui.available_width(), h - 14.).max(plan.size + vec2(16., 16.));
+                            vec2(ui.available_width(), h - 14.).max(plan.size + vec2(16., 0.));
                         let (canvas, _) = ui.allocate_exact_size(size, egui::Sense::hover());
                         let origin = canvas.center() - plan.size * 0.5;
                         plan.paint(ui, origin);
+                        ui.visuals_mut().weak_text_color =
+                            Some(crate::chrome::ink(ui, "secondary"));
                         for (i, rect) in &plan.inputs {
                             let i = *i;
                             let slot = &view.slots[i];
@@ -287,33 +286,29 @@ impl Tools {
                                 ui.scroll_to_rect(rect.expand(5.), None);
                             }
                             let mut value = slot.input.clone();
-                            let small = rect.width() < 24.;
-                            if small
-                                && !ui.rect_contains_pointer(rect)
-                                && !ctx.memory(|m| m.has_focus(id))
-                            {
-                                continue;
+                            let compact = slot.compact(self.active == i);
+                            let mut field = TextEdit::singleline(&mut value)
+                                .id(id)
+                                .font(egui::FontId::proportional(16.))
+                                .desired_width(rect.width())
+                                .align(egui::Align2::CENTER_CENTER);
+                            if compact {
+                                field = field.frame(egui::Frame::NONE);
+                            } else {
+                                field = field
+                                    .margin(egui::Margin::symmetric(6, 4))
+                                    .hint_text(RichText::new(&slot.label).size(13.));
+                                if !slot.required && slot.input.value.is_empty() {
+                                    field = field.background_color(crate::chrome::ink(ui, "code"));
+                                }
                             }
-                            let hint = if small { "" } else { &slot.label };
                             let response = ui
-                                .put(
-                                    rect,
-                                    TextEdit::singleline(&mut value)
-                                        .id(id)
-                                        .font(egui::FontId::proportional(16.))
-                                        .desired_width(rect.width())
-                                        .margin(egui::Margin::symmetric(
-                                            if small { 1 } else { 6 },
-                                            4,
-                                        ))
-                                        .align(egui::Align2::CENTER_CENTER)
-                                        .hint_text(RichText::new(hint).size(if small {
-                                            16.
-                                        } else {
-                                            13.
-                                        })),
-                                )
+                                .put(rect, field)
+                                .accessible_name(&slot.label)
                                 .on_hover_text(&slot.label);
+                            if compact && !response.changed() {
+                                layout::insertion_point(ui, rect, response.hovered());
+                            }
                             if response.has_focus() || response.clicked() || response.changed() {
                                 activate = Some(i);
                                 if response.gained_focus() {
@@ -366,12 +361,15 @@ impl Tools {
         draft: &mut Draft,
         settings: &Settings,
     ) -> Option<bool> {
-        if !egui::Popup::is_any_open(ctx)
-            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-        {
-            if self.palette.close() {
-                return None;
+        if egui::Popup::is_any_open(ctx) {
+            // Let Escape reach the popup, then continue editing at the previous selection.
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.focus = self.selection.map(|s| {
+                    let [a, b] = s.sorted_cursors();
+                    a.index.0..b.index.0
+                });
             }
+        } else if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             return Some(false);
         }
         if let Some(active) = self.history.input(ctx, self.id(), &mut draft.body) {
@@ -406,12 +404,16 @@ impl Tools {
                 .auto_shrink([false, false])
                 .show(&mut body, |ui| {
                     let top = ui.cursor().top();
-                    if let Some(insert) = self.palette.show(ui) {
+                    if let Some(insert) = palette::show(ui) {
                         self.insert(draft, insert);
                     }
                     ui.add_space(5.);
-                    let free = (height - (ui.cursor().top() - top) - 31.).max(179.);
-                    let h = (free * 0.60).max(106.);
+                    // In a short window put the preview label beside the preview,
+                    // leaving room for both rows of a fraction and its result.
+                    let remaining = height - (ui.cursor().top() - top);
+                    let compact = remaining < 206.;
+                    let free = remaining - if compact { 5. } else { 26. };
+                    let h = (free * 0.60).max(94.);
                     if self.visual
                         && let Some(view) = self.view(&draft.body)
                     {
@@ -432,33 +434,45 @@ impl Tools {
                     let fields = self.view(&draft.body);
                     let empty = draft.body.trim().is_empty();
                     let missing = fields.as_ref().is_some_and(|v| v.incomplete(&draft.body));
-                    ui.label(
-                        RichText::new(tr("Preview", "Forhåndsvisning"))
-                            .weak()
-                            .size(12.),
-                    );
-                    let ph = (free - h).max(76.);
-                    if empty || missing {
-                        draft.preview = None;
-                        let (area, _) = ui.allocate_exact_size(
-                            vec2(ui.available_width(), ph),
-                            egui::Sense::hover(),
+                    let preview = |ui: &mut Ui| {
+                        ui.label(
+                            RichText::new(tr("Preview", "Forhåndsvisning"))
+                                .weak()
+                                .size(12.),
                         );
-                        ui.painter().rect_filled(area, 5, egui::Color32::WHITE);
-                        incomplete = Some(if empty {
-                            tr(
-                                "Type a formula or choose a template above.",
-                                "Skriv en formel eller velg en mal ovenfor.",
-                            )
+                        let ph = (top + height - ui.cursor().top()).max(48.);
+                        if empty || missing {
+                            draft.preview = None;
+                            let (area, _) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), ph),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect_filled(area, 5, egui::Color32::WHITE);
+                            incomplete = Some(if empty {
+                                tr(
+                                    "Type a formula or choose a template above.",
+                                    "Skriv en formel eller velg en mal ovenfor.",
+                                )
+                            } else {
+                                tr(
+                                    "Fill in the empty fields to preview the formula.",
+                                    "Fyll ut de tomme feltene for å se formelen.",
+                                )
+                            });
                         } else {
-                            tr(
-                                "Fill in the empty fields to preview the formula.",
-                                "Fyll ut de tomme feltene for å se formelen.",
-                            )
-                        });
+                            draft.show_preview(ui, ph, settings, None);
+                        }
+                    };
+                    let layout = if compact {
+                        egui::Layout::left_to_right(egui::Align::Center)
                     } else {
-                        draft.show_preview(ui, ph, settings, None);
-                    }
+                        egui::Layout::top_down(egui::Align::Min)
+                    };
+                    let size = vec2(
+                        ui.available_width(),
+                        (top + height - ui.cursor().top()).max(48.),
+                    );
+                    ui.allocate_ui_with_layout(size, layout, preview);
                 });
             let editing = self.pending.active(ctx, draft.body != before);
             let error = draft

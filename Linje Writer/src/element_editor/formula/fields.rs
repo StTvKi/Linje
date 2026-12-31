@@ -161,6 +161,13 @@ pub(super) struct Field {
     pub parent: Option<Parent>,
 }
 
+impl Field {
+    // The final Continue field keeps its full label even before it gets focus.
+    pub fn compact(&self, active: bool) -> bool {
+        !active && !self.required && self.input.value.is_empty() && (self.before || self.depth > 0)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Parent {
     pub kind: Kind,

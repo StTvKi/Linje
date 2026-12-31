@@ -1,7 +1,7 @@
 use super::*;
 use egui::{Context, Event, FullOutput, Modifiers, Pos2, Rect};
 pub(super) struct Window {
-    ctx: Context,
+    pub(super) ctx: Context,
     screen: Rect,
     pub(super) draft: Draft,
 }
@@ -18,7 +18,7 @@ impl Window {
     ) -> Self {
         let ctx = Context::default();
         crate::chrome::install(&ctx, dark);
-        crate::fonts::install_fonts(&ctx);
+        crate::editor::install_fonts(&ctx);
         let Editor::Graphic(draft) =
             Editor::open(kind, template, &Default::default(), &[], 0, None).unwrap()
         else {
@@ -60,7 +60,7 @@ impl Window {
                 let egui::Shape::Text(text) = &item.shape else {
                     return None;
                 };
-                let rect = Rect::from_min_size(text.pos, text.galley.size());
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
                 (text.galley.text() == label
                     && self.screen.contains_rect(rect)
                     && item.clip_rect.contains_rect(rect))
@@ -68,6 +68,9 @@ impl Window {
             })
             .nth(n)
             .unwrap_or_else(|| panic!("missing {label}, body {:?}", self.draft.body));
+        self.click_at(pos)
+    }
+    pub(super) fn click_at(&mut self, pos: Pos2) -> Option<bool> {
         let button = |pressed| Event::PointerButton {
             pos,
             pressed,
@@ -116,7 +119,7 @@ pub(super) fn position(frame: &FullOutput, label: &str) -> Option<Pos2> {
         let egui::Shape::Text(text) = &shape.shape else {
             return None;
         };
-        let rect = Rect::from_min_size(text.pos, text.galley.size());
+        let rect = text.galley.rect.translate(text.pos.to_vec2());
         (text.galley.text() == label && shape.clip_rect.contains_rect(rect)).then(|| rect.center())
     })
 }

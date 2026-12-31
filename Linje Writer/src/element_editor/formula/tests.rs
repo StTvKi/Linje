@@ -1,4 +1,4 @@
-use super::super::test_window::Window;
+use super::super::test_window::{Window, position};
 use super::*;
 use crate::{element_editor::Editor, markdown};
 use fields::Kind::*;
@@ -66,6 +66,103 @@ fn fractional_fields_and_modes_work_in_compact_windows() {
         w.click("Visual");
         assert_eq!(w.click("Insert Formula"), Some(true));
         assert_eq!(w.draft.markdown(), "$$\n\\frac{x+2}{3}\n$$");
+    }
+}
+
+#[test]
+fn continue_is_visible_before_hover_and_appends_outside_the_fraction() {
+    for dark in [false, true] {
+        let mut w = Window::new(dark, 640., 430.);
+        w.click("Fraction");
+        w.type_in("x+2");
+        w.tab();
+        w.type_in("3");
+        let idle = w.frame(vec![egui::Event::PointerGone]).0;
+        let end = position(&idle, "Continue").unwrap();
+        assert!(end.x > position(&idle, "3").unwrap().x);
+        w.click("Continue");
+        assert_eq!(position(&w.frame(vec![]).0, "Continue"), Some(end));
+        w.type_in("+1");
+        assert_eq!(w.draft.body, r"\frac{x+2}{3}+1");
+        w.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(w.draft.body, r"\frac{x+2}{3}");
+        w.click("Source");
+        w.click("Visual");
+        assert!(position(&w.frame(vec![]).0, "Continue").is_some());
+    }
+}
+
+#[test]
+fn nested_insertion_points_can_be_clicked_or_reached_with_tab() {
+    let mut w = Window::new(false, 980., 680.);
+    w.click("Fraction");
+    w.click("Root");
+    w.type_in("ab");
+    let idle = w.frame(vec![egui::Event::PointerGone]).0;
+    let root = position(&idle, "ab").unwrap();
+    // The small slot immediately after the square root is still in the numerator.
+    w.click_at(root + vec2(44., 0.));
+    w.type_in("+2");
+    assert_eq!(w.draft.body, r"\frac{\sqrt{ab}+2}{}");
+    w.tab();
+    w.type_in("3");
+    w.tab();
+    w.type_in("+4");
+    assert_eq!(w.draft.body, r"\frac{\sqrt{ab}+2}{3}+4");
+}
+
+#[test]
+fn menus_stay_together_and_open_without_moving_the_formula() {
+    for (width, height) in [(640., 430.), (1160., 820.)] {
+        let mut w = Window::new(false, width, height);
+        w.ctx
+            .set_missing_glyph_policy(egui::MissingGlyphPolicy::Panic);
+        w.click("Root");
+        w.type_in("x");
+        let idle = w.frame(vec![]).0;
+        let end = position(&idle, "Continue").unwrap();
+        let menus = position(&idle, "Symbols").unwrap().y;
+        for template in [
+            "Fraction", "Root", "Nth root", "Power", "Index", "Vector", "Sum", "Integral", "Limit",
+        ] {
+            assert!(position(&idle, template).unwrap().y < menus);
+        }
+        for (menu, choice) in [
+            ("Matrix", "4×4"),
+            ("Accents", "ä  Double dot"),
+            ("Greek", "Ω"),
+            ("Relations", "∉"),
+            ("Symbols", "∇"),
+        ] {
+            assert_eq!(position(&idle, menu).unwrap().y, menus);
+            w.click(menu);
+            let shown = w.frame(vec![]).0;
+            assert!(position(&shown, choice).is_some(), "{menu}");
+            assert_eq!(position(&shown, "Continue"), Some(end));
+            assert_eq!(w.key(Key::Escape, Modifiers::NONE), None);
+            assert!(position(&w.frame(vec![]).0, choice).is_none());
+            assert_eq!(w.draft.body, r"\sqrt{x}");
+        }
+        w.type_in("+1");
+        assert_eq!(w.draft.body, r"\sqrt{x+1}");
+        assert_eq!(w.key(Key::Escape, Modifiers::NONE), Some(false));
+    }
+}
+
+#[test]
+fn symbol_menus_replace_the_selection_and_return_to_typing_in_both_modes() {
+    let mut w = Window::new(true, 640., 430.);
+    w.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Panic);
+    for mode in ["Visual", "Source"] {
+        w.click(mode);
+        w.type_in("abc");
+        w.key(Key::A, Modifiers::COMMAND);
+        w.click("Symbols");
+        w.click("∇");
+        w.type_in("x");
+        assert_eq!(w.draft.body, "∇x");
+        assert!(position(&w.frame(vec![]).0, "∓").is_none());
     }
 }
 
