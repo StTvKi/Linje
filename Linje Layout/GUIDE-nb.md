@@ -59,7 +59,7 @@ Velg **Boks**, skriv teksten og prøv en farge eller en annen bredde. Kontroller
 
 Du kan også skrive direkte i kilden. Koden starter med Box. Skriv egenskaper med to mellomrom foran og la det stå en tom linje før teksten. Bruk # for overskrift, to stjerner på hver side av fet tekst og én på hver side av kursiv tekst. Lag et nytt avsnitt med en tom linje.
 
-Blyanten viser hvilket element du har valgt. Et plusstegn legger til et nytt. Velg en boks i en rad og trykk **Endre boks**. **Endre rad** åpner samme vindu med innstillingene for raden. **Mål og posisjon** og **Utseende** åpner den aktuelle delen for valgt boks.
+Blyanten viser hvilket element du har valgt. Et plusstegn legger til et nytt. Velg en boks i en rad og trykk **Endre boks**. **Endre rad** åpner samme vindu med innstillingene for raden. **Mål og posisjon** og **Utseende** åpner valgt boks eller linje. Står du på en rad eller laggruppe, åpner de henholdsvis oppsettet og fellesverdiene.
 
 Skriv ferdig målet før du går til neste felt. Du ser eventuelle feil nederst i redigeringsvinduet. Klikk på en forkortet melding for å lese hele teksten.
 
@@ -68,21 +68,27 @@ Bruk **Rad** for uavhengige bokser og **Spalter** når én tekst skal fortsette 
 ## Lag en rad med tre bokser
 
 1. Velg **Rad** og trykk **3** under **Radoppsett**. Prøv **Bred venstre** og sett mellomrommet til 6 mm. Under forhåndsvisningen ser du hvor bred hver boks blir. Automatisk høyde følger den høyeste boksen.
-2. Åpne **Fellesverdier**. Sett innvendig avstand til 2 mm og midtstill teksten. Verdiene lagres én gang på raden.
+2. Åpne **Fellesverdier**. Sett innvendig avstand til 2 mm under **Boks**. Velg **Tekst** og midtstill teksten. Prøv en gullfarget stripe øverst under **Kant og aksent**. Verdiene lagres én gang på raden.
 3. Klikk på en boks i forhåndsvisningen eller velg nummeret øverst. Skriv under **Innhold** og velg fyllfarge under **Utseende**. Du kan bytte boks uten å miste endringer. **Flytt til venstre** og **Flytt til høyre** flytter innhold og egne innstillinger sammen.
 4. Velg **Sett inn** for en ny rad eller **Oppdater** for en eksisterende. Du kan angre hele endringen i ett steg. **Avbryt** lar dokumentet være uendret.
 
 En boks følger først dokumentets standardverdier, så gruppen og deretter en eventuell navngitt stil. Egne verdier i boksen har siste ord. Et tomt felt som viser **Rad · 2**, henter verdien 2 fra raden. Bruk **×** for å fjerne en egen verdi og følge raden eller stilen igjen.
 
-Under **Fellesverdier** ser du hvilke bokser som har egne verdier. Er flere verdier like, kan du for eksempel velge **Bruk 2 på alle**. Er de forskjellige, velger du **Bruk verdi fra…** og deretter en boks. Har du angitt en verdi på raden, fjerner **Bruk på alle** bare unntakene for den egenskapen. Navngitte stiler beholdes. Under **Radoppsett** kan du la boksene følge radens bredder eller høyde igjen.
+Under **Fellesverdier** ser du hvilke bokser som har egne verdier. Er flere verdier like, kan du for eksempel velge **Bruk 2 på alle**. Er de forskjellige, velger du **Bruk verdi fra…** og deretter en boks. Har du angitt en verdi på raden, fjerner **Bruk på alle** bare unntakene for den egenskapen. Navngitte stiler beholdes. Under **Radoppsett** kan du la boksene følge radens bredder eller høyde igjen. For å gi én boks en andel av ledig bredde velger du **Mål og posisjon → Proporsjonal**. Andel 2 får dobbelt så mye plass som andel 1.
 
 ## Plasser bokser og lag
 
 Høyreklikk på Endre boks for å duplisere eller flytte boksen. Mange av de samme valgene finnes ved å høyreklikke på boksen. Med Lag kan du legge tekst over en figur eller et bilde. Første lag ligger bakerst. Velg et tildekket lag med nummeret øverst i **Endre lag**. Bruk **Flytt bakover** eller **Flytt fremover** for å endre rekkefølgen. **Fellesverdier** fungerer som for en rad. Dekkevnen gjelder hele boksen. Legg teksten i en egen boks over bakgrunnen hvis bare bakgrunnen skal være gjennomsiktig.
 
-Velg **Linje** for å sette inn en vannrett linje. Endre tykkelsen ved å skrive et mål i mm. Høyreklikk på linjen for å velge en annen farge eller linjestil.
+Velg **Linje** for å sette inn en vannrett linje. Velg **Endre linje** for å endre farge, dekkevne, linjetype, bredde og tykkelse. Bruk **Angi posisjon** for fast plassering eller **Automatisk flyt** for å la linjen følge innholdet. Vil du ha en linje over en figur, velger du laggruppen og deretter **Linje** i venstre panel. Juster festepunkt og forskyvning. Legg teksten i en egen boks.
 
 ## Skrift, farger og bilder
+
+Prøv en loddrett etikett. Velg **Boks**, skriv OSLO og velg **Innhold → Tekstretning → Loddrett**. Bokstavene står oppreist og leses ovenfra og ned. **Tekstrotasjon** endrer vinkelen på hele teksten separat. Åpne **Skrifttyper og overskrifter** for å velge skrifttyper og størrelse på de seks overskriftsnivåene.
+
+Åpne **Kant og aksent**. Klikk på fargeruten ved **Aksentfarge** og prøv en blågrønn farge. Velg **Høyre** og sett **Aksentbredde** til 3 mm. Kantlinjen har egen farge, linjetype og bredde. Fast bredde setter av plass. Velg **Ingen** for å skjule fargen eller **×** for å bruke den arvede verdien.
+
+Bruk **Standard** for hele dokumentet, **Fellesverdier** for en rad eller laggruppe og nummeret til boksen for én boks. Fanene er synlige mens du ruller. Under **Utseende** kan du også åpne **Fargeovergang og vektorgrafikk**.
 
 Velg **Skrift** på en tom side for å angi skrifttyper og størrelser for dokumentet. Du kan også høyreklikke på **Skrift** og velge **Skrift for dokumentet…** uansett hvor markøren står. For å endre en boks, gruppe eller stil plasserer du markøren der og klikker på **Skrift**. Vinduet viser hva du redigerer og eksempler på skriftene for brødtekst og overskrifter. Tøm et felt for å arve verdien. Velg Bruk for å lagre endringene samlet. Hvis kilden endres, kan du kopiere uferdige valg før du åpner Skrift på riktig boks igjen.
 
@@ -93,6 +99,8 @@ Skriv starten på et skriftnavn etter body eller headings. Velg et forslag med p
 Lagre dokumentet først. Sett markøren i en boks og klikk på **Bilde** over **Linje** i venstre panel, eller velg **Sett inn → Bilde…**. Sjekk **Plassering**. Velg en annen boks etter linjenummer eller **Ny bildeboks** for å legge til en boks til slutt. Bruk **Velg bilde…** for å forhåndsvise PNG, JPEG eller WebP. **Kopier og sett inn** kopierer eksterne filer til et ledig navn ved siden av dokumentet. **Sett inn** kobler til en eksisterende lokal fil.
 
 Skriv **Alternativ tekst** på dokumentets språk i **Bilder**. Beskriv det leseren trenger å vite. «Gangbrua i øst er stengt til mai» sier mer enn «Kart». Velg **Dekorativt bilde** når bildet ikke tilfører informasjon. Lar du begge stå tomme, får du en påminnelse i dialogen. Du kan fortsatt eksportere.
+
+Kryss av for **Åpne Mål og posisjon etterpå** for å plassere bildeboksen med én gang. Du kan angre plasseringen og innsettingen hver for seg.
 
 Velg et bilde i listen for å endre beskrivelsen senere. Trykk på **Bruk** når du er ferdig. Sjekk beskrivelsen når du bytter bilde. Velg en merket kobling under **Koblede bilder** for å erstatte bildet eller fjerne koblingen. Bildefilen blir liggende når du fjerner koblingen eller angrer. Ta med bildene når du flytter dokumentet.
 

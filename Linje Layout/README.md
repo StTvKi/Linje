@@ -51,7 +51,7 @@ styles, rows, layers, columns and images. Both are in the **Help** menu.
 
 Choose **Box**, **Shape**, **Row**, **Layers**, **Columns** or **Line** on the left. Adjust the fields and check the page preview before inserting. Double-click an explicit box in Preview or Navigator to edit it. Use **Image** to check the crop. **Defaults** sets page layout, colors and PDF metadata. **Apply** updates the source in one undo step. Use **Type** for fonts and sizes at the cursor. Right-click **Type** and choose **Document fonts…** to set them for the design.
 
-Use **Size & Position** for dimensions and distances from the page edges. **Appearance** changes the outline, fill and corner radius. **Navigator** can show a tree or just one kind of item, in source order or alphabetically.
+Use **Size & Position** for dimensions and distances from the page edges. **Appearance** changes the shape, fill and corner radius. Choose **Border & Accent** to place a colored stripe along any edge. For a label with upright letters stacked from top to bottom, choose **Content → Text direction → Vertical**. **Navigator** can show a tree or just one kind of item, in source order or alphabetically.
 
 Use a **Row** for neighbouring boxes with independent content. Use columns inside one box when text should continue down the next column. Use **Layers** to overlap items in source order. Start with automatic sizes and set a fixed height only when the content has a fixed space. Click a box in Preview to find it in the source.
 

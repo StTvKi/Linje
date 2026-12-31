@@ -95,7 +95,7 @@ Try typing “fill: bl” just below Box to compare black and blue swatches. Pre
 
 ## Arrange the page
 
-The pencil marks the selected object. A plus adds a new one. Select a box in a row to open **Edit Box**. **Edit Row** opens the same window at the row settings. **Size & Position** and **Appearance** go straight to that section for the selected box. Right-click **Edit Box** or the box on the page for **Add beside** and **Add below**.
+The pencil marks the selected object. A plus adds a new one. Select a box in a row to open **Edit Box**. **Edit Row** opens the same window at the row settings. **Size & Position** and **Appearance** open the selected box or line. On a row or layer group header they open the group layout or shared settings. Right-click **Edit Box** or the box on the page for **Add beside** and **Add below**.
 
 When entering a measurement, finish the number and move to the next field. Check the bottom of the editor for any errors. Click a shortened message to read it in full.
 
@@ -104,13 +104,13 @@ Use **Row** for independent boxes. Choose **Columns** to continue one story acro
 ## Make a row of three boxes
 
 1. Choose **Row** and select **3** under **Row layout**. Try **Wide left** and set a gap of 6 mm. The widths below the preview show how much room each box gets. Leave height automatic to follow the tallest box.
-2. Open **Shared settings**. Set inner padding to 2 mm and center the text. The group stores each setting once.
+2. Open **Shared settings**. Set inner padding to 2 mm under **Box**, then choose **Text** and center the text. Under **Border & Accent**, try a gold stripe across the top. The group stores each setting once.
 3. Click a box in the preview or choose its number. Write under **Content** and set its fill under **Appearance**. Switching boxes keeps your edits. **Move left** and **Move right** move the content and its local settings together.
 4. Choose **Insert** for a new row or **Update** for an existing one. Undo reverses the whole edit. **Cancel** leaves the document untouched.
 
 A box follows document defaults, then the group, then its named style. Local settings take priority. An empty field such as **Row · 2** shows where the value comes from. Clear a local field with **×** to follow the group or style again.
 
-**Shared settings** lists exceptions by number. To reuse a repeated value, choose **Use 2 for all**, for example. If the values differ, choose **Use value from…** and pick a box. If you have already set the group value, **Use for all** removes just that property's local exceptions. Named styles stay in place. Use **Row layout** to reset individual widths or heights to the row settings.
+**Shared settings** lists exceptions by number. To reuse a repeated value, choose **Use 2 for all**, for example. If the values differ, choose **Use value from…** and pick a box. If you have already set the group value, **Use for all** removes just that property's local exceptions. Named styles stay in place. Use **Row layout** to reset individual widths or heights to the row settings. For one box, open **Size & Position** and choose **Proportional** to give it a share of the remaining width. A share of 2 gets twice the space of a share of 1.
 
 Set the paper and margins in Defaults. Use Flow for multiple pages. Rows, Layers groups, images and shapes stay together. Long stories can continue on the next page.
 
@@ -130,11 +130,17 @@ Each box keeps its own height. Linje Layout leaves room below the whole group, i
 
 Choose Line on the left or Line in the Insert menu. Set the thickness in millimetres in the tool window. The Insert menu also offers a shortcut that selects the thickness in Source.
 
-Click the line and choose Edit Line, or right-click it in the preview. Pick a color, thickness and solid, dashed or dotted style. Use Edit Layers and Add line layer to place a line over artwork. The line is an empty box. Keep text in the next box.
+Select the line and choose **Edit Line**. Set the color, opacity, style, width and thickness. Choose **Set position** for a fixed location or **Automatic flow** to let the line follow the content. To place a line over artwork, select a layer group and choose **Line** in the sidebar. Adjust the anchor and offsets. Keep text in a separate box.
 
 To give a regular box a fixed height and let its width follow the margins, use “size: auto, 50” or “size: , 50”. For a fixed width with flexible height, use “size: 80, auto” or “size: 80,”.
 
 ## Change the look
+
+To make a vertical label, choose **Box**, type OSLO and select **Content → Text direction → Vertical**. The letters stay upright and read from top to bottom. **Text rotation** changes the angle of the entire label separately. Open **Fonts and headings** for the body font, heading font and six heading sizes.
+
+Open **Border & Accent**. Click the swatch beside **Accent color** and try teal. Choose **Right** and set **Accent width** to 3 mm. The border has its own color, style and width. A fixed width reserves space. Choose **none** to hide a color or **×** to return to the inherited setting.
+
+Use **Defaults** for the whole design, **Shared settings** for a row or layer group, or a numbered item for one box. The tabs stay visible as you scroll. **Appearance** also includes gradients and vector art in a separate expandable section.
 
 Choose **Type** on a blank page to set the document fonts and sizes. From anywhere in the design, right-click **Type** and choose **Document fonts…**. To adjust a box, group or style, place the cursor inside it and click **Type**. The window shows what you are editing and previews the body and heading fonts. Clear a field to inherit its value. Click Apply to save these edits together. If the source changes, copy any pending values and reopen Type on the correct box.
 
@@ -155,6 +161,8 @@ For a local picture, save the document first. Keep the PNG, JPEG or WebP in the 
 Save your design first. Place the caret in a box and click **Image** above **Line** in the left panel, or choose **Insert → Image…**. Check **Destination**. Choose another box by line number or **New image box** to append a separate box. Select **Choose Image…** and preview the PNG, JPEG or WebP. **Copy & Insert** copies files from outside the document folder to an unused name beside the design. **Insert** links an existing local file.
 
 In **Images**, enter **Alternative text** in the document language. Describe the information a reader needs. For example, “The eastern footbridge is closed until May” is more useful than “Map”. Choose **Decorative image** when the picture adds no information. If you leave both blank, the dialog reminds you and export remains available.
+
+Select **Open Size & Position after applying** to position the image box right after inserting it. The image and the subsequent position change are separate undo steps.
 
 To edit a description later, select the linked image and choose **Apply** after editing. Check the description when replacing the picture. In **Linked images**, select a flagged link to replace the image or remove the link. Removing a link or undoing an insertion leaves the image file on disk. Keep linked files with the design when moving it.
 

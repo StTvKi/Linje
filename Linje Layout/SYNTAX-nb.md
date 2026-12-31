@@ -270,7 +270,7 @@ A framed note
 
 Fargenavnene er navy, black, white, charcoal, slate, mist, blue, teal, mint, sand, gold og coral. Du kan også bruke seks heksadesimale sifre som 146A72 eller #146A72. Prosjektmaler kan bruke {{project.accent}}, {{project.ink}}, {{project.muted}} og {{project.rule}} fra Binder.
 
-Velg solid, dashed eller dotted for border style og left, right, top eller bottom for accent side. Faste bredder tar plass. auto tegner bak innholdet. none fjerner fargen. ink: auto gjenoppretter automatisk kontrast.
+Åpne **Kant og aksent** for å redigere kantlinjen og aksentstripen sammen. Velg solid, dashed eller dotted for border style og left, right, top eller bottom for accent side. Faste bredder tar plass. auto tegner bak innholdet. none fjerner fargen. ink: auto gjenoppretter automatisk kontrast.
 
 ```folio
 Box
@@ -310,7 +310,7 @@ Row
 End Row
 ```
 
-Velg horizontal eller vertical for text direction. vertical stabler stående bokstaver. Automatisk innvendig marg er 2 mm for figurer og roterte tekster og 0 for vanlige rektangler.
+Velg horizontal eller vertical for text direction. **Innhold → Tekstretning → Loddrett** setter bokstavene under hverandre og lar begge rotasjonsvalgene stå uendret. Automatisk innvendig marg er 2 mm for figurer og roterte tekster og 0 for vanlige rektangler.
 
 ```folio
 Box

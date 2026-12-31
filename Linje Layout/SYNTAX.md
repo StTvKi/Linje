@@ -270,7 +270,7 @@ A framed note
 
 Colors include navy, black, white, charcoal, slate, mist, blue, teal, mint, sand, gold and coral. Use six hex digits such as 146A72 or #146A72. A project template may use {{project.accent}}, {{project.ink}}, {{project.muted}} and {{project.rule}} from Binder.
 
-Border style accepts solid, dashed or dotted. Accent side accepts left, right, top or bottom. Explicit widths reserve space. Auto paints behind the content. Use none to remove paint. Ink auto restores contrast.
+Open **Border & Accent** to edit the border and stripe together. Border style accepts solid, dashed or dotted. Accent side accepts left, right, top or bottom. Explicit widths reserve space. Auto paints behind the content. Use none to remove paint. Ink auto restores contrast.
 
 ```folio
 Box
@@ -310,7 +310,7 @@ Row
 End Row
 ```
 
-Text direction accepts horizontal or vertical. Vertical stacks upright letters. Automatic padding is 2 mm for shapes and rotated labels and 0 for ordinary rectangles.
+Text direction accepts horizontal or vertical. **Content → Text direction → Vertical** stacks upright letters and leaves both rotation settings unchanged. Automatic padding is 2 mm for shapes and rotated labels and 0 for ordinary rectangles.
 
 ```folio
 Box
