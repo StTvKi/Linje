@@ -41,7 +41,7 @@ In [Settings → Appearance](GUIDE.md#appearance), try **Midnight** to distingui
 
 Open **Styles** (Command-5) to create and edit reusable colors, sizes,
 fonts and box styles. Select a box and choose **Use** for one value or
-**Apply** for a style. **Share…** links repeated settings on existing pages. See [Shared values](SYNTAX.md#shared-values).
+**Apply** for a style. **Share…** links repeated settings on existing pages. See [Shared values](SYNTAX.md#shared-values). Use a shared value or style when settings should change together; keep a local override when a box needs its own value. A box inherits from Defaults, then its Row or Layers group and its named style; local settings apply to that box alone.
 
 The [user guide](GUIDE.md) covers editing, shortcuts and recovery. The
 [syntax reference](SYNTAX.md) has copyable examples for page settings,
@@ -67,7 +67,7 @@ document or in a subfolder and move them together. Choose **Image** in the
 left panel or **Insert → Image…** to preview a file, copy an external image
 beside the design or repair a missing link.
 
-In **Images**, describe the picture for screen readers or mark it as decorative. You can edit the description without replacing the file. Older documents remain exportable without a choice. See the [image properties](SYNTAX.md#local-images) before editing a file with an older version of Linje Layout.
+In **Images**, describe the picture for screen readers or mark it as decorative. You can edit the description without replacing the file. Older documents remain exportable without a choice. For each image Box, the source stores one literal `image alt` or `image decorative: yes` when chosen, and neither when undecided. See the [image properties](SYNTAX.md#local-images) before editing a file with an older version of Linje Layout. Removing an image reference or undoing an insertion does not delete the linked image file.
 
 Fonts come from the operating system. Windows uses printable fonts from Linje’s catalog. Helvetica Neue and Avenir Next map to Arial, Baskerville and Gill Sans to Georgia, Menlo to Consolas and Palatino to Palatino Linotype. Review line breaks and overflow on the receiving computer.
 
@@ -100,7 +100,7 @@ Save a new or recovered file manually first. Auto Save updates an eligible file 
 
 ## PDF output in the current source
 
-Use Markdown headings to create nested PDF bookmarks. A heading that spans several lines creates one bookmark at its first line.
+Use Markdown headings to create nested PDF bookmarks. A heading that spans several lines creates one bookmark at its first line. The bookmark retains the complete heading text.
 
 Review the [PDF fields in Defaults](SYNTAX.md#pdf-metadata). Keep box order meaningful for readers who navigate without the page image. Translucent boxes group their text. Check the cover again in the receiving app and choose the final PDF format there. A fixed cover does not transfer its original tag tree.
 
@@ -121,7 +121,7 @@ codex mcp get linje-layout
 
 Start a fresh session in your document folder. Ask Codex to use Linje Layout to
 create an editable design, preview it and export a PDF, or try the [guided edit](GUIDE.md#review-a-saved-copy-with-codex).
-The server works on saved files in its working directory. Enable sharing in Settings to review suggestions in the open editor. The client receives the requested source and previews.
+The server works on saved files in its working directory. Enable sharing in Settings to review suggestions in the open editor. The client receives the requested source and previews. Use Layout's native structures, shared values and styles for settings that are intended to stay linked rather than repeating disconnected literal settings. Keep intentional local overrides.
 
 - Use `guide` for syntax, templates and tool examples. Use `read_document`
   for source and revision, and `inspect_document` for element IDs.
@@ -142,6 +142,12 @@ Sharing open text also shares unsaved changes in that window. See [Codex and MCP
 Run `cargo test --locked -p linje-layout` from the workspace root. See [BUILD.md](../BUILD.md) for the full test suite and packaging checks.
 
 From the Linje root run `./test.sh` and `"./Linje Layout/build.sh"`. Run `"./Linje Layout/tests/verify.sh"` to exercise the packaged CLI, MCP and PDFKit. The script places review files under `target/review/`. Run `"./Linje Layout/tests/panels.sh"` in a macOS desktop session for AppKit checks.
+
+For source-editor work, start with `source::structure::scan` for navigation and completion and `Editor::transaction` for transactional visual edits. For changes to the syntax, check affected completion, tools, MCP schemas and both languages of the in-app guides and syntax references. Keep stable test inputs in `tests/fixtures/` and icon masters in `assets/`.
+
+Use the current implementation and tests to select the applicable regression checks. When working on cover templates or cover handoff, verify the full template set on the supported paper sizes (including A4, A5 and Letter in both orientations), and check new and replaced links, revision changes, cancellation, overflow and a disconnected caller. The standalone export and Save & Insert flows remain distinct.
+
+For relevant layout or rendering changes, compare cached and fresh composition after editing and compare preview with the exported file. Check affected Windows rendering, font aliases, text extraction, templates and keyboard interaction on a native Windows desktop; see [Windows verification](../BUILD.md#windows-verification). If a change affects the tour, update `examples/Tour.layout` only where it helps explain the change. Keep it a one-page editable A4 exercise, check reflow and inspect its built PDF.
 
 For an authorized distribution build, `"./Linje Layout/build.sh" --developer-id "$IDENTITY"`
 uses a Developer ID Application identity, hardened runtime and Apple's

@@ -147,13 +147,33 @@ class Documentation(unittest.TestCase):
                             ]
                             self.assertIn(url.fragment, headings)
 
-    def test_example_launch_arguments(self):
-        commands = re.findall(r"`cargo run --locked -p linje-\w+ -- ([^`]+)`", read("BUILD.md"))
-        arguments = [shlex.split(command) for command in commands]
-        self.assertIn(["Linje Solve/examples/Studio.solve"], arguments)
-        for paths in arguments:
-            for path in paths:
+    def test_example_launches_use_copies(self):
+        build = read("BUILD.md")
+        for name in GUIDES:
+            package = name.lower().replace(" ", "-")
+            self.assertIn(f"`cargo run --locked -p {package}`", build)
+        # Opening tracked examples directly lets Auto Save change regression fixtures.
+        for command in re.findall(r"`cargo run --locked -p linje-\w+ -- ([^`]+)`", build):
+            for path in shlex.split(command):
                 self.assertTrue((ROOT / path).exists(), path)
+                self.assertNotIn("examples", Path(path).parts, path)
+        for doc in (build, read("README.md")):
+            self.assertIn("Help → Open Example Notebook", doc)
+            self.assertIn("Help → Create Example Folder…", doc)
+            self.assertIn("](Linje%20Solve/examples/Studio.solve)", doc)
+
+    def test_editor_menu_names(self):
+        for suffix, copy, old, example in [
+            ("", "Edit → Copy Document as Markdown", "Copy as Markdown", "Help → Open Example Notebook"),
+            ("-nb", "Rediger → Kopier dokument som Markdown", "Kopier som Markdown", "Hjelp → Åpne eksempelnotatbok"),
+        ]:
+            writer = read(f"Linje Writer/help/user-guide{suffix}.md")
+            solve = read(f"Linje Solve/help/calculations{suffix}.md")
+            for guide in (writer, solve):
+                self.assertIn(copy, guide)
+                self.assertNotIn(f"**{old}**", guide)
+            self.assertIn(example, solve)
+        self.assertIn("Edit → Copy Document as Markdown", read("Linje Writer/README.md"))
 
     def test_tall_examples(self):
         def inputs(filename):

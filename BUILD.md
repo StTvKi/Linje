@@ -2,11 +2,13 @@
 
 Linje is a Rust workspace for four independent desktop applications. [Linje Writer 1.15.0](Linje%20Writer/help/user-guide.md) edits Markdown. [Linje Binder 0.42.0](Linje%20Binder/help/user-guide.md) organizes, reviews and publishes Markdown folders. [Linje Solve 0.20.0](Linje%20Solve/help/calculations.md) edits calculation notebooks. [Linje Layout 0.16.2](Linje%20Layout/GUIDE.md) lays out print designs. See [Markdown examples](Linje%20Writer/help/markdown.md) and [sample notebooks](Linje%20Solve/examples).
 
-Each application owns its executable, interface, help, platform metadata and build entry points. The `ark-desktop` library in `Shared/` supplies native integration, document services, controls and rendering. `ark-core` in `Shared/core/` supplies calculation and table logic. Cargo links shared code into each executable. Each app runs on its own. Binder uses Linje Writer for **New document** and **Edit in Linje Writer**. For **Design in Linje Layout** in Linje Writer or Binder, install Linje Layout beside the requesting app. On Windows extract each product folder under the same parent or locate Linje Layout.exe when prompted. A separate Linje Layout process receives the paper, orientation, initial folder and document style. Linje Layout embeds seven editable designs from `Linje Layout/templates/covers/`. Older requests without a style use Signature. After **Save & Insert**, Linje Layout returns the path and revision of the saved one-page PDF. Linje Writer validates the returned PDF in the open title page editor. Confirm with **Insert** or **Update** to preview it in the document. Binder fills the open form for review. Both use the existing PDF cover format. Manual PDF selection works independently.
+Each application owns its executable, interface, help, platform metadata and build entry points. The `ark-desktop` library in `Shared/` supplies native integration, document services, controls and rendering. `ark-core` in `Shared/core/` supplies shared decimal arithmetic and table formulas. Solve and Binder use `Shared/src/calculations/engine.rs` for notebook expressions and `Shared/src/calculations/notebook.rs` for the notebook model. Cargo links shared code into each executable. Each app runs on its own. Binder uses Linje Writer for **New document** and **Edit in Linje Writer**. For **Design in Linje Layout** in Linje Writer or Binder, install Linje Layout beside the requesting app. On Windows extract each product folder under the same parent or locate Linje Layout.exe when prompted. A separate Linje Layout process receives the paper, orientation, initial folder and document style. Linje Layout embeds seven editable designs from `Linje Layout/templates/covers/`. Older requests without a style use Signature. After **Save & Insert**, Linje Layout returns the path and revision of the saved one-page PDF. This explicit action authorizes one insertion. Verify the returned file revision, page settings and originating document or Binder form before accepting it. Linje Writer validates the returned PDF in the open title page editor. Confirm with **Insert** or **Update** to preview it in the document. Binder fills the open form for review. Both use the existing PDF cover format. Manual PDF selection works independently.
 
 Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspace root. A source checkout includes the four app directories, Shared, packaging, legal and the workspace files. The build creates target and dist locally. Keep the workspace manifests and lockfile together. Cargo reads all member manifests even when building a single package.
 
 ## Find the implementation
+
+Use these entry points and regression examples to find and understand the existing implementation. They are not exhaustive specifications of application behaviour or test coverage. Inspect the affected code and dependencies before changing it.
 
 | Task | Start here | Regression to check |
 | --- | --- | --- |
@@ -16,6 +18,7 @@ Use stable Rust from [rustup](https://rustup.rs/). Run commands from the workspa
 | Change controls or shortcuts | Product editor, `Shared/src/native/`, `page_layout.rs`, `preview.rs` and `window.rs` | Narrow view, all themes, keyboard focus, platform modifiers, fixed zoom and Fit |
 | Change a theme | `Shared/palette.json`, `Shared/src/chrome.rs`, `Shared/src/preferences.rs` and each editor | Contrast on selections, syntax colors, control positions, saved preferences and unchanged page pixels |
 | Change a tool | Product MCP module and `Shared/src/mcp.rs` | Saved-file revision, dry run, stale edits, live consent and the exported file |
+| Change a companion app handoff | `Shared/src/companion.rs`, `Shared/src/cover` and the requesting product | Missing companion app, cancelled handoff, stale PDF revision, one authorized insertion and form review |
 | Change help or packaging | Product guides, `packaging/test_documentation.py` and `packaging/windows-source.py` | Local links, both languages, platform names and contents of the extracted transfer |
 
 ### Check window and page behaviour
@@ -43,7 +46,23 @@ Test on a machine without the other apps. On macOS, moving a sibling alone may l
 
 Run the applicable checks locally for each change. Use `./test.sh` and `./build.sh` on macOS and `.\BYGG.cmd -Eksempler` on Windows. Local tests, builds and packaging work independently of GitHub Actions.
 
+Choose regression checks in proportion to the affected code, dependencies and risk, including other products and platforms when shared behaviour changes. Use isolated fixtures, copies of example documents or synthetic documents throughout testing. Build and test scripts must not touch actual user documents or register MCP servers.
+
+Report routine checks and any remaining gaps with the change. Record significant verification milestones, performance measurements, platform checks and release verification in this file. Include the date, revision, platform, binary source where applicable, scope, results and outstanding manual checks. Keep historical results tied to the tested revision.
+
 Open **Actions → Linje → Run workflow** and select the branch. The default runs both platforms. Where the platform selector is available, choose **Windows** or **macOS** for a focused check. The workflow in `.github/workflows/linje.yml` starts only on manual dispatch. Pushes and pull requests do not start it. The jobs run the local scripts with read-only repository access and publish no packages. Native window and printer checks still require a desktop session.
+
+### Workspace output and safe cleanup
+
+Use `target` for reproducible build output, `dist` for verified distribution packages and `local` for private material. After build, test or release work, retain any evidence needed to investigate failures or explicitly requested by the user, then remove only the task's finished temporary output (such as screenshots, sample exports, logs, extracted archives and temporary tools). Prefer a dedicated scratch directory for that output. Keep temporary package inspection outside `dist`.
+
+Measure the workspace and its project-owned `target` before finishing a build, test or release task. Keep the cache between routine edits while it stays below 6 GiB. After a verified release or when `target` reaches 6 GiB, inspect the cache for safe cleanup:
+
+1. From the workspace root, run `cargo metadata --locked --no-deps --format-version 1`. Inspect both Cargo output directories (`target_directory` and `build_directory`); confirm that both resolve to this workspace's own `target`. Never follow a redirected or symlinked directory or assume that an external cache belongs to this project. If either directory cannot be established safely, stop cache cleanup.
+2. Review `cargo clean --dry-run`. Verify that the proposed output is reproducible, contains no requested deliverables or diagnostic evidence that must be kept, and is not being used by a build, editor check, test or running app.
+3. Only if those checks are satisfied, run `cargo clean` from the workspace root. Recheck workspace and build-output size and Git status. If cleanup is unsafe or uncertain, remove only your own finished scratch work and report what remains.
+
+Never use a blanket `git clean` or delete unknown files based on age or ignore rules. Leave source, Git metadata, private files and drafts, credentials, signing material, requested deliverables, verified packages and caches outside the project untouched. Do not remove existing verified packages in order to create a clean test directory; use an isolated checkout or staging area instead.
 
 ### Dependency security
 
@@ -75,7 +94,16 @@ python3 packaging/test_mcp.py
 "./Linje Layout/tests/panels.sh"
 ```
 
-The test script checks documentation links, product descriptions, versions and bilingual help before running formatting, Clippy and locked tests. Run `python3 -B packaging/test_documentation.py` for the documentation checks alone. For focused checks use `cargo test --locked -p linje-writer`, `cargo test --locked -p linje-binder`, `cargo test --locked -p linje-solve`, `cargo test --locked -p linje-layout` or `cargo test --locked -p ark-desktop -p ark-core`. For development use `cargo run --locked -p linje-writer`, `cargo run --locked -p linje-binder -- "Linje Binder/examples"`, `cargo run --locked -p linje-solve -- "Linje Solve/examples/Studio.solve"` or `cargo run --locked -p linje-layout`.
+The test script checks documentation links, product descriptions, versions and bilingual help before running formatting, Clippy and locked tests. Run `python3 -B packaging/test_documentation.py` from the workspace root for the documentation checks alone. When adding file references, also check the [Windows source transfer](#windows-source-transfer). For focused checks use `cargo test --locked -p linje-writer`, `cargo test --locked -p linje-binder`, `cargo test --locked -p linje-solve`, `cargo test --locked -p linje-layout` or `cargo test --locked -p ark-desktop -p ark-core`.
+
+For development, start the app from the workspace root. Auto Save can change sample files opened directly from the repository. Use the built-in examples or a temporary copy when editing.
+
+| App | Launch | Try an example |
+| --- | --- | --- |
+| Writer | `cargo run --locked -p linje-writer` | **File → New from Template… → Decision Brief** |
+| Binder | `cargo run --locked -p linje-binder` | **Help → Create Example Folder…** creates copies of the [example chapters](Linje%20Binder/examples). Choose a temporary location. |
+| Solve | `cargo run --locked -p linje-solve` | **Help → Open Example Notebook** opens an unsaved copy of [Studio.solve](Linje%20Solve/examples/Studio.solve). |
+| Layout | `cargo run --locked -p linje-layout` | **File → Open Example** opens an untitled copy of the [tour](Linje%20Layout/examples/Tour.layout). |
 
 Each build verifies its version, signature and extracted archive. The macOS installer keeps the existing app directory in place in synced folders and swaps its signed Contents directory atomically. Rebuilding unchanged output preserves both the app and its ZIP. Numbered copies found during a build are preserved under `target/previous.*` with a `.previous` suffix.
 
@@ -133,15 +161,15 @@ Run `cargo test --locked -p linje-writer -p linje-solve docx`. To keep a sample 
 
 ## PDF metadata and export checks
 
-Linje Writer and Linje Solve store optional `pdf_metadata` in their existing page settings. Binder resolves per-document and combined publication fields separately. Linje Layout reads literal `pdf` properties in Defaults. Quartz and Krilla still draw the pages. Shared/src/pdf.rs uses the workspace's locked lopdf library to write one set of properties, XMP and catalog language on both platforms. The exporter reopens the resulting bytes and checks page count, geometry, content references, metadata and font resources before the normal checked write. The MCP integration test parses the XMP independently. This is a structural check without PDF/A, PDF/UA or PDF/X certification.
+Linje Writer and Linje Solve store optional `pdf_metadata` in their existing page settings. Binder resolves per-document and combined publication fields separately. Linje Layout reads literal `pdf` properties in Defaults. Quartz and Krilla still draw the pages. Shared/src/pdf.rs uses the workspace's locked lopdf library to write one set of properties, XMP and catalog language on both platforms. The exporter reopens the resulting bytes and checks page count, geometry, content references, metadata and font resources before the normal checked write. The MCP integration test parses the XMP independently. This is a structural check without PDF/A, PDF/UA or PDF/X certification. Check standard, archive and print output independently and exercise the relevant individual, batch, book, cover and MCP paths. Keep export profile and format choices local to the current export. Keep independent validators outside the distributed runtime.
 
 #### Revision and XMP compatibility
 
 `ark:Revision` uses the stable namespace `https://github.com/StTvKi/Ark/ns/1.0/`. Neither a network request nor a hosted schema is needed. A repository rename or an app release leaves the identifier unchanged. An empty value omits the property. A nonempty value is written to Info as `Revision` and to XMP as `ark:Revision`. Binder can supply a controlled chapter revision. Combined publication metadata has its own scope. A literal version in prose remains independent. Test `{pdf.revision}` in headers and footers against the individual PDF properties. Check the saved Binder control values in Linje Writer and current control tables in Binder, then verify two distinct chapter revisions in one book without either value leaking into the book metadata.
 
-For PDF/A-2b, `archive.rs` adds a `pdfaExtension:schemas` declaration for the property when present. Its prefix is `ark`, property name `Revision`, value type `Text`, category `external` and description `Document revision`. Keep the declaration synchronized with the XML writer and verify the final packet independently. A namespace binding alone does not describe the property. See the [PDF Association’s PDF/A-2 guidance](https://pdfa.org/resource/iso-19005-2-pdf-a-2/).
+For PDF/A-2b, `archive.rs` adds a `pdfaExtension:schemas` declaration for the property when present. Its prefix is `ark`, property name `Revision`, value type `Text`, category `external` and description `Document revision`. Keep the declaration synchronized with the XML writer and verify the final packet independently. A namespace binding alone does not describe the property. Declare every custom property actually used in a PDF/A-2b file in its embedded XMP extension schema. Before introducing another profile, review its applicable standard. See the [PDF Association’s PDF/A-2 guidance](https://pdfa.org/resource/iso-19005-2-pdf-a-2/).
 
-Use `cargo test --locked -p ark-desktop pdf::` to exercise metadata escaping, omitted fields, revision declarations, structural checks and profile changes. Inspect a saved PDF after packaging as well. Check catalog language and title display, matching creation and modification dates and producer, outline parent pointers, annotation targets and search results. On macOS also check text after spaces and ligatures inside translucent Linje Layout boxes.
+Use `cargo test --locked -p ark-desktop pdf::` to exercise metadata escaping, omitted fields, revision declarations, structural checks and profile changes. Include empty values, escaped characters, Unicode and the sequence regular PDF, PDF/A, then regular PDF again to check profile isolation. Inspect a saved PDF after packaging as well. Check catalog language and title display, matching creation and modification dates and producer, outline parent pointers, annotation targets and search results. On macOS also check text after spaces and ligatures inside translucent Linje Layout boxes.
 
 ### PDF/A-2b export
 
@@ -159,7 +187,7 @@ For local MCP export, set `pdf_x_icc` to a visible .icc or .icm file in the work
 
 Before writing, Linje reopens the print copy and checks the output profile against the selected bytes, the default RGB space in each resource dictionary, and ICC channel counts for direct colour spaces in resources, images and transparency groups. Check that the page has the requested physical size and that cropping, rotation or scaling do not change it. With the system test profile, the packaged MCP tests render the Linje Layout layer fixture through PDFKit and check colours inside the transparent overlap. The tests also exercise fixed inserts in a Binder book.
 
-For desktop export, keep the report and verified bytes together until the user accepts or cancels. Run the preflight on the same reopened PDF after the blocking checks. Exercise cancel, skip, source changes during review, destination races and per-file consent in batches. Binder reviews a book as one PDF. The regular PDF and PDF/A paths have no print prompt.
+For desktop export, keep the advisory report and the exact verified bytes together until the user accepts or cancels. Run the preflight on the same reopened PDF after the blocking checks. Before writing after review, recheck the relevant source and destination revisions. Exercise cancel, skip, source changes during review, destination races and per-file consent in batches. Binder reviews a book as one PDF. The regular PDF and PDF/A paths have no print prompt.
 
 For a saved print copy, local MCP clients can read `pdf_details.preflight` through `inspect_pdf`. The export itself is noninteractive. `image_placements` counts drawn images including repeated uses. `minimum_ppi` uses the lower resolution along the two transformed image axes, rounded down. The default `advisory_ppi` of 300 is a review aid. `low_ppi_pages`, `transparency_pages` and `incomplete_pages` use one-based page numbers. A null minimum indicates that no image was measured. Check incomplete pages manually.
 
@@ -423,7 +451,9 @@ Look for eight lines ending in `and exit OK`, followed by `Binder set_inserts an
 
 For desktop checks, type @ with AltGr+2 on a Norwegian keyboard in each editor, then save immediately with Ctrl+S. Check that the view stays unchanged. Resize the preview at 125% and 150% scaling. Try both cancellation and confirmation in Linje Layout's export dialog. In the actual MCP client, repeat the Binder edit with access to its private history folder under `%LOCALAPPDATA%\Ark\Linje Studio\History`. A restricted client can deny this access even when it can write to the project folder.
 
-To prepare a transfer from macOS, run the following commands and extract `dist/Linje-Windows.zip` on the Windows build machine. Keep UTF-8 and LF line endings in examples.
+### Windows source transfer
+
+Regenerate the Windows source archive after relevant changes to source, public documentation, resources, configuration or test fixtures included in the transfer. Local agent instructions and private material are not transfer inputs. Run the following commands from the macOS workspace root and extract `dist/Linje-Windows.zip` on the Windows build machine. Keep UTF-8 and LF line endings in source and examples, CRLF in Windows scripts and the required executable permissions for shell scripts.
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
@@ -433,9 +463,11 @@ python3 packaging/windows-source.py
 
 The cross-check covers Rust types. Windows resource compilation, linking, native dialogs, display scaling and printing require Windows verification.
 
+Maintain the allowlist used by `packaging/windows-source.py` alongside the restrictive root `.gitignore`. Check both when adding source files or resources or introducing file references in documentation. Verify a fresh extraction against the relevant source files, and make sure a clean checkout and the transfer contain the necessary workspace manifests, lockfile, Cargo configuration, scripts, resources and test fixtures. Exclude local AGENTS.md files and STATUS.md, private documents and drafts, local settings, credentials, signing material, build caches, machine-specific logs and build trees, temporary screenshots, historical copies and one-off reports. The transfer is source input, not a release package: regenerating it does not authorize a version change, release tag, push or publication.
+
 ## Codex and MCP
 
-Use the server's `initialize` and `tools/list` responses to check the tools available for each app. To verify that a header follows the author, change the author and check both the rendered page and PDF metadata. The automated `check_linje_authoring` test exercises this link. A client can also supply a fixed name.
+Use the server's `initialize` and `tools/list` responses to check the tools available for each app. When a header or footer should reflect metadata or a project-wide setting, use the app's native dynamic field or link instead of manually duplicating the value in two disconnected places. A client can also supply intentionally fixed text when the value is meant to remain independent. To verify that a header follows the author, change the author and check both the rendered page and PDF metadata. The automated `check_linje_authoring` test exercises this link.
 
 The MCP server stays available until the client closes its input. On macOS, a short-lived background process reads each saved PDF page for `inspect_pdf` and `preview_pdf`. This keeps the server out of the Dock and lets Finder open the editor independently. After replacing an app, reconnect the MCP client to load the new executable.
 
@@ -470,13 +502,23 @@ Use `codex mcp get linje-layout` to check a registration or `codex mcp remove li
 
 Use `inspect_layout` in each application for a measured page, with millimetres from the upper left. Page numbers start at one. Text lines in Linje Writer, Binder and Linje Solve include their base typeface and point size. Individual runs can use other fonts or emphasis. Remaining body space is a geometric estimate. Check the rendered preview before publication.
 
-For the three source editors, read the file and its revision before editing. Use `patch_document` with `dry_run` to review a proposed edit. Refresh the revision after writing. All four provide `preview` and `export_pdf`. Use a fresh PDF name or provide the current PDF revision to replace it. Keep assets inside the workspace. The packaged smoke test uses a temporary folder with spaces and non-ASCII characters and tests stale edits and PDF conflicts.
+Keep document and asset paths inside the workspace. Check which operation you are testing.
+
+- **Saved files in Writer, Solve and Layout.** Create a file at an unused path with `save_document`. Read the current revision before replacing a file. A `patch_document` call with `dry_run=true` leaves the file unchanged. Repeat without the flag and with the matching revision to save directly. Use the returned revision for the next edit.
+- **Open documents.** A `propose_open_edit` request requires a matching `live_revision` and leaves the file untouched. The user reviews the suggestion in the shared window. Applying it creates one undoable edit and normal save settings apply.
+- **Binder project and chapter edits.** Review the proposal with the user. To apply it, repeat the request with the same arguments, `apply=true` and the matching `snapshot` and `review` tokens. Check File History after the write. Document approvals remain in Binder.
+
+All four provide `preview` and `export_pdf`. Use a fresh PDF name or provide the current PDF revision to replace it. The packaged smoke test uses a temporary folder with spaces and non-ASCII characters and tests stale edits and PDF conflicts. When changing MCP access or exports, also verify relevant existing regressions for hidden paths, linked resources, outside-workspace access, live consent, revision checks and separate PDF output. Check that proposed live edits are applied only through the app's review and normal undo.
 
 Binder accepts project-relative .layout, .solve and .pdf inserts through set_inserts. Use the adjacent installed Linje Layout executable for .layout pages. The same worker that prepares covers isolates PDF inserts. Linje Solve feeds the shared paginator directly. Review changes with inspect_project, inspect_links and refresh_link. Keep .ark.json provenance records beside their files. archive_project uses a bounded, uncompressed ZIP with CRC checks from the existing crc32fast dependency. The inventory already includes its license.
 
 After export, use inspect_pdf and preview_pdf to check the file on disk. The pdf_revision is an opaque file token. The sha256 field measures file content. macOS uses PDFKit and Quartz. Windows MCP reads page-level ActualText with Hayro Syntax and renders pages with Hayro on the CPU. Text inside an imported PDF form can be absent from the extraction. The mixed-book test changes a Layout heading and compares rendered PDF pages to check both placements and the intervening chapter. It checks Binder's running text separately.
 
 ## Application data and licenses
+
+### Auto Save and recovery checks
+
+In Writer, Solve and Layout, verify the 1.5-second inactivity interval for documents eligible for Auto Save. Use disposable files to check new and recovered documents (which require a successful manual save first), the user's on/off preference and immediate independent recovery protection. Preserve existing recovery, file replacement, external-change, alias, Save As, save/discard/cancel and undo behaviour. Include filenames with spaces and non-ASCII characters; verify the original file bytes, document status and the recovery state after a failed or cancelled save. Do not use a test document outside an isolated fixture or a temporary copy.
 
 ### Linje Layout
 
@@ -516,6 +558,6 @@ Since Linje Writer 1.3.0 and Linje Binder 0.30.0, both apps support optional one
 
 Each package includes the [Linje Community License 1.0](LICENSE), target-specific notices from [the inventory](legal/THIRD-PARTY.txt) and the Rust license files.
 
-In **About**, Cargo supplies the app version and description. The first heading in [the release notes](RELEASE_NOTES.md) supplies the Linje release label. Update it and the individual version list before packaging. For a published release, use the same tag in the notes, download link and GitHub release. The license title and copyright credit come from `LICENSE`. **Third-Party Licenses** lists the runtime dependencies and fonts for the installed build. Select **Rust standard library** and choose **Open Rust Notices…** to read the packaged Rust notices. A development executable without packaged notices uses the full workspace inventory.
+In **About**, Cargo supplies the app version and description; shared presentation and translations are in `Shared/src/about.rs`. The first heading in [the release notes](RELEASE_NOTES.md) supplies the Linje release label. Preserve the development heading and the four current versions during ordinary development and packaging. When a release and version changes are explicitly authorized, update the heading and individual version list consistently; use the same tag in the published notes, download link and GitHub release. Keep later development work and internal verification results separate from published release notes. The license title and copyright credit come from `LICENSE`. **Third-Party Licenses** lists the runtime dependencies and fonts for the installed build. Select **Rust standard library** and choose **Open Rust Notices…** to read the packaged Rust notices. A development executable without packaged notices uses the full workspace inventory.
 
-When changing dependencies, review the license text for each affected version. Run `packaging/notices.rs` through the build scripts for each product and target. Preserve upstream notices in full. The Windows source transfer includes the workspace inventory. It does not substitute for the notices generated when building a Windows package.
+When changing dependencies, review the license text for each affected version and keep the third-party inventory up to date. Review font use, distribution and embedding terms where applicable. Run `packaging/notices.rs` through the build scripts for each product and target. Preserve upstream notices in full. The Windows source transfer includes the workspace inventory. It does not substitute for the notices generated when building a Windows package.

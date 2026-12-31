@@ -2,7 +2,9 @@
 
 I **Hjelp** kan du bytte mellom **Brukerveiledning** og **Skrive beregninger**. Der finner du eksempler du kan kopiere.
 
-Skriv notater og beregninger i samme dokument. Linje Solve viser resultatene ved siden av teksten og regner på nytt når du endrer en verdi. Du kan bruke programmet uten å lagre notatboken.
+Linje Solve starter som standard med en tom notatbok. Skriv notater og beregninger i samme dokument. Resultatene vises ved siden av teksten og oppdateres når du endrer en verdi. Du kan bruke programmet uten å lagre notatboken.
+
+Velg **Hjelp → Åpne eksempelnotatbok** for å prøve kursbudsjettet i en ulagret kopi. Vil du se eksemplet hver gang du starter Solve, slår du på **Innstillinger → Oppstart → Vis eksempel ved oppstart**.
 
 Nye notatbøker får endelsen `.solve`. Du kan åpne en eksisterende `.tall`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.solve`-kopi.
 

@@ -13,7 +13,7 @@ Four desktop apps for writing, calculating, designing pages and publishing books
 
 - **A finished PDF.** Open it in Writer to read, search, print and check metadata. PDFs open read-only in the same windows or tabs as Markdown files.
 - **A report or article.** In Writer, edit Markdown beside the page preview. Add calculated tables, images, footnotes, formulas or Mermaid diagrams. Turn a table or selected cells into a [line or bar chart](Linje%20Writer/help/user-guide.md#insert-a-diagram). Linked charts follow the table values in Writer and in Binder publications. Use Navigator to find headings, notes, page breaks and local spacing changes. See [Markdown examples](Linje%20Writer/help/markdown.md).
-- **An estimate.** Open [Studio.solve](Linje%20Solve/examples/Studio.solve) in Solve. Change the number of places and check the price per person. Reuse named values in formulas and charts. Compare the editable notebook with the [fixed Markdown results](Linje%20Solve/examples/Studio.md).
+- **An estimate.** In Solve, choose **Help → Open Example Notebook** for an unsaved copy of [Studio.solve](Linje%20Solve/examples/Studio.solve). Compare the price per person with the [fixed Markdown results](Linje%20Solve/examples/Studio.md). Change `Places` and watch the price update.
 - **A poster or cover.** In Layout, choose **File → Open Example** for a copy of the [tour](Linje%20Layout/examples/Tour.layout). Change one shared colour and see it update in several boxes. Use rows, columns or layers to [arrange a page](Linje%20Layout/SYNTAX.md).
 - **A book or a collection of files.** In Binder, choose **Help → Create Example Folder…** for four chapters. Search, review changes by file and publish separate PDFs or a book. Document control and approvals are optional. Use a temporary batch for a one-time job across folders.
 
@@ -38,7 +38,7 @@ On macOS, open the app in `dist/macos`. On Windows, extract the ZIP in `dist/win
 
 ## Try a project
 
-1. In Writer, save two Markdown chapters in a new folder. In Binder, choose **Create Project from Folder…**, review the chapter list and save the project. Set the reading order.
+1. In Writer, save two Markdown chapters in a new folder. In Binder, choose **Create Project from Folder…**, review the chapter list and save the project. Choose **Arrange chapters** on the project dashboard and drag the chapters into reading order.
 2. Check the project dashboard in Binder. Open **Gallery**, choose **Select two to compare** and review both pages or their Markdown source. Edit a chapter with **Edit in Linje Writer**, save and refresh Binder. Choose **Book** to review the result. The first chapter supplies the book’s pagination settings. Binder recalculates spacing across the book.
 3. For a cost table in a chapter, choose **Edit → Copy Document as Markdown** in Solve and paste the results into Writer. To calculate from the source when preparing the book, [insert the saved notebook](Linje%20Binder/help/user-guide.md#insert-pages) in Binder. Review changed inserts before publishing.
 4. For a cover, choose **Design in Linje Layout…** from the title page controls. Save the editable design, then choose **Save & Insert** and save the linked PDF. Confirm the result in Writer or review the updated form in Binder.
@@ -81,7 +81,11 @@ Back up the folder before migrating. In Writer, Solve and Layout, save a new or 
 
 ## Optional automation
 
-Each app includes a [local MCP server](BUILD.md#codex-and-mcp) for saved files in a chosen workspace. A connected client receives requested content. Sharing unsaved text requires enabling access in the relevant editor window. Review proposed edits in the app. Binder shares the selection and keeps approvals in its interface.
+Each app includes a [local MCP server](BUILD.md#codex-and-mcp) for a chosen workspace. A connected client receives requested content. Writer, Solve and Layout can save files directly and check the current revision before replacing a file. To share unsaved changes to an open file, enable sharing in that window. Review live suggestions in the editor, where you can undo applied edits.
+
+Binder shares only the selection from the open project. Review proposed project changes before applying them. Approve documents in Binder.
+
+Use linked fields in headers and footers for values that should follow document metadata or project settings. Use plain text for wording that should stay fixed.
 
 ## Choose a PDF
 
