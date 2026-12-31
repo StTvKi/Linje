@@ -262,7 +262,7 @@ Under **Nettadresse** bruker du en direkte HTTPS-adresse til bildet. Velg **Last
 2. Velg **Brøk** under **Visuell**. Skriv `x+2` i telleren, trykk Tab og skriv `3` i nevneren. Shift+Tab tar deg tilbake.
 3. Hvis du vil ha kvadratroten av telleren, merker du `x+2` og klikker på **Rot**. Du kan også klikke i et tomt felt og velge en mal der.
 4. Klikk på **Fortsett** til høyre for brøken og skriv `+1`. Klikk på **Fortsett** igjen for å legge til et nytt ledd. **Før** flytter markøren til starten av formelen. De små stiplede feltene lar deg skrive mellom eller inni formeldeler.
-5. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. **Oppdater formel** beholder plasseringen.
+5. Kontroller forhåndsvisningen og velg **Sett inn formel**. For å redigere formelen senere setter du markøren i den og klikker på blyanten på **Matematikk**. Du kan bytte mellom **I tekst** og **Egen linje** i både **Visuell** og **Kilde**. Velg **Oppdater formel** for å bruke endringen.
 
 Latin Modern Math følger med Writer. Forhåndsvisningen og PDF-en bruker den i alle de sju dokumentstilene. Variabler vises i matematisk kursiv. Skriv `\sin x` for å få funksjonsnavnet i rett skrift, `\mathrm{m}` for en måleenhet, `\mathbf{v}` for en vektor i fet skrift og `\text{medgått tid}` for ord i dokumentets skrifttype.
 

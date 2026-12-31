@@ -2790,6 +2790,38 @@ fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
 }
 
 #[test]
+fn math_placement_can_be_changed_again_immediately_and_undone() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let source = r"Før $\frac{x}{3}$ etter.";
+    editor
+        .replace_document(&ctx, Document::from_markdown(source))
+        .unwrap();
+    editor.select_in_document(&ctx, 7..7, true);
+    let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
+    click(&mut editor, "Edit Formula");
+    click(&mut editor, "Own line");
+    click(&mut editor, "Cancel");
+    assert_eq!(editor.tab.document.text, source);
+    click(&mut editor, "Edit Formula");
+    click(&mut editor, "Own line");
+    click(&mut editor, "Update Formula");
+    let display = "Før \n$$\n\\frac{x}{3}\n$$\n etter.";
+    assert_eq!(editor.tab.document.text, display);
+    editor.layout_document();
+    click(&mut editor, "Edit Formula");
+    click(&mut editor, "Source");
+    click(&mut editor, "Inline");
+    click(&mut editor, "Update Formula");
+    assert_eq!(editor.tab.document.text, source);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, display);
+    accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
+    assert_eq!(editor.tab.document.text, source);
+}
+
+#[test]
 fn create_chart_from_table_keeps_the_editor_draft_and_document_undo_separate() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();

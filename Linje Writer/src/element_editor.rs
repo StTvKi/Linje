@@ -53,7 +53,9 @@ impl Change {
                 return writing::insert_element(text, writing::cursors(at..at), &self.source, true);
             }
             text.replace_range(range, &self.source);
-            CCursorRange::one(CCursor::new(at))
+            // Keep the pencil on the element when a block starts on a new line.
+            let padding = usize::from(self.block && self.source.starts_with('\n'));
+            CCursorRange::one(CCursor::new(at + padding))
         } else {
             writing::insert_element(text, before, &self.source, self.block)
         }
@@ -215,13 +217,22 @@ impl Editor {
                 }
             }
             Self::Graphic(d) if !d.can_apply_chart() => return None,
-            Self::Graphic(d) => Change {
-                title: None,
-                notes: None,
-                source: d.markdown(),
-                range: d.range,
-                block: d.kind != Element::InlineMath,
-            },
+            Self::Graphic(d) => {
+                let mut source = d.markdown();
+                let mut range = d.range;
+                if let Some(r) = &mut range
+                    && d.kind != Element::Diagram
+                {
+                    formula::place(text, r, &mut source)?;
+                }
+                Change {
+                    title: None,
+                    notes: None,
+                    source,
+                    range,
+                    block: d.kind != Element::InlineMath,
+                }
+            }
         };
         if let Some(range) = &change.range
             && text.get(range.clone())? == change.source
@@ -351,7 +362,7 @@ impl Draft {
             body: body.into(),
             diagram: (kind == Element::Diagram).then(|| Box::new(diagram::Tools::new(body))),
             formula: (kind != Element::Diagram)
-                .then(|| Box::new(formula::Tools::new(body, initial.clone()))),
+                .then(|| Box::new(formula::Tools::new(body, initial.clone(), kind))),
             initial: Some(initial),
             preview: None,
         })
@@ -362,6 +373,30 @@ impl Draft {
             .is_none_or(|tools| tools.can_apply_chart(&self.body))
     }
     fn markdown(&self) -> String {
+        // Keep the original delimiters so switching back before Update
+        // also restores the author's spacing and line breaks.
+        match self.kind {
+            Element::DisplayMath if !self.prefix.starts_with("$$") => {
+                // At the start of a line, e.g. >0 looks like a new Markdown
+                // block to the display scanner. Keep its delimiters alongside.
+                if self.body.trim_start().starts_with(['#', '>', '~', '`'])
+                    && !self.body.contains('\n')
+                {
+                    return format!("$${}$$", self.body);
+                }
+                return format!("$$\n{}\n$$", self.body);
+            }
+            Element::InlineMath if self.prefix.starts_with("$$") || self.body.contains('\n') => {
+                // Inline math must fit on one physical Markdown line.
+                let body = self
+                    .body
+                    .trim()
+                    .replace("\r\n", " ")
+                    .replace(['\r', '\n'], " ");
+                return format!("${body}$");
+            }
+            _ => {}
+        }
         let linked = self
             .diagram
             .as_ref()

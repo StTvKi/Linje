@@ -323,7 +323,7 @@ Drag the title or the dotted grip to move an editor within Linje Writer. Drag an
 2. In **Visual**, choose **Fraction**. Type `x+2` in the numerator, press Tab and type `3` in the denominator. Shift+Tab takes you back.
 3. To put the numerator under a square root, select `x+2` and click **Root**. You can also click an empty field and choose a template there.
 4. Click **Continue** to the right of the fraction and type `+1`. Click **Continue** again to add another term. **Before** moves the caret to the start of the formula. The small dashed boxes let you type between or inside parts of the formula.
-5. Check the preview and choose **Insert Formula**. To edit it later, place the caret inside the formula and click the pencil on **Math**. **Update Formula** keeps its placement.
+5. Check the preview and choose **Insert Formula**. To edit it later, place the caret inside the formula and click the pencil on **Math**. You can switch between **Inline** and **Own line** in either **Visual** or **Source**. Choose **Update Formula** to apply the change.
 
 Writer includes Latin Modern Math. The preview and PDF use it for all seven document styles. Variables appear in math italics. Write `\sin x` for an upright function name, `\mathrm{m}` for a unit, `\mathbf{v}` for a bold vector and `\text{elapsed time}` for words in the document font.
 

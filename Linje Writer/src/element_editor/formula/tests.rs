@@ -447,6 +447,15 @@ fn all_fixture_formulas_reopen_as_fields_and_switch_without_rewriting() {
         assert!(!w.draft.formula.as_ref().unwrap().visual, "{source}");
         w.click("Visual");
         assert!(w.draft.formula.as_ref().unwrap().visual, "{source}");
+        let (other, original) = if target.kind == Element::InlineMath {
+            ("Own line", "Inline")
+        } else {
+            ("Inline", "Own line")
+        };
+        w.click(other);
+        assert_ne!(w.draft.kind, target.kind);
+        assert!(matches!(w.draft.preview, Some(Ok(_))), "{source}");
+        w.click(original);
         assert_eq!(w.draft.markdown(), source);
         assert_eq!(w.click("Update Formula"), Some(true), "{source}");
     }
@@ -895,4 +904,108 @@ fn moving_a_root_between_existing_fields_and_swapping_keeps_the_caret_in_the_roo
     w.click("Swap top and bottom");
     w.type_in("0");
     assert_eq!(w.draft.body, r"\frac{2\sqrt{810}}{1+}");
+}
+
+#[test]
+fn both_placement_buttons_work_on_reopened_formulas_in_both_views() {
+    let original = "$$\n  \\frac{\\alpha\n + 2}{3}  \n$$";
+    for dark in [false, true] {
+        for mode in ["Visual", "Source"] {
+            let mut w = Window::new(dark, 640., 430.);
+            w.draft = Draft::new(
+                Element::DisplayMath,
+                original,
+                Some(0..original.len()),
+                None,
+            )
+            .unwrap();
+            w.frame(vec![]);
+            w.click(mode);
+            w.click("Inline");
+            assert_eq!(w.draft.markdown(), r"$\frac{\alpha  + 2}{3}$");
+            assert!(matches!(w.draft.preview, Some(Ok(_))));
+            w.key(Key::Z, Modifiers::COMMAND);
+            assert_eq!(w.draft.markdown(), original);
+            w.key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT);
+            assert_eq!(w.draft.kind, Element::InlineMath);
+            w.click("Own line");
+            assert_eq!(w.draft.markdown(), original);
+            assert_eq!(w.click("Update Formula"), Some(true));
+            assert!(Editor::Graphic(w.draft).finish(original).is_none());
+        }
+    }
+}
+
+#[test]
+fn switching_placement_preserves_the_draft_selection_and_keeps_edits_separate() {
+    let mut w = formula_window(r"u+\sqrt{5}", true, 640., 430.);
+    w.click("5");
+    w.click("Select more");
+    w.click("Own line");
+    w.click("Vector");
+    assert_eq!(w.draft.markdown(), "$$\nu+\\vec{\\sqrt{5}}\n$$");
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), "$$\nu+\\sqrt{5}\n$$");
+    w.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(w.draft.markdown(), r"$u+\sqrt{5}$");
+    w.click("Source");
+    w.click("Own line");
+    w.key(Key::End, Modifiers::NONE);
+    w.type_in("+2");
+    assert_eq!(w.draft.markdown(), "$$\nu+\\sqrt{5}+2\n$$");
+    w.click("Inline");
+    assert_eq!(w.draft.markdown(), r"$u+\sqrt{5}+2$");
+    assert_eq!(w.click("Cancel"), Some(false));
+}
+
+#[test]
+fn placement_round_trips_in_prose_and_at_paragraph_edges() {
+    use crate::document::Document;
+    for (original, display) in [
+        ("Ø $x$ etter.", "Ø \n$$\nx\n$$\n etter."),
+        ("Før $x$.", "Før \n$$\nx\n$$\n."),
+        ("$x$ betyr noe.", "$$\nx\n$$\n betyr noe."),
+        ("$x$", "$$\nx\n$$"),
+        ("Verdien er $>0$.", "Verdien er \n$$>0$$\n."),
+        ("Før\n$x$\nEtter", "Før\n$$\nx\n$$\nEtter"),
+        ("$x$\n![Øy](island.png)", "$$\nx\n$$\n![Øy](island.png)"),
+        ("$x$\n - Liste", "$$\nx\n$$\n - Liste"),
+        ("# Blå\n\n$x$\n\n$y$", "# Blå\n\n$$\nx\n$$\n\n$y$"),
+    ] {
+        let mut doc = Document::from_markdown(original);
+        for (button, expected, kind) in [
+            ("Own line", display, Element::DisplayMath),
+            ("Inline", original, Element::InlineMath),
+        ] {
+            let blocks = markdown::parse(&doc.text, None);
+            let targets = markdown::editor_targets(&doc.text, &blocks);
+            let first = &targets[0];
+            let Editor::Graphic(draft) = Editor::open(
+                Element::InlineMath,
+                None,
+                &doc,
+                &blocks,
+                first.start(),
+                Some(first),
+            )
+            .unwrap() else {
+                panic!()
+            };
+            let mut w = Window::new(false, 960., 640.);
+            w.draft = draft;
+            w.frame(vec![]);
+            w.click(button);
+            assert_eq!(w.click("Update Formula"), Some(true));
+            let after = Editor::Graphic(w.draft)
+                .finish(&doc.text)
+                .unwrap()
+                .apply(&mut doc.text, writing::cursors(0..0));
+            assert_eq!(doc.text, expected);
+            let blocks = markdown::parse(&doc.text, None);
+            let next = markdown::editor_targets(&doc.text, &blocks);
+            assert_eq!(next.len(), targets.len(), "{expected}");
+            assert_eq!(next[0].kind, kind);
+            assert!(next[0].contains(after.primary.index.0));
+        }
+    }
 }

@@ -129,7 +129,7 @@ With continuous numbering and page-bottom footnotes as the default, the example 
 
 ## Formulas and diagrams
 
-Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Check the preview and choose **Insert Formula**. Writer adds the dollar signs. Use **Source** to edit the expression directly.
+Choose **Math → Fraction**, type `x+2`, press Tab and type `3`. Check the preview and choose **Insert Formula**. Writer adds the dollar signs. Use **Source** to edit the expression directly. To change the placement of an existing formula, reopen it, choose **Inline** or **Own line** and click **Update Formula**.
 
 Choose **Diagrams → Pie chart** and enter categories and values. **Visual** updates the preview as you type. **Source** shows the Mermaid text without code fences. To reopen a formula or diagram, place the caret inside it and click the tool with the pencil.
 

@@ -27,7 +27,7 @@ pub(super) struct Tools {
     source_selection: Option<(Range<usize>, Range<usize>)>,
     marked: Option<Span>,
     placing: Option<Kind>,
-    history: History<usize>,
+    history: History<(usize, Element)>,
     pending: dialog::PendingEdit,
     parsed: String,
     fields: Option<Arc<Fields>>,
@@ -39,8 +39,49 @@ fn char_at(text: &str, offset: usize) -> usize {
         .map_or(text.len(), |(i, _)| i)
 }
 
+// A display must occupy its own lines in the document. Keep this padding
+// out of the standalone expression used for the live preview.
+pub(super) fn place(text: &str, range: &mut Range<usize>, source: &mut String) -> Option<()> {
+    let old = text.get(range.clone())?;
+    let display = source.starts_with("$$");
+    if display == old.starts_with("$$") {
+        return Some(());
+    }
+    let before = &text[..range.start];
+    let after = &text[range.end..];
+    if display {
+        if !before.rsplit('\n').next()?.trim().is_empty() {
+            source.insert(0, '\n');
+        }
+        if !after.split('\n').next()?.trim().is_empty() {
+            source.push('\n');
+        }
+    } else {
+        // Rejoin a split sentence at its existing spaces. Leave independent
+        // paragraphs, hard breaks and unpadded lines alone.
+        if let Some(left) = before.strip_suffix('\n')
+            && let Some(word) = left.strip_suffix(' ')
+            && word.ends_with(|c: char| !c.is_whitespace())
+        {
+            range.start -= 1;
+        }
+        if let Some(right) = after.strip_prefix('\n') {
+            let word = right
+                .strip_prefix(' ')
+                .is_some_and(|s| s.starts_with(char::is_alphanumeric));
+            let punctuation = right
+                .strip_prefix([',', '.', ';', ':', '!', '?', ')'])
+                .is_some_and(|s| s.is_empty() || s.starts_with(char::is_whitespace));
+            if word || punctuation {
+                range.end += 1;
+            }
+        }
+    }
+    Some(())
+}
+
 impl Tools {
-    pub fn new(body: &str, selected: Range<usize>) -> Self {
+    pub fn new(body: &str, selected: Range<usize>, kind: Element) -> Self {
         let fields = Fields::read(body).map(Arc::new);
         let mut active = 0;
         let mut focus = selected.clone();
@@ -63,7 +104,7 @@ impl Tools {
             source_selection: None,
             marked: None,
             placing: None,
-            history: History::new(body, active),
+            history: History::new(body, (active, kind)),
             pending: Default::default(),
             parsed: body.to_owned(),
             fields,
@@ -172,7 +213,7 @@ impl Tools {
         self.focus_bytes(&body, offset..offset);
         draft.body = body;
         draft.preview = None;
-        self.history.command(&draft.body, self.active);
+        self.history.command(&draft.body, (self.active, draft.kind));
     }
 
     fn tabs(&mut self, ui: &mut Ui, draft: &mut Draft) {
@@ -235,27 +276,13 @@ impl Tools {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let inline = tr("Inline", "I tekst");
                 let block = tr("Own line", "Egen linje");
-                if draft.range.is_some() {
-                    ui.weak(if draft.kind == Element::InlineMath {
-                        inline
-                    } else {
-                        block
-                    });
-                    return;
-                }
                 let mut kind = draft.kind;
                 ui.selectable_value(&mut kind, Element::DisplayMath, block);
                 ui.selectable_value(&mut kind, Element::InlineMath, inline);
                 if kind != draft.kind {
                     draft.kind = kind;
-                    let (a, b) = if kind == Element::InlineMath {
-                        ("$", "$")
-                    } else {
-                        ("$$\n", "\n$$")
-                    };
-                    draft.prefix = a.into();
-                    draft.suffix = b.into();
                     draft.preview = None;
+                    self.history.command(&draft.body, (self.active, kind));
                     if self.marked.is_none() {
                         ui.ctx().memory_mut(|m| m.request_focus(self.id()));
                     }
@@ -411,7 +438,7 @@ impl Tools {
                 self.focus_bytes(&draft.body, offset..offset);
             }
             self.history
-                .source_with_format(&ctx, &draft.body, self.active);
+                .source_with_format(&ctx, &draft.body, (self.active, draft.kind));
             ctx.request_repaint();
         }
         self.history.selection(&ctx, id, changed);
@@ -439,8 +466,9 @@ impl Tools {
             }
             self.clear_mark();
         }
-        if let Some(active) = self.history.input(ctx, self.id(), &mut draft.body) {
+        if let Some((active, kind)) = self.history.input(ctx, self.id(), &mut draft.body) {
             self.active = active;
+            draft.kind = kind;
             self.focus = Some(0..0);
             draft.preview = None;
         }
