@@ -496,13 +496,22 @@ fn sidebar_drag_double_click_and_approval_target_the_intended_row() {
 }
 
 fn draw_workspace(ctx: &Context, app: &mut Studio, events: Vec<egui::Event>) -> egui::FullOutput {
+    draw_workspace_at_height(ctx, app, events, 820.)
+}
+
+fn draw_workspace_at_height(
+    ctx: &Context,
+    app: &mut Studio,
+    events: Vec<egui::Event>,
+    height: f32,
+) -> egui::FullOutput {
     use egui::Pos2;
     ark_desktop::desktop::test_frame(
         ctx,
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 Pos2::ZERO,
-                egui::vec2(1190., 820.),
+                egui::vec2(1190., height),
             )),
             events,
             ..Default::default()
@@ -668,8 +677,10 @@ fn continuous_preview_preserves_selection_zoom_and_drafts() {
     let visible = app.visible.clone();
     let checked = app.marked.clone();
     let current = app.current;
+    // Only visible headings are painted. Check their full order with enough
+    // height for both platforms' fonts, then exercise a scrolled inspector.
     for _ in 0..4 {
-        let output = draw_workspace(&ctx, &mut app, vec![]);
+        let output = draw_workspace_at_height(&ctx, &mut app, vec![], 1120.);
         let labels = output
             .shapes
             .iter()
@@ -702,6 +713,37 @@ fn continuous_preview_preserves_selection_zoom_and_drafts() {
             sections
         );
     }
+    let compact = |app: &mut Studio, events| draw_workspace_at_height(&ctx, app, events, 600.);
+    let before = compact(&mut app, vec![]);
+    let heading = |frame: &egui::FullOutput, label: &str| {
+        frame.shapes.iter().find_map(|shape| {
+            let egui::Shape::Text(text) = &shape.shape else {
+                return None;
+            };
+            let center = text.pos + text.galley.size() * 0.5;
+            (text.galley.text() == label && shape.clip_rect.contains(center)).then_some(center)
+        })
+    };
+    let pointer = heading(&before, "Paper size").unwrap();
+    assert!(heading(&before, "Tags").is_none());
+    compact(
+        &mut app,
+        vec![
+            egui::Event::PointerMoved(pointer),
+            egui::Event::MouseWheel {
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0., -700.),
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    for _ in 0..24 {
+        compact(&mut app, vec![]);
+    }
+    let after = compact(&mut app, vec![]);
+    assert!(heading(&after, "Tags").is_some());
     assert!(matches!(app.preview, Some(Ok(_))));
     assert_eq!(app.view.zoom, ark_desktop::toolbar::Zoom::Fixed(1.2));
     assert_eq!(app.visible, visible);
