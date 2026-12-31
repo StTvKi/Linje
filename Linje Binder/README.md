@@ -43,7 +43,8 @@ In **My projects**, search by name or path. Star favorites to pin them. Use **â€
 
 | Goal | Where to work |
 | --- | --- |
-| Use the whole folder repeatedly | **Project Settings** for membership, reading order, book structure, language and defaults |
+| Use the whole folder repeatedly | **Project Settings** for membership, book structure, language and defaults |
+| Set the reading order | Choose **Arrange chapters** on the project dashboard. Drag chapters in **Reading order** to save the sequence for the project. Reordering in **Combined PDF** affects only that export. |
 | Adjust selected documents | **Properties**, then **Edit by file** for exceptions. Review the affected files before writing. |
 | Work across folders once | Start a temporary batch. Check the list and proposed changes before saving. |
 | Export a register | **Project Overview** for the document list and chosen fields |

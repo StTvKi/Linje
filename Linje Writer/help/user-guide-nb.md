@@ -1,6 +1,6 @@
 # Brukerveiledning for Linje Writer
 
-Skriv i Markdown, velg en stil i **Oppsett og eksport** og kontroller sidene i forhåndsvisningen. Du kan lime inn faste resultater fra Linje Solve med **Kopier som Markdown**.
+Skriv i Markdown, velg en stil i **Oppsett og eksport** og kontroller sidene i **Delt** eller **PDF**. Velg **Rediger → Kopier dokument som Markdown** i Linje Solve for å lime inn faste resultater i Linje Writer.
 
 Bruk eksisterende Markdown-filer med innstillingene de allerede har. Åpne et kapittel fra Linje Binder med **Rediger i Linje Writer**.
 

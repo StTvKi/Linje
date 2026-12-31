@@ -1,6 +1,6 @@
 # Linje Writer User Guide
 
-Linje Writer opens a blank document. To include results from a Linje Solve notebook, choose **Copy as Markdown** in Linje Solve and paste into Linje Writer.
+Linje Writer opens a blank document. To include results from a Linje Solve notebook, choose **Edit → Copy Document as Markdown** in Linje Solve and paste into Linje Writer.
 
 Keep your existing Markdown files and their settings. Open a chapter from Linje Binder with **Edit in Linje Writer**.
 
@@ -16,7 +16,7 @@ In a new blank document, open one of the last five files or choose **Clear list*
 
 Select lines and use **Lists** for bullets or tasks. Replace advances to the next match after the inserted text. In the table editor, click a function. Tab still moves to the next cell.
 
-Choose **File → New Document** (⌘N), write a heading and a paragraph, then open **Layout & Export**. Keep **Contemporary** or choose another **Document Style**, check **Preview**, and click **Export PDF**.
+Choose **File → New Document** (⌘N), write a heading and a paragraph, then open **Layout & Export**. Keep **Contemporary** or choose another **Document Style**. Check the page in **Split** or **PDF** and click **Export PDF**.
 
 ## Create a report you can move
 

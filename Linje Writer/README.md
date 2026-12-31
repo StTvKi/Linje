@@ -20,7 +20,7 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 ## Try Linje Writer
 
 1. Choose **File → New Document** and type `# Workshop`, a blank line and a short paragraph.
-2. Open **Preview** and try **Contemporary** in **Layout & Export**. For a ready-made comparison table, start with **New from Template… → Decision Brief**. Click the warning count in the status bar to review issues. Select a warning to visit its source or the page settings.
+2. Choose **Split** to see the page beside your text or **PDF** to see the page alone. Try **Contemporary** in **Layout & Export**. For a ready-made comparison table, start with **New from Template… → Decision Brief**. Click the warning count in the status bar to review issues. Select a warning to visit its source or the page settings.
 3. Save the Markdown file, then choose **Export PDF** to create a separate PDF.
 
 ## Set up a writing session
@@ -45,7 +45,7 @@ Choose **File → Save As…** to save a copy or replace an existing file after 
 
 Keep the `linje:document` comment with the text to preserve page settings. Move local images and linked PDF covers with the Markdown file. Check the preview after moving the document. External images require permission to load.
 
-In Linje Solve, choose **Copy as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
+In Linje Solve, choose **Edit → Copy Document as Markdown** and paste the fixed results into Linje Writer. Use **Design in Linje Layout** to create a cover, or choose a one-page PDF. Linje Binder can organize the saved document as a chapter.
 
 Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Turning Auto Save off cancels pending automatic writes. Local recovery drafts stay active. Closing with unsaved changes gives you a choice to save, discard or keep editing. If the file changes on disk, compare versions and save a separate copy to keep both.
 

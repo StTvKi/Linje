@@ -19,9 +19,13 @@ Build from the [Linje workspace](../README.md) with stable Rust and the [platfor
 
 ## Try Linje Solve
 
+Solve starts with a blank notebook by default.
+
 1. Start a notebook and type `Hours = 7.5` and `Work = Hours * 900 kr` on separate lines. Change the hours and check the result.
 2. Rename `Hours` on its definition line. Linje Solve updates the formula below. Paste both lines on a new line to try a copy with its own names.
 3. Save the editable `.solve` notebook. Use **Split** to review the pages and **Layout & Export → Export PDF** to share a copy.
+
+For a worked example, choose **Help → Open Example Notebook**. This opens an unsaved copy of [Studio.solve](examples/Studio.solve). To open the example each time you start Solve, enable **Settings → Startup → Show example at startup**.
 
 ## From a calculation to a report
 
@@ -58,7 +62,7 @@ In **Layout & Export**, open **Document Style** for paper size, decimals, formul
 
 Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. The resulting Markdown is readable on its own, without executable notebook formulas or live links to the source notebook. Linje Binder can include the original notebook in a combined PDF.
 
-Compare [Studio.solve](examples/Studio.solve) with [Studio.md](examples/Studio.md), or try [Measurements.solve](examples/Measurements.solve) for units and footnotes.
+Compare the example notebook with [Studio.md](examples/Studio.md), or try a copy of [Measurements.solve](examples/Measurements.solve) for units and footnotes. Auto Save can update files opened directly from the examples folder.
 
 Save a new or recovered file manually first. Auto Save updates an eligible file after a short pause. Turning Auto Save off cancels pending automatic writes. Local recovery drafts stay active. Closing with unsaved changes gives you a choice to save, discard or keep editing. If the file changes on disk, compare versions and save a separate copy to keep both.
 
