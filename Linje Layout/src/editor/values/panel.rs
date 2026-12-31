@@ -381,9 +381,9 @@ fn property_label(key: &str) -> String {
         "border" => tr("Border", "Ramme").into(),
         "border width" => tr("Border width", "Rammebredde").into(),
         "border style" => tr("Border style", "Rammestil").into(),
-        "accent" => tr("Accent", "Utheving").into(),
-        "accent width" => tr("Accent width", "Bredde på utheving").into(),
-        "accent side" => tr("Accent side", "Side for utheving").into(),
+        "accent" => tr("Accent color", "Aksentfarge").into(),
+        "accent width" => tr("Accent width", "Aksentbredde").into(),
+        "accent side" => tr("Accent side", "Plassering av aksent").into(),
         _ => format!("{}{}", key[..1].to_ascii_uppercase(), &key[1..]),
     }
 }

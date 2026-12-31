@@ -14,6 +14,7 @@ pub(super) struct Picker {
     existing: Option<String>,
     alt: String,
     decorative: bool,
+    position_after_apply: bool,
     error: Option<String>,
 }
 impl Picker {
@@ -30,6 +31,7 @@ impl Picker {
             existing: None,
             alt: String::new(),
             decorative: false,
+            position_after_apply: false,
             error: None,
         };
         if target != 0 {
@@ -279,7 +281,7 @@ impl Editor {
         self.completion = None;
         self.pictures = Some(Picker::new(&self.doc.text, target));
     }
-    fn apply_picture(&mut self, ctx: &Context, p: &Picker, remove: bool) -> io::Result<()> {
+    fn apply_picture(&mut self, ctx: &Context, p: &Picker, remove: bool) -> io::Result<usize> {
         if self.doc.text != p.source {
             return Err(file_io::changed());
         }
@@ -290,7 +292,7 @@ impl Editor {
             && p.selected.is_none()
             && p.alternative() == old.alternative()
         {
-            return Ok(());
+            return Ok(p.target);
         }
         let link = if remove {
             None
@@ -333,7 +335,7 @@ impl Editor {
             self.errors.open = true;
         }
         self.split = true;
-        Ok(())
+        Ok(line)
     }
     pub(super) fn show_pictures(&mut self, ctx: &Context) {
         let (Some(mut p), Some(doc)) = (self.pictures.take(), self.doc.path.as_deref()) else {
@@ -543,6 +545,14 @@ impl Editor {
                                 tr("Decorative image", "Dekorativt bilde"),
                             )
                             .changed();
+                        ui.separator();
+                        ui.checkbox(
+                            &mut p.position_after_apply,
+                            tr(
+                                "Open Size & Position after applying",
+                                "Åpne Mål og posisjon etterpå",
+                            ),
+                        );
                         if changed {
                             p.error = None;
                         }
@@ -584,7 +594,12 @@ impl Editor {
         }
         if modal.inner.0 || remove {
             match self.apply_picture(ctx, &p, remove) {
-                Ok(()) => return,
+                Ok(line) => {
+                    if !remove && p.position_after_apply {
+                        self.open_element(Action::Geometry, Some(line));
+                    }
+                    return;
+                }
                 Err(e) => p.error = Some(e.to_string()),
             }
         } else if let Some(next) = switch.or((destination != target).then_some(destination)) {

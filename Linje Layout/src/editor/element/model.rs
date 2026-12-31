@@ -3,6 +3,8 @@ use super::*;
 pub(super) struct Part {
     pub(super) line: usize,
     pub(super) nested: bool,
+    pub(super) positioning: bool,
+    pub(super) weighted: bool,
     pub(super) group: Option<Kind>,
     pub(super) style: String,
     pub(super) props: BTreeMap<String, String>,
@@ -56,6 +58,8 @@ impl Part {
         Ok(Self {
             line,
             nested,
+            weighted: props.contains_key("weight"),
+            positioning: ["at", "x", "y"].iter().any(|k| props.contains_key(*k)),
             group: if header.kind == Kind::Box {
                 header
                     .group
@@ -144,6 +148,8 @@ impl Part {
         for key in other.props.keys() {
             self.props.entry(key.clone()).or_default();
         }
+        std::mem::swap(&mut self.weighted, &mut other.weighted);
+        std::mem::swap(&mut self.positioning, &mut other.positioning);
         std::mem::swap(&mut self.props, &mut other.props);
         std::mem::swap(&mut self.story, &mut other.story);
         std::mem::swap(&mut self.style, &mut other.style);
@@ -157,6 +163,9 @@ impl Part {
 
     // A size pair controls both axes. Keep the other axis when reverting one.
     pub(super) fn follow_row(&mut self, axis: &str) {
+        if axis == "width" {
+            self.weighted = false;
+        }
         if let Ok((w, h)) = source::measurements(self.get("size")) {
             let (keep, value) = if axis == "width" {
                 ("height", h)
@@ -208,13 +217,16 @@ pub(super) fn seed(text: &str, a: Action, caret: usize, count: usize) -> (String
     let mut s = text.to_owned();
     if matches!(
         a,
-        Action::Add | Action::Shape | Action::Appearance | Action::Geometry
-    ) && let Some((end, widths, _)) = group_insertion(text, caret)
+        Action::Add | Action::Shape | Action::Appearance | Action::Geometry | Action::Divider
+    ) && let Some((end, widths, kind)) = group_insertion(text, caret)
+        && (a != Action::Divider || kind == Kind::Layers)
     {
         let line = text[..end].lines().count() + 2;
         s.insert_str(
             end,
-            if a == Action::Shape {
+            if a == Action::Divider {
+                "\n  Box\n    line style: solid\n    height: 0.5\n    fill: black\n\n"
+            } else if a == Action::Shape {
                 "\n  Box\n    shape: circle\n    width: 30\n    fill: teal\n\n"
             } else {
                 "\n  Box\n\n"

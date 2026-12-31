@@ -22,6 +22,10 @@ pub(super) const OPACITIES: &[&str] = &[
 pub(super) const OFFSETS: &[&str] = &["0, 0", "-4, 4", "4, 4", "-4, -4", "4, -4", "0, 5", "0, -5"];
 pub(super) const NEW_LAYER: &str = "  Box\n    width: 35%\n    anchor: bottom right\n    fill: gold\n    opacity: 80%\n    pad: 3\n\n    New layer";
 pub(super) const ROTATIONS: &[&str] = &["0", "15", "-15", "45", "-45", "90", "-90", "180"];
+pub(super) const SIDES: &[&str] = &["left", "top", "right", "bottom"];
+pub(super) const EDGE_WIDTHS: &[&str] = &[
+    "auto", "0.1", "0.25", "0.5", "0.75", "1", "1.5", "2", "3", "4", "5",
+];
 pub(super) const DIRECTIONS: &[&str] = &["horizontal", "vertical"];
 pub(super) const PADDING: &[&str] = &["auto", "0", "2", "4", "5", "6", "8", "10", "12"];
 
@@ -34,6 +38,8 @@ pub(super) fn choice(value: &str) -> &str {
         return value;
     }
     match value {
+        "contain" => "Tilpass",
+        "cover" => "Fyll",
         "horizontal" => "Vannrett",
         "vertical" => "Loddrett",
         "solid" => "Heltrukket",
@@ -192,7 +198,7 @@ pub(super) fn menu(ui: &mut Ui, group: Option<source::Kind>, divider: bool) -> O
             (tr("Text direction", "Tekstretning"), "text direction"),
             (tr("Fill", "Fyll"), "fill"),
             (tr("Border", "Ramme"), "border"),
-            (tr("Accent", "Utheving"), "accent"),
+            (tr("Accent color", "Aksentfarge"), "accent"),
             (tr("Align", "Justering"), "align"),
             (tr("Padding", "Innvendig marg"), "pad"),
         ]

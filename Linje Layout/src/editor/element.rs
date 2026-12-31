@@ -83,155 +83,164 @@ impl Draft {
         })
     }
 
-    fn form(&mut self, ui: &mut Ui) -> bool {
-        let mut changed = false;
-        let a = self.action;
-        let doc = a == Action::Defaults;
-        if self.group() {
-            if self.edit_part == 0 {
-                return if self.tab == 1 {
-                    self.shared(ui)
-                } else {
-                    self.group_layout(ui)
-                };
-            }
-            changed |= self.move_buttons(ui);
+    fn line_tool(&self) -> bool {
+        self.action == Action::Divider || !self.parts[self.edit_part].get("line style").is_empty()
+    }
+
+    // Keep navigation outside the scroll area. Even the last field on a small
+    // screen can be edited without losing the current item or the other tabs.
+    fn tabs(&mut self, ui: &mut Ui) {
+        if self.line_tool() || (self.group() && self.edit_part == 0 && self.tab == 0) {
+            return;
         }
-        let idx = self.edit_part;
-        let line = a == Action::Divider || !self.parts[idx].get("line style").is_empty();
-        if !line {
-            let tabs = if doc {
-                [
-                    tr("Page", "Side"),
-                    tr("Colors", "Farger"),
-                    tr("PDF metadata", "PDF-metadata"),
-                ]
-            } else {
-                [
-                    if a == Action::Shape {
-                        tr("Label", "Tekst")
-                    } else {
-                        tr("Content", "Innhold")
-                    },
-                    tr("Size & Position", "Mål og posisjon"),
-                    tr("Appearance", "Utseende"),
-                ]
-            };
-            ui.horizontal_wrapped(|ui| {
-                for (i, tab) in tabs.into_iter().enumerate() {
-                    ui.selectable_value(&mut self.tab, i, tab);
-                }
-            });
-            ui.separator();
+        let edges = tr("Border & Accent", "Kant og aksent");
+        let text = tr("Text", "Tekst");
+        let tabs: &[&str] = if self.action == Action::Defaults {
+            &[
+                tr("Page", "Side"),
+                tr("Colors", "Farger"),
+                text,
+                edges,
+                tr("PDF metadata", "PDF-metadata"),
+            ]
+        } else if self.group() && self.edit_part == 0 {
+            &[tr("Box", "Boks"), text, edges]
         } else {
-            ui.strong(tr("Line", "Linje"));
-        }
-        ui.push_id((idx, self.tab), |ui| {
-            if !doc && !line {
-                changed |= self.box_fields(ui);
-                return;
-            }
-            let block = &mut self.parts[idx];
-            let original = &self.base[idx];
-            let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
-                let default = match k {
-                    "paper" => source::Page::default().name,
-                    "mode" => actions::choice("single"),
-                    "orientation" => tr("As on paper", "Følger papiret"),
-                    "margin" => "18",
-                    "space" | "gap" => "6",
-                    "fill" if doc => actions::choice("none"),
-                    "ink" => actions::choice("auto"),
-                    _ => "",
-                };
-                changed |= controls::field(
-                    ui,
-                    k,
-                    name,
-                    block.props.entry(k.into()).or_default(),
-                    options,
-                    (!default.is_empty()).then_some((default, "")),
-                );
-            };
-            let widths: &[&str] = if original.group.is_some() {
-                &["auto", "25%", "50%", "75%", "100%"]
-            } else {
-                &["auto"]
-            };
-            if doc {
-                match self.tab {
-                    0 => {
-                        field(
-                            ui,
-                            "paper",
-                            tr("Paper", "Papir"),
-                            &source::PAPERS.iter().map(|s| s.name).collect::<Vec<_>>(),
-                        );
-                        field(
-                            ui,
-                            "orientation",
-                            tr("Orientation", "Retning"),
-                            &["portrait", "landscape"],
-                        );
-                        field(
-                            ui,
-                            "mode",
-                            tr("Page mode", "Sidemodus"),
-                            &["flow", "single"],
-                        );
-                        field(ui, "margin", tr("Margin (mm)", "Marg (mm)"), &[]);
-                        field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
-                        field(ui, "gap", tr("Gap (mm)", "Mellomrom (mm)"), &[]);
-                    }
-                    1 => {
-                        field(ui, "ink", tr("Text color", "Tekstfarge"), &[]);
-                        field(ui, "fill", tr("Box fill", "Fyllfarge i bokser"), &[]);
-                    }
-                    _ => {
-                        for (k, n) in [
-                            ("pdf title", tr("Title", "Tittel")),
-                            ("pdf author", tr("Author", "Forfatter")),
-                            ("pdf organization", tr("Organization", "Organisasjon")),
-                            ("pdf subject", tr("Subject", "Emne")),
-                            ("pdf keywords", tr("Keywords", "Nøkkelord")),
-                            ("pdf copyright", tr("Copyright", "Opphavsrett")),
-                            ("pdf number", tr("Number", "Nummer")),
-                            ("pdf revision", tr("Revision", "Revisjon")),
-                            ("pdf language", tr("Language", "Språk")),
-                        ] {
-                            field(ui, k, n, &[]);
-                        }
-                    }
-                }
-            } else {
-                field(
-                    ui,
-                    "line style",
-                    tr("Line style", "Linjetype"),
-                    &["solid", "dashed", "dotted"],
-                );
-                field(
-                    ui,
-                    "height",
-                    tr("Thickness (mm)", "Tykkelse (mm)"),
-                    &["0.25", "0.5", "1", "2"],
-                );
-                field(
-                    ui,
-                    "width",
-                    if original.group.is_some() {
-                        tr("Width (mm or %)", "Bredde (mm eller %)")
-                    } else {
-                        tr("Width (mm)", "Bredde (mm)")
-                    },
-                    widths,
-                );
-                field(ui, "fill", tr("Colour", "Farge"), &[]);
-                if !block.nested {
-                    field(ui, "space", tr("Spacing (mm)", "Avstand (mm)"), &[]);
+            &[
+                if self.action == Action::Shape {
+                    tr("Label", "Tekst")
+                } else {
+                    tr("Content", "Innhold")
+                },
+                tr("Size & Position", "Mål og posisjon"),
+                tr("Appearance", "Utseende"),
+                edges,
+            ]
+        };
+        let shared = self.group() && self.edit_part == 0;
+        ui.horizontal_wrapped(|ui| {
+            for (i, &title) in tabs.iter().enumerate() {
+                let index = i + usize::from(shared);
+                if ui.selectable_value(&mut self.tab, index, title).changed() {
+                    ui.memory_mut(|m| m.stop_text_input());
                 }
             }
         });
+        ui.separator();
+    }
+
+    fn form(&mut self, ui: &mut Ui) -> bool {
+        if self.group() && self.edit_part == 0 {
+            return if self.tab == 0 {
+                self.group_layout(ui)
+            } else {
+                self.shared(ui)
+            };
+        }
+        let mut changed = self.group() && self.move_buttons(ui);
+        ui.push_id((self.edit_part, self.tab), |ui| {
+            changed |= if self.action == Action::Defaults {
+                self.document_fields(ui)
+            } else if self.line_tool() {
+                self.line_fields(ui)
+            } else {
+                self.box_fields(ui)
+            };
+        });
+        changed
+    }
+
+    fn document_fields(&mut self, ui: &mut Ui) -> bool {
+        match self.tab {
+            1 => return self.surface(ui),
+            2 => return self.text_fields(ui),
+            3 => return self.edges(ui),
+            _ => {}
+        }
+        let block = &mut self.parts[0];
+        let mut changed = false;
+        let mut field = |ui: &mut Ui, k: &str, name: &str, options: &[&str]| {
+            let default = match k {
+                "paper" => source::Page::default().name,
+                "mode" => actions::choice("single"),
+                "orientation" => tr("As on paper", "Følger papiret"),
+                "margin" => "18",
+                "space" | "gap" => "6",
+                _ => "",
+            };
+            changed |= controls::field(
+                ui,
+                k,
+                name,
+                block.props.entry(k.into()).or_default(),
+                options,
+                (!default.is_empty()).then_some((default, "")),
+            );
+        };
+        if self.tab == 0 {
+            field(
+                ui,
+                "paper",
+                tr("Paper", "Papir"),
+                &source::PAPERS.iter().map(|s| s.name).collect::<Vec<_>>(),
+            );
+            field(
+                ui,
+                "orientation",
+                tr("Orientation", "Retning"),
+                &["portrait", "landscape"],
+            );
+            field(
+                ui,
+                "mode",
+                tr("Page mode", "Sidemodus"),
+                &["flow", "single"],
+            );
+            field(ui, "margin", tr("Margin (mm)", "Marg (mm)"), &[]);
+            field(
+                ui,
+                "space",
+                tr("Flow spacing (mm)", "Avstand i flyt (mm)"),
+                &[],
+            );
+            field(
+                ui,
+                "gap",
+                tr(
+                    "Row and column gap (mm)",
+                    "Mellomrom i rader og spalter (mm)",
+                ),
+                &[],
+            );
+            egui::CollapsingHeader::new(tr(
+                "Default box size and columns",
+                "Standardmål og spalter",
+            ))
+            .show(ui, |ui| {
+                changed |= controls::input(
+                    ui,
+                    "columns",
+                    tr("Columns", "Spalter"),
+                    block.props.entry("columns".into()).or_default(),
+                    fields::COLUMNS,
+                );
+                changed |= controls::dimensions(ui, block, false, None);
+            });
+        } else {
+            for (k, n) in [
+                ("pdf title", tr("Title", "Tittel")),
+                ("pdf author", tr("Author", "Forfatter")),
+                ("pdf organization", tr("Organization", "Organisasjon")),
+                ("pdf subject", tr("Subject", "Emne")),
+                ("pdf keywords", tr("Keywords", "Nøkkelord")),
+                ("pdf copyright", tr("Copyright", "Copyright")),
+                ("pdf number", tr("Number", "Nummer")),
+                ("pdf revision", tr("Revision", "Revisjon")),
+                ("pdf language", tr("Language", "Språk")),
+            ] {
+                field(ui, k, n, &[]);
+            }
+        }
         changed
     }
 }
@@ -263,7 +272,7 @@ fn story(ui: &mut Ui, text: &mut String, focus: bool) -> bool {
     let r = ui.add(
         egui::TextEdit::multiline(text)
             .id(id)
-            .desired_rows(8)
+            .desired_rows(5)
             .desired_width(f32::INFINITY)
             .hint_text(tr("Write here…", "Skriv her…")),
     );
@@ -276,6 +285,33 @@ impl Editor {
     pub(super) fn open_element(&mut self, action: Action, target: Option<usize>) {
         if self.element.is_some() {
             return;
+        }
+        // Layout shortcuts operate on the selected object, including a group
+        // header or line. Never start a new box when editing one of those.
+        let mut shared = false;
+        let mut action = action;
+        if matches!(action, Action::Geometry | Action::Appearance)
+            && let Some(line) = target
+        {
+            if let Some(kind @ (Kind::Row | Kind::Layers)) = self
+                .outline
+                .get(line.saturating_sub(1))
+                .map(|item| item.kind)
+            {
+                shared = action == Action::Appearance;
+                action = if kind == Kind::Row {
+                    Action::Row
+                } else {
+                    Action::Layers
+                };
+            } else if self
+                .paper
+                .blocks
+                .iter()
+                .any(|b| b.frame.line == line && b.frame.line_style.is_some())
+            {
+                action = Action::Divider;
+            }
         }
         let target = if action == Action::Defaults {
             self.defaults_line()
@@ -314,7 +350,10 @@ impl Editor {
             Draft::new(&self.doc.text, action, target, self.line)
         };
         match draft {
-            Ok(d) => {
+            Ok(mut d) => {
+                if shared {
+                    d.select(0, 1);
+                }
                 self.completion = None;
                 self.element = Some(d);
             }
@@ -408,6 +447,7 @@ impl Editor {
             if d.group() {
                 d.navigation(ui);
             }
+            d.tabs(ui);
             let mut body = dialog::editor_body(ui);
             let h = body.available_height();
             let mut selected = None;
@@ -419,6 +459,8 @@ impl Editor {
                 ui.spacing_mut().item_spacing.x = 14.;
                 ui.allocate_ui_with_layout(vec2(w, h), Layout::top_down(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.;
+                    ui.spacing_mut().scroll.floating_allocated_width = 7.;
+                    ui.spacing_mut().scroll.dormant_handle_opacity = 0.58;
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, false])
                         .max_height(h)

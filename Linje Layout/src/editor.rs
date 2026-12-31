@@ -291,7 +291,12 @@ impl Editor {
         } else {
             None
         };
-        let line = if let Some((end, widths, member)) = insertion {
+        let line = if let Some((end, widths, kind)) = insertion {
+            let member = if kind == source::Kind::Layers {
+                actions::NEW_LAYER
+            } else {
+                "  Box\n\n    New box"
+            };
             // Edit the later offset first. Preserve the user's earlier width entries.
             let separator = if next[..end].ends_with("\n\n") {
                 ""
@@ -1109,7 +1114,7 @@ fn jump_range(text: &str, line: usize, inserted: bool) -> CCursorRange {
 }
 
 /// Return byte offsets in the original document, respecting fenced Markdown.
-fn group_insertion(text: &str, caret: usize) -> Option<(usize, Option<usize>, &'static str)> {
+fn group_insertion(text: &str, caret: usize) -> Option<(usize, Option<usize>, source::Kind)> {
     use source::Kind::*;
     let mut widths = None;
     let mut offset = 0;
@@ -1128,9 +1133,9 @@ fn group_insertion(text: &str, caret: usize) -> Option<(usize, Option<usize>, &'
             }
             EndRow | EndLayers if entry.group.is_some_and(|s| (s..=line).contains(&caret)) => {
                 return Some(if entry.kind == EndLayers {
-                    (offset, None, actions::NEW_LAYER)
+                    (offset, None, Layers)
                 } else {
-                    (offset, widths, "  Box\n\n    New box")
+                    (offset, widths, Row)
                 });
             }
             _ => {}

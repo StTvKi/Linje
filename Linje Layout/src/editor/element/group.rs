@@ -117,7 +117,10 @@ impl Draft {
                 next = Some((0, 0));
             }
             if ui
-                .selectable_label(old == (0, 1), tr("Shared settings", "Fellesverdier"))
+                .selectable_label(
+                    old.0 == 0 && old.1 != 0,
+                    tr("Shared settings", "Fellesverdier"),
+                )
                 .clicked()
             {
                 next = Some((0, 1));
@@ -314,7 +317,6 @@ impl Draft {
                 "Lag 1 ligger bakerst. Velg et lag ovenfor for å plassere eller flytte det.",
             ));
         }
-        let measured = self.measured();
         ui.separator();
         ui.strong(if row {
             tr("Row size", "Radens størrelse")
@@ -347,8 +349,7 @@ impl Draft {
                 });
             }
         }
-        changed |= controls::geometry(ui, &mut self.parts[0], &self.base[0], true, measured, None);
-        changed
+        changed | self.geometry(ui)
     }
 
     pub(super) fn move_buttons(&mut self, ui: &mut Ui) -> bool {
@@ -384,15 +385,14 @@ impl Draft {
 
     pub(super) fn shared(&mut self, ui: &mut Ui) -> bool {
         let n = self.count();
-        let mut changed = false;
         ui.strong(if self.action == Action::Row {
             tr_format!("Shared by {n} boxes", "Felles for {n} bokser")
         } else {
             tr_format!("Shared by {n} layers", "Felles for {n} lag")
         });
         ui.weak(tr(
-            "Boxes follow these settings unless a style or a local value takes priority.",
-            "Boksene følger disse verdiene med mindre en stil eller en lokal verdi overstyrer dem.",
+            "Local values and named styles take priority.",
+            "Egne verdier og navngitte stiler har forrang.",
         ));
         if self.parts[1..=n]
             .iter()
@@ -403,7 +403,8 @@ impl Draft {
                 "Linjer deler bare dekkevne. Velg en linje for å endre farge og tykkelse.",
             ));
         }
-        if self.action == Action::Row
+        if self.tab == 1
+            && self.action == Action::Row
             && ui
                 .link(tr(
                     "Set height and widths in Row layout",
@@ -414,23 +415,15 @@ impl Draft {
             self.select(0, 0);
             return false;
         }
-        for (label, fields) in [
-            (tr("Box", "Boks"), fields::SURFACE),
-            (tr("Text", "Tekst"), fields::TEXT),
-            (tr("Border", "Kantlinje"), fields::BORDER),
-        ] {
-            ui.add_space(4.);
-            ui.separator();
-            ui.strong(label);
-            for key in fields {
-                changed |= self.field(ui, key);
-                changed |= self.exceptions(ui, key);
-            }
+        ui.separator();
+        match self.tab {
+            1 => self.surface(ui),
+            2 => self.text_fields(ui),
+            _ => self.edges(ui),
         }
-        changed
     }
 
-    fn exceptions(&mut self, ui: &mut Ui, key: &str) -> bool {
+    pub(super) fn exceptions(&mut self, ui: &mut Ui, key: &str) -> bool {
         let local: Vec<_> = (1..=self.count())
             .filter(|&i| {
                 (key == "opacity" || self.parts[i].get("line style").is_empty())
@@ -438,7 +431,10 @@ impl Draft {
             })
             .collect();
         let styled: Vec<_> = (1..=self.count())
-            .filter(|&i| self.sources.style(&self.parts[i].style, key).is_some())
+            .filter(|&i| {
+                (key == "opacity" || self.parts[i].get("line style").is_empty())
+                    && self.sources.style(&self.parts[i].style, key).is_some()
+            })
             .collect();
         if !styled.is_empty() {
             let list = numbers(&styled);
@@ -545,6 +541,22 @@ mod tests {
             assert_eq!(result, text.replace("size: 40, 20", keep));
             assert!(Paper::layout(&result).issues.is_empty());
         }
+    }
+
+    #[test]
+    fn inherited_hints_follow_the_same_scope_as_the_rendered_line() {
+        let text = "Defaults\n  $tone: navy\n  fill: $tone\n  size: 120, 15\n\nBox\n  line style: solid\n\nEnd Box\n\nLayers\n\n  Box\n    line style: dashed\n\nEnd Layers\n";
+        let line = Draft::new(text, Action::Divider, Some(6), 6).unwrap();
+        assert_eq!(line.inheritance("fill").unwrap().1, "navy");
+        assert_eq!(line.inheritance("width").unwrap().1, "120");
+        assert_eq!(line.inheritance("height").unwrap().1, "15");
+        let mut layers = Draft::new(text, Action::Layers, Some(11), 11).unwrap();
+        layers.select(1, 0);
+        assert_eq!(layers.inheritance("fill").unwrap().1, "black");
+        let page = Paper::layout(text);
+        assert!(page.issues.is_empty());
+        assert_eq!(page.blocks[0].frame.fill, source::values::swatch("navy"));
+        assert_eq!(page.blocks[1].frame.fill, Some([0; 3]));
     }
 
     #[test]

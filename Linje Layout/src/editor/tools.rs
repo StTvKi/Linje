@@ -191,6 +191,7 @@ impl Editor {
         } else {
             Action::Defaults
         };
+        let layout_target = current_box.or(divider).or(group);
         let mut command = None;
         let narrow = (self.values_open || self.outline_open) && root.available_width() < 970.;
         let (id, width, caption) = if narrow {
@@ -251,8 +252,13 @@ impl Editor {
                     },
                     if divider.is_some() {
                         tr(
-                            "Change line color, thickness or style",
-                            "Endre farge, tykkelse eller stil på linjen",
+                            "Change line color, thickness, style and position",
+                            "Endre farge, tykkelse, stil og plassering av linjen",
+                        )
+                    } else if layers.is_some() {
+                        tr(
+                            "Add a line as the front layer",
+                            "Legg til en linje i fremste lag",
                         )
                     } else {
                         tr(
@@ -312,20 +318,20 @@ impl Editor {
                 ),
                 (
                     Action::Geometry,
-                    current_box,
+                    layout_target,
                     tr("Size & Position", "Mål og posisjon"),
                     tr(
-                        "Set box size, position and spacing",
-                        "Velg størrelse, plassering og avstand for boksen",
+                        "Set size, position and spacing",
+                        "Velg størrelse, plassering og avstand",
                     ),
                 ),
                 (
                     Action::Appearance,
-                    current_box,
+                    layout_target,
                     tr("Appearance", "Utseende"),
                     tr(
-                        "Change shape, fill, corners and border",
-                        "Endre figur, fyll, hjørner og kantlinje",
+                        "Edit fill, shape, border and accent",
+                        "Endre fyll, figur, kantlinje og aksent",
                     ),
                 ),
                 (
@@ -347,7 +353,14 @@ impl Editor {
                 let response = ui.add(button);
                 if let Some(line) = target {
                     response.context_menu(|ui| {
-                        if let Some(cmd) = tool_menu(ui, action, line, kind) {
+                        let menu = if matches!(action, Action::Appearance | Action::Geometry)
+                            && current_box.is_none()
+                        {
+                            primary
+                        } else {
+                            action
+                        };
+                        if let Some(cmd) = tool_menu(ui, menu, line, kind) {
                             command = Some(cmd);
                         }
                     });

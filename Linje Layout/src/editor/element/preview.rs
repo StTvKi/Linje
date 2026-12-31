@@ -281,8 +281,9 @@ impl Preview {
             ui.add_space(3.);
         }
         if let Some((r, _, _)) = self.focus {
+            let decimals = if draft.line_tool() { 2 } else { 1 };
             let numbers = format!(
-                "{:.1} × {:.1} mm   ·   X {:.1}   Y {:.1}",
+                "{:.1} × {:.decimals$} mm   ·   X {:.1}   Y {:.1}",
                 r.w / MM,
                 r.h / MM,
                 r.x / MM,

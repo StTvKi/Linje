@@ -1039,6 +1039,134 @@ fn wrapped_rows_keep_real_indentation_styles_and_source_offsets() {
 }
 
 #[test]
+fn element_tools_apply_accent_and_upright_text_together() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(1040., 750.);
+    let text = "Box\n  size: 50, 65\n  accent: teal\n  fill: mist\n\nOSLO\n\nEnd Box\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            saved: text.into(),
+            ..Default::default()
+        },
+    );
+    e.open_element(Action::Add, Some(1));
+    click(&ctx, &mut e, size, "Vertical");
+    click(&ctx, &mut e, size, "Border & Accent");
+    let color = label(&ctx, &mut e, size, "teal");
+    click_at(&ctx, &mut e, size, color - vec2(33., 0.));
+    click(&ctx, &mut e, size, "  navy  ");
+    click(&ctx, &mut e, size, "Right");
+    assert_eq!(e.doc.text, text);
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    click(&ctx, &mut e, size, "Update");
+    assert!(e.element.is_none());
+    assert!(e.paper.issues.is_empty());
+    let f = &e.paper.blocks[0].frame;
+    assert!(f.vertical);
+    assert_eq!((f.rotation, f.text_rotation), (0., 0.));
+    assert_eq!(f.decoration.accent_side, source::Side::Right);
+    assert_eq!(f.decoration.accent, source::values::swatch("navy"));
+    assert!(e.doc.text.contains("text direction: vertical"));
+    assert!(!e.doc.text.contains("rotation:"));
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
+fn element_tools_respect_defaults_and_local_exceptions_in_a_row() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(1060., 780.);
+    let text = "Defaults\n  $tone: teal\n  accent: $tone\n\nRow\n\n  Box\n\n    Å\n\n  Box\n    accent side: bottom\n    text direction: horizontal\n\n    B\nEnd Row\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            saved: text.into(),
+            ..Default::default()
+        },
+    );
+    e.open_element(Action::Defaults, None);
+    click(&ctx, &mut e, size, "Border & Accent");
+    label(&ctx, &mut e, size, "Accent width (mm)");
+    click(&ctx, &mut e, size, "Left");
+    click(&ctx, &mut e, size, "Cancel");
+    e.open_element(Action::Appearance, Some(5));
+    label(&ctx, &mut e, size, "Shared by 2 boxes");
+    click(&ctx, &mut e, size, "Text");
+    click(&ctx, &mut e, size, "Vertical");
+    click(&ctx, &mut e, size, "Border & Accent");
+    label(&ctx, &mut e, size, "Local values · 2");
+    click(&ctx, &mut e, size, "Top");
+    assert_eq!(e.doc.text, text);
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    click(&ctx, &mut e, size, "Update");
+    assert!(e.element.is_none());
+    assert!(e.paper.issues.is_empty());
+    let a = &e.paper.blocks[0].frame;
+    let b = &e.paper.blocks[1].frame;
+    assert!(a.vertical && !b.vertical);
+    assert_eq!(a.decoration.accent_side, source::Side::Top);
+    assert_eq!(b.decoration.accent_side, source::Side::Bottom);
+    for f in [a, b] {
+        assert_eq!(f.decoration.accent, source::values::swatch("teal"));
+    }
+    assert_eq!(e.doc.text.matches("accent: $tone").count(), 1);
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
+fn element_tools_position_the_selected_line_and_add_lines_inside_layers() {
+    let ctx = Context::default();
+    let mut e = Editor::new(&ctx, None, None);
+    let size = vec2(1030., 740.);
+    let text = "Box\n  size: 90, 0.75\n  line style: dashed\n\nEnd Box\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            ..Default::default()
+        },
+    );
+    click(&ctx, &mut e, size, "Size & Position");
+    label(&ctx, &mut e, size, "Thickness (mm)");
+    click(&ctx, &mut e, size, "Set position");
+    label(&ctx, &mut e, size, "From left (mm)");
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    click(&ctx, &mut e, size, "Update");
+    assert!(e.element.is_none());
+    assert_eq!(e.paper.blocks.len(), 1);
+    assert!(e.doc.text.contains("size: 90, 0.75"));
+    assert!(e.doc.text.contains("x: 18"));
+    assert!(!e.doc.text.contains("height:"));
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+
+    let text = "Layers\n  height: 65\n\n  Box\n    fill: mist\n\n    Under\nEnd Layers\n";
+    e.replace(
+        &ctx,
+        Document {
+            text: text.into(),
+            ..Default::default()
+        },
+    );
+    click(&ctx, &mut e, size, "Line");
+    label(&ctx, &mut e, size, "Layer anchor");
+    click(&ctx, &mut e, size, "Insert");
+    assert!(e.element.is_none());
+    assert_eq!(e.paper.blocks.len(), 2);
+    assert!(e.paper.blocks[1].frame.line_style.is_some());
+    assert!(e.doc.text.ends_with("End Layers\n"));
+    assert!(e.paper.issues.is_empty());
+    history_tests::drive(&ctx, &mut e, Action::Undo);
+    assert_eq!(e.doc.text, text);
+}
+
+#[test]
 fn line_tool_selects_thickness_and_edits_only_the_divider() {
     use actions::Edit::Set;
     let ctx = Context::default();
@@ -1952,7 +2080,10 @@ fn picture_description_edits_are_one_undo_step() {
     click(&ctx, &mut e, size, "Image");
     click(&ctx, &mut e, size, "Check image · 2 · lost.png");
     click(&ctx, &mut e, size, "Decorative image");
+    click(&ctx, &mut e, size, "Open Size & Position after applying");
     click(&ctx, &mut e, size, "Apply");
+    label(&ctx, &mut e, size, "Set position");
+    click(&ctx, &mut e, size, "Cancel");
     assert_eq!(
         e.doc.text,
         text.replace("image alt: Blå fjell", "image decorative: yes")
