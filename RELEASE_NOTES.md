@@ -20,6 +20,7 @@ Editing windows keep messages in a fixed footer. Finish typing a value and leave
 
 - [Open PDFs read-only](Linje%20Writer/README.md#read-a-pdf) to search, select text, follow links and print. Choose **Open PDF** after export or enable automatic opening in **Files and tabs**.
 - Turn pages with the buttons beside the page number or follow the current section in the collapsible bookmarks. **Fit Width** centers the page in wide windows. Manual zoom remains available.
+- The PDF reader now uses quick-xml 0.41.0 for metadata. This version fixes [RUSTSEC-2026-0194](https://rustsec.org/advisories/RUSTSEC-2026-0194.html) and [RUSTSEC-2026-0195](https://rustsec.org/advisories/RUSTSEC-2026-0195.html).
 - Use **Document Info** to inspect metadata and copy the file path. Expand **Technical Information** to see fonts and declared PDF profiles. Check conformance separately.
 - Edit links, code blocks and callouts in separate tools. Double-click an editable block in Split view to open its editor.
 - Open documents in separate windows or opt into tabs. On macOS one app manages all Writer windows. Reopening a file selects its document, and closing the last window quits Writer.

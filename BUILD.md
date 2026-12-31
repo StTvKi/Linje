@@ -51,6 +51,8 @@ Install the audit tool with `cargo install cargo-audit --version 0.23.0 --locked
 
 The separate **Dependency security** workflow runs weekly on the default branch, on manual dispatch and on dependency or audit changes in pull requests and pushes to `main`. It uses a Linux runner with read-only access. It checks the full lockfile against Cargo's dependency graphs for Apple Silicon, Intel Macs and Windows x64, including build dependencies, tests and optional features. Vulnerabilities and unsound dependencies in those graphs fail the check. Review maintenance warnings, yanked packages and findings for other targets in the log. The workflow does not run desktop applications or publish packages.
 
+On 31 December 2026, running the workflow commands with cargo-audit 0.23.0 and RustSec database `3231c6234` reproduced both blocking findings from [audit run 4](https://github.com/StTvKi/Linje/actions/runs/52824958374) at `f07083e`. The same checks at `9227cba` found no vulnerabilities in the lockfile and no blocking findings across 316 desktop packages. The remaining maintenance warnings for zbus_names, zvariant and zvariant_derive were outside all three desktop graphs. The checks and their blocking rules were unchanged.
+
 ### Build paths in distribution packages
 
 Use `./build.sh` or `.\BYGG.cmd` to create packages for sharing. Both scripts use [the release helper](packaging/release.rs) to replace local home, workspace and Rust toolchain paths in compiler output. They check the executable extracted from each ZIP for remaining build paths before installing the package in `dist`. If the check fails, review custom Rust flags and dependencies that embed absolute paths. Direct `cargo build` commands skip these packaging steps.
@@ -258,6 +260,8 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 31 December 2026, the dependency update at `9227cba` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six packages passed 1,181 tests and the DOCX checks covered 29 packages. PDF reader tests checked escaped attributes, Unicode text, revision values and preservation of existing Info fields. The distribution notice check covered each app on both Mac architectures and Windows x64.
+
 On 31 December 2026, the dialog changes through `4125048` passed `RUST_TEST_THREADS=4 ./test.sh` on Apple silicon with macOS 27.3. The six workspace packages passed 1,180 tests. All 14 tests omitted from the main run passed in release mode. Clippy, the 29 DOCX checks, PDFKit role checks, font inspection and text extraction checks also passed.
 
 With linked values of 12 and 4, entering 5 on the way to 50 originally moved Writer’s maximum field by 32 points. Automated input in light and dark themes checked focus, positions, Enter and Tab, the last valid preview and rejection of an invalid update. An isolated Writer screenshot build showed linked charts, fixed copies and a missing table. Layout’s native panel checks also passed. The four Mac packages built at `628ade3` passed signature checks and the local MCP suite including the test at `fb0fbac` for two linked values outside the scale. Manual VoiceOver navigation remains untested.
@@ -355,6 +359,8 @@ Get-ChildItem -LiteralPath (Join-Path $docs 'licenses') -File -Recurse -Force -E
 If this prints hashes for the notice and the licenses, run `.\BYGG.cmd -Starttest` in that window. If access is still denied, check the account's read permissions on the reported path. For missing or empty files, check the Rust installation, including the files supplied by `rustc`. Installing `rust-docs` alone may leave these files missing. For local testing with direct Cargo builds, use the commands below. Only distribute verified ZIPs.
 
 ### Windows verification
+
+On 31 December 2026, `9227cba` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. This check covers the PDF reader code and the updated dependency graph. It does not exercise native Windows file dialogs, rendering, printing or screen readers.
 
 On 31 December 2026, `628ade3` passed `cargo check --locked --workspace --all-targets --all-features --target x86_64-pc-windows-msvc` on macOS. The refreshed source ZIP includes the dialog changes and the linked chart test at `fb0fbac`. Resource compilation, linking, native execution, keyboard focus, message expansion at different display scales and NVDA navigation still need Windows checks.
 
