@@ -1,5 +1,11 @@
 use crate::locale::{pick as tr, tr_format};
 use ark_desktop::diagnostics::{self, Kind, Row};
+mod browser;
+mod compare;
+mod gallery;
+mod source_compare;
+mod thumbnails;
+pub(crate) use browser::{Browser, View};
 mod controls;
 mod inspector;
 mod order;
@@ -61,6 +67,9 @@ fn preview_warnings(
 
 impl Studio {
     fn panels(&self, wide: bool) -> (bool, bool) {
+        if self.active_view() != View::Document {
+            return (false, false);
+        }
         let properties = matches!(
             self.panel,
             Some(Panel::Properties(_) | Panel::Task(..) | Panel::Review { project: None, .. })
@@ -79,6 +88,7 @@ impl Studio {
                 if toolbar::Button::side_panel(ui, tr("Properties", "Egenskaper"), true, properties)
                     .clicked()
                 {
+                    self.switch_view(View::Document);
                     self.desk.properties = Some(!properties);
                     if !wide && !properties {
                         self.desk.navigation = false;
@@ -96,6 +106,7 @@ impl Studio {
                     )
                     .clicked()
                     {
+                        self.switch_view(View::Document);
                         self.desk.navigation = !navigation;
                         if !wide && self.desk.navigation {
                             self.desk.properties = Some(false);
@@ -529,7 +540,12 @@ impl Studio {
     }
 
     fn status_bar(&mut self, ui: &mut Ui) {
-        let preview = self.book_preview.as_ref().or(self.preview.as_ref());
+        let document = self.active_view() == View::Document;
+        let preview = if document {
+            self.preview.as_ref()
+        } else {
+            self.book_preview.as_ref()
+        };
         let mut issues = preview_warnings(preview, self.book_preview.is_some());
         let first = issues
             .next()
@@ -562,7 +578,7 @@ impl Studio {
         use toolbar::status_text;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.set_min_height(chrome::CONTROL_HEIGHT);
-            if self.current.is_some() || self.book_preview.is_some() {
+            if (document && self.current.is_some()) || self.book_preview.is_some() {
                 let (ready, view) = if let Some(book) = &self.book_preview {
                     (book.as_ref().ok(), &mut self.book_view)
                 } else {
@@ -594,7 +610,7 @@ impl Studio {
             }
             let n = self.library.entries.len();
             let visible = self.visible.len();
-            let count = if n != visible {
+            let count = if document && n != visible {
                 tr_format!("{visible} of {n} documents", "{visible} av {n} dokumenter")
             } else if n == 1 {
                 tr("1 document", "1 dokument").to_owned()
@@ -611,7 +627,11 @@ impl Studio {
             if warning.is_none() && !more {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     if self.library.project.is_some() {
-                        let saved = tr("Project saved", "Prosjekt lagret");
+                        let saved = if self.has_form_changes() {
+                            tr("Unsaved changes", "Ulagrede endringer")
+                        } else {
+                            tr("Project saved", "Prosjekt lagret")
+                        };
                         let mode = if self.library.fixed().is_some() {
                             tr("Fixed document list", "Fast dokumentliste")
                         } else {
@@ -754,7 +774,7 @@ impl Studio {
             egui::CentralPanel::default().show(root, |ui| {
                 let entries = &self.batch.as_ref().unwrap().entries;
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading(tr("Temporary files", "Midlertidige filer"));
+                    ui.heading(tr("Temporary batch", "Engangsjobb"));
                     if editing
                         && ui
                             .button(tr("Find & replace…", "Søk og erstatt…"))
@@ -809,15 +829,37 @@ impl Studio {
             });
             return;
         }
+        if matches!(
+            self.panel,
+            Some(Panel::Properties(_) | Panel::Task(..) | Panel::Review { project: None, .. })
+        ) {
+            self.switch_view(View::Document);
+        }
         toolbar::top_panel(ctx, "tools").show(root, |ui| self.project_bar(ui, ctx));
         if self.root.is_none() {
             ctx.request_repaint();
             return;
         }
+        self.mode_bar(root, !busy);
         let book = self.book_preview.is_some();
         toolbar::status_panel(ctx, "status").show(root, |ui| {
             ui.add_enabled_ui(!busy || editing, |ui| self.status_bar(ui));
         });
+        if matches!(
+            self.active_view(),
+            View::Dashboard | View::Gallery | View::Compare
+        ) {
+            egui::CentralPanel::default()
+                .frame(
+                    Frame::central_panel(&ctx.global_style())
+                        .inner_margin(16)
+                        .fill(chrome::ink(root, "dialog")),
+                )
+                .show(root, |ui| {
+                    ui.add_enabled_ui(!busy, |ui| self.browser_view(ui));
+                });
+            return;
+        }
         if self.warnings.open {
             let preview = self.book_preview.as_ref().or(self.preview.as_ref());
             let pending = preview.is_none() && self.current.is_some();
@@ -915,34 +957,17 @@ impl Studio {
             .frame(toolbar::bar_frame(ctx, 9))
             .show(root, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
-                if !navigation {
-                    ui.add_enabled_ui(!busy, |ui| self.inventory_bar(ui));
-                }
-                self.document_bar(ui);
-                if self.book_preview.is_some() || self.library.entries.len() > 1 {
+                if !book {
+                    if !navigation {
+                        ui.add_enabled_ui(!busy, |ui| self.inventory_bar(ui));
+                    }
+                    self.document_bar(ui);
+                } else {
                     ui.horizontal_wrapped(|ui| {
-                        ui.add_enabled_ui(!busy, |ui| {
-                            if ui
-                                .selectable_label(
-                                    self.book_preview.is_none(),
-                                    tr("Document", "Dokument"),
-                                )
-                                .clicked()
-                            {
-                                self.book_preview = None;
-                                self.book_view.clear();
-                            }
-                            if ui
-                                .selectable_label(self.book_preview.is_some(), tr("Book", "Bok"))
-                                .on_hover_text(tr(
-                                    "All saved chapters in reading order",
-                                    "Alle lagrede kapitler i leserekkefølge",
-                                ))
-                                .clicked()
-                            {
-                                self.refresh_book();
-                            }
-                        });
+                        ui.strong(tr(
+                            "All saved chapters in reading order",
+                            "Alle lagrede kapitler i leserekkefølge",
+                        ));
                         if let Some(Ok(book)) = &self.book_preview
                             && let Some((path, summary)) = &book.pagination_source
                         {
@@ -1256,17 +1281,8 @@ impl Studio {
         let width = ((ui.available_width() - 37. - leading) * 0.5).min(242.);
         ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
         ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
-        let names = self
-            .library
-            .project
-            .as_ref()
-            .and_then(|p| p.rules.status_names.as_ref());
         let managed = self.library.entries.iter().any(|e| e.fields.managed());
-        let caption = |filter: Filter| match (names, filter) {
-            (Some(names), Filter::Stage(stage)) => names.display(stage as usize),
-            (Some(names), Filter::Changed) => names.display(4),
-            _ => filter.label(),
-        };
+        let caption = |filter: Filter| filter.caption(&self.library);
         let mut status = egui::text::LayoutJob::default();
         status.append(
             caption(self.filter),

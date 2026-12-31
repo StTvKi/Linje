@@ -92,6 +92,7 @@ impl Studio {
                     && self.root.as_ref().is_some_and(|r| r.metadata().is_err())
                 {
                     self.library.inventory.unsafe_project = true;
+                    self.browser.invalidate();
                     self.notice =
                         tr_format!("Folder unavailable · {e}", "Mappe utilgjengelig · {e}");
                     if !self.library.errors.contains(&self.notice) {
@@ -130,6 +131,7 @@ impl Studio {
                         )
                         .into();
                         self.library.inventory.unsafe_project = true;
+                        self.browser.invalidate();
                         if !self.library.errors.contains(&self.notice) {
                             self.library.errors.push(self.notice.clone());
                         }
@@ -187,12 +189,13 @@ impl Studio {
                 let occurrence = self.search.current_occurrence();
                 self.monitor = Default::default();
                 self.library = library;
-                if !refresh {
+                if refresh {
+                    self.browser.invalidate();
+                } else {
+                    self.browser = ui::Browser::opened();
                     self.book_preview = None;
                     self.book_view.clear();
                     self.book_sync.reset_document();
-                } else if self.book_preview.is_some() {
-                    self.refresh_book();
                 }
                 self.marked = self
                     .library
@@ -220,6 +223,10 @@ impl Studio {
                 let set = self.images.snapshot();
                 for e in &mut self.library.entries {
                     e.attach_images(&set);
+                }
+                // All views must use the same approved images from this session.
+                if self.book_preview.is_some() {
+                    self.refresh_book();
                 }
                 self.folders = self
                     .library
@@ -397,7 +404,7 @@ impl Studio {
                 .iter()
                 .map(|e| e.source.path.clone())
                 .collect();
-            let chapters: Vec<_> = if self.book_preview.is_some() {
+            let chapters: Vec<_> = if self.active_view() != ui::View::Document {
                 self.library
                     .entries
                     .iter()

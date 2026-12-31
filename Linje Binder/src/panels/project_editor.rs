@@ -230,7 +230,13 @@ impl SavePlan {
             ui.label(tr("Changes to approved versions can require renewed approval even if you save only the project.", "Endringer i godkjente versjoner kan kreve ny godkjenning selv om du bare lagrer prosjektet."));
         }
         ui.separator();
-        chrome::section(ui, tr("Optional file updates", "Valgfrie filendringer"));
+        chrome::section(
+            ui,
+            tr(
+                "Update Markdown files (optional)",
+                "Oppdater Markdown-filer (valgfritt)",
+            ),
+        );
         if !self.overrides.is_empty() {
             ui.checkbox(
                 &mut self.replace,
@@ -325,11 +331,6 @@ impl SavePlan {
         );
         if self.updates() {
             ui.weak(tr("Updated files also store their resolved settings. Review each proposed change before writing.", "Innstillingene lagres også i filene du oppdaterer. Se gjennom endringene før du lagrer."));
-        } else {
-            ui.weak(tr(
-                "Only the project will be saved. Markdown files stay unchanged.",
-                "Bare prosjektet lagres. Markdown-filene forblir uendret.",
-            ));
         }
         if !library.errors.is_empty() {
             ui.label(tr_format!(
@@ -507,6 +508,7 @@ impl ProjectEditor {
         let showing = self.book.is_some();
         let mut toggle = false;
         let mut fix = None;
+        let project_path = self.data.path.clone();
         let response = dialog::show(
             ctx,
             (
@@ -521,12 +523,12 @@ impl ProjectEditor {
             |ui| {
                 if showing {
                     ui.strong(tr("Combined PDF · Preview", "Samlet PDF · Forhåndsvisning"));
-                } else if !summary {
+                } else {
                     let n = studio.library.entries.len();
                     ui.horizontal_wrapped(|ui| {
                         ui.set_min_height(25.);
                         let missing = studio.library.inventory.gaps.len();
-                        ui.weak(if missing > 0 {
+                        ui.strong(if missing > 0 {
                             tr_format!(
                                 "Entire project · {n} available · {missing} to check",
                                 "Hele prosjektet · {n} tilgjengelige · {missing} må sjekkes"
@@ -543,13 +545,18 @@ impl ProjectEditor {
                                 "Hele prosjektet · {n} dokumenter"
                             )
                         });
+                        if let Some(file) = project_path.file_name() {
+                            ui.separator();
+                            ui.weak(file.to_string_lossy())
+                                .on_hover_text(project_path.display().to_string());
+                        }
                         if studio.paused_properties.is_some() {
                             ui.weak(tr(
                                 "Your Properties edits are kept as a draft.",
                                 "Endringene i Egenskaper beholdes som utkast.",
                             ));
                         }
-                        if active == options::ProjectTab::Book && n > 0 {
+                        if !summary && active == options::ProjectTab::Book && n > 0 {
                             toggle = ui
                                 .button(tr("Preview Pages", "Forhåndsvis sider"))
                                 .clicked();
@@ -648,7 +655,14 @@ impl ProjectEditor {
             |ui, (invalid, pending, update)| {
                 if showing {
                     let back = ui.add(chrome::primary(tr("Back", "Tilbake"))).clicked();
-                    studio.drafts.footer_status(ui, "", false);
+                    studio.drafts.footer_status(
+                        ui,
+                        tr(
+                            "Preview of project settings",
+                            "Forhåndsvisning av prosjektinnstillinger",
+                        ),
+                        false,
+                    );
                     return (false, back, false, false);
                 }
                 let label = if update {
@@ -691,7 +705,18 @@ impl ProjectEditor {
                     }
                     studio.drafts.footer_status(ui, &message, true);
                 } else {
-                    studio.drafts.footer_status(ui, "", false);
+                    let scope = if update {
+                        tr(
+                            "Review file changes before saving the project.",
+                            "Se gjennom filendringene før du lagrer prosjektet.",
+                        )
+                    } else {
+                        tr(
+                            "Project file only · Markdown files stay unchanged",
+                            "Bare prosjektfilen lagres · Markdown-filene beholdes",
+                        )
+                    };
+                    studio.drafts.footer_status(ui, scope, false);
                 }
                 (save, back, cancel, update)
             },

@@ -200,6 +200,7 @@ impl Studio {
         self.images = Default::default();
         self.batch_images = Default::default();
         self.desk = Default::default();
+        self.browser = Default::default();
         self.tree = Default::default();
         self.folder = None;
         self.folders.clear();
