@@ -493,7 +493,15 @@ mod tests {
         assert_eq!(pdf.count(), 4);
         for i in 0..4 {
             let size = if i % 2 == 0 { [100, 50] } else { [50, 100] };
-            assert_eq!(pdf.size(i).unwrap(), size.map(|s| s as f32));
+            // Windows reports 96-dpi units as f32. Converting back to PDF
+            // points can land one representable value away from the crop size.
+            let actual = pdf.size(i).unwrap();
+            for (measured, expected) in actual.into_iter().zip(size.map(|s| s as f32)) {
+                assert!(
+                    measured.to_bits().abs_diff(expected.to_bits()) <= 1,
+                    "page {i}: expected {size:?} points, got {actual:?}"
+                );
+            }
             let image = pdf.render(i, size).unwrap();
             let center = nav.links[&i][0].0.center();
             let x = (center.x * size[0] as f32) as usize;
