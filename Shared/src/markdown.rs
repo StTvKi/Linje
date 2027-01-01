@@ -1,6 +1,8 @@
 use crate::locale::{Language, pick as tr, tr_format};
 mod charts;
 #[cfg(target_os = "macos")]
+mod edit;
+#[cfg(target_os = "macos")]
 mod macos;
 pub use charts::{ChartBinding, chart_binding, refresh_table_charts};
 mod tracking;
@@ -592,22 +594,36 @@ struct ParsedSource {
 }
 
 pub fn parse_shared(source: &str, path: Option<&Path>) -> Arc<[Block]> {
-    static LAST_PARSED: Mutex<Option<ParsedSource>> = Mutex::new(None);
+    static LAST_PARSED: Mutex<Option<Arc<ParsedSource>>> = Mutex::new(None);
     let language = Language::current();
-    if let Some(cached) = LAST_PARSED.lock().unwrap().as_ref()
-        && cached.language == language
+    // Release the lock before asking the native parser to do any work.
+    let previous = LAST_PARSED
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|cached| cached.language == language && cached.path.as_deref() == path)
+        .cloned();
+    if let Some(cached) = &previous
         && cached.source == source
-        && cached.path.as_deref() == path
     {
         return cached.blocks.clone();
     }
-    let blocks: Arc<[Block]> = crate::platform::pool(|| parse(source, path)).into();
-    *LAST_PARSED.lock().unwrap() = Some(ParsedSource {
+    let blocks: Arc<[Block]> = crate::platform::pool(|| {
+        #[cfg(target_os = "macos")]
+        if let Some(cached) = previous
+            && let Some(blocks) = edit::reparse(&cached.source, &cached.blocks, source, path)
+        {
+            return blocks;
+        }
+        parse(source, path)
+    })
+    .into();
+    *LAST_PARSED.lock().unwrap() = Some(Arc::new(ParsedSource {
         language,
         source: source.to_owned(),
         path: path.map(Path::to_path_buf),
         blocks: blocks.clone(),
-    });
+    }));
     blocks
 }
 
