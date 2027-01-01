@@ -28,24 +28,19 @@ impl WrappedText {
     /// A keystroke already laid out the new text with provisional colours.
     /// Keep those rows only if the parser confirmed every styled range.
     pub fn apply_markdown(&mut self, parsed: Self, text: &str) {
-        if let Some(galley) = &self.cached
-            && galley.text() == text
-            && let Some((color, theme)) = self.cached_style
-        {
-            let mut job = LayoutJob::simple(
-                text.to_owned(),
-                galley.job.sections[0].format.font_id.clone(),
-                color,
-                galley.job.wrap.max_width,
-            );
-            parsed.color_sections(&mut job, theme);
-            if job.sections == galley.job.sections {
-                self.syntax = parsed.syntax;
-                self.syntax_source = parsed.syntax_source;
-                return;
-            }
+        // Compare the ranges used to paint this text directly. Building
+        // another full layout job just to compare its colours doubles the
+        // storage for styled sections on the UI thread.
+        let confirmed = self.cached.as_ref().is_some_and(|g| g.text() == text)
+            && self.ranges_for(text).eq(parsed.syntax.iter().cloned());
+        if !confirmed {
+            // The next layout checks the exact text and styles of each
+            // paragraph before reusing its rows.
+            self.cached = None;
+            self.paragraphs.pending = false;
         }
-        *self = parsed;
+        self.syntax = parsed.syntax;
+        self.syntax_source = parsed.syntax_source;
     }
 
     /// Parser locations count Unicode characters, but layout sections index UTF-8.
@@ -193,14 +188,10 @@ impl WrappedText {
         }
     }
 
-    pub(super) fn color_sections(&self, job: &mut LayoutJob, theme: Theme) {
-        if self.syntax.is_empty() {
-            return;
-        }
+    fn ranges_for(&self, new: &str) -> impl Iterator<Item = (Range<usize>, &'static str)> {
         // Parsing is debounced. Keep complete ranges in unchanged text on
         // either side of an edit until the new parse replaces this one.
         let old = self.syntax_source.as_str();
-        let new = job.text.as_str();
         let (prefix, suffix) = if old == new {
             (old.len(), 0)
         } else {
@@ -218,17 +209,32 @@ impl WrappedText {
                 .count();
             (prefix, suffix)
         };
-        let mut base = job.sections[0].clone();
-        job.sections.clear();
-        let mut at = 0;
-        for (range, key) in &self.syntax {
+        self.syntax.iter().filter_map(move |(range, key)| {
             let range = if range.end <= prefix {
                 range.clone()
             } else if range.start >= old.len() - suffix {
                 new.len() - (old.len() - range.start)..new.len() - (old.len() - range.end)
             } else {
-                continue;
+                return None;
             };
+            Some((range, *key))
+        })
+    }
+
+    pub(super) fn color_sections(&self, job: &mut LayoutJob, theme: Theme) {
+        if self.syntax.is_empty() {
+            return;
+        }
+        let new = job.text.as_str();
+        let mut base = job.sections[0].clone();
+        job.sections.clear();
+        // Each styled range normally adds one plain gap and one coloured
+        // section. Growing a multi-megabyte buffer in steps can leave all
+        // the intermediate allocations resident after every keystroke.
+        let sections = (2 * self.syntax.len() + 1).min(new.len());
+        job.sections.reserve_exact(sections);
+        let mut at = 0;
+        for (range, key) in self.ranges_for(new) {
             if range.start > at {
                 base.byte_range = at.into()..range.start.into();
                 job.sections.push(base.clone());
@@ -359,6 +365,34 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_local_style_change_reuses_unaffected_rows_after_font_cache_eviction() {
+        let ctx = egui::Context::default();
+        let source = format!(
+            "Først\n{}Midt **her**\nSist",
+            "Tekst og *kursiv*\n".repeat(1200)
+        );
+        let text = source.replace("her", "øy 🌿");
+        let mut layout = styled(&source);
+        let font = egui::FontId::monospace(14.);
+        let mut first = None;
+        let _ = test_frame(&ctx, Default::default(), |ui| {
+            let provisional = layout.layout(ui, &text, 300., &font);
+            first = Some(provisional.rows[0].row.clone());
+        });
+        // Keep the atlas probe alive but let egui evict the paragraph jobs.
+        let _ = test_frame(&ctx, Default::default(), |ui| {
+            layout.layout(ui, &text, 300., &font);
+        });
+        layout.apply_markdown(styled(&text), &text);
+        let _ = test_frame(&ctx, Default::default(), |ui| {
+            let actual = layout.layout(ui, &text, 300., &font);
+            assert!(Arc::ptr_eq(first.as_ref().unwrap(), &actual.rows[0].row));
+            let expected = styled(&text).layout(ui, &text, 300., &font);
+            assert_eq!(actual.job.sections, expected.job.sections);
+            assert!(actual.rows == expected.rows);
+        });
+    }
     fn check(job: &LayoutJob, theme: impl Into<Theme>, fragment: &str, key: &str) {
         let start = job.text.find(fragment).unwrap();
         let end = start + fragment.len();

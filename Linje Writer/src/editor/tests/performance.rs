@@ -146,6 +146,25 @@ fn click_and_type_while_the_rest_of_the_source_is_wrapping() {
     );
 }
 
+fn wait_for_preview(editor: &mut Editor, ctx: &egui::Context, start: Instant) -> Duration {
+    let mut layout = Duration::ZERO;
+    while let Some(deadline) = editor.tab.md().next_layout {
+        assert!(start.elapsed() < Duration::from_secs(60));
+        thread::sleep(deadline.saturating_duration_since(Instant::now()));
+        let tick = Instant::now();
+        editor.update_layout(ctx);
+        layout += tick.elapsed();
+        if editor.tab.md().parse_job.is_some() {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+    assert_eq!(
+        editor.tab.md().parsed_revision,
+        editor.tab.md().source_revision
+    );
+    layout
+}
+
 // Exercise the split editor and the real parser thread. The test driver
 // stands in for the event loop, so no window or user files are required.
 #[test]
@@ -180,25 +199,11 @@ fn input_to_preview() {
             accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("ø".into())]);
             let input = start.elapsed();
             assert_ne!(revision, editor.tab.md().source_revision);
-            let mut layout = Duration::ZERO;
-            while let Some(deadline) = editor.tab.md().next_layout {
-                assert!(start.elapsed() < Duration::from_secs(60));
-                thread::sleep(deadline.saturating_duration_since(Instant::now()));
-                let tick = Instant::now();
-                editor.update_layout(&ctx);
-                layout += tick.elapsed();
-                if editor.tab.md().parse_job.is_some() {
-                    thread::sleep(Duration::from_millis(1));
-                }
-            }
+            let layout = wait_for_preview(&mut editor, &ctx, start);
             let paint = Instant::now();
             accessible_frame(&mut editor, &ctx, vec![]);
             let first_frame = paint.elapsed();
             let total = start.elapsed();
-            assert_eq!(
-                editor.tab.md().parsed_revision,
-                editor.tab.md().source_revision
-            );
             let scroll = Instant::now();
             accessible_frame(
                 &mut editor,
@@ -290,4 +295,34 @@ fn input_to_preview() {
             );
         }
     }
+}
+
+// Several complete parser updates and repeated resizing used to leave
+// successive allocations of the source colour buffer resident on macOS.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "measure styled source memory in an isolated macOS release test process"]
+fn styled_source_memory() {
+    let (mut editor, ctx, _, _) = open_manuscript(6000);
+    let mut warm = 0;
+    for edit in 1..=32 {
+        accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("ø".into())]);
+        wait_for_preview(&mut editor, &ctx, Instant::now());
+        accessible_frame(&mut editor, &ctx, vec![]);
+        if edit > 16 {
+            editor.tab.md_mut().view.zoom = toolbar::Zoom::Fixed(0.8 + (edit % 7) as f32 * 0.1);
+            accessible_frame(&mut editor, &ctx, vec![]);
+            accessible_frame_at_width(&mut editor, &ctx, vec![], 960.);
+        }
+        accessible_frame(&mut editor, &ctx, vec![]);
+        if edit == 8 {
+            warm = footprint();
+        }
+        if matches!(edit, 8 | 16 | 24 | 32) {
+            println!("footprint after {edit} edits: {} bytes", footprint());
+        }
+    }
+    assert_eq!(editor.tab.md().document.text.matches('ø').count(), 32);
+    // Allow for font caches, the current preview textures and allocator variation.
+    assert!(footprint() <= warm + 128 * 1024 * 1024);
 }
