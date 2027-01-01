@@ -268,6 +268,7 @@ cargo test --release --locked -p ark-desktop file_watch_performance -- --ignored
 cargo test --release --locked -p linje-writer editor_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer preview_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer input_to_preview -- --ignored --nocapture --test-threads=1
+cargo test --release --locked -p linje-writer source_resize -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-binder saved_chapter_book_refresh -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-writer long_paragraph_performance -- --ignored --nocapture
 # macOS only. Run alone so other tests do not affect the process footprint.
@@ -288,11 +289,19 @@ Run the measurements without concurrent builds. The Writer preview test edits th
 
 The input and book refresh tests simulate seven edits at each of three sizes with AccessKit enabled. Writer inserts a character in the middle of 120, 1,200 or 6,000 distinct paragraphs. Binder simulates returning to a book of 2, 20 or 100 chapters after a change to an unselected chapter on disk. The drivers poll the actual workers and time the first updated egui frame, including the Writer typing delay or Binder folder scan. They compare every page after the last edit with a fresh composition and time page jumps, scrolling, zoom and resizing separately. Frame timings cover CPU work through the first frame and exclude deferred redraws, operating system event delivery and GPU presentation.
 
+Use `source_resize` to measure a continuous drag separately. It narrows the Writer window from 1,100 to 960 points in seven steps, checks the reading position in the AccessKit tree and continues until the rest of the source has finished wrapping. Run the test executable alone to measure process memory. On macOS, use the maximum resident set size in bytes from `/usr/bin/time -l` on the executable itself.
+
 The macOS accessibility check reads PDFKit roles in a hidden window. It compares heading levels, order and names with the bookmarks and link names with the annotations. The five display formulas must expose their labels in order. It follows a bookmark at 75%, 125% and 200% zoom and checks the visible page and scale. It does not simulate speech. Compare samples with preview and print. Fonts, line breaking and Markdown parsing can affect pagination.
 
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, local optimized test builds on Apple silicon with macOS 27.3 compared `431939a` with `af0f429`. In the 500-page Writer drag test, the median frame time per width change fell from 165 to 18.6 ms. Across three runs of seven steps per revision, the slowest new frame took 44.8 ms. After the last change, wrapping offscreen paragraphs took 277 ms over five more frames. Median peak resident memory fell from 1,457 to 956 MiB. The three peaks ranged from 1,452 to 1,499 MiB before and 950 to 958 MiB after. Step times are medians of three seven-step medians. Completion time is the median of three runs. The new test checks that the middle paragraph stays on screen. A separate regression covers clicking, typing, undo and dragging a selection during reflow. The source editor still uses bounded batches for files with individual lines longer than 16 KiB.
+
+In separate runs of the three-size editing tests, 500-page Writer input to preview took 462 ms, compared with 469 ms previously. Peak resident memory across the full test fell from 1,387 to 1,349 MiB. Binder released temporary native objects after each chapter. Its peak fell from 680 to 504 MiB, while median 500-page refresh rose from 184 to 203 ms. The simulated loop includes seven book updates and a fresh publication. These are process peaks across all test sizes. Native event loops may release temporary objects at different times.
+
+All 610 pages per app matched a fresh composition. Swift and PDFKit found no differences in page geometry, text or pixels at 144 dpi across 32 pages from the math fixture and a ten-chapter book. Native Windows interaction, VoiceOver and physical printing remain unverified for this change.
 
 On 1 January 2027, local release test binaries on Apple silicon with macOS 27.3 compared the application code at `6442e57` and `de00dcb` using the same editing scenarios. Separate Xcode 27.3 Time Profiler traces identified repeated line shaping and trials of paragraph spacing and line breaks. The following medians cover seven updates without profiling or concurrent builds.
 
