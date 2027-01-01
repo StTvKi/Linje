@@ -626,7 +626,9 @@ impl Export {
                     &mut offset,
                 )?;
             }
-            let chapter = markdown::parse(&doc.text, Some(&source.path));
+            // Release the native parser's temporary objects between chapters.
+            let chapter =
+                ark_desktop::platform::pool(|| markdown::parse(&doc.text, Some(&source.path)));
             // The publication owns the book title and global contents. Preserve
             // numbered title pages and local lists from each chapter.
             let mut without_front = Vec::with_capacity(chapter.len());

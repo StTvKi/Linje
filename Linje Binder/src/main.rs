@@ -359,6 +359,9 @@ impl Studio {
         self.book_view.clear();
     }
     fn refresh_book(&mut self) {
+        // Both success and failure replace the old book. Keep only the
+        // reusable measurements while assembling its replacement.
+        self.book_preview = None;
         self.book_view.clear();
         let preview = (|| {
             if !self.library.inventory.gaps.is_empty() || self.library.inventory.unsafe_project {
