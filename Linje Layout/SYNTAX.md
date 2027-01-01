@@ -325,6 +325,8 @@ Linje Layout
 
 Use one PNG, JPEG or WebP up to 32 MB per Box. Save the document first. Give a relative path to a file beside it or in a subfolder. Linje Layout rejects symbolic links, parent folders and URLs. Use contain for the whole image or cover to crop. Image height also accepts auto.
 
+Set `image alt`, `image decorative`, `image height` and `fit` only in a Box that specifies an image file. Remove all image settings before turning a Box into a horizontal line.
+
 ```folio
 Box
   image: photos/Pier.jpg

@@ -325,6 +325,8 @@ Linje Layout
 
 Bruk ett PNG-, JPEG- eller WebP-bilde på opptil 32 MB per Box. Lagre dokumentet først. Oppgi en relativ sti til samme mappe eller en undermappe. Symbolske lenker, overordnede mapper og nettadresser støttes ikke. contain viser hele bildet og cover beskjærer det. image height kan være auto.
 
+Bruk `image alt`, `image decorative`, `image height` og `fit` bare i en Box der du har angitt en bildefil. Fjern alle bildeinnstillingene før du gjør boksen om til en vannrett linje.
+
 ```folio
 Box
   image: photos/Pier.jpg
