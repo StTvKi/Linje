@@ -235,8 +235,7 @@ impl<'a> Composer<'a> {
             });
         // The column balancer owns the two-column path. Apply the same
         // editorial relationships locally while it measures each opening.
-        let column_pair =
-            self.columns.width.is_some() && intro && fine::connection(block, next) >= 65;
+        let column_pair = self.columns.width.is_some() && intro && fine::column_pair(block, next);
         let related = match next.kind {
             BlockKind::Text => {
                 column_pair

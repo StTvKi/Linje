@@ -285,7 +285,7 @@ impl<'a> Section<'a> {
                 let last = line + count == row.lines;
                 let cost = if last {
                     relations.get(i + 1).map_or(Some(0.), |next| {
-                        (next.before < 100).then(|| separation(c, next.before))
+                        (!next.requires_previous()).then(|| separation(c, next.before))
                     })
                 } else {
                     Some(
@@ -487,9 +487,9 @@ impl Trace {
             // Preserve a sound native flow. A normal 2+2 paragraph split or
             // a small gap before a heading alone is not a reason to replan.
             let pressure = part.iter().zip(&relations).any(|(r, rel)| {
-                (r.split && rel.inside > 35)
+                (r.split && rel.prefers_intact())
                     || r.gap.is_some_and(|g| {
-                        rel.before > 10 || g > 4. * c.body_line || r.metrics.image > 0.
+                        rel.prefers_previous() || g > 4. * c.body_line || r.metrics.image > 0.
                     })
             });
             let recoverable = !c.settings.layout.disable_fine_tuning
@@ -586,13 +586,10 @@ impl Trace {
         let balance = c.settings.layout.balance();
         let relations = relations::classify(blocks, &self.0, balance);
         for (i, (a, b)) in self.0.iter().zip(&trial.0).enumerate() {
-            if a.index != b.index
-                || !a.permits_hyphens(b.hyphens, b.quality)
+            if !a.permits_reflow(b, balance)
                 || (b.quality.conflict && !a.quality.conflict)
-                || (b.short_end(0.30) && b.tail_cost() > a.tail_cost() + 0.01)
-                || (balance < 0 && b.split && !a.split)
                 || (i > 0
-                    && relations[i].before == 100
+                    && relations[i].requires_previous()
                     && self.0[i - 1].page == a.metrics.first_page
                     && trial.0[i - 1].page < b.metrics.first_page)
             {

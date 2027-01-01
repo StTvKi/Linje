@@ -2,10 +2,32 @@
 //! inferred from the parsed document. Punctuation alone is only a hint.
 use super::*;
 
+// Ordinary breaks carry a small cost. A required join removes the break
+// from the section plan and also protects the pair when replaying it.
+const ORDINARY_BOUNDARY: u8 = 10;
+const ORDINARY_SPLIT: u8 = 35;
+const COLUMN_PAIR: u8 = 65;
+const QUESTION_ANSWER: u8 = 90;
+const REQUIRED: u8 = 100;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Relation {
     pub before: u8,
     pub inside: u8,
+}
+
+impl Relation {
+    pub(super) fn requires_previous(self) -> bool {
+        self.before == REQUIRED
+    }
+
+    pub(super) fn prefers_previous(self) -> bool {
+        self.before > ORDINARY_BOUNDARY
+    }
+
+    pub(super) fn prefers_intact(self) -> bool {
+        self.inside > ORDINARY_SPLIT
+    }
 }
 
 fn ordinary(block: &Block) -> bool {
@@ -55,10 +77,14 @@ fn closing(block: &Block) -> bool {
     )
 }
 
-pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
+pub(in crate::paper) fn column_pair(left: &Block, right: &Block) -> bool {
+    connection(left, right) >= COLUMN_PAIR
+}
+
+fn connection(left: &Block, right: &Block) -> u8 {
     if matches!(right.kind, BlockKind::Heading(_)) {
         return if matches!(left.kind, BlockKind::Heading(_)) {
-            100
+            REQUIRED
         } else {
             0
         };
@@ -67,7 +93,7 @@ pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
         || tables::chart_after(left, Some(right)).is_some()
         || Block::has_figure_text(left, Some(right)) && Block::image_caption(left, right)
     {
-        return 100;
+        return REQUIRED;
     }
     if left.definition_term && right.definition {
         return 85;
@@ -80,12 +106,12 @@ pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
             return if ends(left, ':') || left.spans.iter().all(|s| s.bold) {
                 85
             } else {
-                65
+                COLUMN_PAIR
             };
         }
         if ordinary(right) {
             if ends(left, '?') && !ends(right, '?') {
-                return 90;
+                return QUESTION_ANSWER;
             }
             if ends(left, ':') || left.spans.iter().all(|s| s.bold) {
                 return 75;
@@ -95,7 +121,7 @@ pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
     if matches!(left.kind, BlockKind::Code) && ordinary(right) {
         return 70;
     }
-    10
+    ORDINARY_BOUNDARY
 }
 
 pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Vec<Relation> {
@@ -106,17 +132,17 @@ pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Ve
     for (i, row) in rows.iter().enumerate() {
         let block = &blocks[row.index];
         let lines = row.metrics.text_lines.max(row.lines);
-        let mut inside = 35;
+        let mut inside = ORDINARY_SPLIT;
         let mut before = 0;
         if i > 0 {
             let previous = &rows[i - 1];
             let left = &blocks[previous.index];
             before = connection(left, block);
             let previous_lines = previous.metrics.text_lines.max(previous.lines);
-            if before < 100 && (previous_lines > 3 || lines > 8) {
+            if before != REQUIRED && (previous_lines > 3 || lines > 8) {
                 before = before.min(45);
             }
-            if before == 90 || matches!(left.kind, BlockKind::Heading(_)) {
+            if before == QUESTION_ANSWER || matches!(left.kind, BlockKind::Heading(_)) {
                 inside = if lines <= 6 { 75 } else { 45 };
             }
         }
@@ -154,12 +180,12 @@ pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Ve
                 let parent = &blocks[rows[i - 1].index];
                 // The first child has a new list ID but still needs its parent.
                 if lists::is_item(parent) && lists::attached(parent, block) {
-                    before = 100;
+                    before = REQUIRED;
                 } else if i > list.start {
                     before = if groups.permits_split(i - list.start, list.end - i) {
                         (20 + 45 * 20_usize.saturating_sub(list.len()) / 16).min(65) as u8
                     } else {
-                        100
+                        REQUIRED
                     };
                 }
             }

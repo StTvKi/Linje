@@ -5,7 +5,7 @@ use super::*;
 // Limit work per candidate even for long runs of headings and short lines.
 const MAX_CHECKLIST_BLOCKS: usize = 16;
 const MAX_FINAL_BLOCKS: usize = 18;
-const MAX_ENDING_PARAGRAPHS: usize = 8;
+pub(super) const MAX_ENDING_PARAGRAPHS: usize = 8;
 
 fn simple_block(block: &Block) -> bool {
     !block.item

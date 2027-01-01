@@ -19,7 +19,7 @@ macro_rules! decision {
 }
 
 mod relations;
-pub(super) use relations::connection;
+pub(super) use relations::column_pair;
 mod rhythm;
 
 // Keep the saved gap (including an explicit default value) separate from
@@ -495,6 +495,15 @@ impl Placement {
     // after composition, where a division may land at a page boundary.
     fn permits_hyphens(&self, count: usize, quality: breaks::Quality) -> bool {
         count <= self.hyphens || count == 1 && self.quality.conflict && !quality.conflict
+    }
+
+    // Both local spacing trials and section plans must pass these checks
+    // after shaping. Gains elsewhere cannot pay for a worse short ending.
+    fn permits_reflow(&self, trial: &Self, balance: i16) -> bool {
+        self.index == trial.index
+            && (balance >= 0 || self.split || !trial.split)
+            && (!trial.short_end(0.30) || trial.tail_cost() <= self.tail_cost() + 0.01)
+            && self.permits_hyphens(trial.hyphens, trial.quality)
     }
 
     fn tail_cost(&self) -> f64 {
@@ -1131,9 +1140,13 @@ impl Trace {
         let mut last = i;
         if let Some(remaining) = row.gap {
             let mut height = 0.;
-            for (offset, next) in self.0[i..].iter().take(8).enumerate() {
+            for (offset, next) in self.0[i..]
+                .iter()
+                .take(endings::MAX_ENDING_PARAGRAPHS)
+                .enumerate()
+            {
                 if next.index != row.index + offset
-                    || !(1..=3).contains(&next.lines)
+                    || !(1..=ParagraphBreaks::BODY.keep_lines).contains(&next.lines)
                     || next.page != row.page
                     || next.split
                     || (offset > 0 && next.gap.is_some())
@@ -1241,12 +1254,7 @@ impl Trace {
         let mut old_worst: f64 = 0.;
         let mut new_worst: f64 = 0.;
         for (a, b) in old.iter().zip(new) {
-            if a.index != b.index
-                || b.page - previous.1 > a.page - previous.0
-                || (balance < 0 && b.split && !a.split)
-                || (b.short_end(0.30) && b.tail_cost() > a.tail_cost() + 0.01)
-                || !a.permits_hyphens(b.hyphens, b.quality)
-            {
+            if !a.permits_reflow(b, balance) || b.page - previous.1 > a.page - previous.0 {
                 decision!(
                     "  rejected block={} page={}->{} split={}->{} quality={:.3}->{:.3} hyphens={}->{}",
                     b.index,
@@ -1558,6 +1566,15 @@ mod tests {
         assert!(!base.accepts(&trial, false, 15., 0));
         trial.0[0].last = 90.;
         assert!(base.accepts(&trial, false, 15., 0));
+        // Even a saved page cannot justify a worse short ending or an
+        // unnecessary new hyphen in the following paragraph.
+        let following = trial.0[1];
+        trial.0[1].last = 60.;
+        assert!(!base.accepts(&trial, true, 15., 2));
+        trial.0[1] = following;
+        trial.0[1].hyphens = 1;
+        assert!(!base.accepts(&trial, true, 15., 2));
+        trial.0[1] = following;
         trial.0[1].split = true;
         assert!(!base.accepts(&trial, false, 15., 0));
         assert!(base.accepts(&trial, false, 15., 2));
