@@ -91,24 +91,6 @@ fn input_to_preview() {
                 sample[run] = elapsed.as_secs_f64() * 1000.;
             }
         }
-        for (name, mut values) in [
-            "input",
-            "layout",
-            "first_frame",
-            "total",
-            "scroll",
-            "zoom",
-            "resize",
-        ]
-        .into_iter()
-        .zip(samples)
-        {
-            values.sort_by(f64::total_cmp);
-            println!(
-                "{pages},{name},median_ms={:.2},max_ms={:.2}",
-                values[3], values[6]
-            );
-        }
         let tab = editor.tab.md();
         let published = Paper::compose(
             &tab.document,
@@ -123,6 +105,38 @@ fn input_to_preview() {
                 tab.paper.inspect_layout(page).unwrap(),
                 published.inspect_layout(page).unwrap(),
                 "page {page}"
+            );
+        }
+
+        // Jump far enough that the previous frame has no texture for the target.
+        let mut jumps = [0.; 7];
+        for (run, elapsed) in jumps.iter_mut().enumerate() {
+            let page = if run % 2 == 0 { 0 } else { pages - 2 };
+            let start = Instant::now();
+            editor.tab.md_mut().scroll_sync.destination =
+                Some(paper::PagePosition { page, y: 250. });
+            let tree = accessible_frame(&mut editor, &ctx, vec![]);
+            *elapsed = start.elapsed().as_secs_f64() * 1000.;
+            let label = tr_format!("PDF page {}", "PDF-side {}", page + 1);
+            assert!(tree.nodes.iter().any(|(_, n)| n.label() == Some(&label)));
+        }
+        for (name, mut values) in [
+            "input",
+            "layout",
+            "first_frame",
+            "total",
+            "scroll",
+            "zoom",
+            "resize",
+            "jump",
+        ]
+        .into_iter()
+        .zip(samples.into_iter().chain([jumps]))
+        {
+            values.sort_by(f64::total_cmp);
+            println!(
+                "{pages},{name},median_ms={:.2},max_ms={:.2}",
+                values[3], values[6]
             );
         }
     }
