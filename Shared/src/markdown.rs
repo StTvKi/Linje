@@ -1364,6 +1364,16 @@ fn link_target_end(target: &str) -> Option<usize> {
     None
 }
 
+pub const MAX_IMAGE_WIDTH: u32 = 3000;
+
+/// Split the optional Linje width from an image description. Keep the
+/// original slice so Markdown export can remove only the recognized suffix.
+pub fn image_label_width(label: &str) -> Option<(&str, u32)> {
+    let (text, value) = label.strip_suffix('}')?.rsplit_once(" {width=")?;
+    let width = value.parse::<u32>().ok()?;
+    (width > 0).then_some((text, width.min(MAX_IMAGE_WIDTH)))
+}
+
 pub fn image_label_end(text: &str) -> Option<usize> {
     let mut escaped = false;
     for (i, ch) in text.char_indices() {
@@ -1505,6 +1515,23 @@ fn table_at_position(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_width_preserves_the_description_and_rejects_malformed_suffixes() {
+        assert_eq!(image_label_width("Øy {width=240}"), Some(("Øy", 240)));
+        assert_eq!(
+            image_label_width(" {width=9999}"),
+            Some(("", MAX_IMAGE_WIDTH))
+        );
+        for literal in [
+            "Båt {width=0}",
+            "Båt {width=-1}",
+            "Båt {width=20} mer",
+            "Båt{width=20}",
+        ] {
+            assert_eq!(image_label_width(literal), None);
+        }
+    }
 
     #[test]
     fn mermaid_notice_locates_the_source_line_and_clears_after_a_fix() {

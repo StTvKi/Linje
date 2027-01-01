@@ -332,13 +332,9 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
         }
         let mut image_width = None;
         if image.is_some()
-            && let Some((label, width)) = text
-                .strip_suffix('}')
-                .and_then(|alt| alt.rsplit_once(" {width="))
-            && let Ok(width) = width.parse::<u32>()
-            && width > 0
+            && let Some((label, width)) = image_label_width(&text)
         {
-            image_width = Some(width.min(3000) as f64);
+            image_width = Some(f64::from(width));
             text.truncate(label.len());
         }
         let title = if image.is_some() || link.is_some() {

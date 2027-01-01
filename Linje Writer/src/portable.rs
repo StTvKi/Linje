@@ -100,8 +100,8 @@ fn image_width(source: &str, bytes: &[usize], span: &Span) -> Option<Range<usize
     } else {
         (start, raw)
     };
-    let (text, value) = label.strip_suffix('}')?.rsplit_once(" {width=")?;
-    if value.parse::<u32>().ok()?.min(3000) as f64 != width {
+    let (text, value) = markdown::image_label_width(label)?;
+    if f64::from(value) != width {
         return None;
     }
     Some(at + text.len()..at + label.len())

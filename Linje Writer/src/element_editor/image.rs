@@ -397,7 +397,11 @@ impl Draft {
                 self.width.get_or_insert(max / 2);
             }
             if let Some(w) = &mut self.width {
-                ui.add(egui::DragValue::new(w).range(1..=3000).suffix(" pt"));
+                ui.add(
+                    egui::DragValue::new(w)
+                        .range(1..=crate::markdown::MAX_IMAGE_WIDTH)
+                        .suffix(" pt"),
+                );
             }
         });
         if self.range.is_none() {

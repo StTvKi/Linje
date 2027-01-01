@@ -255,17 +255,11 @@ pub(super) fn parse_inner(source: &str, path: Option<&Path>, details: bool) -> V
                         plain.push(c);
                     }
                 }
-                let label = plain.as_str();
-                span.text = label.to_owned();
-                if let Some((name, width)) = label
-                    .strip_suffix('}')
-                    .and_then(|s| s.rsplit_once(" {width="))
-                    && let Ok(w) = width.parse::<u32>()
-                    && w > 0
-                {
-                    span.image_width = Some(w.min(3000) as f64);
-                    span.text = name.into();
+                if let Some((label, width)) = image_label_width(&plain) {
+                    span.image_width = Some(f64::from(width));
+                    plain.truncate(label.len());
                 }
+                span.text = plain;
             }
             Event::Start(tag) => {
                 stack.push(style.clone());
