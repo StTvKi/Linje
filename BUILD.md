@@ -311,6 +311,14 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 1 January 2027, Apple silicon builds on macOS 27.3 with Xcode 27.3 compared `aecc612` with `3d92146`. The packaged Writer and Binder apps returned identical layout reports in 330 cases covering 949 pages, including all seven styles, both pagination controls, local tracking and forced breaks. Across 83 PDFs from the four apps and shared tests, all 317 pages retained their geometry, labels, extracted text, bookmarks and 671 link annotations. Pixel changes on 101 pages were confined to underline areas, including raised footnote numbers. The fixture link to `#1-introduction` had no clickable target in either Corporate sample.
+
+The preview and PDFKit ink comparison passed on 72 mixed pages at approximately 144 dpi and at widths of 600, 960, 1,200 and 1,600 pixels on underlined pages, retaining the one-pixel tolerance. The old renderer failed at 1,600 pixels. PDFKit checked 38 headings, 50 link names, five formulas and bookmark navigation at three zoom levels.
+
+Three alternating optimized Writer test runs measured median time from isolated input to the first updated frame at 99.12 → 98.36 ms for 10 pages, 124.89 → 119.82 ms for 100 and 178.59 → 178.70 ms for 500. Packaged Writer screenshots showed Japanese, Chinese and Korean text in the source editor. In three launches per build the median peak footprint for this mixed document was 352.6 → 353.2 MiB. An intermediate build that copied entire font collections reached 434.9 MiB in one run. The final build maps only built-in macOS fallback files on demand. Coverage depends on installed fonts.
+
+The four local builds passed signature, ZIP, MCP and screenshot checks. Windows passed release cross-target type checking on macOS. Native Windows execution, manual VoiceOver and physical print checks remain open.
+
 On 1 January 2027, optimized Writer test builds on Apple silicon with macOS 27.3 and Xcode 27.3 compared `ba4a5b9` with `5d12f1d`. Both ran the same test drivers. Writer schedules a full preview after 80 ms for an isolated edit and 150 ms for edits less than 200 ms apart. Export and print still compose the current revision immediately.
 
 The table shows median milliseconds to the first updated frame across three alternating runs without concurrent builds. Each run measured seven isolated edits and two bursts of ten keys. Burst times start at the final key.
