@@ -4,7 +4,7 @@ use crate::document::PageLayout;
 
 /// Unicode character positions in the editor, including an attached marker.
 /// An explicit zero overrides document tracking just like any other value.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tracking {
     pub start: usize,
     pub end: usize,

@@ -1,10 +1,12 @@
-//! Reuse immutable lines, never page positions or the contents of linked files.
+//! Reuse immutable paragraph lines. Independently paged book chapters have
+//! their own cache. Linked files are resolved again on each composition.
 use super::*;
 use std::cell::RefCell;
 
 /// One active document or book. Publishing and printing always compose afresh.
 #[derive(Default)]
 pub struct PreviewLayout {
+    pub(super) book: RefCell<book::Cache>,
     style: Option<crate::document::DocumentStyle>,
     language: Option<String>,
     lines: Rc<RefCell<Paragraphs>>,
@@ -327,8 +329,12 @@ impl Typesetter {
         let mut cache = cache.as_ref().map(|c| c.borrow_mut());
         let cached = cache.as_deref_mut().and_then(|c| {
             let (key, origin) = Paragraph::new(request, self.digits)?;
+            let paragraph = c.entries.get_mut(&key)?;
+            // A reused chapter can enter the spacing search without shaping
+            // its base paragraphs again. Keep the measurements it still uses.
+            paragraph.used = true;
             Some(CachedTrials {
-                paragraph: c.entries.get_mut(&key)?,
+                paragraph,
                 origin,
                 optimized_lines: &mut c.optimized_lines,
                 limit: c.limits.variants,

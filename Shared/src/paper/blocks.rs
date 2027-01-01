@@ -11,6 +11,14 @@ pub(super) struct BlockFlow {
     pub(super) lead: f64,
 }
 
+impl BlockFlow {
+    pub(super) fn take_heading(&mut self) -> usize {
+        let index = self.next_heading;
+        self.next_heading += 1;
+        index
+    }
+}
+
 struct Position {
     x: f64,
     width: f64,
@@ -60,13 +68,13 @@ impl<'a> Composer<'a> {
             self.pages.last_mut().unwrap().1 = Some(sheet);
             // A mark keeps the page in the normal pagination and outline pass.
             if matches!(block.kind, BlockKind::Heading(_)) {
-                headings[flow.next_heading].page_number = self.pages.len();
+                let heading = flow.take_heading();
+                headings[heading].page_number = self.pages.len();
                 self.mark(Mark::Destination {
-                    heading: flow.next_heading,
+                    heading,
                     x: 0.,
                     y: 0.,
                 });
-                flow.next_heading += 1;
             } else {
                 self.rect(0., 0., 0., 0., Ink::Paper);
             }
@@ -96,14 +104,9 @@ impl<'a> Composer<'a> {
         }
         match &block.kind {
             BlockKind::Heading(_) => {
-                flow.lead = self.place_heading(
-                    blocks,
-                    index,
-                    position,
-                    &mut headings[flow.next_heading],
-                    flow.next_heading,
-                );
-                flow.next_heading += 1;
+                let heading = flow.take_heading();
+                flow.lead =
+                    self.place_heading(blocks, index, position, &mut headings[heading], heading);
             }
             BlockKind::Text => {
                 (flow.group_end, flow.lead) = self.place_text(blocks, index, position)

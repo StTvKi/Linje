@@ -17,6 +17,7 @@ use super::{
 use super::{Canvas, Face, Ink, Line, Palette, Typesetter, line_height, plain};
 use crate::mermaid::{Border, Kind, Label, LineStyle, Scene, Shape};
 
+#[derive(Clone)]
 pub(super) struct Diagram {
     pub(super) width: f64,
     pub(super) height: f64,

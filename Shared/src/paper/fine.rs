@@ -110,10 +110,10 @@ pub(super) fn select_fill(
 // Measure the two vertical flows as content is emitted. A spanning block
 // advances both. This preserves holes above it even when it ends at the
 // bottom margin. Running fields are added later, outside Composer::mark.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Coverage([Flow; 2]);
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Flow {
     end: f64,
     holes: f64,
@@ -377,6 +377,28 @@ pub(super) struct Plan {
 }
 
 impl Plan {
+    // For a given paragraph geometry and base spacing, the break solver
+    // has a single deterministic result per requested line count.
+    pub(super) fn wraps(&self, blocks: &[Block]) -> Option<Vec<(usize, usize)>> {
+        if self.is_empty() && self.vertical.is_empty() {
+            return Some(Vec::new());
+        }
+        let mut wraps = Vec::new();
+        for (i, block) in blocks.iter().enumerate() {
+            let key = std::ptr::from_ref(block);
+            if self.tracking.contains_key(&key)
+                || self.gaps.contains_key(&key)
+                || self.vertical.contains_key(&key)
+            {
+                return None;
+            }
+            if let Some(variant) = self.variant(block) {
+                wraps.push((i, variant.lines.len()));
+            }
+        }
+        Some(wraps)
+    }
+
     fn is_empty(&self) -> bool {
         self.tracking.is_empty() && self.gaps.is_empty() && self.variants.is_empty()
     }
@@ -656,6 +678,30 @@ impl Placement {
 
 #[derive(Default)]
 pub(super) struct Trace(Vec<Placement>);
+
+impl Trace {
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(super) fn section(&self, first: usize) -> Self {
+        Self(self.0[first..].to_vec())
+    }
+
+    pub(super) fn append_section(
+        &mut self,
+        other: &Self,
+        from: (usize, usize),
+        to: (usize, usize),
+    ) {
+        self.0.extend(other.0.iter().copied().map(|mut row| {
+            row.index = row.index - from.0 + to.0;
+            row.page = row.page - from.1 + to.1;
+            row.metrics.first_page = row.metrics.first_page - from.1 + to.1;
+            row
+        }));
+    }
+}
 
 fn adjustable(block: &Block) -> bool {
     block.tracking.is_some_and(|t| t.value.is_none())

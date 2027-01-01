@@ -6,7 +6,7 @@ use relations::Relation;
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Metrics {
-    first_page: usize,
+    pub(super) first_page: usize,
     pub(super) first_lines: usize,
     pub(super) text_lines: usize,
     offset: f64,

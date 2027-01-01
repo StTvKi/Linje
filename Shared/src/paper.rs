@@ -1,4 +1,5 @@
 mod blocks;
+mod book;
 mod breaks;
 mod diagram;
 pub mod directory;
@@ -706,8 +707,8 @@ fn plain(text: impl Into<String>) -> Span {
 }
 
 impl Span {
-    // Keep this exhaustive. Only text, emphasis and inline code are covered
-    // by the paragraph and table text keys. Each handles source ranges separately.
+    // Keep this exhaustive. The chapter, paragraph and table keys only
+    // cover text, emphasis and inline code. Each handles its source ranges.
     fn simple_text(&self) -> bool {
         matches!(self, Span {
             text: _, bold: _, italic: _, code: _, source: _,
@@ -759,6 +760,7 @@ pub(crate) fn diagram_axis_widths<'a>(labels: impl Iterator<Item = &'a str>) -> 
         .collect()
 }
 
+#[derive(Clone)]
 enum Mark {
     Text {
         x: f64,
@@ -849,7 +851,7 @@ fn alert_outline(
     points
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 // Marks, optional imported sheet, explicit boundary, and measured vertical coverage.
 struct Page(Vec<Mark>, Option<(usize, bool)>, bool, fine::Coverage);
 
@@ -956,6 +958,7 @@ impl ReadingLine {
     }
 }
 
+#[derive(Clone, Copy)]
 struct SourceAnchor {
     /// Character offset in the original Markdown, excluding generated content.
     offset: usize,
@@ -1071,7 +1074,16 @@ impl Paper {
             None => document.output_settings(),
         };
         let chapters = chapters.unwrap_or_default();
-        let paragraphs = preview.map(|p| p.paragraphs(&settings, language));
+        let (paragraphs, book) = if let Some(preview) = preview {
+            let lines = preview.paragraphs(&settings, language).clone();
+            let active = preview
+                .book
+                .get_mut()
+                .prepare(&settings, language, chapters, blocks);
+            (Some(lines), active.then_some(&preview.book))
+        } else {
+            (None, None)
+        };
         let paper = crate::platform::pool(|| {
             let title = document.title();
             // Measure, place and balance against the same pixels. The next
@@ -1081,7 +1093,7 @@ impl Paper {
             // Publishing has no preview cache. Reuse the same bounded line
             // cache for any trial and discard it when this composition ends.
             let transient = Rc::default();
-            let paragraphs = paragraphs.or((settings.style().two_columns
+            let paragraphs = paragraphs.as_ref().or((settings.style().two_columns
                 || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
@@ -1096,6 +1108,7 @@ impl Paper {
                             composer.columns.refine &= refine;
                             composer.alert_language = document.callout_language(language);
                             composer.chapters = chapters;
+                            composer.book = book;
                             composer.typesetter.paragraphs = paragraphs.cloned();
                             composer.notes = Rc::clone(&notes);
                             composer.local_images = Rc::clone(&local_images);
@@ -1633,6 +1646,8 @@ struct AlertLine<'a> {
 type LocalImages = std::cell::RefCell<HashMap<std::path::PathBuf, Option<CGImage>>>;
 
 struct Composer<'a> {
+    book: Option<&'a std::cell::RefCell<book::Cache>>,
+    capture: Option<book::Capture>,
     tuning: Rc<fine::Plan>,
     gaps: fine::GapScale,
     expanded_paragraphs: usize,
@@ -1696,6 +1711,8 @@ impl<'a> Composer<'a> {
         typesetter.formula_height = Some((geometry.bottom - geometry.top) * 0.70);
         Self {
             tuning: Rc::default(),
+            book: None,
+            capture: None,
             gaps: fine::GapScale::NORMAL,
             expanded_paragraphs: 0,
             shortfall: None,
@@ -2049,6 +2066,7 @@ impl<'a> Composer<'a> {
             self.begin_columns();
         }
         let mut flow = blocks::BlockFlow::default();
+        let mut book = self.book.map(|cache| cache.borrow_mut());
         for (index, block) in blocks.iter().enumerate() {
             if index < flow.group_end
                 || (index == 0
@@ -2098,6 +2116,17 @@ impl<'a> Composer<'a> {
                     self.chapters = rest;
                 }
             }
+            if let Some(cache) = &mut book
+                && self
+                    .chapter_pages
+                    .last()
+                    .is_some_and(|(_, _, c)| c.start_block == index)
+            {
+                self.capture = cache.begin(&mut self, blocks, &mut flow, &mut headings, &mut trace);
+                if index < flow.group_end {
+                    continue;
+                }
+            }
             if matches!(block.kind, BlockKind::Contents { .. } | BlockKind::Title(_)) {
                 let scope = if matches!(block.kind, BlockKind::Contents { local: true, .. }) {
                     let from = self
@@ -2142,6 +2171,11 @@ impl<'a> Composer<'a> {
             self.layout_block(blocks, index, &mut headings, &mut flow);
             if let Some(before) = before {
                 trace.record(&self, before, index, block);
+            }
+            if let Some(cache) = &mut book
+                && let Some(done) = self.capture.take_if(|c| c.end == index + 1)
+            {
+                cache.save(done, &self, &trace);
             }
         }
         if wide_end.is_some() && self.notes.ends_at(blocks.len()) {
@@ -3053,33 +3087,43 @@ impl<'a> Composer<'a> {
     }
 
     fn record_source(&mut self, source: Option<usize>, y: f64, height: f64) {
-        let page = self.pages.len() - 1;
-        let right_column = self.columns.left_end.is_some();
-        if let Some(mut source) = source {
-            let last = self.source_positions.last();
-            if let Some(start) = self.block_start.take()
-                && last.is_none_or(|anchor| start > anchor.offset)
-            {
-                source = start;
-            }
-            let band_top = self.flow_top();
-            if last.is_some_and(|anchor| {
-                source <= anchor.offset
-                    || (page == anchor.position.page
-                        && band_top == anchor.band_top
-                        && right_column == anchor.right_column
-                        && y <= anchor.position.y)
-            }) {
-                return;
-            }
-            self.source_positions.push(SourceAnchor {
-                offset: source,
-                position: PagePosition { page, y },
-                height: height as f32,
-                right_column,
-                band_top,
-            });
+        let Some(offset) = source else { return };
+        let start = self.block_start.take();
+        let anchor = SourceAnchor {
+            offset,
+            position: PagePosition {
+                page: self.pages.len() - 1,
+                y,
+            },
+            height: height as f32,
+            right_column: self.columns.left_end.is_some(),
+            band_top: self.flow_top(),
+        };
+        // Capture candidates before filtering. A preceding chapter's last
+        // offset may change even when this chapter stays on the same pages.
+        if let Some(capture) = &mut self.capture {
+            capture.sources.push((start, anchor));
         }
+        self.append_source(start, anchor);
+    }
+
+    fn append_source(&mut self, start: Option<usize>, mut anchor: SourceAnchor) {
+        let last = self.source_positions.last();
+        if let Some(start) = start
+            && last.is_none_or(|a| start > a.offset)
+        {
+            anchor.offset = start;
+        }
+        if last.is_some_and(|a| {
+            anchor.offset <= a.offset
+                || (anchor.position.page == a.position.page
+                    && anchor.band_top == a.band_top
+                    && anchor.right_column == a.right_column
+                    && anchor.position.y <= a.position.y)
+        }) {
+            return;
+        }
+        self.source_positions.push(anchor);
     }
 
     #[allow(clippy::too_many_arguments)]
