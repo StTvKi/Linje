@@ -13,11 +13,13 @@ mod notes;
 mod outline;
 #[cfg(target_os = "macos")]
 mod outline;
+mod paragraphs;
 mod prose;
 mod tables;
 
 pub use notes::roman as endnote_number;
 pub use outline::install as install_bookmarks;
+use paragraphs::ParagraphBreaks;
 pub use prose::PreviewLayout;
 
 /// A heading in reading order. Page indices start at zero and coordinates
@@ -534,12 +536,6 @@ struct Prose {
     keep_short: bool,
     column_edges: bool,
     break_line: Option<usize>,
-}
-
-// Reserve the same lines in heading lookahead and actual placement.
-fn prose_start(count: usize, columns: bool) -> usize {
-    let edge = if columns { 3 } else { 2 };
-    if count < edge * 2 { count } else { edge }
 }
 
 fn letter_spacing(tracking: i16, size: f64) -> Option<f64> {
@@ -2601,7 +2597,7 @@ impl<'a> Composer<'a> {
         let caption_height = self.text_opening(
             &lines,
             graphics.caption_line,
-            if lines.len() <= 3 { 3 } else { 2 },
+            ParagraphBreaks::BODY.opening(lines.len()),
         );
         (w, h, lines, h + pad + caption_height)
     }
@@ -2758,21 +2754,6 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn column_edges(&self, block: &Block) -> bool {
-        self.columns.refine
-            && self.settings.layout.balance() < 2
-            && self.columns.top.is_some()
-            && !block.item
-            && block.quote_depth == 0
-            && block.alert.is_none()
-            && !block.definition
-            && !block.definition_term
-            && block
-                .spans
-                .iter()
-                .all(|s| s.image.is_none() && s.footnote.is_none() && s.math.is_none())
-    }
-
     fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {
         self.measure_prose_opening(preceding, block, None)
     }
@@ -2801,8 +2782,12 @@ impl<'a> Composer<'a> {
                     0.0,
                     0,
                 );
-                height +=
-                    gap + self.measured_opening(&lines, line, if lines.len() <= 3 { 3 } else { 2 });
+                height += gap
+                    + self.measured_opening(
+                        &lines,
+                        line,
+                        ParagraphBreaks::BODY.opening(lines.len()),
+                    );
             }
             return (height, 1);
         }
@@ -2832,7 +2817,7 @@ impl<'a> Composer<'a> {
         };
         // At maximum cohesion, keep a heading with its whole first
         // paragraph when it is short enough to move as a single unit.
-        let mut count = prose_start(lines.len(), self.column_edges(block));
+        let mut count = ParagraphBreaks::minimum(self.column_edges(block)).opening(lines.len());
         if let Some(space) = after_lead
             && self.settings.layout.balance() == -2
             && block.tracking.is_some()
@@ -3007,11 +2992,7 @@ impl<'a> Composer<'a> {
     fn group_space(&self, preceding: f64, before: f64) -> Space {
         let page = self.geometry.bottom - self.geometry.top;
         Space {
-            groups: match self.settings.layout.balance() {
-                1 => Groups::Fuller,
-                2 => Groups::Fullest,
-                _ => Groups::Standard,
-            },
+            groups: Groups::for_balance(self.settings.layout.balance()),
             weights: self
                 .settings
                 .style_id()
@@ -3108,7 +3089,7 @@ impl<'a> Composer<'a> {
         } else {
             let (_, _, line, before) = self.prose_metrics(first);
             let lines = &list.lines[prior];
-            before + self.text_opening(lines, line, if lines.len() <= 3 { 3 } else { 2 })
+            before + self.text_opening(lines, line, ParagraphBreaks::BODY.opening(lines.len()))
         }
     }
 
@@ -4006,33 +3987,7 @@ impl<'a> Composer<'a> {
         {
             self.expanded_paragraphs += 1;
         }
-        let mut opening_height =
-            self.measured_opening(&lines, height, prose_start(lines.len(), prose.column_edges));
-        let mut edge = if prose.column_edges { 3 } else { 2 };
-        if prose.keep_short && lines.len() >= 4 {
-            // A stronger preference for intact paragraphs also protects more
-            // lines at either end when a long paragraph has to break.
-            let (limit, preferred, fraction) = if self.settings.layout.balance() == -1 {
-                (6, 3, 0.35)
-            } else {
-                (20, 4, 0.60)
-            };
-            let max_keep = (self.geometry.bottom - self.geometry.top) * fraction;
-            if lines.len() <= limit {
-                let whole = self.measured_opening(&lines, height, lines.len());
-                if whole <= max_keep {
-                    opening_height = whole;
-                }
-            } else {
-                let start = self.measured_opening(&lines, height, preferred);
-                let end =
-                    self.measured_opening(&lines[lines.len() - preferred..], height, preferred);
-                if start.max(end) <= max_keep {
-                    opening_height = start;
-                    edge = preferred;
-                }
-            }
-        }
+        let (opening_height, edge) = self.paragraph_opening(&lines, height, &prose);
         if !self.room(before + opening_height) {
             self.y += before;
         }

@@ -308,15 +308,7 @@ impl<'a> Composer<'a> {
             keep_short: self.settings.layout.balance() < 0
                 && preceding == 0.
                 && keep.is_none()
-                && !block.item
-                && block.quote_depth == 0
-                && block.alert.is_none()
-                && !block.definition
-                && !block.definition_term
-                && block
-                    .spans
-                    .iter()
-                    .all(|s| s.image.is_none() && s.footnote.is_none() && s.math.is_none())
+                && paragraphs::ordinary(block)
                 && !(index > 0 && Block::has_figure_text(&blocks[index - 1], Some(block))),
         };
         let start = self.y;

@@ -39,8 +39,21 @@ pub enum Groups {
 }
 
 impl Groups {
+    pub fn for_balance(balance: i16) -> Self {
+        match balance {
+            1 => Self::Fuller,
+            2 => Self::Fullest,
+            _ => Self::Standard,
+        }
+    }
+
     fn edge(self) -> usize {
         if self == Self::Fullest { 2 } else { 3 }
+    }
+
+    /// A voluntary split must leave a substantial group on both pages.
+    pub fn permits_split(self, before: usize, after: usize) -> bool {
+        before.min(after) >= self.edge()
     }
 }
 
@@ -112,7 +125,7 @@ impl Space {
             if total > self.capacity {
                 return false; // A split is already mandatory.
             }
-            if total <= self.available && (edge..=heights.len() - edge).contains(&(i + 1)) {
+            if total <= self.available && self.groups.permits_split(i + 1, heights.len() - i - 1) {
                 used = total;
             }
         }
@@ -178,6 +191,23 @@ impl Groups {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_candidates_and_reservations_protect_the_same_edges() {
+        for balance in -2..=2 {
+            let groups = Groups::for_balance(balance);
+            let edge = if balance == 2 { 2 } else { 3 };
+            let rows = [10.; 10];
+            assert_eq!(groups.keep_height(&rows, 0, 90.), 10. * edge as f64);
+            for before in 0..=rows.len() {
+                let after = rows.len() - before;
+                assert_eq!(
+                    groups.permits_split(before, after),
+                    before >= edge && after >= edge
+                );
+            }
+        }
+    }
 
     #[test]
     fn the_same_group_can_move_or_split_without_changing_scale() {

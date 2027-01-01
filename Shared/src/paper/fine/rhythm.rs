@@ -222,6 +222,7 @@ impl<'a> Section<'a> {
         let mut pieces = Vec::with_capacity(rows.len());
         let mut address = Vec::with_capacity(rows.len());
         let budget = Elastic::limits(c);
+        let breaks = ParagraphBreaks::for_balance(c.settings.layout.balance());
         let mut trailing = 0.;
         let mut flexible = 0.;
         for (i, row) in rows.iter().enumerate() {
@@ -267,13 +268,9 @@ impl<'a> Section<'a> {
             });
             // Represent legal paragraph cuts as indivisible first/last
             // groups. A short alternative is always a whole paragraph.
-            let (keep, edge) = match c.settings.layout.balance() {
-                -2 => (20, 4),
-                -1 => (6, 3),
-                _ => (3, 2),
-            };
+            let edge = breaks.edge;
             let split = m.uniform
-                && row.lines > keep
+                && row.lines > breaks.keep_lines
                 && row.lines <= 48
                 && row.hyphens == 0
                 && shorter.is_none()

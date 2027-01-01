@@ -100,6 +100,7 @@ pub(in crate::paper) fn connection(left: &Block, right: &Block) -> u8 {
 
 pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Vec<Relation> {
     let mut relations = Vec::with_capacity(rows.len());
+    let groups = Groups::for_balance(balance);
     let mut list = 0..0;
     let mut closing_left = 0;
     for (i, row) in rows.iter().enumerate() {
@@ -155,8 +156,7 @@ pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Ve
                 list = i..i + count;
             }
             if i > list.start {
-                let edge = if balance == 2 { 2 } else { 3 };
-                let short = (i - list.start).min(list.end - i) < edge;
+                let short = !groups.permits_split(i - list.start, list.end - i);
                 let parent = &blocks[rows[i - 1].index];
                 before = if short || block.indent > parent.indent || block.marker.is_none() {
                     100
