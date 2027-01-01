@@ -181,7 +181,7 @@ struct Studio {
     preview: Option<Result<Preview, String>>,
     warnings: ark_desktop::diagnostics::Panel,
     book_preview: Option<Result<Preview, String>>,
-    book_layout: paper::PreviewLayout,
+    book_layout: publish::BookLayout,
     book_view: PageView,
     book_sync: ScrollSync,
     layout_at: Instant,
@@ -359,8 +359,8 @@ impl Studio {
         self.book_view.clear();
     }
     fn refresh_book(&mut self) {
-        // Both success and failure replace the old book. Keep only the
-        // reusable measurements while assembling its replacement.
+        // Both success and failure replace the old book. Only parsed Markdown
+        // and line measurements can be reused while assembling its replacement.
         self.book_preview = None;
         self.book_view.clear();
         let preview = (|| {

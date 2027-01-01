@@ -1,3 +1,4 @@
+mod chapters;
 mod links;
 
 use crate::locale::{pick as tr, tr_format};
@@ -18,6 +19,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Default)]
+pub struct BookLayout {
+    lines: PreviewLayout,
+    chapters: chapters::Chapters,
+}
+
 pub struct Preview {
     pub pagination_source: Option<(PathBuf, String)>,
     pub margins: [ark_desktop::document::MarginFields; 2],
@@ -32,16 +39,18 @@ pub struct Preview {
 }
 
 impl Preview {
-    pub fn saved_book(
-        sources: &[Source],
-        date: &str,
-        layout: &mut PreviewLayout,
-    ) -> io::Result<Self> {
+    pub fn saved_book(sources: &[Source], date: &str, layout: &mut BookLayout) -> io::Result<Self> {
         Export {
             combined: true,
             ..Default::default()
         }
-        .compose_book(sources, date, |_| true, Some(layout))
+        .compose_book(
+            sources,
+            date,
+            |_| true,
+            Some(&mut layout.lines),
+            layout.chapters.refresh(),
+        )
     }
 
     pub fn proposed(source: &Source, changes: &Changes, date: &str) -> io::Result<Self> {
@@ -537,18 +546,19 @@ impl Export {
         date: &str,
         progress: impl FnMut(usize) -> bool,
     ) -> io::Result<Preview> {
-        self.compose_book(sources, date, progress, None)
+        self.compose_book(sources, date, progress, None, chapters::parse)
     }
 
     // Parse each chapter with its own path and references. Only the in-memory
     // blocks are combined, so numbering and contents run across the whole book.
-    // The active book view can reuse shaped lines, never chapter data or pages.
+    // Always prepare and check each source before parsing its rendered text.
     fn compose_book(
         &self,
         sources: &[Source],
         date: &str,
         mut progress: impl FnMut(usize) -> bool,
         layout: Option<&mut PreviewLayout>,
+        mut parse: impl FnMut(&str, &Path) -> Vec<markdown::Block>,
     ) -> io::Result<Preview> {
         use markdown::BlockKind;
         let first = sources.first().ok_or_else(|| {
@@ -626,9 +636,7 @@ impl Export {
                     &mut offset,
                 )?;
             }
-            // Release the native parser's temporary objects between chapters.
-            let chapter =
-                ark_desktop::platform::pool(|| markdown::parse(&doc.text, Some(&source.path)));
+            let chapter = parse(&doc.text, &source.path);
             // The publication owns the book title and global contents. Preserve
             // numbered title pages and local lists from each chapter.
             let mut without_front = Vec::with_capacity(chapter.len());

@@ -1046,6 +1046,45 @@ fn saved_book_preview_follows_chapter_saves_without_changing_selection() {
 }
 
 #[test]
+fn repeated_book_previews_resolve_notes_and_links_in_the_current_order() {
+    let root = Folder::new("Book order");
+    root.put(
+        "A.md",
+        "# Start\n\n[Next](B.md#end)[^a].\n\n[^a]: First note.",
+    );
+    root.put(
+        "B.md",
+        "# End\n\n[Back](A.md#start)[^a].\n\n[^a]: Second note.",
+    );
+    let mut sources: Vec<_> = root.scan().entries.into_iter().map(|e| e.source).collect();
+    let mut layout = publish::BookLayout::default();
+    let export = publish::Export {
+        combined: true,
+        ..Default::default()
+    };
+    for _ in 0..3 {
+        let warm = Preview::saved_book(&sources, "Today", &mut layout).unwrap();
+        let fresh = export.book(&sources, "Today", |_| true).unwrap();
+        assert_eq!(warm.issues, fresh.issues);
+        assert!(warm.issues.is_empty(), "{:?}", warm.issues);
+        assert_eq!(warm.paper.page_count(), 2);
+        let pdf = warm.paper.pdf().unwrap();
+        let expected = fresh.paper.pdf().unwrap();
+        for page in 0..2 {
+            assert_eq!(
+                warm.paper.inspect_layout(page + 1).unwrap(),
+                fresh.paper.inspect_layout(page + 1).unwrap()
+            );
+            assert_eq!(
+                native::pdf_page_text(&pdf, page),
+                native::pdf_page_text(&expected, page)
+            );
+        }
+        sources.reverse();
+    }
+}
+
+#[test]
 fn book_links_follow_files_and_local_headings_after_reordering() {
     use ark_desktop::paper::PreviewLink;
     let root = Folder::new("Chapter navigation");
