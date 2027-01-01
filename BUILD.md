@@ -32,6 +32,8 @@ Use these entry points and regression examples to find and understand the existi
 
 ### Inspect paragraph and page choices
 
+For Binder, run `cargo test --locked -p ark-desktop paper::book` and `cargo test --locked -p linje-binder book_performance`. In `Shared/src/paper/book.rs`, an open preview can reuse the body of a single-column chapter that starts on an empty page and contains only ordinary paragraphs and headings. The cache compares text, formatting, source positions, heading numbers, settings and the selected line breaks. Notes, column balancing and positive page fill disable reuse for the book. The compositor still evaluates whole-book trials, resolves page numbers, running fields and destinations and rebuilds the contents. Always check an edit that moves later chapters in each direction against a fresh publication. Publishing uses full pagination.
+
 In `Shared/src/paper/`, start with `blocks.rs` for placement and `lookahead.rs` for the space reserved before placing headings and introductions. `endings.rs` limits how far ahead to measure short closing sections. `paragraphs.rs` defines line counts for paragraph breaks. `lists.rs` measures each list once at its current width and reuses its lines during placement. Check two adjacent lists near a page boundary with `cargo test --locked -p ark-desktop adjacent_lists`. The first list should fit independently of the second, with the first nested item kept next to its parent. The lists share a footnote separator only within the same flow. `footnotes.rs` measures the space for new references and carries unfinished notes into the next column or page. Both local trials and whole-section plans check the final line endings and hyphenation in `Placement::permits_reflow`.
 
 Run `cargo test --locked -p ark-core composition::` and `LINJE_TRACE_BREAKS=1 cargo test --locked -p ark-desktop editorial_ -- --nocapture`. In one column `Shared/src/paper/fine/relations.rs` scores structural links. `rhythm.rs` measures the section and replays the proposal. `Shared/core/src/composition.rs` compares up to 128 pieces per page across at most 16,384 pieces per section. Check the first break in the five-page regression, both list edges, explicit line spacing and image widths. Compare the estimated page plan with the remeasured cost and check that a cached preview matches a fresh composition after edits. The search stops at forced breaks and falls back to ordinary pagination for unsupported sections. Editorial columns use local opening rules and the column balancer. Test Writer and Binder with the same source. Check a forced break between a question and its answer, an automatic image beside a caption, and a locked image in preview and PDF.
@@ -301,6 +303,20 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, local optimized Binder test builds on Apple silicon with macOS 27.3 compared `f25bb6d` and `2eef810`. The new preview reused independently paged chapters. The table shows medians of three alternating runs per revision without profiling or concurrent builds. Each run changed one unselected chapter heading seven times in each book. Total time includes the folder check, scan, UI update and first updated frame.
+
+| Chapters | Pages | UI update, ms | Total, ms |
+| ---: | ---: | ---: | ---: |
+| 2 | 10 | 2.01 → 1.91 | 5.63 → 5.48 |
+| 20 | 100 | 10.92 → 8.20 | 15.84 → 13.10 |
+| 100 | 500 | 54.94 → 38.80 | 67.23 → 51.33 |
+
+Initial layout of the 500-page book took 1,668 → 1,677 ms. Peak resident memory across the full test rose from 517 to 539 MiB. The cache limits input text to 2 MiB, spans to 65,536 and placed marks to 40,960 across at most two layouts per chapter. In separate Xcode 27.3 Time Profiler runs, UI update samples in `Composer::layout_block` fell from 119 to 7.
+
+After the last edit in each book, the layout reports for all 610 preview pages matched fresh publication in every run. Separate regression tests compared rendered pixels, source positions and destinations as earlier chapters grew and shrank.
+
+The previous and updated local macOS packages produced identical Writer layout reports for 175 settings combinations (500 pages) and identical Binder layout reports, PDF text, geometry and rendered pixels at 144 dpi across seven styles (21 PDFs, 91 pages). All four updated packages passed signature, ZIP and MCP checks. Windows passed cross-target type checking on macOS. Native Windows execution, manual VoiceOver checks and physical printing remain open.
 
 On 1 January 2027, local optimized Binder test builds on Apple silicon with macOS 27.3 compared `4a2805c` and `a58b21e`. The open book reuses parsed Markdown when the prepared text, path and display language still match. It continues to check the source files and project, resolve book links and notes, and paginate the complete book. Binder now waits until Document view is visible to update the separate chapter preview.
 
