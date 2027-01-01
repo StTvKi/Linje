@@ -2066,30 +2066,31 @@ fn long_paragraph_performance() {
 }
 
 #[cfg(target_os = "macos")]
+fn footprint() -> u64 {
+    // macOS sys/resource.h, rusage_info_v0. Only the physical footprint
+    // is needed, but the kernel writes the entire structure.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Usage {
+        uuid: [u8; 16],
+        counters: [u64; 7],
+        physical_footprint: u64,
+        timestamps: [u64; 2],
+    }
+    unsafe extern "C" {
+        fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut Usage) -> i32;
+    }
+    let mut info = Usage::default();
+    // SAFETY: flavor 0 writes a single rusage_info_v0 for this process.
+    let status = unsafe { proc_pid_rusage(std::process::id() as i32, 0, &mut info) };
+    assert_eq!(status, 0);
+    info.physical_footprint
+}
+
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "measure macOS memory growth in an isolated release test process"]
 fn long_paragraph_memory() {
-    fn footprint() -> u64 {
-        // macOS sys/resource.h, rusage_info_v0. Only the physical footprint
-        // is needed, but the kernel writes the entire structure.
-        #[repr(C)]
-        #[derive(Default)]
-        struct Usage {
-            uuid: [u8; 16],
-            counters: [u64; 7],
-            physical_footprint: u64,
-            timestamps: [u64; 2],
-        }
-        unsafe extern "C" {
-            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut Usage) -> i32;
-        }
-        let mut info = Usage::default();
-        // SAFETY: flavor 0 writes a single rusage_info_v0 for this process.
-        let status = unsafe { proc_pid_rusage(std::process::id() as i32, 0, &mut info) };
-        assert_eq!(status, 0);
-        info.physical_footprint
-    }
-
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());

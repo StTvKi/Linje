@@ -161,6 +161,8 @@ fn input_to_preview() {
             .replace_document(&ctx, Document::from_markdown(&text))
             .unwrap();
         let open = open.elapsed();
+        #[cfg(target_os = "macos")]
+        let opened_bytes = footprint();
         editor
             .tab
             .md_mut()
@@ -169,6 +171,8 @@ fn input_to_preview() {
         let pages = editor.tab.md().paper.page_count();
         println!("Editing {pages} pages, {count} unique paragraphs");
         println!("{pages},open_ms={:.2}", open.as_secs_f64() * 1000.);
+        #[cfg(target_os = "macos")]
+        let first_bytes = footprint();
         let mut samples = [[0.; 7]; 7];
         for run in 0..7 {
             let revision = editor.tab.md().source_revision;
@@ -228,6 +232,11 @@ fn input_to_preview() {
             }
         }
         let tab = editor.tab.md();
+        #[cfg(target_os = "macos")]
+        println!(
+            "{pages},footprint_bytes,opened={opened_bytes},first_frame={first_bytes},edited={}",
+            footprint()
+        );
         let fresh = Instant::now();
         let published = Paper::compose(
             &tab.document,
