@@ -887,6 +887,27 @@ mod tests {
     }
 
     #[test]
+    fn resizing_back_before_settling_keeps_offscreen_rows_even_for_one_batch() {
+        let ctx = egui::Context::default();
+        let _ = crate::desktop::test_frame(&ctx, Default::default(), |ui| {
+            let mut wrapped = WrappedText::default();
+            let font = egui::FontId::monospace(14.);
+            let text =
+                ["Et avsnitt med nok ord til å bryte ved en smalere bredde."; 500].join("\n");
+            let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(240., 400.));
+            let original = wrapped.layout(ui, &text, 500., &font);
+            let narrow = wrapped.layout_viewport(ui, &text, 240., &font, Some(view));
+            assert!(wrapped.reflow_pending());
+            assert_ne!(original.rows[0].size, narrow.rows[0].size);
+            let last = original.rows.last().unwrap();
+            assert!(Arc::ptr_eq(&last.row, &narrow.rows.last().unwrap().row));
+            let restored = wrapped.layout_viewport(ui, &text, 500., &font, Some(view));
+            assert!(!wrapped.reflow_pending());
+            assert!(restored.rows == original.rows);
+        });
+    }
+
+    #[test]
     fn viewport_reflow_finishes_with_the_same_rows_as_a_full_layout() {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.25);

@@ -31,12 +31,7 @@ impl Paragraphs {
             let mut top = 0.;
             // While dragging, spend work only near the viewport. Once
             // the width stabilizes, converge in bounded batches.
-            const BUDGET: usize = 256 * 1024;
-            let mut budget = if settled || job.text.len() <= BUDGET {
-                BUDGET
-            } else {
-                0
-            };
+            let mut budget: usize = if settled { 256 * 1024 } else { 0 };
             for g in &mut self.parts {
                 let start = top;
                 top += g.rect.height();
