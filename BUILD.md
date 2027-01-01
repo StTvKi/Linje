@@ -522,7 +522,44 @@ The MCP server stays available until the client closes its input. On macOS, a sh
 
 If you registered the previous apps, replace their commands in your client. The server names are now `linje-writer`, `linje-binder`, `linje-solve` and `linje-layout`. Keep existing `.ark.json` link files beside their outputs and keep the `tall` field prefix in calculation templates. The servers read the previous identifiers when refreshing saved links.
 
-Each app supports local MCP clients over standard input and output (stdio). The commands below use Codex as an example. After building, register the apps you want to use. Run these commands from the Linje root on macOS.
+Each app supports local MCP clients over standard input and output (stdio). Choose a project or user configuration. Builds and tests never register servers.
+
+### Project configuration for macOS development
+
+For a trusted project, put the selected server entries in its local `.codex/config.toml`. Keep machine-specific paths out of Git. When moving entries from `~/.codex/config.toml`, preserve their tool approval settings and remove only the corresponding user entries. Check `codex mcp list` inside and outside the project, then reconnect the client.
+
+To keep background servers independent of app updates, make standalone copies from verified local development builds. A symlink or hard link to the app executable still holds the same file open. Run this from the Linje root after building all four apps.
+
+```sh
+(
+    set -eu
+    servers=$(mktemp -d "$HOME/Library/Application Support/Linje-MCP.XXXXXXXX")
+    echo "$servers"
+    for product in Writer Binder Solve Layout; do
+        app="dist/macos/Linje $product.app"
+        binary="linje-$(printf '%s' "$product" | tr '[:upper:]' '[:lower:]')"
+        codesign --verify --strict "$app"
+        install -m 755 "$app/Contents/MacOS/$binary" "$servers/$binary"
+        codesign --force --sign - "$servers/$binary"
+        codesign --verify --strict "$servers/$binary"
+    done
+    python3 -B packaging/test_mcp.py "$servers"
+)
+```
+
+Use the printed directory in each command path. Leave the launch directory under client control so the server uses the chosen workspace.
+
+```toml
+[mcp_servers.linje-writer]
+command = "/absolute/path/to/server-directory/linje-writer"
+args = ["--mcp"]
+```
+
+The app installer leaves these copies alone. To update the servers, prepare and verify a fresh directory, change the command paths and reconnect. Retire the previous copies after their clients disconnect.
+
+### User configuration
+
+To enable servers across projects, use the commands below. These macOS examples launch directly from the app bundles and can block replacement while connected. Run them from the Linje root.
 
 ```sh
 codex mcp add linje-writer -- "$PWD/dist/macos/Linje Writer.app/Contents/MacOS/linje-writer" --mcp
@@ -539,6 +576,8 @@ codex mcp add linje-binder -- "$PWD\Linje Binder\Linje Binder.exe" --mcp
 codex mcp add linje-solve -- "$PWD\Linje Solve\Linje Solve.exe" --mcp
 codex mcp add linje-layout -- "$PWD\Linje Layout\Linje Layout.exe" --mcp
 ```
+
+### Check the connection and workspace
 
 Use `codex mcp get linje-layout` to check a registration or `codex mcp remove linje-layout` to remove it. Substitute the relevant name. Reconnect after rebuilding or moving an app. Start a fresh session in a dedicated document folder. Ask for `guide` to check the server's working directory before opening files. Only use files you want to share with your client. Servers use standard input and output. Saved files are the default. To share unsaved editor text, open a saved workspace file, enable sharing via MCP in Settings and close Settings. Use `read_open_document` and `propose_open_edit` for that window. Binder offers `inspect_open_project` for the selection. Disabling the setting or changing files disconnects the window. Only enable sharing for trusted local sessions. The app and the stdio server exchange requests over authenticated loopback while sharing is enabled. The private connection file in app support contains no document text.
 
