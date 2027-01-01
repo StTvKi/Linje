@@ -35,6 +35,15 @@ pub struct WrappedText {
 }
 
 impl WrappedText {
+    /// Inactive tabs need the parsed colour ranges, but the glyphs and
+    /// row meshes for a long document can be rebuilt when it becomes visible.
+    pub fn release_rows(&mut self) {
+        self.cached = None;
+        self.batches.clear();
+        self.atlas = Weak::new();
+        self.cached_style = None;
+    }
+
     pub fn layout(
         &mut self,
         ui: &egui::Ui,
@@ -812,6 +821,12 @@ mod tests {
             let galley = wrapped.layout(ui, &text, 430., &egui::FontId::monospace(14.));
             assert!(galley.job.sections.len() > 2);
             assert_eq!(galley.text(), text);
+            wrapped.release_rows();
+            assert!(wrapped.cached.is_none());
+            assert!(wrapped.batches.is_empty());
+            let restored = wrapped.layout(ui, &text, 430., &egui::FontId::monospace(14.));
+            assert_eq!(galley.job.sections, restored.job.sections);
+            assert!(galley.rows == restored.rows);
             assert_eq!(
                 galley
                     .rows

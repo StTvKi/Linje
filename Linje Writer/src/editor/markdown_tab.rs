@@ -98,6 +98,12 @@ pub(super) struct MarkdownTab {
 }
 
 impl MarkdownTab {
+    pub(super) fn release_layout_caches(&mut self) {
+        self.wrapped_text.release_rows();
+        self.view.clear();
+        self.preview_layout = Default::default();
+    }
+
     pub(super) fn schedule_layout(&mut self, deadline: Instant) {
         self.layout_panel.clear_pagination_feedback();
         self.next_layout = Some(deadline);
@@ -522,7 +528,8 @@ impl MarkdownTab {
 
     fn apply_parse(&mut self, parsed: ParsedDocument, needs_paper: bool) {
         self.blocks = parsed.blocks;
-        self.wrapped_text = parsed.wrapped_text;
+        self.wrapped_text
+            .apply_markdown(parsed.wrapped_text, &self.document.text);
         self.editor_content = parsed.content;
         self.index = parsed.index;
         self.remote_urls = parsed.remote_urls;

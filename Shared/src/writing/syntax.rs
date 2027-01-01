@@ -25,6 +25,29 @@ fn with_delimiters(text: &str, span: &Span, mut range: Range<usize>) -> Range<us
 }
 
 impl WrappedText {
+    /// A keystroke already laid out the new text with provisional colours.
+    /// Keep those rows only if the parser confirmed every styled range.
+    pub fn apply_markdown(&mut self, parsed: Self, text: &str) {
+        if let Some(galley) = &self.cached
+            && galley.text() == text
+            && let Some((color, theme)) = self.cached_style
+        {
+            let mut job = LayoutJob::simple(
+                text.to_owned(),
+                galley.job.sections[0].format.font_id.clone(),
+                color,
+                galley.job.wrap.max_width,
+            );
+            parsed.color_sections(&mut job, theme);
+            if job.sections == galley.job.sections {
+                self.syntax = parsed.syntax;
+                self.syntax_source = parsed.syntax_source;
+                return;
+            }
+        }
+        *self = parsed;
+    }
+
     /// Parser locations count Unicode characters, but layout sections index UTF-8.
     pub fn markdown(&mut self, text: &str, blocks: &[Block], targets: &[EditTarget]) {
         self.cached = None;
@@ -309,6 +332,31 @@ mod tests {
         let mut layout = WrappedText::default();
         layout.markdown(source, &blocks, &markdown::editor_targets(source, &blocks));
         layout
+    }
+
+    #[test]
+    fn accepting_a_parse_preserves_only_confirmed_rows() {
+        let ctx = egui::Context::default();
+        let _ = test_frame(&ctx, Default::default(), |ui| {
+            let font = egui::FontId::monospace(14.);
+            let mut layout = styled("Før **fet**");
+            let text = "Før ø **fet**";
+            let provisional = layout.layout(ui, text, 300., &font);
+            layout.apply_markdown(styled(text), text);
+            assert!(Arc::ptr_eq(
+                &provisional,
+                &layout.layout(ui, text, 300., &font)
+            ));
+
+            let changed = "Før ø **fet** og **mer**";
+            let provisional = layout.layout(ui, changed, 300., &font);
+            layout.apply_markdown(styled(changed), changed);
+            let actual = layout.layout(ui, changed, 300., &font);
+            assert_ne!(provisional.job.sections, actual.job.sections);
+            let expected = styled(changed).layout(ui, changed, 300., &font);
+            assert_eq!(actual.job.sections, expected.job.sections);
+            assert!(actual.rows == expected.rows);
+        });
     }
 
     fn check(job: &LayoutJob, theme: impl Into<Theme>, fragment: &str, key: &str) {

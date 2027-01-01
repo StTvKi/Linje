@@ -143,7 +143,7 @@ impl Tabs {
             let Ok(Some(doc)) = draft else { break };
             self.serial += 1;
             let mut tab = MarkdownTab::new(doc, store, prefs, self.serial);
-            tab.preview_layout = Default::default();
+            tab.release_layout_caches();
             self.others.push(Tab::Markdown(Box::new(tab)));
         }
     }
@@ -280,8 +280,7 @@ impl Editor {
             Tab::Markdown(tab) => {
                 tab.autosave.checkpoint(ctx, true, &tab.document);
                 tab.history.boundary();
-                tab.view.clear();
-                tab.preview_layout = Default::default();
+                tab.release_layout_caches();
                 tab.text_state = TextEditState::load(ctx, Self::text_id()).unwrap_or_default();
             }
         }
