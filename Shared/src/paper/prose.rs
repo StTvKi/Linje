@@ -29,7 +29,7 @@ impl PreviewLayout {
             remote_images,
             language,
             None,
-            Some(self),
+            Reuse::Preview(self),
         )
     }
 
@@ -49,7 +49,7 @@ impl PreviewLayout {
             remote_images,
             language,
             Some(chapters),
-            Some(self),
+            Reuse::Preview(self),
         )
     }
 
@@ -854,6 +854,53 @@ mod tests {
                     (cache.bytes, cache.line_count, cache.optimized_lines),
                     (0, 0, 0)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn preview_and_publication_match_layout_without_line_reuse() {
+        let mut preview = PreviewLayout::default();
+        let mut text = String::new();
+        for i in 0..14 {
+            if i == 6 {
+                text.push_str("<!-- linje:pagebreak -->\n\n## Bak kaia\n\n");
+            }
+            if i == 9 {
+                text.push_str("<!-- linje:tracking 0% -->\n\n");
+            }
+            text.push_str(&format!("Måling {i}. "));
+            text.push_str(
+                &"En **liten båt** går fra brygga. Vi veier 12 kg *tang* og ser på blåbær 🍎. "
+                    .repeat(3),
+            );
+            text.push_str("Ferdig.\n\n");
+        }
+        text.push_str("Siste måling[^a].\n\n[^a]: Notat om målingene.");
+        for (style, strength, balance) in [
+            (DocumentStyle::Contemporary, 0, 0),
+            (DocumentStyle::Literary, 2, -1),
+            (DocumentStyle::Editorial, 1, 0),
+            (DocumentStyle::Technical, 2, 2),
+        ] {
+            for prefix in ["", "Ny øy 🏝️.\n\n", ""] {
+                let mut doc = Document::from_markdown(&format!("{prefix}{text}"));
+                doc.settings.document_style = Some(style);
+                doc.settings.layout.fine_tuning_strength = strength;
+                doc.settings.layout.pagination_balance = balance;
+                let blocks = markdown::parse(&doc.text, None);
+                let reference = Paper::compose_settings(
+                    &doc,
+                    &blocks,
+                    "",
+                    None,
+                    Some("nb"),
+                    None,
+                    Reuse::Disabled,
+                );
+                let published = Paper::compose(&doc, &blocks, "", None, Some("nb"));
+                let warm = preview.compose(&doc, &blocks, "", None, Some("nb"));
+                reference.assert_same_layout(&[&warm, &published]);
             }
         }
     }

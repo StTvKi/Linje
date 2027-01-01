@@ -1005,6 +1005,13 @@ pub fn today() -> String {
     crate::locale::dates().display(&crate::native::local_date())
 }
 
+enum Reuse<'a> {
+    Preview(&'a mut PreviewLayout),
+    Trials,
+    #[cfg(test)]
+    Disabled,
+}
+
 impl Paper {
     pub fn compose(
         document: &Document,
@@ -1013,7 +1020,15 @@ impl Paper {
         remote_images: Option<&dyn RemoteImages>,
         language: Option<&str>,
     ) -> Self {
-        Self::compose_settings(document, blocks, date, remote_images, language, None, None)
+        Self::compose_settings(
+            document,
+            blocks,
+            date,
+            remote_images,
+            language,
+            None,
+            Reuse::Trials,
+        )
     }
 
     pub fn pdf(&self) -> std::io::Result<Vec<u8>> {
@@ -1055,7 +1070,7 @@ impl Paper {
             remote_images,
             language,
             Some(chapters),
-            None,
+            Reuse::Trials,
         )
     }
 
@@ -1066,7 +1081,7 @@ impl Paper {
         remote_images: Option<&dyn RemoteImages>,
         language: Option<&str>,
         chapters: Option<&[ChapterMargins]>,
-        preview: Option<&mut PreviewLayout>,
+        reuse: Reuse<'_>,
     ) -> Self {
         // Binder already resolved the reviewed chapter values, even when
         // no chapter overrides the margins. Only standalone files read saved control.
@@ -1075,15 +1090,25 @@ impl Paper {
             None => document.output_settings(),
         };
         let chapters = chapters.unwrap_or_default();
-        let (line_cache, book) = if let Some(preview) = preview {
-            let lines = preview.line_cache(&settings, language).clone();
-            let active = preview
-                .book
-                .get_mut()
-                .prepare(&settings, language, chapters, blocks);
-            (Some(lines), active.then_some(&preview.book))
-        } else {
-            (None, None)
+        let persistent = matches!(reuse, Reuse::Preview(_));
+        let (line_cache, book) = match reuse {
+            Reuse::Preview(preview) => {
+                let lines = preview.line_cache(&settings, language).clone();
+                let active = preview
+                    .book
+                    .get_mut()
+                    .prepare(&settings, language, chapters, blocks);
+                (Some(lines), active.then_some(&preview.book))
+            }
+            // Publication can share lines between trials of this composition only.
+            Reuse::Trials => {
+                let trials = settings.style().two_columns
+                    || !settings.layout.disable_fine_tuning
+                    || settings.layout.balance() > 0;
+                (trials.then(Rc::default), None)
+            }
+            #[cfg(test)]
+            Reuse::Disabled => (None, None),
         };
         let paper = crate::platform::pool(|| {
             let title = document.title();
@@ -1091,13 +1116,6 @@ impl Paper {
             // composition checks each file's full revision again.
             let local_images = Rc::default();
             let table_widths = Rc::default();
-            // Publishing has no preview cache. Reuse the same bounded line
-            // cache for any trial and discard it when this composition ends.
-            let transient = Rc::default();
-            let line_cache = line_cache.as_ref().or((settings.style().two_columns
-                || !settings.layout.disable_fine_tuning
-                || settings.layout.balance() > 0)
-                .then_some(&transient));
             fine::select_fill(&settings, |settings, gaps| {
                 let render = |refine| {
                     notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
@@ -1110,7 +1128,7 @@ impl Paper {
                             composer.alert_language = document.callout_language(language);
                             composer.chapters = chapters;
                             composer.book = book;
-                            composer.typesetter.line_cache = line_cache.cloned();
+                            composer.typesetter.line_cache = line_cache.clone();
                             composer.notes = Rc::clone(&notes);
                             composer.local_images = Rc::clone(&local_images);
                             composer.table_widths = Rc::clone(&table_widths);
@@ -1132,7 +1150,7 @@ impl Paper {
                 result
             })
         });
-        if let Some(cache) = line_cache {
+        if persistent && let Some(cache) = line_cache {
             cache.borrow_mut().finish();
         }
         let mut paper = paper;
@@ -1219,6 +1237,47 @@ impl Paper {
 
     pub fn dimensions(&self) -> (f64, f64) {
         (self.geometry.width, self.geometry.height)
+    }
+
+    // Compare final pages, including the mapping back to editable text. Reuse
+    // the reference raster once per page when checking multiple output paths.
+    #[cfg(test)]
+    fn assert_same_layout(&self, outputs: &[&Paper]) {
+        for actual in outputs {
+            assert_eq!(actual.page_count(), self.page_count());
+            assert_eq!(actual.adjusted_paragraphs, self.adjusted_paragraphs);
+            assert_eq!(actual.short_line_cost, self.short_line_cost);
+            assert_eq!(actual.separation_cost, self.separation_cost);
+            assert_eq!(actual.source_positions.len(), self.source_positions.len());
+            for (a, b) in actual.source_positions.iter().zip(&self.source_positions) {
+                assert_eq!(
+                    (a.offset, a.position.page, a.position.y, a.height),
+                    (b.offset, b.position.page, b.position.y, b.height)
+                );
+            }
+            assert_eq!(actual.destinations.len(), self.destinations.len());
+            for (name, b) in &self.destinations {
+                let a = &actual.destinations[name];
+                assert_eq!((a.page, a.y, a.source), (b.page, b.y, b.source), "{name}");
+            }
+        }
+        for i in 0..self.page_count() {
+            let layout = self.inspect_layout(i + 1).unwrap();
+            let page = self.preview(i, 350);
+            for actual in outputs {
+                assert_eq!(
+                    actual.inspect_layout(i + 1).unwrap(),
+                    layout,
+                    "page {}",
+                    i + 1
+                );
+                assert!(
+                    actual.preview(i, 350).pixels() == page.pixels(),
+                    "page {}",
+                    i + 1
+                );
+            }
+        }
     }
 
     pub fn page_count(&self) -> usize {

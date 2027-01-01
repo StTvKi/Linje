@@ -374,33 +374,16 @@ mod tests {
         markdown::number_headings(&mut blocks);
         let warm = preview.compose_with_chapters(doc, &blocks, date, None, Some("nb"), &chapters);
         let fresh = Paper::compose_with_chapters(doc, &blocks, date, None, Some("nb"), &chapters);
-        assert_eq!(warm.page_count(), fresh.page_count());
-        assert_eq!(warm.adjusted_paragraphs, fresh.adjusted_paragraphs);
-        assert_eq!(warm.short_line_cost, fresh.short_line_cost);
-        assert_eq!(warm.separation_cost, fresh.separation_cost);
-        assert_eq!(warm.source_positions.len(), fresh.source_positions.len());
-        for (a, b) in warm.source_positions.iter().zip(&fresh.source_positions) {
-            assert_eq!(
-                (a.offset, a.position.page, a.position.y, a.height),
-                (b.offset, b.position.page, b.position.y, b.height)
-            );
-        }
-        assert_eq!(warm.destinations.len(), fresh.destinations.len());
-        for (name, b) in &fresh.destinations {
-            let a = &warm.destinations[name];
-            assert_eq!((a.page, a.y, a.source), (b.page, b.y, b.source), "{name}");
-        }
-        for i in 0..fresh.page_count() {
-            assert_eq!(
-                warm.inspect_layout(i + 1).unwrap(),
-                fresh.inspect_layout(i + 1).unwrap()
-            );
-            assert!(
-                warm.preview(i, 350).pixels() == fresh.preview(i, 350).pixels(),
-                "page {}",
-                i + 1
-            );
-        }
+        let reference = Paper::compose_settings(
+            doc,
+            &blocks,
+            date,
+            None,
+            Some("nb"),
+            Some(&chapters),
+            Reuse::Disabled,
+        );
+        reference.assert_same_layout(&[&warm, &fresh]);
         warm.page_count()
     }
 
