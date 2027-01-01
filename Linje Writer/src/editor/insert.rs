@@ -51,29 +51,20 @@ impl Editor {
         }
     }
 
-    pub(super) fn target(&self, ctx: &egui::Context) -> Option<&markdown::EditTarget> {
-        if self.tab.source_revision != self.tab.parsed_revision {
-            return None;
-        }
-        let caret = Self::caret(ctx);
-        self.tab
-            .editor_content
-            .targets
-            .iter()
-            .find(|t| t.contains(caret))
-    }
-
     pub(super) fn show_tool_editor(&mut self, ctx: &egui::Context) {
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
         let Some(apply) = self
             .tool_editor
             .as_mut()
-            .and_then(|editor| editor.show(ctx, &self.tab.document.settings))
+            .and_then(|editor| editor.show(ctx, &tab.document.settings))
         else {
             return;
         };
         if apply
             && let Some(element_editor::Editor::Simple(draft)) = &self.tool_editor
-            && draft.origin != (self.tab.serial, self.tab.source_revision)
+            && draft.origin != (tab.serial, tab.source_revision)
         {
             self.error = Some(
                 tr(
@@ -88,8 +79,8 @@ impl Editor {
         }
         if apply
             && let Some(element_editor::Editor::Table(table, _)) = &self.tool_editor
-            && (table.origin != (self.tab.serial, self.tab.source_revision)
-                || !table.matches(&self.tab.document.text))
+            && (table.origin != (tab.serial, tab.source_revision)
+                || !table.matches(&tab.document.text))
         {
             self.error = Some(
                 tr(
@@ -103,7 +94,7 @@ impl Editor {
             return;
         }
         if apply && let Some(element_editor::Editor::Note(draft)) = &mut self.tool_editor {
-            if !draft.is_current(self.tab.source_revision, &self.tab.document.settings.notes) {
+            if !draft.is_current(tab.source_revision, &tab.document.settings.notes) {
                 self.error = Some(
                     tr(
                         "The document changed. Open Notes again.",
@@ -115,16 +106,13 @@ impl Editor {
                 ctx.memory_mut(|m| m.request_focus(Self::text_id()));
                 return;
             }
-            if !draft.prepare(&self.tab.document) {
+            if !draft.prepare(&tab.document) {
                 return;
             }
         }
         if apply
             && let Some(element_editor::Editor::Image(draft)) = &mut self.tool_editor
-            && !draft.prepare(
-                &self.tab.document,
-                (self.tab.serial, self.tab.source_revision),
-            )
+            && !draft.prepare(&tab.document, (tab.serial, tab.source_revision))
         {
             return;
         }
@@ -133,21 +121,21 @@ impl Editor {
         let id = Self::text_id();
         ctx.memory_mut(|m| m.request_focus(id));
         if let element_editor::Editor::Simple(draft) = &editor
-            && draft.origin == (self.tab.serial, self.tab.source_revision)
+            && draft.origin == (tab.serial, tab.source_revision)
         {
             let mut state = TextEditState::load(ctx, id).unwrap_or_default();
             state.cursor.set_char_range(Some(draft.selection));
             state.store(ctx, id);
             if !apply {
                 let [start, end] = draft.selection.sorted_cursors();
-                self.select_in_document(ctx, start.index.0..end.index.0, true);
+                tab.select_in_document(ctx, start.index.0..end.index.0, true);
                 self.window.focus_editor = true;
             }
         }
         if !apply {
             return;
         }
-        if let Some(change) = editor.finish(&self.tab.document.text) {
+        if let Some(change) = editor.finish(&tab.document.text) {
             self.apply_element(ctx, change);
         }
     }
@@ -157,22 +145,25 @@ impl Editor {
         ctx: &egui::Context,
         mut change: element_editor::Change,
     ) {
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
         let title = change.title.take().map(|(number, page)| {
             let imported = page.imported().is_some();
-            *self.tab.document.settings.title_mut(number) = page;
+            *tab.document.settings.title_mut(number) = page;
             (number, imported)
         });
         let note_caret = change.notes.take().map(|(settings, caret)| {
-            self.tab.document.settings.notes = settings;
+            tab.document.settings.notes = settings;
             caret
         });
         let mut at = Self::caret(ctx);
-        let changed = change.changes_text(&self.tab.document.text);
+        let changed = change.changes_text(&tab.document.text);
         if changed {
             writing::edit_with_undo(
                 ctx,
                 Self::text_id(),
-                &mut self.tab.document.text,
+                &mut tab.document.text,
                 |text, before| {
                     let after = change.apply(text, before);
                     markdown::refresh_table_charts(text, after.primary.index.0);
@@ -184,22 +175,25 @@ impl Editor {
                     after
                 },
             );
-            self.tab.selected_heading = None;
-            self.select_in_document(ctx, at..at, true);
+            tab.selected_heading = None;
+            tab.select_in_document(ctx, at..at, true);
         }
-        self.document_changed(changed);
+        tab.document_changed(changed, self.preferences.auto_save);
         if let Some((number, imported)) = title {
             if imported {
-                self.tab.split = true;
+                tab.split = true;
             }
-            if self.tab.split {
-                self.tab.scroll_sync.preview_movement = Some(PreviewMovement::TitlePage(number));
-                self.layout_document();
+            if tab.split {
+                tab.scroll_sync.preview_movement = Some(PreviewMovement::TitlePage(number));
+                tab.layout_document(&self.preferences);
             }
         }
     }
 
     pub(super) fn insert_markdown(&mut self, ctx: &egui::Context, action: toolbar::InsertAction) {
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
         let id = Self::text_id();
         let editor = match action {
             toolbar::InsertAction::Editor(
@@ -208,12 +202,13 @@ impl Editor {
                 | markdown::Element::Link),
                 _,
             ) => {
-                self.parse_document();
+                tab.parse_document(
+                    tab.needs_paper(self.page_layout_open, self.preferences.outline),
+                );
                 let selection = TextEditState::load(ctx, id)
                     .and_then(|s| s.cursor.char_range())
                     .unwrap_or_else(|| writing::cursors(0..0));
-                let target = self
-                    .tab
+                let target = tab
                     .editor_content
                     .targets
                     .iter()
@@ -221,29 +216,31 @@ impl Editor {
                 Some(
                     element_editor::simple::Draft::new(
                         kind,
-                        &self.tab.document.text,
+                        &tab.document.text,
                         selection,
                         target,
-                        (self.tab.serial, self.tab.source_revision),
+                        (tab.serial, tab.source_revision),
                     )
                     .map(|d| element_editor::Editor::Simple(Box::new(d))),
                 )
             }
             toolbar::InsertAction::Editor(kind, template) => {
-                self.parse_document();
+                tab.parse_document(
+                    tab.needs_paper(self.page_layout_open, self.preferences.outline),
+                );
                 Some(element_editor::Editor::open(
                     kind,
                     template,
-                    &self.tab.document,
-                    &self.tab.blocks,
+                    &tab.document,
+                    &tab.blocks,
                     Self::caret(ctx),
-                    self.target(ctx),
+                    tab.target(ctx),
                 ))
             }
             toolbar::InsertAction::EditNote | toolbar::InsertAction::NoteSettings => {
                 let caret = Self::caret(ctx);
                 let note = if matches!(action, toolbar::InsertAction::EditNote) {
-                    let Some((note, _)) = self.note_at(caret) else {
+                    let Some((note, _)) = tab.note_at(caret) else {
                         return;
                     };
                     Some(note)
@@ -252,8 +249,8 @@ impl Editor {
                 };
                 Some(
                     element_editor::note::Draft::new(
-                        &self.tab.document,
-                        self.tab.source_revision,
+                        &tab.document,
+                        tab.source_revision,
                         note,
                         caret,
                     )
@@ -266,10 +263,10 @@ impl Editor {
             match editor {
                 Ok(mut editor) => {
                     if let element_editor::Editor::Image(draft) = &mut editor {
-                        draft.origin = (self.tab.serial, self.tab.source_revision);
+                        draft.origin = (tab.serial, tab.source_revision);
                     }
                     if let element_editor::Editor::Table(table, _) = &mut editor {
-                        table.origin = (self.tab.serial, self.tab.source_revision);
+                        table.origin = (tab.serial, tab.source_revision);
                     }
                     self.tool_editor = Some(editor);
                     ctx.memory_mut(|m| m.stop_text_input());
@@ -281,7 +278,7 @@ impl Editor {
         }
         let mut selection = 0..0;
         let mut edit = |insert: &dyn Fn(&mut String, CCursorRange) -> CCursorRange| {
-            writing::edit_with_undo(ctx, id, &mut self.tab.document.text, |text, before| {
+            writing::edit_with_undo(ctx, id, &mut tab.document.text, |text, before| {
                 let after = insert(text, before);
                 let [start, end] = after.sorted_cursors();
                 selection = start.index.0..end.index.0;
@@ -297,12 +294,25 @@ impl Editor {
             }
             toolbar::InsertAction::List(task) => edit(&|text, before| list(text, before, task)),
             toolbar::InsertAction::Note(placement) => {
-                selection = writing::insert_note(ctx, id, &mut self.tab.document, placement);
+                selection = writing::insert_note(ctx, id, &mut tab.document, placement);
             }
         }
-        self.tab.selected_heading = None;
-        self.document_changed(true);
-        self.select_in_document(ctx, selection, true);
+        tab.selected_heading = None;
+        tab.document_changed(true, self.preferences.auto_save);
+        tab.select_in_document(ctx, selection, true);
+    }
+}
+
+impl MarkdownTab {
+    pub(super) fn target(&self, ctx: &egui::Context) -> Option<&markdown::EditTarget> {
+        if self.source_revision != self.parsed_revision {
+            return None;
+        }
+        let caret = Editor::caret(ctx);
+        self.editor_content
+            .targets
+            .iter()
+            .find(|t| t.contains(caret))
     }
 }
 

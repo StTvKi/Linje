@@ -167,7 +167,7 @@ enum Follow {
     Note(bool, Range<usize>),
 }
 
-impl Tab {
+impl MarkdownTab {
     pub(super) fn navigator_needs_pages(&self) -> bool {
         self.navigator.detailed() && self.nav_count(self.navigator.mode) > 0
     }
@@ -298,16 +298,22 @@ impl Tab {
 impl Editor {
     pub(super) fn navigator_visible(&self, compact: bool) -> bool {
         self.preferences.outline
-            && !(compact && self.page_layout_open && self.tab.navigator.detailed())
+            && self
+                .tab
+                .markdown()
+                .is_some_and(|tab| !(compact && self.page_layout_open && tab.navigator.detailed()))
     }
 
     fn select_list(&mut self, ctx: &egui::Context, mode: Mode) {
-        if mode != self.tab.navigator.mode {
-            self.tab.navigator.highlight = None;
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
+        if mode != tab.navigator.mode {
+            tab.navigator.highlight = None;
         }
-        self.tab.navigator.mode = mode;
-        self.tab.navigator.reveal = true;
-        if ctx.content_rect().width() < COMPACT_WIDTH && self.tab.navigator.detailed() {
+        tab.navigator.mode = mode;
+        tab.navigator.reveal = true;
+        if ctx.content_rect().width() < COMPACT_WIDTH && tab.navigator.detailed() {
             self.show_page_layout(ctx, false);
         }
         ctx.request_repaint();
@@ -315,7 +321,10 @@ impl Editor {
 
     pub(super) fn show_adjustments(&mut self, root: &egui::Ui) {
         self.select_list(root.ctx(), Mode::Spacing);
-        self.tab.pdf_only = false;
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
+        tab.preview_only = false;
         if !self.preferences.outline {
             self.preferences.outline = true;
             self.save_preferences();
@@ -328,8 +337,11 @@ impl Editor {
 
     fn navigator_list(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let mut mode = self.tab.navigator.mode;
-        let label = |m: Mode| format!("{} ({})", m.title(), self.tab.nav_count(m));
+        let Some(tab) = self.tab.markdown() else {
+            return;
+        };
+        let mut mode = tab.navigator.mode;
+        let label = |m: Mode| format!("{} ({})", m.title(), tab.nav_count(m));
         egui::ComboBox::from_id_salt("navigator-mode")
             .width(ui.available_width())
             .truncate()
@@ -341,16 +353,20 @@ impl Editor {
             })
             .response
             .on_hover_text(tr("Show in Navigator", "Vis i Oversikt"));
-        if mode != self.tab.navigator.mode {
+        if mode != tab.navigator.mode {
             self.select_list(&ctx, mode);
         }
         ui.add_space(6.);
-        let count = self.tab.nav_count(mode);
+        let Some(tab) = self.tab.markdown_mut() else {
+            return;
+        };
+        let mut open_layout = false;
+        let count = tab.nav_count(mode);
         if count == 0 {
             ui.label(RichText::new(mode.empty()).weak());
             return;
         }
-        let current = self.tab.parsed_revision == self.tab.source_revision;
+        let current = tab.parsed_revision == tab.source_revision;
         ui.add_enabled_ui(current, |ui| {
             let caret = Self::caret(&ctx);
             let height = match mode {
@@ -358,14 +374,12 @@ impl Editor {
                 Mode::Notes => 67.,
                 _ => 59.,
             };
-            let mut scroll =
-                egui::ScrollArea::vertical().id_salt(("navigator", self.tab.serial, mode));
-            if std::mem::take(&mut self.tab.navigator.reveal) && mode == Mode::Spacing {
-                let at = self
-                    .tab
+            let mut scroll = egui::ScrollArea::vertical().id_salt(("navigator", tab.serial, mode));
+            if std::mem::take(&mut tab.navigator.reveal) && mode == Mode::Spacing {
+                let at = tab
                     .index
                     .spacing
-                    .partition_point(|&i| self.tab.blocks[i].tracking.unwrap().end < caret);
+                    .partition_point(|&i| tab.blocks[i].tracking.unwrap().end < caret);
                 let y = at.min(count - 1) as f32 * (height + ui.spacing().item_spacing.y);
                 scroll = scroll.vertical_scroll_offset((y - ui.available_height() * 0.35).max(0.));
             }
@@ -373,46 +387,46 @@ impl Editor {
                 for i in rows {
                     ui.push_id(i, |ui| {
                         if mode == Mode::Headings {
-                            let h = &self.tab.editor_content.headings[i];
+                            let h = &tab.editor_content.headings[i];
                             let start = h.start;
                             let label = match &h.number {
-                                Some(num) if self.tab.document.settings.numbered_headings => {
+                                Some(num) if tab.document.settings.numbered_headings => {
                                     format!("{num}  {}", h.title)
                                 }
                                 _ => h.title.clone(),
                             };
                             let mut title = RichText::new(&label);
-                            if h.level == self.tab.index.top {
+                            if h.level == tab.index.top {
                                 title = title.strong();
                             }
-                            let indent = (h.level - self.tab.index.top) as f32 * 10.;
+                            let indent = (h.level - tab.index.top) as f32 * 10.;
                             ui.horizontal(|ui| {
                                 ui.add_space(indent.min(ui.available_width() * 0.4));
                                 let response = ui
                                     .add(
                                         egui::Button::new(title)
                                             .frame(false)
-                                            .selected(self.tab.selected_heading == Some(start))
+                                            .selected(tab.selected_heading == Some(start))
                                             .truncate()
                                             .min_size(egui::vec2(0., height)),
                                     )
                                     .on_hover_text(label);
                                 if response.clicked() {
-                                    self.tab.selected_heading = Some(start);
-                                    self.select_in_document(&ctx, start..start, true);
+                                    tab.selected_heading = Some(start);
+                                    tab.select_in_document(&ctx, start..start, true);
                                 }
                             });
                             return;
                         }
-                        let row = self.tab.nav_row(i, caret, ui.available_width() < 172.);
+                        let row = tab.nav_row(i, caret, ui.available_width() < 172.);
                         let (clicked, follow) = row.show(ui, height);
                         let mut range = row.target;
                         let mut anchor = row.page_anchor;
                         if follow {
                             match row.action {
                                 Some(Follow::Edit) => {
-                                    self.show_page_layout(&ctx, true);
-                                    self.tab.layout_panel.open_local_adjustment();
+                                    open_layout = true;
+                                    tab.layout_panel.open_local_adjustment();
                                 }
                                 Some(Follow::Note(_, target)) => {
                                     range = target;
@@ -423,14 +437,17 @@ impl Editor {
                         } else if !clicked {
                             return;
                         }
-                        self.tab.selected_heading = None;
-                        self.select_in_document(&ctx, range.start..range.start, true);
-                        self.tab.navigator.preview = anchor;
-                        self.tab.navigator.highlight = Some(range);
+                        tab.selected_heading = None;
+                        tab.select_in_document(&ctx, range.start..range.start, true);
+                        tab.navigator.preview = anchor;
+                        tab.navigator.highlight = Some(range);
                     });
                 }
             });
         });
+        if open_layout {
+            self.show_page_layout(&ctx, true);
+        }
     }
 }
 

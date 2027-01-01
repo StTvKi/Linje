@@ -101,7 +101,7 @@ impl Window {
     fn start(
         &mut self,
         task: Task,
-        active: &Document,
+        active: Option<&Document>,
         language: Option<&'static str>,
         ctx: &egui::Context,
     ) {
@@ -133,7 +133,7 @@ impl Window {
             profile,
             task,
             changes: self.changes.clone(),
-            active: Active::from_document(active),
+            active: active.and_then(Active::from_document),
             folder: self.folder.clone(),
             date: paper::today(),
             language,
@@ -285,7 +285,7 @@ impl Window {
     pub fn show(
         &mut self,
         ctx: &egui::Context,
-        active: &Document,
+        active: Option<&Document>,
         language: Option<&'static str>,
     ) -> bool {
         self.poll(ctx);
@@ -1049,7 +1049,7 @@ mod tests {
                     },
                     |root| {
                         let ctx = &root.ctx().clone();
-                        assert!(!window.show(ctx, &document, None));
+                        assert!(!window.show(ctx, Some(&document), None));
                     },
                 );
             }
@@ -1061,7 +1061,7 @@ mod tests {
     }
 
     fn complete(window: &mut Window, task: Task, active: &Document, ctx: &egui::Context) {
-        window.start(task, active, None, ctx);
+        window.start(task, Some(active), None, ctx);
         assert!(window.worker.is_some(), "{}", window.notice);
         let start = Instant::now();
         while window.worker.is_some() {

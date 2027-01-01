@@ -245,7 +245,7 @@ impl App for Application {
                 let title = window
                     .editor
                     .window
-                    .document_title(&tab.title(), tab.document.dirty());
+                    .document_title(&tab.title(), tab.dirty());
                 let builder = window.initial_viewport.clone().with_title(title);
                 ctx.show_viewport_immediate(window.id, builder, |ui, _| {
                     window.show(ui, quit);
@@ -369,12 +369,16 @@ mod tests {
             std::fs::write(&path, "Original").unwrap();
             let first = &mut app.windows[0].editor;
             first.preferences.auto_save = false;
-            first.tab.autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
+            first.tab.md_mut().autosave =
+                Autosave::open(Some(&root), document::Recovery::restore).0;
             first
                 .open_here(&ctx, WriterWindow::File(path.clone()))
                 .unwrap();
-            first.tab.document.text.push_str(" endret");
-            first.document_changed(true);
+            first.tab.md_mut().document.text.push_str(" endret");
+            first
+                .tab
+                .md_mut()
+                .document_changed(true, first.preferences.auto_save);
             first.action(&ctx, Action::New);
             draw(&ctx, &mut app);
             draw(&ctx, &mut app);
@@ -383,7 +387,7 @@ mod tests {
             assert!(!app.windows[1].editor.preferences.auto_save);
             let first = &mut app.windows[0].editor;
             assert!(!first.ready_to_replace(&ctx));
-            assert!(first.tab.autosave.draft_current());
+            assert!(first.tab.md().autosave.draft_current());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "Original");
             let cancelled = choice == UnsavedChoice::Cancel;
             let saved = choice == UnsavedChoice::Save;
@@ -396,9 +400,9 @@ mod tests {
             assert_eq!(root.join("Recovery/draft.json").exists(), cancelled);
             if cancelled {
                 let first = &mut app.windows[0].editor;
-                assert!(first.tab.document.dirty());
-                assert_eq!(first.tab.document.text, "Original endret");
-                first.tab.clear_draft().unwrap();
+                assert!(first.tab.md().document.dirty());
+                assert_eq!(first.tab.md().document.text, "Original endret");
+                first.tab.md_mut().clear_draft().unwrap();
             }
             let expected = if saved { "Original endret" } else { "Original" };
             assert_eq!(Document::load(path.clone()).unwrap().text, expected);
@@ -412,11 +416,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("Writer timer {}", std::process::id()));
         let path = root.join("Bakgrunn ø.md");
         let first = &mut app.windows[0].editor;
-        first.tab.autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
-        first.tab.document.text = "Lagret".into();
+        first.tab.md_mut().autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
+        first.tab.md_mut().document.text = "Lagret".into();
         first.save_at(&ctx, path.clone()).unwrap();
-        first.tab.document.text.push_str(" endret");
-        first.document_changed(true);
+        first.tab.md_mut().document.text.push_str(" endret");
+        first
+            .tab
+            .md_mut()
+            .document_changed(true, first.preferences.auto_save);
         first.action(&ctx, Action::New);
         draw(&ctx, &mut app);
         assert_eq!(app.windows.len(), 2);
@@ -429,7 +436,7 @@ mod tests {
         draw(&ctx, &mut app);
         let first = &app.windows[0].editor;
         assert!(!first.preferences.auto_save);
-        assert!(first.tab.document.dirty() && first.tab.autosave.draft_current());
+        assert!(first.tab.md().document.dirty() && first.tab.md().autosave.draft_current());
         assert_eq!(Document::load(path).unwrap().text, "Lagret");
         drop(app);
         std::fs::remove_dir_all(root).unwrap();
@@ -446,12 +453,12 @@ mod tests {
         let first = &mut app.windows[0].editor;
         first.preferences.open_in_tabs = true;
         first.open_here(&ctx, WriterWindow::New).unwrap();
-        assert!(first.tab.document.path.is_none());
+        assert!(first.tab.md().document.path.is_none());
         app.route(&ctx, 1, WriterWindow::File(path.clone()));
         draw(&ctx, &mut app);
         assert_eq!(app.active, ViewportId::ROOT);
         assert_eq!(app.windows.len(), 2);
-        assert!(app.windows[0].editor.tab.document.is_original(&path));
+        assert!(app.windows[0].editor.tab.md().document.is_original(&path));
         assert_eq!(app.windows[0].editor.tabs.others.len(), 1);
         assert!(!app.windows[1].owns(&path));
     }

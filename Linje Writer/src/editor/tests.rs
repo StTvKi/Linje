@@ -2,19 +2,28 @@ use super::*;
 use document::Recovery;
 use egui::{Key, Modifiers};
 
+impl Tab {
+    pub(super) fn md(&self) -> &MarkdownTab {
+        self.markdown().expect("expected a Markdown tab")
+    }
+    pub(super) fn md_mut(&mut self) -> &mut MarkdownTab {
+        self.markdown_mut().expect("expected a Markdown tab")
+    }
+}
+
 #[test]
 fn failed_export_dialog_keeps_edits_and_does_not_continue_a_close() {
     let ctx = egui::Context::default();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    editor.tab.document.text = "Åpen kladd".into();
+    editor.tab.md_mut().document.text = "Åpen kladd".into();
     let reply = dialog_reply(|| panic!("panel service disconnected"));
     assert!(
         editor
             .finish_dialog(&ctx, reply, Some(Replacement::Close))
             .is_err()
     );
-    assert_eq!(editor.tab.document.text, "Åpen kladd");
-    assert!(editor.tab.document.dirty() && !editor.window.closing);
+    assert_eq!(editor.tab.md().document.text, "Åpen kladd");
+    assert!(editor.tab.md().document.dirty() && !editor.window.closing);
     assert!(matches!(dialog_reply(|| Reply::Message), Reply::Message));
 }
 
@@ -82,12 +91,12 @@ fn tools_toggle_is_left_of_outline_and_independent_of_view_and_source() {
             .iter()
             .any(|(_, node)| node.label() == Some("Insert a table"))
     );
-    editor.tab.pdf_only = true;
+    editor.tab.md_mut().preview_only = true;
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![click]);
-    assert!(editor.tools_open && !editor.tab.pdf_only && editor.tab.split);
-    assert_eq!(editor.tab.document.text, "# Tittel");
-    assert!(!editor.tab.document.dirty());
+    assert!(editor.tools_open && !editor.tab.md().preview_only && editor.tab.md().split);
+    assert_eq!(editor.tab.md().document.text, "# Tittel");
+    assert!(!editor.tab.md().document.dirty());
 }
 
 #[test]
@@ -99,27 +108,37 @@ fn local_tracking_from_adjustment_section_edits_the_selection_in_one_undo_step()
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 0..source.find("Siste").unwrap(), true);
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, 0..source.find("Siste").unwrap(), true);
     accessible_frame(&mut editor, &ctx, vec![]);
     editor.show_page_layout(&ctx, true);
     click_tool(&mut editor, &ctx, "Advanced Settings");
     click_tool(&mut editor, &ctx, "Local adjustment");
-    assert!(editor.page_layout_open && editor.tab.layout_panel.local_adjustment_visible());
-    assert_eq!(editor.local_spacing(&ctx).unwrap().count, 2);
+    assert!(editor.page_layout_open && editor.tab.md().layout_panel.local_adjustment_visible());
+    assert_eq!(editor.tab.md().local_spacing(&ctx).unwrap().count, 2);
     click_tool(&mut editor, &ctx, "Custom letter spacing");
     assert_eq!(
         editor
             .tab
+            .md()
             .document
             .text
             .matches("<!-- linje:tracking 0.0% -->")
             .count(),
         2
     );
-    editor.apply_spacing(&ctx, page_layout::SpacingEdit::Override(-5));
+    editor.tab.md_mut().apply_spacing(
+        &ctx,
+        page_layout::SpacingEdit::Override(-5),
+        editor.preferences.auto_save,
+        true,
+    );
     assert_eq!(
         editor
             .tab
+            .md()
             .document
             .text
             .matches("<!-- linje:tracking -0.5% -->")
@@ -127,12 +146,13 @@ fn local_tracking_from_adjustment_section_edits_the_selection_in_one_undo_step()
         2
     );
     click_tool(&mut editor, &ctx, "Follow document");
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert_eq!(
         editor
             .tab
+            .md()
             .document
             .text
             .matches("<!-- linje:tracking -0.5% -->")
@@ -140,7 +160,7 @@ fn local_tracking_from_adjustment_section_edits_the_selection_in_one_undo_step()
         2
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
 }
 
 #[test]
@@ -164,15 +184,15 @@ fn layout_reopens_with_adjacent_sections_and_notes_without_editing_the_document(
     editor.show_page_layout(&ctx, false);
     accessible_frame(&mut editor, &ctx, vec![]);
     editor.show_page_layout(&ctx, true);
-    assert!(editor.tab.layout_panel.pagination_visible());
-    assert!(editor.tab.layout_panel.local_adjustment_visible());
+    assert!(editor.tab.md().layout_panel.pagination_visible());
+    assert!(editor.tab.md().layout_panel.local_adjustment_visible());
     click_tool(&mut editor, &ctx, "Note Settings…");
     assert!(matches!(
         editor.tool_editor,
         Some(element_editor::Editor::Note(_))
     ));
-    assert_eq!(editor.tab.document.current_source().unwrap(), source);
-    assert!(!editor.tab.document.dirty());
+    assert_eq!(editor.tab.md().document.current_source().unwrap(), source);
+    assert!(!editor.tab.md().document.dirty());
 }
 
 #[test]
@@ -189,8 +209,8 @@ fn reset_measure_inherits_style_and_supports_undo() {
     click_tool(&mut editor, &ctx, "Advanced Settings");
     click_tool(&mut editor, &ctx, "Typography");
     click_tool(&mut editor, &ctx, "Reset body text size");
-    assert_eq!(editor.tab.document.settings.layout.body_size, None);
-    let source = editor.tab.document.current_source().unwrap();
+    assert_eq!(editor.tab.md().document.settings.layout.body_size, None);
+    let source = editor.tab.md().document.current_source().unwrap();
     assert!(!source.contains("body_size"));
     assert_eq!(
         Document::from_markdown(&source)
@@ -201,11 +221,11 @@ fn reset_measure_inherits_style_and_supports_undo() {
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
     assert_eq!(
-        editor.tab.document.settings.layout.body_size,
+        editor.tab.md().document.settings.layout.body_size,
         Some(default_size)
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.settings.layout.body_size, None);
+    assert_eq!(editor.tab.md().document.settings.layout.body_size, None);
 }
 
 fn slider_id(tree: &egui::accesskit::TreeUpdate, label: &str) -> egui::accesskit::NodeId {
@@ -238,10 +258,10 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
     editor.show_page_layout(&ctx, true);
     click_tool(&mut editor, &ctx, "Advanced Settings");
     click_tool(&mut editor, &ctx, "Pagination");
-    assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
+    assert!(!editor.tab.md().document.settings.layout.disable_fine_tuning);
     let tree = accessible_frame(&mut editor, &ctx, vec![]);
     #[cfg(target_os = "macos")]
-    assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, Some(1));
+    assert_eq!(editor.tab.md().layout_panel.adjusted_paragraphs, Some(1));
     let id = slider_id(&tree, "Automatic fine-tuning");
     let slide = |step| {
         egui::Event::AccessKitActionRequest(ActionRequest {
@@ -252,38 +272,44 @@ fn fine_tuning_slider_is_a_single_layout_edit() {
         })
     };
     accessible_frame(&mut editor, &ctx, vec![slide(-2.)]);
-    assert!(editor.tab.document.settings.layout.disable_fine_tuning);
-    assert_eq!(editor.tab.document.text, source);
-    assert_eq!(editor.tab.document.settings.layout.pagination_balance, 0);
+    assert!(editor.tab.md().document.settings.layout.disable_fine_tuning);
+    assert_eq!(editor.tab.md().document.text, source);
     assert_eq!(
-        editor.tab.layout_panel.page_fill,
+        editor.tab.md().document.settings.layout.pagination_balance,
+        0
+    );
+    assert_eq!(
+        editor.tab.md().layout_panel.page_fill,
         page_layout::PageFillFeedback::Pending
     );
     #[cfg(target_os = "macos")]
     {
-        editor.layout_document();
+        editor.tab.md_mut().layout_document(&editor.preferences);
         accessible_frame(&mut editor, &ctx, vec![]);
-        assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, Some(0));
+        assert_eq!(editor.tab.md().layout_panel.adjusted_paragraphs, Some(0));
         assert_eq!(
-            editor.tab.layout_panel.page_fill,
+            editor.tab.md().layout_panel.page_fill,
             page_layout::PageFillFeedback::Rewrapped(1)
         );
     }
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert!(!editor.tab.document.settings.layout.disable_fine_tuning);
-    assert_eq!(editor.tab.document.current_source().unwrap(), source);
+    assert!(!editor.tab.md().document.settings.layout.disable_fine_tuning);
+    assert_eq!(editor.tab.md().document.current_source().unwrap(), source);
     // Undo can schedule an asynchronous reparse. Finish that layout before
     // testing the next comparison against the restored preview.
-    editor.layout_document();
-    assert!(editor.tab.next_layout.is_none());
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert!(editor.tab.md().next_layout.is_none());
     accessible_frame(&mut editor, &ctx, vec![slide(2.)]);
-    assert_eq!(editor.tab.document.settings.layout.fine_tuning_step(), 2);
     assert_eq!(
-        editor.tab.layout_panel.page_fill,
+        editor.tab.md().document.settings.layout.fine_tuning_step(),
+        2
+    );
+    assert_eq!(
+        editor.tab.md().layout_panel.page_fill,
         page_layout::PageFillFeedback::Pending
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.current_source().unwrap(), source);
+    assert_eq!(editor.tab.md().document.current_source().unwrap(), source);
 }
 
 #[test]
@@ -297,29 +323,33 @@ fn pagination_feedback_reports_column_changes_and_expires_with_layout_inputs() {
         .unwrap();
     // Use the same text and one physical page, with a newly introduced
     // column break. Line starts alone do not capture this change.
-    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Editorial);
-    editor.tab.layout_panel.page_fill = Pending;
-    editor.apply_layout();
-    assert_eq!(editor.tab.paper.page_count(), 1);
-    assert_eq!(editor.tab.layout_panel.page_fill, ColumnChanged(1));
-    editor.tab.layout_panel.page_fill = Pending;
-    editor.apply_layout();
-    assert_eq!(editor.tab.layout_panel.page_fill, Changed(0));
-    editor.tab.document.settings.layout.top = Some(210.);
-    editor.tab.document.settings.layout.bottom = Some(210.);
-    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Contemporary);
-    editor.tab.layout_panel.page_fill = Pending;
-    editor.apply_layout();
-    assert!(matches!(editor.tab.layout_panel.page_fill, Changed(1..)));
+    editor.tab.md_mut().document.settings.document_style = Some(document::DocumentStyle::Editorial);
+    editor.tab.md_mut().layout_panel.page_fill = Pending;
+    editor.tab.md_mut().apply_layout(&editor.preferences);
+    assert_eq!(editor.tab.md().paper.page_count(), 1);
+    assert_eq!(editor.tab.md().layout_panel.page_fill, ColumnChanged(1));
+    editor.tab.md_mut().layout_panel.page_fill = Pending;
+    editor.tab.md_mut().apply_layout(&editor.preferences);
+    assert_eq!(editor.tab.md().layout_panel.page_fill, Changed(0));
+    editor.tab.md_mut().document.settings.layout.top = Some(210.);
+    editor.tab.md_mut().document.settings.layout.bottom = Some(210.);
+    editor.tab.md_mut().document.settings.document_style =
+        Some(document::DocumentStyle::Contemporary);
+    editor.tab.md_mut().layout_panel.page_fill = Pending;
+    editor.tab.md_mut().apply_layout(&editor.preferences);
+    assert!(matches!(
+        editor.tab.md().layout_panel.page_fill,
+        Changed(1..)
+    ));
 
-    editor.tab.layout_panel.adjusted_paragraphs = Some(8);
-    editor.tab.layout_panel.page_fill = Pending;
-    editor.tab.date.clear();
-    editor.refresh_date();
-    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
-    assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, None);
-    editor.apply_layout();
-    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
+    editor.tab.md_mut().layout_panel.adjusted_paragraphs = Some(8);
+    editor.tab.md_mut().layout_panel.page_fill = Pending;
+    editor.tab.md_mut().date.clear();
+    editor.tab.md_mut().refresh_date();
+    assert_eq!(editor.tab.md().layout_panel.page_fill, Idle);
+    assert_eq!(editor.tab.md().layout_panel.adjusted_paragraphs, None);
+    editor.tab.md_mut().apply_layout(&editor.preferences);
+    assert_eq!(editor.tab.md().layout_panel.page_fill, Idle);
 }
 
 #[test]
@@ -333,10 +363,10 @@ fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
     editor
         .replace_document(&ctx, Document::from_markdown(&source))
         .unwrap();
-    editor.select_in_document(&ctx, 5..5, true);
+    editor.tab.md_mut().select_in_document(&ctx, 5..5, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     editor.show_page_layout(&ctx, true);
-    editor.tab.layout_panel.open_local_adjustment();
+    editor.tab.md_mut().layout_panel.open_local_adjustment();
     let slide = |editor: &mut Editor, name, value| {
         let tree = accessible_frame(editor, &ctx, vec![]);
         let id = slider_id(&tree, name);
@@ -352,14 +382,14 @@ fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
         );
     };
     slide(&mut editor, "Spacing", 0.);
-    assert_eq!(editor.tab.index.spacing.len(), 1);
-    let marked = editor.tab.document.text.clone();
+    assert_eq!(editor.tab.md().index.spacing.len(), 1);
+    let marked = editor.tab.md().document.text.clone();
     assert_eq!(marked, format!("<!-- linje:tracking 0.0% -->\n\n{source}"));
     click_tool(&mut editor, &ctx, "Letter spacing");
     slide(&mut editor, "Body text", -0.5);
-    assert_eq!(editor.tab.document.settings.layout.body_tracking, -5);
-    editor.layout_document();
-    let fixed = editor.tab.paper.inspect_layout(1).unwrap();
+    assert_eq!(editor.tab.md().document.settings.layout.body_tracking, -5);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    let fixed = editor.tab.md().paper.inspect_layout(1).unwrap();
     click_tool(&mut editor, &ctx, "Pagination");
     for (control, value) in [
         ("Automatic fine-tuning", -2.),
@@ -369,28 +399,33 @@ fn local_zero_survives_slider_changes_and_reopening_then_inherits_again() {
         ("Automatic fine-tuning", 0.),
     ] {
         slide(&mut editor, control, value);
-        assert_eq!(editor.tab.layout_panel.page_fill, Pending);
-        assert_eq!(editor.tab.layout_panel.adjusted_paragraphs, None);
-        editor.apply_layout();
-        assert_eq!(editor.tab.paper.adjusted_paragraphs, 0);
-        assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
-        assert_eq!(editor.tab.document.text, marked);
+        assert_eq!(editor.tab.md().layout_panel.page_fill, Pending);
+        assert_eq!(editor.tab.md().layout_panel.adjusted_paragraphs, None);
+        editor.tab.md_mut().apply_layout(&editor.preferences);
+        assert_eq!(editor.tab.md().paper.adjusted_paragraphs, 0);
+        assert_eq!(editor.tab.md().paper.inspect_layout(1).unwrap(), fixed);
+        assert_eq!(editor.tab.md().document.text, marked);
     }
-    let saved = editor.tab.document.current_source().unwrap();
+    let saved = editor.tab.md().document.current_source().unwrap();
     editor
         .replace_document(&ctx, Document::from_markdown(&saved))
         .unwrap();
-    assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
-    assert_eq!(editor.tab.document.settings.layout.body_tracking, -5);
-    editor.apply_spacing(&ctx, page_layout::SpacingEdit::Inherit);
-    assert_eq!(editor.tab.document.text, source);
-    assert_eq!(editor.tab.layout_panel.page_fill, Idle);
-    editor.layout_document();
-    assert_ne!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+    assert_eq!(editor.tab.md().paper.inspect_layout(1).unwrap(), fixed);
+    assert_eq!(editor.tab.md().document.settings.layout.body_tracking, -5);
+    editor.tab.md_mut().apply_spacing(
+        &ctx,
+        page_layout::SpacingEdit::Inherit,
+        editor.preferences.auto_save,
+        true,
+    );
+    assert_eq!(editor.tab.md().document.text, source);
+    assert_eq!(editor.tab.md().layout_panel.page_fill, Idle);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert_ne!(editor.tab.md().paper.inspect_layout(1).unwrap(), fixed);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.current_source().unwrap(), saved);
-    editor.layout_document();
-    assert_eq!(editor.tab.paper.inspect_layout(1).unwrap(), fixed);
+    assert_eq!(editor.tab.md().document.current_source().unwrap(), saved);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert_eq!(editor.tab.md().paper.inspect_layout(1).unwrap(), fixed);
 }
 
 #[test]
@@ -406,7 +441,7 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
         "- Material\n".repeat(18)
     );
     for split in [true, false] {
-        editor.tab.split = split;
+        editor.tab.md_mut().split = split;
         editor
             .replace_document(&ctx, Document::from_markdown(&source))
             .unwrap();
@@ -415,7 +450,7 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
             click_tool(&mut editor, &ctx, "Advanced Settings");
             click_tool(&mut editor, &ctx, "Pagination");
         } else {
-            assert!(editor.tab.layout_panel.pagination_visible());
+            assert!(editor.tab.md().layout_panel.pagination_visible());
         }
         let tree = accessible_frame(&mut editor, &ctx, vec![]);
         let id = slider_id(&tree, "Page fill");
@@ -427,13 +462,13 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
                 data: Some(ActionData::NumericValue(value)),
             })
         };
-        assert_eq!(editor.tab.paper.page_count(), 3);
+        assert_eq!(editor.tab.md().paper.page_count(), 3);
         // The last heading follows a forced break. Only the list can move.
         // Count its rows independently of the feedback in the panel.
         let first_page_rows = |editor: &Editor| {
             source
                 .match_indices("Material")
-                .filter(|(at, _)| editor.tab.paper.position_for_source(*at).unwrap().page == 0)
+                .filter(|(at, _)| editor.tab.md().paper.position_for_source(*at).unwrap().page == 0)
                 .count()
         };
         let mut previous = first_page_rows(&editor);
@@ -442,18 +477,21 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
         // the last one to the preview that was actually visible.
         for step in [1., 2., 0.] {
             accessible_frame(&mut editor, &ctx, vec![slide(step)]);
-            assert_eq!(editor.tab.layout_panel.page_fill, Pending);
-            editor.tab.next_layout = Some(Instant::now() + Duration::from_secs(30));
+            assert_eq!(editor.tab.md().layout_panel.page_fill, Pending);
+            editor.tab.md_mut().next_layout = Some(Instant::now() + Duration::from_secs(30));
         }
-        editor.tab.next_layout = Some(Instant::now());
+        editor.tab.md_mut().next_layout = Some(Instant::now());
         accessible_frame(&mut editor, &ctx, vec![]);
-        assert_eq!(editor.tab.layout_panel.page_fill, Changed(0));
+        assert_eq!(editor.tab.md().layout_panel.page_fill, Changed(0));
         assert_eq!(first_page_rows(&editor), previous);
         for step in [-1, 1, 2, 0] {
             accessible_frame(&mut editor, &ctx, vec![slide(f64::from(step))]);
-            assert_eq!(editor.tab.document.settings.layout.pagination_balance, step);
-            assert_eq!(editor.tab.layout_panel.page_fill, Pending);
-            editor.tab.next_layout = Some(Instant::now());
+            assert_eq!(
+                editor.tab.md().document.settings.layout.pagination_balance,
+                step
+            );
+            assert_eq!(editor.tab.md().layout_panel.page_fill, Pending);
+            editor.tab.md_mut().next_layout = Some(Instant::now());
             accessible_frame(&mut editor, &ctx, vec![]);
             let current = first_page_rows(&editor);
             match step {
@@ -462,14 +500,17 @@ fn page_fill_reports_real_break_changes_in_split_and_source_view() {
                 _ => assert_eq!(current, 0),
             }
             let count = usize::from(previous != current);
-            assert_eq!(editor.tab.layout_panel.page_fill, Changed(count));
+            assert_eq!(editor.tab.md().layout_panel.page_fill, Changed(count));
             previous = current;
-            assert_eq!(editor.tab.paper.page_count(), 3);
-            assert_eq!(editor.tab.document.text, source);
+            assert_eq!(editor.tab.md().paper.page_count(), 3);
+            assert_eq!(editor.tab.md().document.text, source);
         }
         accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-        assert_eq!(editor.tab.layout_panel.page_fill, Idle);
-        assert_eq!(editor.tab.document.settings.layout.pagination_balance, 2);
+        assert_eq!(editor.tab.md().layout_panel.page_fill, Idle);
+        assert_eq!(
+            editor.tab.md().document.settings.layout.pagination_balance,
+            2
+        );
         editor.show_page_layout(&ctx, false);
     }
 }
@@ -487,17 +528,20 @@ fn document_language_updates_callouts_and_undo_without_editing_the_source() {
         .unwrap();
     accessible_frame(&mut editor, &ctx, vec![]);
     let rendered = |editor: &mut Editor| {
-        editor.layout_document();
-        assert_eq!(editor.tab.document.text, source);
-        native::pdf_page_text(&editor.tab.paper.pdf().unwrap(), 0)
+        editor.tab.md_mut().layout_document(&editor.preferences);
+        assert_eq!(editor.tab.md().document.text, source);
+        native::pdf_page_text(&editor.tab.md().paper.pdf().unwrap(), 0)
     };
     assert!(rendered(&mut editor).contains("Warning"));
-    editor.tab.document.proofing_language = Some(Norwegian);
-    editor.document_changed(false);
-    assert!(editor.tab.document.dirty());
+    editor.tab.md_mut().document.proofing_language = Some(Norwegian);
+    editor
+        .tab
+        .md_mut()
+        .document_changed(false, editor.preferences.auto_save);
+    assert!(editor.tab.md().document.dirty());
     assert!(rendered(&mut editor).contains("Advarsel"));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert!(!editor.tab.document.dirty());
+    assert!(!editor.tab.md().document.dirty());
     assert!(rendered(&mut editor).contains("Warning"));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
     assert!(rendered(&mut editor).contains("Advarsel"));
@@ -514,7 +558,7 @@ fn link_tool_below_images_preserves_selected_text_and_undo() {
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 3..9, true);
+    editor.tab.md_mut().select_in_document(&ctx, 3..9, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     let tree = accessible_frame(&mut editor, &ctx, vec![]);
     let button = |prefix: &str| {
@@ -539,9 +583,9 @@ fn link_tool_below_images_preserves_selected_text_and_undo() {
         data: None,
     });
     accessible_frame(&mut editor, &ctx, vec![click]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click_tool(&mut editor, &ctx, "Cancel");
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     assert!(editor.tool_editor.is_none());
     accessible_frame(&mut editor, &ctx, vec![]);
     assert_eq!(
@@ -561,11 +605,11 @@ fn link_tool_below_images_preserves_selected_text_and_undo() {
     );
     click_tool(&mut editor, &ctx, "Insert");
     assert_eq!(
-        editor.tab.document.text,
+        editor.tab.md().document.text,
         "Se [vår øy](https://example.com)."
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
 }
 
 fn click_tool(editor: &mut Editor, ctx: &egui::Context, label: &str) {
@@ -608,7 +652,7 @@ fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
     let src = "# Blå øy\n\n<!-- linje:tracking -0.5% -->\n\nLange **avsnitt**.\n\n<!-- linje:tracking 0.0% -->\n\n## Neste\n\nVanlig.";
     app.replace_document(&ctx, Document::from_markdown(src))
         .unwrap();
-    assert_eq!(app.tab.index.spacing.len(), 2);
+    assert_eq!(app.tab.md().index.spacing.len(), 2);
     app.preferences.outline = true;
     let click = |app: &mut Editor, label| click_tool(app, &ctx, label);
     click(&mut app, "Show in Navigator");
@@ -621,7 +665,10 @@ fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
     click(&mut app, "Lange avsnitt. · −0.5 %");
     let start = src.split("Lange").next().unwrap().chars().count();
     assert_eq!(Editor::caret(&ctx), start);
-    assert_eq!(app.tab.navigator.highlight.as_ref().unwrap().start, start);
+    assert_eq!(
+        app.tab.md().navigator.highlight.as_ref().unwrap().start,
+        start
+    );
     assert!(
         TextEditState::load(&ctx, Editor::text_id())
             .unwrap()
@@ -631,23 +678,23 @@ fn navigator_local_adjustments_navigate_edit_reset_and_undo() {
             .is_empty()
     );
     click(&mut app, "Edit letter spacing");
-    assert!(app.page_layout_open && app.tab.layout_panel.local_adjustment_visible());
-    assert_eq!(app.local_spacing(&ctx).unwrap().value, Some(-5));
-    assert!(!app.tab.document.dirty());
+    assert!(app.page_layout_open && app.tab.md().layout_panel.local_adjustment_visible());
+    assert_eq!(app.tab.md().local_spacing(&ctx).unwrap().value, Some(-5));
+    assert!(!app.tab.md().document.dirty());
     click(&mut app, "Custom letter spacing");
-    assert_eq!(app.tab.index.spacing.len(), 1);
-    assert!(app.tab.navigator.highlight.is_none());
+    assert_eq!(app.tab.md().index.spacing.len(), 1);
+    assert!(app.tab.md().navigator.highlight.is_none());
     assert_eq!(
-        app.tab.document.text,
+        app.tab.md().document.text,
         src.replace("<!-- linje:tracking -0.5% -->\n\n", "")
     );
     click(&mut app, "Navigator");
     assert!(!app.preferences.outline);
     click(&mut app, "Show local adjustments (1)");
     assert!(app.preferences.outline);
-    assert_eq!(app.tab.navigator.mode, navigator::Mode::Spacing);
+    assert_eq!(app.tab.md().navigator.mode, navigator::Mode::Spacing);
     accessible_frame(&mut app, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(app.tab.document.text, src);
+    assert_eq!(app.tab.md().document.text, src);
 }
 
 #[test]
@@ -659,7 +706,7 @@ fn navigator_breaks_and_notes_use_the_first_reference_and_rendered_pages() {
     app.replace_document(&ctx, Document::from_markdown(src))
         .unwrap();
     app.preferences.outline = true;
-    app.tab.navigator.mode = navigator::Mode::Breaks;
+    app.tab.md_mut().navigator.mode = navigator::Mode::Breaks;
     let click = |app: &mut Editor, label| click_tool(app, &ctx, label);
     let offset = |s| src.split_once(s).unwrap().0.chars().count();
     click(&mut app, "Before “Havn” · Manual · p. 2");
@@ -677,9 +724,9 @@ fn navigator_breaks_and_notes_use_the_first_reference_and_rendered_pages() {
     assert_eq!(Editor::caret(&ctx), offset("[^b]"));
     click(&mut app, "Kartet. · Footnote 2 · p. 2");
     assert_eq!(Editor::caret(&ctx), offset("[^a]"));
-    assert!(!app.tab.document.dirty());
-    app.tab.document.settings.notes.numbering = document::NoteNumbering::Page;
-    app.layout_document();
+    assert!(!app.tab.md().document.dirty());
+    app.tab.md_mut().document.settings.notes.numbering = document::NoteNumbering::Page;
+    app.tab.md_mut().layout_document(&app.preferences);
     click(&mut app, "Kartet. · Footnote 1 · p. 2");
 }
 
@@ -696,9 +743,9 @@ fn navigator_compact_switch_reveals_the_current_adjustment_in_a_long_list() {
     app.replace_document(&ctx, Document::from_markdown(&src))
         .unwrap();
     let pos = src.split_once("Avsnitt 158.").unwrap().0.chars().count();
-    app.select_in_document(&ctx, pos..pos, true);
+    app.tab.md_mut().select_in_document(&ctx, pos..pos, true);
     app.show_page_layout(&ctx, true);
-    app.tab.layout_panel.open_local_adjustment();
+    app.tab.md_mut().layout_panel.open_local_adjustment();
     let mut time = 0.;
     let mut run = |app: &mut Editor, events| {
         time += 0.1;
@@ -753,7 +800,7 @@ fn navigator_compact_switch_reveals_the_current_adjustment_in_a_long_list() {
     assert!(app.navigator_visible(true));
     click(&mut app, "Edit letter spacing");
     click(&mut app, "Custom letter spacing");
-    assert_eq!(app.tab.index.spacing.len(), 159);
+    assert_eq!(app.tab.md().index.spacing.len(), 159);
 }
 
 #[test]
@@ -766,13 +813,13 @@ fn structure_tools_use_drafts_and_the_selected_marker() {
     doc.settings.title_mut(2).title = "Del to".into();
     doc.settings.title_mut(2).subtitle = "Øya".into();
     editor.replace_document(&ctx, doc).unwrap();
-    editor.select_in_document(&ctx, 5..5, true);
+    editor.tab.md_mut().select_in_document(&ctx, 5..5, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     editor.show_page_layout(&ctx, false);
     click(&mut editor, "Insert a title page");
     assert!(editor.tool_editor.is_some());
     click(&mut editor, "Cancel");
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click(&mut editor, "Insert a title page");
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(
@@ -782,24 +829,35 @@ fn structure_tools_use_drafts_and_the_selected_marker() {
     );
     click(&mut editor, "Insert");
     assert!(!editor.page_layout_open);
-    assert_eq!(editor.tab.document.settings.title(1).title, "Første øy");
-    assert_eq!(editor.tab.document.settings.title(2).subtitle, "Øya");
     assert_eq!(
-        editor.tab.document.text,
+        editor.tab.md().document.settings.title(1).title,
+        "Første øy"
+    );
+    assert_eq!(editor.tab.md().document.settings.title(2).subtitle, "Øya");
+    assert_eq!(
+        editor.tab.md().document.text,
         "Først\n\n<!-- linje:title 1 -->\n\n<!-- linje:title 2 -->\n\n# Slutt"
     );
-    editor.select_in_document(&ctx, 15..15, true);
+    editor.tab.md_mut().select_in_document(&ctx, 15..15, true);
     click(&mut editor, "Edit Title Page");
     assert!(editor.tool_editor.is_some());
     click(&mut editor, "Cancel");
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
-    assert!(!editor.tab.document.settings.title_pages.contains_key(&1));
+    assert_eq!(editor.tab.md().document.text, source);
+    assert!(
+        !editor
+            .tab
+            .md()
+            .document
+            .settings
+            .title_pages
+            .contains_key(&1)
+    );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    let saved = Document::from_markdown(&editor.tab.document.current_source().unwrap());
+    let saved = Document::from_markdown(&editor.tab.md().document.current_source().unwrap());
     assert_eq!(saved.settings.title(1).title, "Første øy");
 
-    editor.select_in_document(&ctx, 0..0, true);
+    editor.tab.md_mut().select_in_document(&ctx, 0..0, true);
     click(&mut editor, "Insert a table of contents");
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(
@@ -812,23 +870,25 @@ fn structure_tools_use_drafts_and_the_selected_marker() {
     assert!(
         editor
             .tab
+            .md()
             .document
             .text
             .starts_with("<!-- linje:contents local | Oversikt -->")
     );
-    editor.layout_document();
-    editor.select_in_document(&ctx, 8..8, true);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    editor.tab.md_mut().select_in_document(&ctx, 8..8, true);
     click(&mut editor, "Edit Table of Contents");
     click(&mut editor, "Entire document");
     click(&mut editor, "Update");
     assert!(
         editor
             .tab
+            .md()
             .document
             .text
             .starts_with("<!-- linje:contents | Oversikt -->")
     );
-    assert_eq!(editor.tab.document.settings.title(2).title, "Del to");
+    assert_eq!(editor.tab.md().document.settings.title(2).title, "Del to");
 }
 
 #[test]
@@ -838,7 +898,7 @@ fn generated_front_matter_becomes_editable_lines_without_writing_on_open() {
     let source = "<!-- linje:document\n{\"title_page\":{\"enabled\":true,\"title\":\"Start\"},\"contents\":true,\"unknown\":\"keep\"}\n-->\n\n# Body\n\n<!-- linje:title 1 -->";
     let doc = Document::from_markdown(source);
     editor.replace_document(&ctx, doc).unwrap();
-    let doc = &editor.tab.document;
+    let doc = &editor.tab.md().document;
     assert!(!doc.dirty());
     assert!(
         doc.text
@@ -865,7 +925,7 @@ fn only_the_left_toolbar_offers_to_edit_the_current_table() {
             Document::from_template(Default::default(), source.into()),
         )
         .unwrap();
-    editor.select_in_document(&ctx, 3..3, true);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     let tree = accessible_frame(&mut editor, &ctx, vec![]);
     let mut buttons = tree
@@ -905,25 +965,28 @@ fn source_defers_pagination_and_rejects_an_earlier_documents_parse() {
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     let doc = || Document::from_markdown("# Før\n\n<!-- linje:pagebreak -->\n\n# Etter");
     editor.replace_document(&ctx, doc()).unwrap();
-    assert_eq!(editor.tab.paper.page_count(), 2);
+    assert_eq!(editor.tab.md().paper.page_count(), 2);
     editor.perform(&ctx, Action::Markdown).unwrap();
     let (tx, rx) = mpsc::sync_channel(1);
-    editor.tab.parse_job = Some((editor.tab.source_revision, rx));
+    editor.tab.md_mut().parse_job = Some((editor.tab.md().source_revision, rx));
     editor.replace_document(&ctx, doc()).unwrap();
     assert!(tx.send(ParsedDocument::new(Arc::from([]), "")).is_err());
     accessible_frame(&mut editor, &ctx, vec![]);
-    assert_eq!(editor.tab.parsed_revision, editor.tab.source_revision);
-    assert_eq!(editor.tab.editor_content.headings.len(), 2);
-    assert!(editor.tab.next_layout.is_some());
-    assert_eq!(editor.tab.paper.page_count(), 1);
+    assert_eq!(
+        editor.tab.md().parsed_revision,
+        editor.tab.md().source_revision
+    );
+    assert_eq!(editor.tab.md().editor_content.headings.len(), 2);
+    assert!(editor.tab.md().next_layout.is_some());
+    assert_eq!(editor.tab.md().paper.page_count(), 1);
     editor.perform(&ctx, Action::Split).unwrap();
     accessible_frame(&mut editor, &ctx, vec![]);
-    assert_eq!(editor.tab.paper.page_count(), 2);
-    assert!(editor.tab.next_layout.is_none());
+    assert_eq!(editor.tab.md().paper.page_count(), 2);
+    assert!(editor.tab.md().next_layout.is_none());
     editor.perform(&ctx, Action::Markdown).unwrap();
     editor.replace_document(&ctx, doc()).unwrap();
-    editor.layout_document();
-    let pdf = editor.tab.paper.pdf().unwrap();
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    let pdf = editor.tab.md().paper.pdf().unwrap();
     assert!(native::pdf_page_text(&pdf, 1).contains("Etter"));
 }
 
@@ -951,7 +1014,10 @@ fn editor_performance() {
             let start = Instant::now();
             accessible_frame(&mut editor, &ctx, events);
             let elapsed = start.elapsed();
-            assert_eq!(editor.tab.document.text.chars().count(), chars + run + 1);
+            assert_eq!(
+                editor.tab.md().document.text.chars().count(),
+                chars + run + 1
+            );
             if run > 0 {
                 samples[run - 1] = elapsed.as_secs_f64() * 1000.;
             }
@@ -998,7 +1064,7 @@ fn check_writer_dividers(scale: f32) {
         .unwrap();
     editor.preferences.outline = true;
     editor.page_layout_open = true;
-    editor.select_in_document(&ctx, 12..17, true);
+    editor.tab.md_mut().select_in_document(&ctx, 12..17, true);
     let panel = |name: &str| {
         PanelState::load(&ctx, ctx.viewport_id().root_ui_id().with(name))
             .unwrap()
@@ -1029,7 +1095,7 @@ fn check_writer_dividers(scale: f32) {
             eframe::App::ui(app, root, &mut eframe::Frame::_new_kittest())
         });
         assert_eq!(output.pixels_per_point, scale);
-        if app.tab.split {
+        if app.tab.md().split {
             let bounds = panel("preview");
             if app.page_layout_open {
                 let layout = panel("page-layout");
@@ -1106,10 +1172,10 @@ fn check_writer_dividers(scale: f32) {
     editor.page_layout_open = false;
     frame(&mut editor, wide, vec![]);
     assert!((widths()[2] - ratio * (wide - chosen[0])).abs() < 1.);
-    editor.tab.split = false;
+    editor.tab.md_mut().split = false;
     editor.tools_open = false;
     frame(&mut editor, wide, vec![]);
-    editor.tab.split = true;
+    editor.tab.md_mut().split = true;
     editor.tools_open = true;
     editor.preferences.outline = true;
     editor.page_layout_open = true;
@@ -1153,8 +1219,8 @@ fn check_writer_dividers(scale: f32) {
         frame(&mut editor, 690., vec![button(end, false)]);
     }
     assert!(panel("preview").width() < 100.);
-    assert_eq!(editor.tab.document.text, text);
-    assert!(!editor.tab.document.dirty());
+    assert_eq!(editor.tab.md().document.text, text);
+    assert!(!editor.tab.md().document.dirty());
 }
 
 #[test]
@@ -1163,9 +1229,9 @@ fn outline_round_trip_preserves_the_divider_and_paper() {
         for layout in [false, true] {
             let ctx = egui::Context::default();
             let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-            editor.tab.document = Document::from_markdown("Sample");
-            editor.tab.source_revision += 1;
-            editor.layout_document();
+            editor.tab.md_mut().document = Document::from_markdown("Sample");
+            editor.tab.md_mut().source_revision += 1;
+            editor.tab.md_mut().layout_document(&editor.preferences);
             editor.page_layout_open = layout;
             let mut render = |outline| {
                 editor.preferences.outline = outline;
@@ -1227,7 +1293,7 @@ fn status_text_switches_persist() {
                     events,
                     ..Default::default()
                 },
-                |root| editor.workspace(root, editor.tab.split, true),
+                |root| editor.workspace(root, editor.tab.md().split, true),
             )
         };
         let path = root.clone();
@@ -1284,19 +1350,19 @@ fn check_pane_navigation(style: document::DocumentStyle) {
     use egui::{Event, MouseWheelUnit, PointerButton, pos2, vec2};
     let ctx = egui::Context::default();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    editor.tab.document = Document::from_template(
+    editor.tab.md_mut().document = Document::from_template(
         document::Settings {
             document_style: Some(style),
             ..Default::default()
         },
         "## Målinger\n\nEn kort linje.\n\n".repeat(120),
     );
-    editor.tab.document.settings.contents = true;
-    editor.tab.document.settings.title_page.enabled = true;
-    editor.tab.source_revision += 1;
-    editor.layout_document();
-    editor.tab.scroll_sync.reset_document();
-    editor.tab.scroll_sync.toggle();
+    editor.tab.md_mut().document.settings.contents = true;
+    editor.tab.md_mut().document.settings.title_page.enabled = true;
+    editor.tab.md_mut().source_revision += 1;
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    editor.tab.md_mut().scroll_sync.reset_document();
+    editor.tab.md_mut().scroll_sync.toggle();
     let mut time = 0.;
     let mut frame = |editor: &mut Editor, events| {
         time += 0.1;
@@ -1362,7 +1428,7 @@ fn check_pane_navigation(style: document::DocumentStyle) {
     frame(&mut editor, vec![button(left, false)]);
     let [_, jumped] = frame(&mut editor, vec![]);
     assert!(jumped > 1000., "{jumped}");
-    let caret = editor.tab.scroll_sync.caret;
+    let caret = editor.tab.md().scroll_sync.caret;
     frame(&mut editor, scroll(right));
     for _ in 0..12 {
         frame(&mut editor, vec![]);
@@ -1372,56 +1438,60 @@ fn check_pane_navigation(style: document::DocumentStyle) {
     frame(&mut editor, vec![button(right, true)]);
     frame(&mut editor, vec![button(right, false)]);
     let [moved, same] = frame(&mut editor, vec![]);
-    assert!(moved > after && editor.tab.scroll_sync.caret > caret);
-    assert!(editor.tab.scroll_sync.paused && (same - scrolled).abs() < 1.);
+    assert!(moved > after && editor.tab.md().scroll_sync.caret > caret);
+    assert!(editor.tab.md().scroll_sync.paused && (same - scrolled).abs() < 1.);
     frame(&mut editor, vec![button(right, true)]);
     ctx.stop_dragging();
     let [_, fixed] = frame(&mut editor, vec![Event::PointerMoved(pos2(700., 120.))]);
     assert!((fixed - same).abs() < 1.);
     frame(&mut editor, vec![button(pos2(700., 120.), false)]);
-    editor.tab.scroll_sync.toggle();
+    editor.tab.md_mut().scroll_sync.toggle();
     frame(&mut editor, vec![]);
-    let caret = editor.tab.scroll_sync.caret;
+    let caret = editor.tab.md().scroll_sync.caret;
     frame(&mut editor, scroll(right));
     for _ in 0..12 {
         frame(&mut editor, vec![]);
     }
     let [linked, _] = frame(&mut editor, vec![]);
     assert!(linked > moved);
-    assert_eq!(editor.tab.scroll_sync.caret, caret);
-    let source = editor.tab.scroll_sync.source;
-    let anchor = editor.tab.scroll_sync.editor_anchor.unwrap();
+    assert_eq!(editor.tab.md().scroll_sync.caret, caret);
+    let source = editor.tab.md().scroll_sync.source;
+    let anchor = editor.tab.md().scroll_sync.editor_anchor.unwrap();
     let start = source.unwrap();
     // The preview interpolates between printed lines. Its reading point
     // can land on the intervening empty Markdown line in the editor.
     if style == document::DocumentStyle::Contemporary && anchor != start {
-        let line = editor.tab.document.text.chars().skip(start);
+        let line = editor.tab.md().document.text.chars().skip(start);
         assert_eq!(anchor, start + line.take_while(|&c| c != '\n').count() + 1);
-        assert_eq!(editor.tab.document.text.chars().nth(anchor), Some('\n'));
+        assert_eq!(
+            editor.tab.md().document.text.chars().nth(anchor),
+            Some('\n')
+        );
     } else {
         assert_eq!(anchor, start);
     }
     for front in [false, true] {
-        editor.tab.document.settings.title_page.enabled = front;
-        editor.tab.document.settings.contents = front;
+        editor.tab.md_mut().document.settings.title_page.enabled = front;
+        editor.tab.md_mut().document.settings.contents = front;
         editor
             .tab
+            .md_mut()
             .scroll_sync
             .layout_changed(page_layout::Change::Layout);
-        editor.layout_document();
+        editor.tab.md_mut().layout_document(&editor.preferences);
         let [same, pages] = frame(&mut editor, vec![]);
         assert!((same - linked).abs() < 1.);
-        assert_eq!(editor.tab.scroll_sync.source, source);
+        assert_eq!(editor.tab.md().scroll_sync.source, source);
         assert_eq!(pages > jumped, front);
     }
     frame(&mut editor, scroll(left));
     for _ in 0..12 {
         frame(&mut editor, vec![]);
     }
-    assert!(editor.tab.scroll_sync.source > source);
+    assert!(editor.tab.md().scroll_sync.source > source);
     assert_eq!(
-        editor.tab.scroll_sync.source,
-        editor.tab.scroll_sync.editor_anchor
+        editor.tab.md().scroll_sync.source,
+        editor.tab.md().scroll_sync.editor_anchor
     );
 }
 
@@ -1457,31 +1527,37 @@ fn live_markdown_edits_preserve_unicode_and_undo_across_layout_changes() {
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     frame(&mut editor, vec![]);
     let at = source.split_once("[ ]").unwrap().0.chars().count() + 1;
-    editor.select_in_document(&ctx, at..at + 1, true);
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, at..at + 1, true);
     frame(&mut editor, vec![]);
     frame(&mut editor, vec![egui::Event::Text("x".into())]);
-    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
-    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Editorial);
-    editor.document_changed(false);
-    editor.layout_document();
-    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    assert_eq!(editor.tab.md().document.text, source.replace("[ ]", "[x]"));
+    editor.tab.md_mut().document.settings.document_style = Some(document::DocumentStyle::Editorial);
+    editor
+        .tab
+        .md_mut()
+        .document_changed(false, editor.preferences.auto_save);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert_eq!(editor.tab.md().document.text, source.replace("[ ]", "[x]"));
     frame(&mut editor, vec![history_shortcut(false)]);
     assert_eq!(
-        editor.tab.document.settings.style_id(),
+        editor.tab.md().document.settings.style_id(),
         document::DocumentStyle::Contemporary
     );
-    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    assert_eq!(editor.tab.md().document.text, source.replace("[ ]", "[x]"));
     frame(&mut editor, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
-    assert!(!editor.tab.document.dirty());
+    assert_eq!(editor.tab.md().document.text, source);
+    assert!(!editor.tab.md().document.dirty());
     frame(&mut editor, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, source.replace("[ ]", "[x]"));
+    assert_eq!(editor.tab.md().document.text, source.replace("[ ]", "[x]"));
     frame(&mut editor, vec![history_shortcut(true)]);
     assert_eq!(
-        editor.tab.document.settings.style_id(),
+        editor.tab.md().document.settings.style_id(),
         document::DocumentStyle::Editorial
     );
-    assert!(editor.tab.document.dirty());
+    assert!(editor.tab.md().document.dirty());
 }
 
 #[test]
@@ -1517,7 +1593,10 @@ fn copy_and_cut_send_the_selection_to_the_platform_and_paste_restores_it() {
             }
         })
     };
-    editor.select_in_document(&ctx, 4..4 + selected.chars().count(), true);
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, 4..4 + selected.chars().count(), true);
     frame(&mut editor, None, vec![]);
     for theme in [
         chrome::Theme::Midnight,
@@ -1530,15 +1609,15 @@ fn copy_and_cut_send_the_selection_to_the_platform_and_paste_restores_it() {
         frame(&mut editor, None, vec![]);
         let copy = frame(&mut editor, Some(Action::Copy), vec![]);
         assert_eq!(copy.as_deref(), Some(selected));
-        assert!(!editor.tab.document.dirty());
+        assert!(!editor.tab.md().document.dirty());
     }
     let cut = frame(&mut editor, Some(Action::Cut), vec![]).unwrap();
     assert_eq!(cut, selected);
-    assert_eq!(editor.tab.document.text, "Før  etter");
+    assert_eq!(editor.tab.md().document.text, "Før  etter");
     frame(&mut editor, None, vec![egui::Event::Paste(cut)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     frame(&mut editor, None, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, "Før  etter");
+    assert_eq!(editor.tab.md().document.text, "Før  etter");
 }
 
 #[test]
@@ -1555,23 +1634,23 @@ fn editing_a_match_in_a_long_wrapped_paragraph_preserves_unicode_and_undo() {
     editor
         .replace_document(&ctx, Document::from_markdown(&source))
         .unwrap();
-    editor.tab.find.open = true;
-    editor.tab.find.query = "🙂 Øvelse".into();
+    editor.tab.md_mut().find.open = true;
+    editor.tab.md_mut().find.query = "🙂 Øvelse".into();
     accessible_frame(&mut editor, &ctx, vec![]);
-    let range = editor.tab.find.matches[0].chars.clone();
-    editor.select_in_document(&ctx, range, true);
+    let range = editor.tab.md().find.matches[0].chars.clone();
+    editor.tab.md_mut().select_in_document(&ctx, range, true);
     accessible_frame(&mut editor, &ctx, vec![]);
-    editor.tab.split = !editor.tab.split;
+    editor.tab.md_mut().split = !editor.tab.md().split;
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Paste("Blåbær".into())]);
     assert_eq!(
-        editor.tab.document.text,
+        editor.tab.md().document.text,
         source.replace("🙂 Øvelse", "Blåbær")
     );
     accessible_frame(&mut editor, &ctx, vec![]);
-    assert!(editor.tab.find.matches.is_empty());
+    assert!(editor.tab.md().find.matches.is_empty());
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
-    assert!(!editor.tab.document.dirty());
+    assert_eq!(editor.tab.md().document.text, source);
+    assert!(!editor.tab.md().document.dirty());
 }
 
 #[test]
@@ -1592,7 +1671,7 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
     let file = root.join("Første tekst.md");
     let draft = root.join("Recovery/draft.json");
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    app.tab.md_mut().autosave = Autosave::open(Some(&root), Recovery::restore).0;
     let frame = |app: &mut Editor, events| accessible_frame(app, &ctx, events);
     let paste = |t: &str| egui::Event::Paste(t.into());
     let undo = |shift| egui::Event::Key {
@@ -1607,7 +1686,7 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
         },
     };
     frame(&mut app, vec![]);
-    assert!(app.tab.document.text.is_empty());
+    assert!(app.tab.md().document.text.is_empty());
     frame(
         &mut app,
         vec![
@@ -1621,21 +1700,21 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
         ],
     );
     frame(&mut app, vec![]);
-    assert_eq!(app.tab.document.text, "# Ø");
+    assert_eq!(app.tab.md().document.text, "# Ø");
     assert!(draft.exists());
     frame(&mut app, vec![undo(true)]);
     assert_eq!(
-        app.tab.document.text,
+        app.tab.md().document.text,
         "# Ø
 
 - abc"
     );
     app.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Cancel)
         .unwrap();
-    assert!(!app.window.closing && app.tab.document.dirty() && draft.exists());
+    assert!(!app.window.closing && app.tab.md().document.dirty() && draft.exists());
     app.finish_dialog(&ctx, Reply::Save(Ok(None)), Some(Replacement::Close))
         .unwrap();
-    assert!(!app.window.closing && app.tab.document.dirty() && draft.exists());
+    assert!(!app.window.closing && app.tab.md().document.dirty() && draft.exists());
     assert!(
         app.finish_dialog(
             &ctx,
@@ -1644,22 +1723,22 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
         )
         .is_err()
     );
-    assert!(!app.window.closing && app.tab.document.path.is_none() && draft.exists());
+    assert!(!app.window.closing && app.tab.md().document.path.is_none() && draft.exists());
     assert_eq!(
-        app.tab.autosave.label(true, &app.tab.document),
+        app.tab.md().autosave.label(true, &app.tab.md().document),
         "Could not save"
     );
     app.save_at(&ctx, file.clone()).unwrap();
     assert!(!draft.exists());
     frame(&mut app, vec![undo(false)]);
-    assert_eq!(app.tab.document.text, "# Ø");
+    assert_eq!(app.tab.md().document.text, "# Ø");
     assert_eq!(
-        app.tab.autosave.label(true, &app.tab.document),
+        app.tab.md().autosave.label(true, &app.tab.md().document),
         "Unsaved changes"
     );
     frame(&mut app, vec![paste("!"), undo(true)]);
     frame(&mut app, vec![]);
-    assert_eq!(app.tab.document.text, "# Ø!");
+    assert_eq!(app.tab.md().document.text, "# Ø!");
     assert!(!app.ready_to_replace(&ctx));
     assert!(draft.exists());
     assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø\n\n- abc");
@@ -1669,7 +1748,7 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
         UnsavedChoice::Save,
     )
     .unwrap();
-    assert!(!draft.exists() && app.tab.document.text.is_empty());
+    assert!(!draft.exists() && app.tab.md().document.text.is_empty());
     assert_eq!(Document::load(file.clone()).unwrap().text, "# Ø!");
     app.open(&ctx, file.clone()).unwrap();
     app.preferences.auto_save = false;
@@ -1681,7 +1760,7 @@ fn pasted_blocks_save_choices_and_pending_writes_stay_in_order() {
         UnsavedChoice::Discard,
     )
     .unwrap();
-    assert!(!draft.exists() && !app.tab.document.dirty());
+    assert!(!draft.exists() && !app.tab.md().document.dirty());
     assert_eq!(Document::load(file).unwrap().text, "# Ø!");
     drop(app);
     std::fs::remove_dir_all(root).unwrap();
@@ -1695,7 +1774,10 @@ fn first_save_suggestions_follow_the_latest_heading_and_respect_overrides() {
     let folder = root.join("Årsmøter");
     std::fs::create_dir_all(&folder).unwrap();
     app.preferences_path = Some(root.join("Settings.json"));
-    assert_eq!(app.save_suggestion(), (app.tab.document.title(), None));
+    assert_eq!(
+        app.tab.md().save_suggestion(&app.preferences),
+        (app.tab.md().document.title(), None)
+    );
     app.preferences.suggested_name = preferences::SuggestedName::FirstHeading;
     app.finish_dialog(&ctx, Reply::DefaultFolder(Some(folder.clone())), None)
         .unwrap();
@@ -1707,25 +1789,27 @@ fn first_save_suggestions_follow_the_latest_heading_and_respect_overrides() {
     );
 
     let text = "Likely title\n\n~~~\n# Code\n~~~\n\n## **Årsmøte**: [Tromsø](https://example.org) / 2026\n\n# Next";
-    app.tab.document.text = text.into();
-    app.document_changed(true);
+    app.tab.md_mut().document.text = text.into();
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
     let suggestion = ("Årsmøte Tromsø 2026.md".to_owned(), Some(folder.clone()));
-    assert_eq!(app.save_suggestion(), suggestion);
+    assert_eq!(app.tab.md().save_suggestion(&app.preferences), suggestion);
     assert_eq!(
-        app.markdown_export_suggestion(),
+        app.tab.md().markdown_export_suggestion(&app.preferences),
         (
             "Årsmøte Tromsø 2026 - export.md".into(),
             Some(folder.clone())
         )
     );
-    app.layout_document();
-    assert_eq!(app.save_suggestion(), suggestion);
+    app.tab.md_mut().layout_document(&app.preferences);
+    assert_eq!(app.tab.md().save_suggestion(&app.preferences), suggestion);
     app.finish_dialog(&ctx, Reply::Save(Ok(None)), None)
         .unwrap();
-    assert!(app.tab.document.dirty() && app.tab.document.path.is_none());
+    assert!(app.tab.md().document.dirty() && app.tab.md().document.path.is_none());
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
     std::fs::remove_dir(&folder).unwrap();
-    assert_eq!(app.save_suggestion().1, None);
+    assert_eq!(app.tab.md().save_suggestion(&app.preferences).1, None);
     std::fs::create_dir(&folder).unwrap();
     let selected = root.join("Eget navn.md");
     app.finish_dialog(
@@ -1735,11 +1819,13 @@ fn first_save_suggestions_follow_the_latest_heading_and_respect_overrides() {
     )
     .unwrap();
     assert_eq!(Document::load(selected).unwrap().text, text);
-    app.tab.document.text = "# New heading".into();
-    app.document_changed(true);
-    let path = app.tab.document.path.as_deref().unwrap();
+    app.tab.md_mut().document.text = "# New heading".into();
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
+    let path = app.tab.md().document.path.as_deref().unwrap();
     assert_eq!(
-        app.save_suggestion(),
+        app.tab.md().save_suggestion(&app.preferences),
         (
             "Eget navn.md".into(),
             Some(path.parent().unwrap().to_owned())
@@ -1781,10 +1867,11 @@ fn preview_zoom_buttons_keep_the_reading_position_near_the_end() {
         editor
             .replace_document(&ctx, Document::from_markdown(&text))
             .unwrap();
-        editor.tab.scroll_sync.paused = paused;
-        editor.tab.view.zoom = toolbar::Zoom::Fixed(1.);
+        editor.tab.md_mut().scroll_sync.paused = paused;
+        editor.tab.md_mut().view.zoom = toolbar::Zoom::Fixed(1.);
         accessible_frame(&mut editor, &ctx, vec![]);
-        editor.tab.scroll_sync.destination = Some(paper::PagePosition { page: 14, y: 250. });
+        editor.tab.md_mut().scroll_sync.destination =
+            Some(paper::PagePosition { page: 14, y: 250. });
         let page_top = |editor: &mut Editor| {
             accessible_frame(editor, &ctx, vec![])
                 .nodes
@@ -1797,9 +1884,9 @@ fn preview_zoom_buttons_keep_the_reading_position_near_the_end() {
                 .y0
         };
         let before = page_top(&mut editor);
-        let source = editor.tab.scroll_sync.source;
+        let source = editor.tab.md().scroll_sync.source;
         click_tool(&mut editor, &ctx, "Zoom In");
-        assert!(editor.tab.view.zoom.scale() > 1.);
+        assert!(editor.tab.md().view.zoom.scale() > 1.);
         let zoomed = page_top(&mut editor);
         for _ in 0..8 {
             let top = page_top(&mut editor);
@@ -1808,12 +1895,12 @@ fn preview_zoom_buttons_keep_the_reading_position_near_the_end() {
         click_tool(&mut editor, &ctx, "Zoom Out");
         assert!((page_top(&mut editor) - before).abs() < 1.);
         click_tool(&mut editor, &ctx, "Zoom to Fit");
-        assert!(matches!(editor.tab.view.zoom, toolbar::Zoom::Fit(_)));
+        assert!(matches!(editor.tab.md().view.zoom, toolbar::Zoom::Fit(_)));
         let fitted = page_top(&mut editor);
         click_tool(&mut editor, &ctx, "Zoom In");
         click_tool(&mut editor, &ctx, "Zoom Out");
         assert!((page_top(&mut editor) - fitted).abs() < 1.);
-        assert_eq!(editor.tab.scroll_sync.source, source);
+        assert_eq!(editor.tab.md().scroll_sync.source, source);
     }
 }
 
@@ -1830,17 +1917,25 @@ fn preview_style_change_keeps_the_source_when_pagination_grows() {
     accessible_frame(&mut editor, &ctx, vec![]);
     editor
         .tab
+        .md_mut()
         .scroll_sync
         .editor_moved(source, PreviewMovement::Align);
     accessible_frame(&mut editor, &ctx, vec![]);
-    let pages = editor.tab.paper.page_count();
-    editor.tab.document.settings.document_style = Some(document::DocumentStyle::Literary);
+    let pages = editor.tab.md().paper.page_count();
+    editor.tab.md_mut().document.settings.document_style = Some(document::DocumentStyle::Literary);
     editor
         .tab
+        .md_mut()
         .scroll_sync
         .layout_changed(page_layout::Change::Layout);
-    editor.apply_layout();
-    let target = editor.tab.paper.position_for_source(source).unwrap().page;
+    editor.tab.md_mut().apply_layout(&editor.preferences);
+    let target = editor
+        .tab
+        .md()
+        .paper
+        .position_for_source(source)
+        .unwrap()
+        .page;
     assert!(target >= pages);
     let label = format!("PDF page {}", target + 1);
     for _ in 0..8 {
@@ -1850,7 +1945,7 @@ fn preview_style_change_keeps_the_source_when_pagination_grows() {
                 .iter()
                 .any(|(_, node)| node.label() == Some(&label))
         );
-        assert_eq!(editor.tab.scroll_sync.source, Some(source));
+        assert_eq!(editor.tab.md().scroll_sync.source, Some(source));
     }
 }
 
@@ -1874,9 +1969,9 @@ fn only_command_wheel_zooms_and_both_directions_are_bounded() {
 
     let ctx = egui::Context::default();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.tab.document = Document::from_markdown("# Zoom");
-    app.tab.source_revision += 1;
-    app.layout_document();
+    app.tab.md_mut().document = Document::from_markdown("# Zoom");
+    app.tab.md_mut().source_revision += 1;
+    app.tab.md_mut().layout_document(&app.preferences);
     let mut frame = |width, events| {
         ark_desktop::desktop::test_frame(
             &ctx,
@@ -1890,7 +1985,7 @@ fn only_command_wheel_zooms_and_both_directions_are_bounded() {
             },
             |root| app.workspace(root, true, true),
         );
-        app.tab.view.zoom
+        app.tab.md().view.zoom
     };
     let fit = frame(1100., vec![]);
     let pointer = egui::Event::PointerMoved(egui::pos2(810., 310.));
@@ -1932,20 +2027,20 @@ fn long_paragraph_performance() {
     let layout = start.elapsed();
     accessible_frame(&mut editor, &ctx, vec![]);
     let opened = start.elapsed();
-    let pages = editor.tab.paper.page_count();
+    let pages = editor.tab.md().paper.page_count();
     assert_eq!(
-        editor.tab.paper.position_for_source(end).unwrap().page,
+        editor.tab.md().paper.position_for_source(end).unwrap().page,
         pages - 1
     );
-    assert!(!editor.tab.document.dirty());
-    editor.select_in_document(&ctx, end..end, true);
+    assert!(!editor.tab.md().document.dirty());
+    editor.tab.md_mut().select_in_document(&ctx, end..end, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     let start = Instant::now();
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("x".into())]);
     let edit = start.elapsed();
-    assert!(editor.tab.document.text.strip_suffix('x') == Some(original.as_str()));
+    assert!(editor.tab.md().document.text.strip_suffix('x') == Some(original.as_str()));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert!(editor.tab.document.text == original && !editor.tab.document.dirty());
+    assert!(editor.tab.md().document.text == original && !editor.tab.md().document.dirty());
     println!(
         "{end} chars, {pages} pages, layout {layout:?}, through first frame {opened:?}, edit {edit:?}"
     );
@@ -1956,7 +2051,7 @@ fn long_paragraph_performance() {
     editor.replace_document(&ctx, doc).unwrap();
     accessible_frame(&mut editor, &ctx, vec![]);
     println!("Source through first frame {:?}", start.elapsed());
-    assert!(editor.tab.next_layout.is_some());
+    assert!(editor.tab.md().next_layout.is_some());
 }
 
 #[cfg(target_os = "macos")]
@@ -2010,16 +2105,16 @@ fn long_paragraph_memory() {
     editor
         .replace_document(&ctx, Document::from_markdown(&source))
         .unwrap();
-    editor.tab.split = false;
+    editor.tab.md_mut().split = false;
     // An open search rebuilds its UTF-16 index after every edit on macOS.
-    editor.tab.find.open = true;
-    editor.tab.find.query = "missing".into();
+    editor.tab.md_mut().find.open = true;
+    editor.tab.md_mut().find.query = "missing".into();
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     frame(&mut editor, vec![]);
     let mut typing = 0;
     for i in 1..=15 {
         frame(&mut editor, vec![egui::Event::Text("x".into())]);
-        assert_eq!(editor.tab.document.text.len(), source.len() + i);
+        assert_eq!(editor.tab.md().document.text.len(), source.len() + i);
         if i == 5 {
             typing = footprint();
         }
@@ -2047,16 +2142,16 @@ fn save_as_checks_the_selected_revision_and_keeps_a_recoverable_editor_on_failur
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    app.tab.md_mut().autosave = Autosave::open(Some(&root), Recovery::restore).0;
     app.preferences.auto_save = false;
     app.open(&ctx, original.clone()).unwrap();
     accessible_frame(&mut app, &ctx, vec![]);
     accessible_frame(&mut app, &ctx, vec![egui::Event::Text("Æ".into())]);
-    let edits = app.tab.document.text.clone();
-    assert!(app.tab.document.dirty());
+    let edits = app.tab.md().document.text.clone();
+    assert!(app.tab.md().document.dirty());
     app.finish_dialog(&ctx, Reply::Save(Ok(None)), Some(Replacement::Close))
         .unwrap();
-    assert!(!app.window.closing && app.tab.document.dirty());
+    assert!(!app.window.closing && app.tab.md().document.dirty());
 
     let target = SaveTarget::inspect(other.clone()).unwrap();
     fs::write(&other, "edited").unwrap();
@@ -2068,29 +2163,34 @@ fn save_as_checks_the_selected_revision_and_keeps_a_recoverable_editor_on_failur
         )
         .unwrap_err();
     assert!(error.contains("local recovery draft"), "{error}");
-    assert!(!app.window.closing && app.tab.document.dirty());
-    assert!(app.tab.document.is_original(&original));
+    assert!(!app.window.closing && app.tab.md().document.dirty());
+    assert!(app.tab.md().document.is_original(&original));
     assert_eq!(fs::read_to_string(&other).unwrap(), "edited");
     assert_eq!(fs::read_to_string(&original).unwrap(), "original");
     drop(app);
     let (autosave, restored) = Autosave::open(Some(&root), Recovery::restore);
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.tab.autosave = autosave;
-    app.tab.document = restored.unwrap().unwrap();
-    assert_eq!(app.tab.document.text, edits);
-    assert!(!app.tab.autosave.eligible(&app.tab.document));
+    app.tab.md_mut().autosave = autosave;
+    app.tab.md_mut().document = restored.unwrap().unwrap();
+    assert_eq!(app.tab.md().document.text, edits);
+    assert!(!app.tab.md().autosave.eligible(&app.tab.md().document));
 
     let target = SaveTarget::inspect(other.clone()).unwrap();
     app.finish_dialog(&ctx, Reply::Save(Ok(Some(target))), None)
         .unwrap();
-    assert!(app.tab.document.is_original(&other));
-    assert!(!app.tab.document.dirty() && app.tab.autosave.eligible(&app.tab.document));
+    assert!(app.tab.md().document.is_original(&other));
+    assert!(
+        !app.tab.md().document.dirty() && app.tab.md().autosave.eligible(&app.tab.md().document)
+    );
     assert_eq!(Document::load(other.clone()).unwrap().text, edits);
 
     // After replacing another file, Save must keep editing that file.
-    app.tab.document.text.push_str(" – ny versjon");
+    app.tab.md_mut().document.text.push_str(" – ny versjon");
     assert!(app.save(&ctx).unwrap());
-    assert_eq!(Document::load(other).unwrap().text, app.tab.document.text);
+    assert_eq!(
+        Document::load(other).unwrap().text,
+        app.tab.md().document.text
+    );
     assert_eq!(fs::read_to_string(&original).unwrap(), "original");
     assert!(!root.join("Recovery/draft.json").exists());
     drop(app);
@@ -2107,7 +2207,7 @@ fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
     let ctx = egui::Context::default();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     app.open(&ctx, original.clone()).unwrap();
-    app.tab.document.text = "local".into();
+    app.tab.md_mut().document.text = "local".into();
     fs::write(&original, "another edit").unwrap();
     let stale = file_io::revision(&original).unwrap();
     fs::write(&original, "latest").unwrap();
@@ -2122,7 +2222,7 @@ fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
     let error = answer(ExternalChoice::Overwrite(stale)).unwrap_err();
     assert!(!error.contains("local recovery draft"));
     assert_eq!(fs::read_to_string(&original).unwrap(), "latest");
-    assert_eq!(app.tab.document.text, "local");
+    assert_eq!(app.tab.md().document.text, "local");
     let current = file_io::revision(&original).unwrap();
     app.finish_dialog(
         &ctx,
@@ -2131,7 +2231,7 @@ fn conflict_reply_can_only_finish_a_pending_switch_after_a_checked_save() {
     )
     .unwrap();
     assert_eq!(fs::read_to_string(&original).unwrap(), "local");
-    assert!(app.tab.document.path.is_none() && app.tab.document.text.is_empty());
+    assert!(app.tab.md().document.path.is_none() && app.tab.md().document.text.is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2143,9 +2243,9 @@ fn folio_insertion_reveals_preview_and_is_one_undo_step() {
     let mut doc = Document::from_markdown("<!-- linje:title 1 -->\n\n# Kapittel");
     doc.settings.title_mut(1).title = "Tidligere tittel".into();
     editor.replace_document(&ctx, doc).unwrap();
-    editor.tab.split = false;
+    editor.tab.md_mut().split = false;
     editor.page_layout_open = false;
-    editor.tab.scroll_sync.paused = true;
+    editor.tab.md_mut().scroll_sync.paused = true;
     accessible_frame(&mut editor, &ctx, vec![]);
     let path = std::env::temp_dir().join(format!("Linje Writer Åpen {}.pdf", std::process::id()));
     let source = Document::from_markdown("# Ny forside");
@@ -2155,40 +2255,40 @@ fn folio_insertion_reveals_preview_and_is_one_undo_step() {
         .unwrap();
     file_io::write_checked(&path, &bytes, None).unwrap();
     let link =
-        document::PdfCover::select(&path, None, &editor.tab.document.settings.layout).unwrap();
-    let mut page = editor.tab.document.settings.title(1).clone();
+        document::PdfCover::select(&path, None, &editor.tab.md().document.settings.layout).unwrap();
+    let mut page = editor.tab.md().document.settings.title(1).clone();
     page.pdf = Some(link.clone());
     page.enabled = true;
     let mut change = element_editor::Editor::open(
         markdown::Element::TitlePage,
         None,
-        &editor.tab.document,
-        &editor.tab.blocks,
+        &editor.tab.md().document,
+        &editor.tab.md().blocks,
         0,
-        editor.tab.editor_content.targets.first(),
+        editor.tab.md().editor_content.targets.first(),
     )
     .unwrap()
-    .finish(&editor.tab.document.text)
+    .finish(&editor.tab.md().document.text)
     .unwrap();
     change.title = Some((1, page));
     editor.apply_element(&ctx, change);
-    assert!(editor.tab.split && !editor.page_layout_open);
+    assert!(editor.tab.md().split && !editor.page_layout_open);
     assert!(matches!(
-        editor.tab.scroll_sync.preview_movement,
+        editor.tab.md().scroll_sync.preview_movement,
         Some(PreviewMovement::TitlePage(1))
     ));
-    assert_eq!(editor.tab.paper.page_count(), 2);
-    editor.tab.paper.check_cover().unwrap();
+    assert_eq!(editor.tab.md().paper.page_count(), 2);
+    editor.tab.md().paper.check_cover().unwrap();
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert!(editor.tab.document.settings.title(1).pdf.is_none());
+    assert!(editor.tab.md().document.settings.title(1).pdf.is_none());
     assert_eq!(
-        editor.tab.document.settings.title(1).title,
+        editor.tab.md().document.settings.title(1).title,
         "Tidligere tittel"
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
     assert_eq!(
-        editor.tab.document.settings.title(1).pdf.as_ref(),
+        editor.tab.md().document.settings.title(1).pdf.as_ref(),
         Some(&link)
     );
     std::fs::remove_file(path).unwrap();
@@ -2206,13 +2306,13 @@ fn warning_list_selects_the_requested_unicode_marker() {
             Document::from_template(Default::default(), source.into()),
         )
         .unwrap();
-    editor.layout_document();
-    editor.tab.pdf_only = true;
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    editor.tab.md_mut().preview_only = true;
     click_tool(&mut editor, &ctx, "2 warnings");
-    assert!(editor.tab.warnings.open);
+    assert!(editor.tab.md().warnings.open);
     click_tool(&mut editor, &ctx, "Missing footnote · [^second]");
-    assert!(editor.tab.warnings.open);
-    assert!(!editor.tab.pdf_only);
+    assert!(editor.tab.md().warnings.open);
+    assert!(!editor.tab.md().preview_only);
     let selection = TextEditState::load(&ctx, Editor::text_id())
         .unwrap()
         .cursor
@@ -2228,7 +2328,7 @@ fn warning_list_selects_the_requested_unicode_marker() {
         source.chars().skip(start).take(len).collect::<String>(),
         "[^second]"
     );
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click_tool(&mut editor, &ctx, "Line 1 · Missing footnote · [^first]");
     let selection = TextEditState::load(&ctx, Editor::text_id())
         .unwrap()
@@ -2239,14 +2339,28 @@ fn warning_list_selects_the_requested_unicode_marker() {
         selection.as_sorted_char_range().start.0,
         "Blåbær 🫐 ".chars().count()
     );
-    assert!(editor.tab.warnings.open);
-    editor.tab.document.text = "Rettet".into();
-    editor.document_changed(true);
-    assert!(!editor.warnings_current());
-    editor.layout_document();
-    assert!(editor.warnings_current() && editor.tab.issues.is_empty());
+    assert!(editor.tab.md().warnings.open);
+    editor.tab.md_mut().document.text = "Rettet".into();
+    editor
+        .tab
+        .md_mut()
+        .document_changed(true, editor.preferences.auto_save);
+    assert!(
+        !editor
+            .tab
+            .md()
+            .warnings_current(editor.page_layout_open, editor.preferences.outline)
+    );
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert!(
+        editor
+            .tab
+            .md()
+            .warnings_current(editor.page_layout_open, editor.preferences.outline)
+            && editor.tab.md().issues.is_empty()
+    );
     click_tool(&mut editor, &ctx, "Close");
-    assert!(!editor.tab.warnings.open);
+    assert!(!editor.tab.md().warnings.open);
 }
 
 #[test]
@@ -2263,60 +2377,66 @@ fn note_insertion_and_conversion_share_the_document_history() {
         )
         .unwrap();
     let frame = |editor: &mut Editor, events| accessible_frame(editor, &ctx, events);
-    editor.select_in_document(&ctx, 6..6, true);
+    editor.tab.md_mut().select_in_document(&ctx, 6..6, true);
     frame(&mut editor, vec![]);
     editor.insert_markdown(&ctx, toolbar::InsertAction::Note(NotePlacement::Document));
     frame(&mut editor, vec![]);
-    editor.layout_document();
+    editor.tab.md_mut().layout_document(&editor.preferences);
     assert!(
-        editor.note_at(Editor::caret(&ctx)).is_some(),
+        editor.tab.md().note_at(Editor::caret(&ctx)).is_some(),
         "new empty note"
     );
-    let inserted = editor.tab.document.text.clone();
+    let inserted = editor.tab.md().document.text.clone();
     assert_eq!(inserted, "Øvelse[^n1] i noter.\n\n[^n1]: ");
     frame(
         &mut editor,
         vec![egui::Event::Text("Les også **å**.".into())],
     );
-    editor.layout_document();
-    let (note, at_definition) = editor.note_at(7).unwrap();
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    let (note, at_definition) = editor.tab.md().note_at(7).unwrap();
     assert!(!at_definition);
     let key = note.id.clone();
     assert_eq!(note.preview, "Les også å.");
     assert_eq!(
-        editor.tab.document.settings.notes.placement_for(&key),
+        editor.tab.md().document.settings.notes.placement_for(&key),
         NotePlacement::Document
     );
     assert!(
         editor
-            .note_at(editor.tab.document.text.chars().count())
+            .tab
+            .md()
+            .note_at(editor.tab.md().document.text.chars().count())
             .unwrap()
             .1
     );
-    let text = editor.tab.document.text.clone();
+    let text = editor.tab.md().document.text.clone();
     editor
         .tab
+        .md_mut()
         .document
         .settings
         .notes
         .set_placement(&key, NotePlacement::Page);
-    editor.document_changed(false);
-    editor.layout_document();
-    assert_eq!(editor.tab.document.text, text);
+    editor
+        .tab
+        .md_mut()
+        .document_changed(false, editor.preferences.auto_save);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    assert_eq!(editor.tab.md().document.text, text);
     frame(&mut editor, vec![history_shortcut(false)]);
     assert_eq!(
-        editor.tab.document.settings.notes.placement_for(&key),
+        editor.tab.md().document.settings.notes.placement_for(&key),
         NotePlacement::Document
     );
     frame(&mut editor, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
     frame(&mut editor, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
-    assert!(editor.tab.document.settings.notes.overrides.is_empty());
+    assert_eq!(editor.tab.md().document.text, source);
+    assert!(editor.tab.md().document.settings.notes.overrides.is_empty());
     frame(&mut editor, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
     assert_eq!(
-        editor.tab.document.settings.notes.placement_for(&key),
+        editor.tab.md().document.settings.notes.placement_for(&key),
         NotePlacement::Document
     );
 }
@@ -2328,21 +2448,28 @@ fn replace_advances_past_inserted_unicode_then_wraps_and_can_delete() {
     editor
         .replace_document(&ctx, Document::from_markdown("ø ø ø"))
         .unwrap();
-    editor.tab.find.query = "ø".into();
-    editor.tab.find.replacement = "🦀ø".into();
+    editor.tab.md_mut().find.query = "ø".into();
+    editor.tab.md_mut().find.replacement = "🦀ø".into();
+    let tab = editor.tab.md_mut();
+    tab.find.refresh(&tab.document.text, tab.source_revision);
+    editor.tab.md_mut().find.current = Some(1);
     editor
         .tab
-        .find
-        .refresh(&editor.tab.document.text, editor.tab.source_revision);
-    editor.tab.find.current = Some(1);
-    editor.replace_hit(&ctx, false);
-    assert_eq!(editor.tab.find.current, Some(2));
-    editor.tab.find.replacement.clear();
-    editor.replace_hit(&ctx, false);
-    assert_eq!(editor.tab.document.text, "ø 🦀ø ");
-    assert_eq!(editor.tab.find.current, Some(0));
-    editor.replace_hit(&ctx, true);
-    assert!(editor.tab.find.matches.is_empty());
+        .md_mut()
+        .replace_hit(&ctx, false, &editor.preferences);
+    assert_eq!(editor.tab.md().find.current, Some(2));
+    editor.tab.md_mut().find.replacement.clear();
+    editor
+        .tab
+        .md_mut()
+        .replace_hit(&ctx, false, &editor.preferences);
+    assert_eq!(editor.tab.md().document.text, "ø 🦀ø ");
+    assert_eq!(editor.tab.md().find.current, Some(0));
+    editor
+        .tab
+        .md_mut()
+        .replace_hit(&ctx, true, &editor.preferences);
+    assert!(editor.tab.md().find.matches.is_empty());
 }
 
 #[test]
@@ -2350,7 +2477,7 @@ fn typing_heading_markers_does_not_move_the_editor() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    editor.select_in_document(&ctx, 0..0, true);
+    editor.tab.md_mut().select_in_document(&ctx, 0..0, true);
     let top = || ctx.read_response(Editor::text_id()).unwrap().rect.top();
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![]);
@@ -2372,7 +2499,7 @@ fn typing_heading_markers_does_not_move_the_editor() {
         }],
     );
     assert_eq!(top(), initial);
-    assert_eq!(editor.tab.document.text, "## Test");
+    assert_eq!(editor.tab.md().document.text, "## Test");
 }
 
 #[test]
@@ -2385,31 +2512,31 @@ fn tabs_restore_each_documents_cursor_history_and_zoom() {
     assert!(!app.tab_menu().visible);
     app.preferences.open_in_tabs = true;
     frame(&mut app, vec![egui::Event::Paste("A ø".into())]);
-    app.tab.view.zoom = toolbar::Zoom::Fixed(1.25);
-    app.tab.navigator.mode = navigator::Mode::Notes;
+    app.tab.md_mut().view.zoom = toolbar::Zoom::Fixed(1.25);
+    app.tab.md_mut().navigator.mode = navigator::Mode::Notes;
     app.perform(&ctx, Action::NewTab).unwrap();
-    assert_eq!(app.tab.navigator.mode, navigator::Mode::Headings);
+    assert_eq!(app.tab.md().navigator.mode, navigator::Mode::Headings);
     assert!(app.tab_menu().visible && app.preferences.open_in_tabs);
     frame(&mut app, vec![]);
     frame(&mut app, vec![egui::Event::Paste("B".into())]);
     app.perform(&ctx, Action::PreviousTab).unwrap();
     frame(&mut app, vec![]);
     assert_eq!(Editor::caret(&ctx), 3);
-    assert_eq!(app.tab.navigator.mode, navigator::Mode::Notes);
-    assert_eq!(app.tab.view.zoom, toolbar::Zoom::Fixed(1.25));
+    assert_eq!(app.tab.md().navigator.mode, navigator::Mode::Notes);
+    assert_eq!(app.tab.md().view.zoom, toolbar::Zoom::Fixed(1.25));
     frame(&mut app, vec![history_shortcut(false)]);
-    assert_eq!(app.tab.document.text, "");
+    assert_eq!(app.tab.md().document.text, "");
     app.perform(&ctx, Action::TabBar).unwrap();
     assert!(!app.tab_menu().visible);
     app.perform(&ctx, Action::NextTab).unwrap();
-    assert_eq!(app.tab.document.text, "B");
+    assert_eq!(app.tab.md().document.text, "B");
     app.apply_choice(&ctx, Replacement::CloseTab, UnsavedChoice::Cancel)
         .unwrap();
     assert_eq!(app.tabs.others.len(), 1);
     app.apply_choice(&ctx, Replacement::CloseTab, UnsavedChoice::Discard)
         .unwrap();
     frame(&mut app, vec![history_shortcut(true)]);
-    assert_eq!(app.tab.document.text, "A ø");
+    assert_eq!(app.tab.md().document.text, "A ø");
     assert!(app.tabs.others.is_empty() && !app.window.closing);
 }
 
@@ -2425,7 +2552,7 @@ fn tabs_open_external_documents_once_and_protect_background_edits() {
     std::fs::write(&b, "B").unwrap();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     app.preferences_path = Some(root.join("Settings.json"));
-    app.tab.autosave = Autosave::open(Some(&root), Recovery::restore).0;
+    app.tab.md_mut().autosave = Autosave::open(Some(&root), Recovery::restore).0;
     let old = app.preferences.clone();
     app.preferences.auto_save = false;
     app.preferences.open_in_tabs = true;
@@ -2439,23 +2566,27 @@ fn tabs_open_external_documents_once_and_protect_background_edits() {
     app.open_window = |_| panic!("Unexpected window");
     app.open(&ctx, a.clone()).unwrap();
     assert!(app.tabs.others.is_empty());
-    app.tab.document.text.push('1');
-    app.document_changed(true);
+    app.tab.md_mut().document.text.push('1');
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
     app.perform(&ctx, Action::TabBar).unwrap();
     assert!(!app.tab_menu().visible);
     app.open(&ctx, b.clone()).unwrap();
     assert!(!app.tab_menu().visible);
-    app.tab.document.text.push('2');
-    app.document_changed(true);
+    app.tab.md_mut().document.text.push('2');
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
     assert!(
         app.save_to(a.clone(), file_io::destination(&a).unwrap())
             .is_err()
     );
     app.open(&ctx, a.clone()).unwrap();
-    assert_eq!(app.tab.document.text, "A1");
+    assert_eq!(app.tab.md().document.text, "A1");
     assert_eq!(app.tabs.others.len(), 1);
     assert!(app.open(&ctx, root.join("Missing.md")).is_err());
-    assert_eq!(app.tab.document.text, "A1");
+    assert_eq!(app.tab.md().document.text, "A1");
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "B");
     drop(app);
@@ -2463,7 +2594,7 @@ fn tabs_open_external_documents_once_and_protect_background_edits() {
     let mut tabs = Tabs::default();
     tabs.restore_remaining(Some(&root), &Preferences::default());
     let mut drafts = vec![doc.unwrap().unwrap().text];
-    drafts.extend(tabs.others.iter().map(|t| t.document.text.clone()));
+    drafts.extend(tabs.others.iter().map(|t| t.md().document.text.clone()));
     drafts.sort();
     assert_eq!(drafts, ["A1", "B2"]);
     drop((first, tabs));
@@ -2483,8 +2614,10 @@ fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     app.open_window = |_| panic!("Unexpected window");
     app.open(&ctx, a.clone()).unwrap();
-    app.tab.document.text.push('!');
-    app.document_changed(true);
+    app.tab.md_mut().document.text.push('!');
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
     app.open(&ctx, a.clone()).unwrap();
     app.open_window = |request| {
         let WriterWindow::File(p) = request else {
@@ -2504,11 +2637,13 @@ fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
         err
     );
     assert!(app.tabs.others.is_empty() && !app.window.pending());
-    assert_eq!(app.tab.document.text, "Først!");
+    assert_eq!(app.tab.md().document.text, "Først!");
     app.preferences.open_in_tabs = true;
     app.perform(&ctx, Action::NewTab).unwrap();
-    app.tab.document.text = "Hold meg åpen".into();
-    app.document_changed(true);
+    app.tab.md_mut().document.text = "Hold meg åpen".into();
+    app.tab
+        .md_mut()
+        .document_changed(true, app.preferences.auto_save);
     assert!(
         app.finish_dialog(
             &ctx,
@@ -2518,15 +2653,15 @@ fn tabs_off_external_open_reuses_blank_then_requests_a_separate_window() {
         .is_err()
     );
     assert_eq!(app.tabs.others.len(), 1);
-    assert!(app.tab.document.dirty());
+    assert!(app.tab.md().document.dirty());
     app.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Cancel)
         .unwrap();
     assert!(!app.window.closing);
     std::thread::sleep(Duration::from_millis(1550));
     accessible_frame(&mut app, &ctx, vec![]);
     assert_eq!(std::fs::read_to_string(a).unwrap(), "Først!");
-    assert_eq!(app.tab.document.text, "Hold meg åpen");
-    assert!(!app.tabs.others[0].document.dirty());
+    assert_eq!(app.tab.md().document.text, "Hold meg åpen");
+    assert!(!app.tabs.others[0].md().document.dirty());
     drop(app);
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -2542,19 +2677,19 @@ fn tabs_keep_display_order_when_switching_across_multiple_documents() {
     }
     for i in [0, 4, 1, 5, 2, 3] {
         app.select_tab(&ctx, i);
-        assert_eq!(app.tab.serial, i as u64);
+        assert_eq!(app.tab.serial(), i as u64);
         accessible_frame(&mut app, &ctx, vec![]);
     }
     app.perform(&ctx, Action::CloseTab).unwrap();
-    assert_eq!(app.tab.serial, 4);
+    assert_eq!(app.tab.serial(), 4);
     app.perform(&ctx, Action::PreviousTab).unwrap();
-    assert_eq!(app.tab.serial, 2);
+    assert_eq!(app.tab.serial(), 2);
     app.click_tab(&ctx, 0, true);
     app.click_tab(&ctx, 3, true);
-    assert_eq!(app.tab.serial, 2);
+    assert_eq!(app.tab.serial(), 2);
     assert_eq!(app.tabs.others.len(), 2);
     app.perform(&ctx, Action::PreviousTab).unwrap();
-    assert_eq!(app.tab.serial, 1);
+    assert_eq!(app.tab.serial(), 1);
 }
 
 #[test]
@@ -2564,9 +2699,9 @@ fn docx_dialog_preserves_draft_and_refuses_changed_destination() {
     fs::create_dir(&root).unwrap();
     let ctx = egui::Context::default();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    app.tab.document.text = "Unsaved changes".into();
+    app.tab.md_mut().document.text = "Unsaved changes".into();
     let file = root.join("Første utkast.docx");
-    let package = docx::export(&app.tab.document, None, &Default::default()).unwrap();
+    let package = docx::export(&app.tab.md().document, None, &Default::default()).unwrap();
     app.finish_dialog(&ctx, Reply::Word(Ok(None), package.clone()), None)
         .unwrap();
     assert!(!file.exists());
@@ -2581,8 +2716,8 @@ fn docx_dialog_preserves_draft_and_refuses_changed_destination() {
     app.finish_dialog(&ctx, Reply::Word(Ok(Some(target)), package.clone()), None)
         .unwrap();
     assert_eq!(fs::read(&file).unwrap(), package.bytes);
-    assert!(app.tab.document.dirty() && app.tab.document.path.is_none());
-    assert_eq!(app.tab.document.text, "Unsaved changes");
+    assert!(app.tab.md().document.dirty() && app.tab.md().document.path.is_none());
+    assert_eq!(app.tab.md().document.text, "Unsaved changes");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2602,8 +2737,8 @@ fn docx_protects_image_aliases_and_discovers_images_in_table_cells() {
     fs::hard_link(&photo, &alias).unwrap();
     let source = root.join("Doc.md");
     fs::write(&source, "![Test](photo.png)").unwrap();
-    app.tab.document = Document::load(source).unwrap();
-    let package = docx::export(&app.tab.document, None, &Default::default()).unwrap();
+    app.tab.md_mut().document = Document::load(source).unwrap();
+    let package = docx::export(&app.tab.md().document, None, &Default::default()).unwrap();
     let target = SaveTarget::inspect(alias.clone()).unwrap();
     assert!(
         app.finish_dialog(&ctx, Reply::Word(Ok(Some(target)), package), None)
@@ -2637,18 +2772,21 @@ fn preview_performance() {
     let mut paint = Vec::new();
     let mut zoom = Vec::new();
     for _ in 0..7 {
-        editor.tab.document.text.insert(0, 'ø');
-        editor.document_changed(true);
-        editor.parse_document();
+        editor.tab.md_mut().document.text.insert(0, 'ø');
+        editor
+            .tab
+            .md_mut()
+            .document_changed(true, editor.preferences.auto_save);
+        editor.tab.md_mut().parse_document(true);
         let start = Instant::now();
-        editor.apply_layout();
+        editor.tab.md_mut().apply_layout(&editor.preferences);
         layout.push(start.elapsed());
         let start = Instant::now();
         accessible_frame(&mut editor, &ctx, vec![]);
         paint.push(start.elapsed());
     }
     for i in 0..14 {
-        editor.tab.view.zoom = toolbar::Zoom::Fixed(0.8 + i as f32 * 0.12);
+        editor.tab.md_mut().view.zoom = toolbar::Zoom::Fixed(0.8 + i as f32 * 0.12);
         let start = Instant::now();
         accessible_frame(&mut editor, &ctx, vec![]);
         zoom.push(start.elapsed());
@@ -2657,7 +2795,7 @@ fn preview_performance() {
         samples.sort();
         println!(
             "{step}, {} pages, median {:?}, max {:?}",
-            editor.tab.paper.page_count(),
+            editor.tab.md().paper.page_count(),
             samples[samples.len() / 2],
             samples.last().unwrap()
         );
@@ -2697,7 +2835,7 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     editor.replace_document(&ctx, doc).unwrap();
     editor.show_page_layout(&ctx, false);
     let click = |editor: &mut Editor, name| click_tool(editor, &ctx, name);
-    editor.select_in_document(&ctx, 3..3, true);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     click(&mut editor, "Edit Note");
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("N2".into())]);
@@ -2705,10 +2843,10 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     assert!(editor.tool_editor.is_some(), "reserved label");
     click(&mut editor, "Use default for all notes");
     click(&mut editor, "Cancel");
-    assert_eq!(editor.tab.document.text, source);
-    assert_eq!(editor.tab.document.settings.notes.overrides.len(), 2);
+    assert_eq!(editor.tab.md().document.text, source);
+    assert_eq!(editor.tab.md().document.settings.notes.overrides.len(), 2);
     let at = source[..source.find("Første").unwrap()].chars().count() + 2;
-    editor.select_in_document(&ctx, at..at, true);
+    editor.tab.md_mut().select_in_document(&ctx, at..at, true);
     click(&mut editor, "Edit Note");
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("Kilde-Ø".into())]);
@@ -2718,13 +2856,13 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
         .replace("[^N1]", "[^Kilde-Ø]")
         .replace(r"og \\[^n1]", r"og \\[^Kilde-Ø]")
         .replacen("[^n1]", "[^Kilde-Ø]", 2);
-    assert_eq!(editor.tab.document.text, expected);
-    editor.layout_document();
-    let (note, definition) = editor.note_at(Editor::caret(&ctx)).unwrap();
+    assert_eq!(editor.tab.md().document.text, expected);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    let (note, definition) = editor.tab.md().note_at(Editor::caret(&ctx)).unwrap();
     assert!(definition);
     assert_eq!(note.id, "kilde-ø");
     assert_eq!(note.references.len(), 4);
-    let saved = Document::from_markdown(&editor.tab.document.current_source().unwrap());
+    let saved = Document::from_markdown(&editor.tab.md().document.current_source().unwrap());
     assert_eq!(saved.text, expected);
     assert_eq!(
         saved.settings.notes.placement_for("kilde-ø"),
@@ -2736,14 +2874,17 @@ fn note_pencil_renames_references_and_placement_in_one_undo() {
     );
     assert!(!saved.settings.notes.overrides.contains_key("n1"));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     assert_eq!(
-        editor.tab.document.settings.notes.placement_for("n1"),
+        editor.tab.md().document.settings.notes.placement_for("n1"),
         NotePlacement::Document
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, expected);
-    assert_eq!(editor.tab.document.settings.notes, saved.settings.notes);
+    assert_eq!(editor.tab.md().document.text, expected);
+    assert_eq!(
+        editor.tab.md().document.settings.notes,
+        saved.settings.notes
+    );
 }
 
 #[test]
@@ -2756,28 +2897,31 @@ fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
     let at = source.chars().count();
-    editor.select_in_document(&ctx, at..at, true);
+    editor.tab.md_mut().select_in_document(&ctx, at..at, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Insert a formula");
     click(&mut editor, "Root");
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("25".into())]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click(&mut editor, "Insert Formula");
     let inserted = r"Året er $\sqrt{25}$";
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, inserted);
-    editor.layout_document();
+    assert_eq!(editor.tab.md().document.text, inserted);
+    editor.tab.md_mut().layout_document(&editor.preferences);
     for apply in [false, true] {
-        editor.select_in_document(&ctx, at + 3..at + 3, true);
+        editor
+            .tab
+            .md_mut()
+            .select_in_document(&ctx, at + 3..at + 3, true);
         click(&mut editor, "Edit Formula");
         accessible_frame(&mut editor, &ctx, vec![]);
         accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("1".into())]);
         click(&mut editor, if apply { "Update Formula" } else { "Cancel" });
         assert_eq!(
-            editor.tab.document.text,
+            editor.tab.md().document.text,
             if apply {
                 r"Året er $\sqrt{125}$"
             } else {
@@ -2786,7 +2930,7 @@ fn math_button_inserts_reopens_cancels_and_updates_in_one_undo() {
         );
     }
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
 }
 
 #[test]
@@ -2798,27 +2942,27 @@ fn math_placement_can_be_changed_again_immediately_and_undone() {
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 7..7, true);
+    editor.tab.md_mut().select_in_document(&ctx, 7..7, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Edit Formula");
     click(&mut editor, "Own line");
     click(&mut editor, "Cancel");
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click(&mut editor, "Edit Formula");
     click(&mut editor, "Own line");
     click(&mut editor, "Update Formula");
     let display = "Før \n$$\n\\frac{x}{3}\n$$\n etter.";
-    assert_eq!(editor.tab.document.text, display);
-    editor.layout_document();
+    assert_eq!(editor.tab.md().document.text, display);
+    editor.tab.md_mut().layout_document(&editor.preferences);
     click(&mut editor, "Edit Formula");
     click(&mut editor, "Source");
     click(&mut editor, "Inline");
     click(&mut editor, "Update Formula");
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, display);
+    assert_eq!(editor.tab.md().document.text, display);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
 }
 
 #[test]
@@ -2830,18 +2974,25 @@ fn create_chart_from_table_keeps_the_editor_draft_and_document_undo_separate() {
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 3..3, true);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Create chart from table");
     click(&mut editor, "Line");
     click(&mut editor, "Insert Diagram");
-    assert!(editor.tab.document.text.starts_with(source));
-    assert!(editor.tab.document.text.contains("line \"Besøk\" [3, 4]"));
+    assert!(editor.tab.md().document.text.starts_with(source));
+    assert!(
+        editor
+            .tab
+            .md()
+            .document
+            .text
+            .contains("line \"Besøk\" [3, 4]")
+    );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
 
-    editor.layout_document();
-    editor.select_in_document(&ctx, 3..3, true);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     click(&mut editor, "Edit Table");
     accessible_frame(
         &mut editor,
@@ -2854,16 +3005,16 @@ fn create_chart_from_table_keeps_the_editor_draft_and_document_undo_separate() {
         editor.tool_editor,
         Some(element_editor::Editor::Table(_, None))
     ));
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click(&mut editor, "Create chart from table");
     click(&mut editor, "Insert Diagram");
-    let inserted = editor.tab.document.text.clone();
+    let inserted = editor.tab.md().document.text.clone();
     assert!(inserted.contains("bar \"Salg\" [6, 8]"), "{inserted}");
     assert!(!inserted.contains("Besøk"));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
 }
 
 #[test]
@@ -2876,25 +3027,28 @@ fn diagram_button_keeps_cancel_and_both_document_undo_boundaries() {
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
     let at = source.chars().count();
-    editor.select_in_document(&ctx, at..at, true);
+    editor.tab.md_mut().select_in_document(&ctx, at..at, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Insert a diagram");
     click(&mut editor, "Pie chart");
     click(&mut editor, "+ Slice");
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("Salg".into())]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     click(&mut editor, "Insert Diagram");
-    let inserted = editor.tab.document.text.clone();
+    let inserted = editor.tab.md().document.text.clone();
     assert!(
         inserted.contains("pie showData") && inserted.contains("\"Salg\": 1"),
         "{inserted}"
     );
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    editor.layout_document();
+    editor.tab.md_mut().layout_document(&editor.preferences);
     for update in [false, true] {
-        editor.select_in_document(&ctx, at + 14..at + 14, true);
+        editor
+            .tab
+            .md_mut()
+            .select_in_document(&ctx, at + 14..at + 14, true);
         click(&mut editor, "Edit Diagram");
         click(&mut editor, "Show values");
         click(
@@ -2902,7 +3056,7 @@ fn diagram_button_keeps_cancel_and_both_document_undo_boundaries() {
             if update { "Update Diagram" } else { "Cancel" },
         );
         assert_eq!(
-            editor.tab.document.text,
+            editor.tab.md().document.text,
             if update {
                 inserted.replace("pie showData", "pie")
             } else {
@@ -2911,7 +3065,7 @@ fn diagram_button_keeps_cancel_and_both_document_undo_boundaries() {
         );
     }
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, inserted);
+    assert_eq!(editor.tab.md().document.text, inserted);
 }
 
 #[test]
@@ -2930,10 +3084,11 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
     fs::hard_link(&source, &alias).unwrap();
     fs::write(&image, APP_ICON).unwrap();
     fs::hard_link(&image, &image_alias).unwrap();
-    app.tab.document = Document::load(source.clone()).unwrap();
-    app.tab.document.text = "# Ændring {-}\n\n| A | B |\n| --- | --- |\n| 5 | =A1*2 |".into();
+    app.tab.md_mut().document = Document::load(source.clone()).unwrap();
+    app.tab.md_mut().document.text =
+        "# Ændring {-}\n\n| A | B |\n| --- | --- |\n| 5 | =A1*2 |".into();
     assert_eq!(
-        app.markdown_export_suggestion(),
+        app.tab.md().markdown_export_suggestion(&app.preferences),
         ("Original - export.md".into(), Some(root.clone()))
     );
     app.perform(&ctx, Action::CopyMarkdown).unwrap();
@@ -2941,7 +3096,11 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
         panic!()
     };
     assert_eq!(text, "# Ændring\n\n| A | B |\n| --- | --- |\n| 5 | 10 |");
-    app.tab.document.text.push_str("\n\n![Image](Photo.png)");
+    app.tab
+        .md_mut()
+        .document
+        .text
+        .push_str("\n\n![Image](Photo.png)");
     for action in [Action::CopyMarkdown, Action::ExportMarkdown] {
         app.share_markdown(&ctx, action, |_, message| {
             assert!(!message.is_empty());
@@ -2961,7 +3120,7 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
         panic!()
     };
     let mut finish = |target| {
-        let copy = portable::export(&app.tab.document).unwrap();
+        let copy = portable::export(&app.tab.md().document).unwrap();
         app.finish_dialog(&ctx, Reply::Markdown(Ok(target), copy), None)
     };
     finish(None).unwrap();
@@ -2977,8 +3136,8 @@ fn portable_markdown_exports_the_unsaved_copy_and_protects_sources() {
     assert_eq!(fs::read_to_string(file).unwrap(), text);
     assert_eq!(fs::read_to_string(&source).unwrap(), "Saved");
     assert_eq!(fs::read(&image).unwrap(), APP_ICON);
-    assert!(app.tab.document.dirty() && app.tab.document.is_original(&source));
-    assert!(app.tab.document.text.contains("=A1*2"));
+    assert!(app.tab.md().document.dirty() && app.tab.md().document.is_original(&source));
+    assert!(app.tab.md().document.text.contains("=A1*2"));
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2991,7 +3150,7 @@ fn image_tool_opens_directly_cancels_and_restores_an_edit_with_undo() {
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 0..0, true);
+    editor.tab.md_mut().select_in_document(&ctx, 0..0, true);
     click_tool(&mut editor, &ctx, "Insert an image");
     assert!(matches!(
         editor.tool_editor,
@@ -2999,14 +3158,14 @@ fn image_tool_opens_directly_cancels_and_restores_an_edit_with_undo() {
     ));
     click_tool(&mut editor, &ctx, "Cancel");
     assert!(editor.tool_editor.is_none());
-    assert_eq!(editor.tab.document.text, source);
-    editor.select_in_document(&ctx, 12..12, true);
+    assert_eq!(editor.tab.md().document.text, source);
+    editor.tab.md_mut().select_in_document(&ctx, 12..12, true);
     click_tool(&mut editor, &ctx, "Edit Image");
     click_tool(&mut editor, &ctx, "Custom");
     click_tool(&mut editor, &ctx, "Update Image");
-    assert!(editor.tab.document.text.contains("Øy {width="));
+    assert!(editor.tab.md().document.text.contains("Øy {width="));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, source);
+    assert_eq!(editor.tab.md().document.text, source);
 }
 
 #[test]
@@ -3024,7 +3183,7 @@ fn settings_explain_sharing_and_keep_word_count_in_the_status_bar() {
     app.preferences_open = true;
     for saved in [false, true] {
         if saved {
-            app.tab.document.path = Some("Åpen fil.md".into());
+            app.tab.md_mut().document.path = Some("Åpen fil.md".into());
         }
         accessible_frame(&mut app, &ctx, vec![]);
         let tree = accessible_frame(&mut app, &ctx, vec![]);
@@ -3052,7 +3211,7 @@ fn tabs_off_preserves_existing_documents_and_routes_new_work_to_windows() {
     let ctx = egui::Context::default();
     let mut app = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     app.preferences.open_in_tabs = true;
-    app.tab.document.text = "Ulagret".into();
+    app.tab.md_mut().document.text = "Ulagret".into();
     app.perform(&ctx, Action::New).unwrap();
     app.perform(&ctx, Action::TabBar).unwrap();
     let old = app.preferences.clone();
@@ -3077,8 +3236,8 @@ fn tabs_off_preserves_existing_documents_and_routes_new_work_to_windows() {
     assert_eq!(app.tabs.others.len(), 1);
     app.perform(&ctx, Action::CloseTab).unwrap();
     assert!(!app.tab_menu().visible && app.tabs.others.is_empty());
-    assert_eq!(app.tab.document.text, "Ulagret");
-    assert!(app.tab.document.dirty());
+    assert_eq!(app.tab.md().document.text, "Ulagret");
+    assert!(app.tab.md().document.dirty());
 }
 
 #[test]
@@ -3097,8 +3256,8 @@ fn tabs_sync_across_windows_and_open_templates_as_untitled_copies() {
     second
         .open_document(&ctx, WriterWindow::Template(path.clone().into_os_string()))
         .unwrap();
-    assert!(second.tab.document.path.is_none());
-    assert_eq!(second.tab.document.text, "Min mal");
+    assert!(second.tab.md().document.path.is_none());
+    assert_eq!(second.tab.md().document.text, "Min mal");
     first.preferences.open_in_tabs = true;
     first.save_preferences();
     second.open(&ctx, path).unwrap();
@@ -3106,9 +3265,9 @@ fn tabs_sync_across_windows_and_open_templates_as_untitled_copies() {
     second
         .open_document(&ctx, WriterWindow::Template("0".into()))
         .unwrap();
-    assert!(second.tab.document.path.is_none());
+    assert!(second.tab.md().document.path.is_none());
     assert_eq!(
-        second.tab.document.text,
+        second.tab.md().document.text,
         templates::Template::Brief.document().text
     );
     second.preferences.open_in_tabs = false;
@@ -3128,27 +3287,30 @@ fn linked_chart_and_table_edits_share_one_document_undo_step() {
     editor
         .replace_document(&ctx, Document::from_markdown(source))
         .unwrap();
-    editor.select_in_document(&ctx, 3..3, true);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     let click = |editor: &mut Editor, label: &str| click_tool(editor, &ctx, label);
     click(&mut editor, "Create chart from table");
     click(&mut editor, "Insert Diagram");
-    let linked = editor.tab.document.text.clone();
+    let linked = editor.tab.md().document.text.clone();
     assert!(linked.contains("%% linje:table A B *"), "{linked}");
-    editor.layout_document();
+    editor.tab.md_mut().layout_document(&editor.preferences);
     ctx.memory_mut(|m| m.request_focus(Editor::text_id()));
     accessible_frame(&mut editor, &ctx, vec![]);
     let at = linked[..linked.find('3').unwrap()].chars().count();
-    editor.select_in_document(&ctx, at..at + 1, true);
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, at..at + 1, true);
     accessible_frame(&mut editor, &ctx, vec![]);
     accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("12".into())]);
-    let typed = editor.tab.document.text.clone();
+    let typed = editor.tab.md().document.text.clone();
     assert!(typed.contains("bar \"Besøk\" [12, 4]"), "{typed}");
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, linked);
+    assert_eq!(editor.tab.md().document.text, linked);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, typed);
-    editor.layout_document();
-    editor.select_in_document(&ctx, 3..3, true);
+    assert_eq!(editor.tab.md().document.text, typed);
+    editor.tab.md_mut().layout_document(&editor.preferences);
+    editor.tab.md_mut().select_in_document(&ctx, 3..3, true);
     click(&mut editor, "Edit Table");
     accessible_frame(
         &mut editor,
@@ -3158,12 +3320,12 @@ fn linked_chart_and_table_edits_share_one_document_undo_step() {
         )],
     );
     click(&mut editor, "Update Table");
-    let changed = editor.tab.document.text.clone();
+    let changed = editor.tab.md().document.text.clone();
     assert!(changed.contains("bar \"Besøk\" [6, 8, 14]"), "{changed}");
     assert!(changed.contains("[\"Mar\", \"Apr\", \"Mai\"]"));
     assert!(changed.contains("=B1+B2"));
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(false)]);
-    assert_eq!(editor.tab.document.text, typed);
+    assert_eq!(editor.tab.md().document.text, typed);
     accessible_frame(&mut editor, &ctx, vec![history_shortcut(true)]);
-    assert_eq!(editor.tab.document.text, changed);
+    assert_eq!(editor.tab.md().document.text, changed);
 }

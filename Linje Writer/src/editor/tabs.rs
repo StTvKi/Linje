@@ -1,44 +1,112 @@
 use super::*;
 
-pub(super) struct Tab {
-    // The text editor is dormant for a saved PDF. Its Document never owns the PDF path.
-    pub(super) reader: Option<Box<reader::Reader>>,
-    pub(super) exported: Option<PathBuf>,
-    pub(super) serial: u64,
-    pub(super) source_id: String,
-    text_state: TextEditState,
-    pub(super) document: Document,
-    pub(super) history:
-        history::History<(document::Settings, Option<preferences::ProofingLanguage>)>,
-    pub(super) wrapped_text: writing::WrappedText,
-    pub(super) view: PageView,
-    pub(super) find: writing::Find,
-    pub(super) spelling: Option<spelling::Review>,
-    pub(super) selected_range: Option<std::ops::Range<usize>>,
-    pub(super) paper: Paper,
-    pub(super) preview_layout: paper::PreviewLayout,
-    pub(super) remote_images: remote_images::RemoteImages,
-    pub(super) remote_urls: Vec<String>,
-    pub(super) source_revision: u64,
-    pub(super) parsed_revision: u64,
-    pub(super) blocks: Arc<[markdown::Block]>,
-    pub(super) next_layout: Option<Instant>,
-    pub(super) parse_job: Option<(u64, mpsc::Receiver<ParsedDocument>)>,
-    pub(super) date: String,
-    pub(super) next_date_check: Instant,
-    pub(super) pdf_only: bool,
-    pub(super) split: bool,
-    pub(super) layout_panel: page_layout::PanelState,
-    pub(super) editor_content: markdown::EditorContent,
-    pub(super) issues: Vec<Warning>,
-    pub(super) warnings: diagnostics::Panel,
-    pub(super) navigator: navigator::Navigator,
-    pub(super) index: navigator::Index,
-    pub(super) selected_heading: Option<usize>,
-    pub(super) jump_to: Option<usize>,
-    pub(super) scroll_sync: ScrollSync,
-    pub(super) autosave: Autosave,
-    pub(super) watch: desktop::FileWatch,
+pub(super) enum Tab {
+    Markdown(Box<MarkdownTab>),
+    Pdf {
+        serial: u64,
+        reader: Box<reader::Reader>,
+    },
+}
+
+impl Tab {
+    pub(super) fn pdf(path: PathBuf, serial: u64) -> Self {
+        Self::Pdf {
+            serial,
+            reader: reader::Reader::new(path),
+        }
+    }
+
+    pub(super) fn markdown(&self) -> Option<&MarkdownTab> {
+        match self {
+            Self::Markdown(tab) => Some(tab),
+            Self::Pdf { .. } => None,
+        }
+    }
+
+    pub(super) fn markdown_mut(&mut self) -> Option<&mut MarkdownTab> {
+        match self {
+            Self::Markdown(tab) => Some(tab),
+            Self::Pdf { .. } => None,
+        }
+    }
+
+    fn read_only() -> String {
+        tr("PDF files are read-only.", "PDF-filer er skrivebeskyttet.").into()
+    }
+
+    pub(super) fn editable(&self) -> Result<&MarkdownTab, String> {
+        self.markdown().ok_or_else(Self::read_only)
+    }
+
+    pub(super) fn editable_mut(&mut self) -> Result<&mut MarkdownTab, String> {
+        self.markdown_mut().ok_or_else(Self::read_only)
+    }
+
+    pub(super) fn serial(&self) -> u64 {
+        match self {
+            Self::Markdown(tab) => tab.serial,
+            Self::Pdf { serial, .. } => *serial,
+        }
+    }
+
+    pub(super) fn path(&self) -> Option<&std::path::Path> {
+        match self {
+            Self::Markdown(tab) => tab.document.path.as_deref(),
+            Self::Pdf { reader, .. } => Some(&reader.path),
+        }
+    }
+
+    pub(super) fn owns(&self, path: &std::path::Path) -> bool {
+        self.path().is_some_and(|p| file_io::same_path(p, path))
+    }
+
+    pub(super) fn title(&self) -> String {
+        match self {
+            Self::Markdown(tab) => tab.document.title(),
+            Self::Pdf { reader, .. } => reader
+                .path
+                .file_name()
+                .unwrap_or(reader.path.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        }
+    }
+
+    pub(super) fn dirty(&self) -> bool {
+        self.markdown().is_some_and(|tab| tab.document.dirty())
+    }
+
+    pub(super) fn split(&self) -> bool {
+        self.markdown().is_some_and(|tab| tab.split)
+    }
+
+    pub(super) fn spelling_status(&self, interactive: bool) -> [bool; 3] {
+        let Some(tab) = self.markdown() else {
+            return [false; 3];
+        };
+        let ready = tab
+            .spelling
+            .as_ref()
+            .filter(|review| interactive && review.ready(tab.source_revision));
+        [
+            tab.spelling.is_some(),
+            ready.is_some_and(spelling::Review::can_previous),
+            ready.is_some_and(spelling::Review::can_next),
+        ]
+    }
+
+    pub(super) fn checkpoint(&mut self, ctx: &egui::Context) {
+        if let Self::Markdown(tab) = self {
+            tab.autosave.checkpoint(ctx, true, &tab.document);
+        }
+    }
+
+    pub(super) fn clear_draft(&mut self) -> Result<(), String> {
+        match self {
+            Self::Markdown(tab) => tab.clear_draft(),
+            Self::Pdf { .. } => Ok(()),
+        }
+    }
 }
 
 pub(super) fn scroll_id(name: &str, serial: u64) -> String {
@@ -46,119 +114,6 @@ pub(super) fn scroll_id(name: &str, serial: u64) -> String {
         name.into()
     } else {
         format!("{name}-{serial}")
-    }
-}
-
-impl Tab {
-    pub(super) fn path(&self) -> Option<&std::path::Path> {
-        self.reader
-            .as_ref()
-            .map(|r| r.path.as_path())
-            .or(self.document.path.as_deref())
-    }
-    pub(super) fn owns(&self, path: &std::path::Path) -> bool {
-        self.path().is_some_and(|p| file_io::same_path(p, path))
-    }
-    pub(super) fn title(&self) -> String {
-        self.reader
-            .as_ref()
-            .and_then(|r| r.path.file_name())
-            .map_or_else(
-                || self.document.title(),
-                |s| s.to_string_lossy().into_owned(),
-            )
-    }
-    fn pdf(path: PathBuf, prefs: &Preferences, serial: u64) -> Self {
-        let mut tab = Self::new(Document::default(), Autosave::default(), prefs, serial);
-        tab.reader = Some(reader::Reader::new(path));
-        tab
-    }
-    pub(super) fn schedule_layout(&mut self, deadline: Instant) {
-        self.layout_panel.clear_pagination_feedback();
-        self.next_layout = Some(deadline);
-    }
-
-    pub(super) fn clear_draft(&mut self) -> Result<(), String> {
-        self.autosave.clear().map_err(|error| {
-            tr_format!(
-                "Could not remove the recovery draft. {error}",
-                "Kunne ikke fjerne gjenopprettingsutkastet. {error}"
-            )
-        })
-    }
-
-    pub(super) fn new(
-        document: Document,
-        autosave: Autosave,
-        preferences: &Preferences,
-        serial: u64,
-    ) -> Self {
-        let document = document.with_structure_lines();
-        let date = paper::today();
-        let ParsedDocument {
-            blocks,
-            content: editor_content,
-            index,
-            wrapped_text,
-            remote_urls,
-        } = ParsedDocument::new(
-            markdown::parse_shared(&document.text, document.path.as_deref()),
-            &document.text,
-        );
-        let remote_images = remote_images::RemoteImages::default();
-        let mut preview_layout = paper::PreviewLayout::default();
-        let paper = preview_layout.compose(
-            &document,
-            &blocks,
-            &date,
-            Some(&remote_images),
-            preferences.proofing_language.identifier(),
-        );
-        let issues = Editor::collect_issues(&document, &blocks, &remote_images, Some(&paper));
-        Self {
-            reader: None,
-            exported: None,
-            serial,
-            source_id: scroll_id("markdown", serial),
-            text_state: TextEditState::default(),
-            history: history::History::new(
-                &document.text,
-                (
-                    document.settings_with_absolute_cover(),
-                    document.proofing_language,
-                ),
-            ),
-            document,
-            wrapped_text,
-            view: PageView::new(scroll_id("pdf-pages", serial)),
-            find: writing::Find::default(),
-            spelling: None,
-            selected_range: None,
-            paper,
-            preview_layout,
-            remote_images,
-            remote_urls,
-            source_revision: 0,
-            parsed_revision: 0,
-            blocks,
-            next_layout: None,
-            parse_job: None,
-            date,
-            next_date_check: Instant::now() + DATE_CHECK_INTERVAL,
-            pdf_only: false,
-            split: true,
-            layout_panel: page_layout::PanelState::default(),
-            editor_content,
-            issues,
-            warnings: Default::default(),
-            navigator: Default::default(),
-            index,
-            selected_heading: None,
-            jump_to: None,
-            scroll_sync: ScrollSync::new(preferences.scroll_sync_paused),
-            autosave,
-            watch: desktop::FileWatch::default(),
-        }
     }
 }
 
@@ -187,9 +142,9 @@ impl Tabs {
             let (store, draft) = Autosave::open(base, document::Recovery::restore);
             let Ok(Some(doc)) = draft else { break };
             self.serial += 1;
-            let mut tab = Tab::new(doc, store, prefs, self.serial);
+            let mut tab = MarkdownTab::new(doc, store, prefs, self.serial);
             tab.preview_layout = Default::default();
-            self.others.push(tab);
+            self.others.push(Tab::Markdown(Box::new(tab)));
         }
     }
 }
@@ -202,7 +157,7 @@ impl Editor {
         native::TabMenu {
             enabled,
             multiple,
-            reader: self.tab.reader.is_some(),
+            reader: matches!(self.tab, Tab::Pdf { .. }),
             visible: if enabled { !self.tabs.hidden } else { multiple },
         }
     }
@@ -227,12 +182,11 @@ impl Editor {
     }
 
     pub(super) fn can_reuse_blank(&self) -> bool {
-        let doc = &self.tab.document;
-        self.tab.reader.is_none()
-            && (self.preferences.open_in_tabs || self.tabs.others.is_empty())
-            && doc.path.is_none()
-            && doc.text.is_empty()
-            && !doc.dirty()
+        (self.preferences.open_in_tabs || self.tabs.others.is_empty())
+            && self.tab.markdown().is_some_and(|tab| {
+                let doc = &tab.document;
+                doc.path.is_none() && doc.text.is_empty() && !doc.dirty()
+            })
     }
 
     pub(super) fn load_document(request: WriterWindow) -> Result<Document, String> {
@@ -275,12 +229,12 @@ impl Editor {
             if let WriterWindow::File(ref path) = request
                 && reader::is_pdf(path)
             {
-                self.live = Default::default();
                 self.tab.clear_draft()?;
-                self.tab = Tab::pdf(path.clone(), &self.preferences, self.tab.serial);
-                self.window.focus_editor = false;
-                ctx.memory_mut(|m| m.stop_text_input());
-                ctx.request_repaint();
+                self.activate(
+                    ctx,
+                    Tab::pdf(path.clone(), self.tab.serial()),
+                    self.tabs.active,
+                );
                 return Ok(());
             }
             return self.request_replacement(ctx, Replacement::Open(request));
@@ -296,7 +250,7 @@ impl Editor {
         if let WriterWindow::File(ref path) = request
             && reader::is_pdf(path)
         {
-            return Ok(Tab::pdf(path.clone(), &self.preferences, serial));
+            return Ok(Tab::pdf(path.clone(), serial));
         }
         let document = Self::load_document(request)?;
         let autosave = self
@@ -306,7 +260,12 @@ impl Editor {
             .map(|base| Autosave::with_directory(base.join("Recovery")))
             .unwrap_or_default();
         self.recent.remember(document.path.as_deref());
-        Ok(Tab::new(document, autosave, &self.preferences, serial))
+        Ok(Tab::Markdown(Box::new(MarkdownTab::new(
+            document,
+            autosave,
+            &self.preferences,
+            serial,
+        ))))
     }
 
     // Inactive tabs stay in display order, with a gap at the active index.
@@ -316,14 +275,16 @@ impl Editor {
         }
         let slot = index - usize::from(index > self.tabs.active);
         let next = self.tabs.others.remove(slot);
-        if let Some(r) = &mut self.tab.reader {
-            r.suspend()
-        } else {
-            self.tab.autosave.checkpoint(ctx, true, &self.tab.document);
+        match &mut self.tab {
+            Tab::Pdf { reader, .. } => reader.suspend(),
+            Tab::Markdown(tab) => {
+                tab.autosave.checkpoint(ctx, true, &tab.document);
+                tab.history.boundary();
+                tab.view.clear();
+                tab.preview_layout = Default::default();
+                tab.text_state = TextEditState::load(ctx, Self::text_id()).unwrap_or_default();
+            }
         }
-        self.tab.history.boundary();
-        self.tab.view.clear();
-        self.tab.preview_layout = Default::default();
         let old_index = self.tabs.active;
         let previous = self.activate(ctx, next, index);
         self.tabs
@@ -335,12 +296,15 @@ impl Editor {
         self.live = Default::default();
         ctx.stop_dragging();
         egui::Popup::close_all(ctx);
-        self.tab.text_state = TextEditState::load(ctx, Self::text_id()).unwrap_or_default();
-        std::mem::take(&mut next.text_state).store(ctx, Self::text_id());
+        match &mut next {
+            Tab::Markdown(tab) => std::mem::take(&mut tab.text_state).store(ctx, Self::text_id()),
+            // The previous cursor and undo stack belong only to its Markdown tab.
+            Tab::Pdf { .. } => ctx.data_mut(|data| data.remove::<TextEditState>(Self::text_id())),
+        }
         self.tabs.active = index;
         self.tabs.reveal = true;
         ctx.memory_mut(|m| m.stop_text_input());
-        self.window.focus_editor = next.reader.is_none();
+        self.window.focus_editor = matches!(next, Tab::Markdown(_));
         ctx.request_repaint();
         std::mem::replace(&mut self.tab, next)
     }
@@ -359,7 +323,7 @@ impl Editor {
 
     pub(super) fn close_window(&mut self, ctx: &egui::Context) -> Result<(), String> {
         // Only a confirmed discard can leave the current tab dirty here.
-        if self.tab.document.dirty() {
+        if self.tab.dirty() {
             self.close_current(ctx)?;
             if self.window.closing {
                 return Ok(());
@@ -367,8 +331,8 @@ impl Editor {
         }
         // Keep saved tabs in place in case another document cancels the close.
         loop {
-            if !self.tab.document.dirty() {
-                let Some(slot) = self.tabs.others.iter().position(|t| t.document.dirty()) else {
+            if !self.tab.dirty() {
+                let Some(slot) = self.tabs.others.iter().position(Tab::dirty) else {
                     break;
                 };
                 self.select_tab(ctx, slot + usize::from(slot >= self.tabs.active));
@@ -390,7 +354,7 @@ impl Editor {
         if close && index != self.tabs.active {
             let slot = index - usize::from(index > self.tabs.active);
             let tab = &mut self.tabs.others[slot];
-            if !tab.document.dirty() {
+            if !tab.dirty() {
                 if let Err(error) = tab.clear_draft() {
                     self.error = Some(error);
                     return;
@@ -429,13 +393,12 @@ impl Editor {
         let (left, right) = self.tabs.others.split_at(active);
         let mut selected = None;
         for (index, tab) in left.iter().chain([&self.tab]).chain(right).enumerate() {
-            let doc = &tab.document;
-            let mut name = if tab.path().is_none() && tab.serial > 0 {
-                tr_format!("Untitled {}.md", "Uten navn {}.md", tab.serial + 1)
+            let mut name = if tab.path().is_none() && tab.serial() > 0 {
+                tr_format!("Untitled {}.md", "Uten navn {}.md", tab.serial() + 1)
             } else {
                 tab.title()
             };
-            if doc.dirty() {
+            if tab.dirty() {
                 name.insert_str(0, "• ");
             }
             let title = ui

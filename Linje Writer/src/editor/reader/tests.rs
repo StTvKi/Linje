@@ -2,6 +2,21 @@ use super::*;
 use eframe::App;
 use std::{fs, path::PathBuf};
 
+impl Editor {
+    fn reader(&self) -> &Reader {
+        let Tab::Pdf { reader, .. } = &self.tab else {
+            panic!("expected a PDF tab")
+        };
+        reader
+    }
+    fn reader_mut(&mut self) -> &mut Reader {
+        let Tab::Pdf { reader, .. } = &mut self.tab else {
+            panic!("expected a PDF tab")
+        };
+        reader
+    }
+}
+
 struct Sample(PathBuf);
 impl Drop for Sample {
     fn drop(&mut self) {
@@ -51,7 +66,7 @@ fn until(ed: &mut Editor, ctx: &egui::Context, done: impl Fn(&Reader) -> bool) {
     let start = Instant::now();
     loop {
         let _ = frame(ed, ctx, vec![], 1120.);
-        let r = ed.tab.reader.as_ref().unwrap();
+        let r = ed.reader();
         assert!(!r.error, "PDF reader failed");
         if done(r) {
             break;
@@ -66,17 +81,94 @@ fn until(ed: &mut Editor, ctx: &egui::Context, done: impl Fn(&Reader) -> bool) {
 const SAMPLE: &str = "# First\n\n[Jump to the next page](#second) and [site](https://example.com).\n\n<!-- linje:pagebreak -->\n\n## Second\n\nRødgrøt. Another line.";
 
 #[test]
+fn opening_a_pdf_at_startup_has_no_editable_source_or_save_target() {
+    let (file, bytes) = sample("startup", SAMPLE);
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(
+        &ctx,
+        Some("unused.png".into()),
+        VecDeque::from([file.0.clone()]),
+    );
+    assert!(matches!(ed.tab, Tab::Pdf { serial: 0, .. }));
+    assert!(!ed.window.focus_editor && !ed.tab.dirty() && ed.tabs.others.is_empty());
+    assert_eq!(
+        ed.tab.title(),
+        file.0.file_name().unwrap().to_string_lossy()
+    );
+    assert!(ed.ready_to_replace(&ctx));
+    assert!(ed.save(&ctx).is_err());
+    assert!(ed.pending.is_none());
+    let target = file.0.with_extension("md");
+    assert!(ed.save_to(target.clone(), None).is_err());
+    assert!(!target.exists());
+    until(&mut ed, &ctx, |r| r.doc.is_some());
+    assert!(TextEditState::load(&ctx, Editor::text_id()).is_none());
+    ed.perform(&ctx, Action::Close).unwrap();
+    assert!(ed.window.closing);
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
+}
+
+#[test]
+fn switching_between_readers_keeps_the_markdown_cursor_and_recovery_draft() {
+    let (one, _) = sample("switch-one", SAMPLE);
+    let (two, _) = sample("switch-two", SAMPLE);
+    let root = std::env::temp_dir().join(format!("Linje reader draft {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.preferences.open_in_tabs = true;
+    ed.preferences.auto_save = false;
+    ed.tab.md_mut().autosave = Autosave::open(Some(&root), document::Recovery::restore).0;
+    frame(&mut ed, &ctx, vec![], 1120.);
+    frame(&mut ed, &ctx, vec![egui::Event::Paste("Blå".into())], 1120.);
+    assert_eq!(Editor::caret(&ctx), 3);
+    ed.open(&ctx, one.0.clone()).unwrap();
+    assert!(TextEditState::load(&ctx, Editor::text_id()).is_none());
+    ed.open(&ctx, two.0.clone()).unwrap();
+    assert!(ed.tabs.others[0].md().autosave.draft_current());
+    assert!(matches!(ed.tabs.others[1], Tab::Pdf { .. }));
+    let draft = root.join("Recovery/draft.json");
+    let before = fs::read(&draft).unwrap();
+    ed.perform(&ctx, Action::PreviousTab).unwrap();
+    ed.perform(&ctx, Action::Find).unwrap();
+    until(&mut ed, &ctx, |r| r.doc.is_some());
+    frame(
+        &mut ed,
+        &ctx,
+        vec![egui::Event::Text("First".into())],
+        1120.,
+    );
+    ed.perform(&ctx, Action::CloseTab).unwrap();
+    ed.perform(&ctx, Action::CloseTab).unwrap();
+    assert_eq!(Editor::caret(&ctx), 3);
+    assert_eq!(ed.tab.md().document.text, "Blå");
+    assert_eq!(fs::read(&draft).unwrap(), before);
+    assert!(!ed.ready_to_replace(&ctx));
+    ed.apply_choice(&ctx, Replacement::Close, UnsavedChoice::Discard)
+        .unwrap();
+    assert!(ed.window.closing && !draft.exists());
+    drop(ed);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn pdf_reader_is_read_only_and_preserves_sibling_edits() {
     let (file, bytes) = sample("sibling", SAMPLE);
     let ctx = egui::Context::default();
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.preferences.open_in_tabs = true;
-    ed.tab.document.text = "Ulagret".into();
-    ed.document_changed(true);
+    ed.tab.md_mut().document.text = "Ulagret".into();
+    ed.tab
+        .md_mut()
+        .document_changed(true, ed.preferences.auto_save);
     ed.open(&ctx, file.0.clone()).unwrap();
     assert_eq!(ed.tabs.others.len(), 1);
     assert!(!ed.can_reuse_blank());
-    assert!(ed.tab.document.path.is_none());
+    assert!(ed.tab.markdown().is_none());
+    assert_eq!(
+        ed.tab.path(),
+        Some(file.0.canonicalize().unwrap().as_path())
+    );
     for action in [
         Action::Save,
         Action::SaveAs,
@@ -93,7 +185,7 @@ fn pdf_reader_is_read_only_and_preserves_sibling_edits() {
     }
     assert!(ed.save_to(file.0.clone(), None).is_err());
     until(&mut ed, &ctx, |r| r.view.text.contains_key(&0));
-    let r = ed.tab.reader.as_mut().unwrap();
+    let r = ed.reader_mut();
     assert_eq!(r.doc.as_ref().unwrap().count, 2);
     assert!(r.view.images[&0].texture.is_some());
     let text = &r.view.text[&0];
@@ -113,9 +205,9 @@ fn pdf_reader_is_read_only_and_preserves_sibling_edits() {
     ed.open(&ctx, file.0.clone()).unwrap();
     assert_eq!(ed.tabs.others.len(), 1);
     ed.perform(&ctx, Action::CloseTab).unwrap();
-    assert!(ed.tab.reader.is_none());
-    assert!(ed.tab.document.dirty());
-    assert_eq!(ed.tab.document.text, "Ulagret");
+    assert!(ed.tab.markdown().is_some());
+    assert!(ed.tab.md().document.dirty());
+    assert_eq!(ed.tab.md().document.text, "Ulagret");
     assert!(
         ed.save_to(file.0.clone(), Some(file_io::revision(&file.0).unwrap()))
             .is_err()
@@ -129,15 +221,17 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.preferences.open_in_tabs = true;
     assert!(!ed.preferences.open_pdf);
-    ed.tab.document.text = "Keep the source".into();
-    ed.document_changed(true);
+    ed.tab.md_mut().document.text = "Keep the source".into();
+    ed.tab
+        .md_mut()
+        .document_changed(true, ed.preferences.auto_save);
     ed.export_to(
         &ctx,
         SaveTarget::inspect(file.0.clone()).unwrap(),
         bytes.clone(),
     )
     .unwrap();
-    assert!(ed.tab.reader.is_none() && ed.tab.exported.is_some());
+    assert!(ed.tab.markdown().is_some() && ed.tab.md().exported.is_some());
     ed.preferences.open_pdf = true;
     ed.export_to(
         &ctx,
@@ -146,7 +240,7 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     )
     .unwrap();
     until(&mut ed, &ctx, |r| r.view.images.contains_key(&0));
-    let r = ed.tab.reader.as_mut().unwrap();
+    let r = ed.reader_mut();
     assert!(r.technical.value.is_none() && r.info.value.is_none());
     r.view.info = true;
     r.view.technical = true;
@@ -154,7 +248,7 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     until(&mut ed, &ctx, |r| {
         r.info.value.is_some() && r.technical.value.is_some() && r.navigation.value.is_some()
     });
-    let r = ed.tab.reader.as_mut().unwrap();
+    let r = ed.reader_mut();
     let info = r.info.value.as_ref().unwrap().as_ref().unwrap();
     assert_eq!(info["Author"], "Åse & Øystein");
     assert_eq!(info["Revision"], "L-1");
@@ -181,19 +275,19 @@ fn pdf_reader_export_reload_navigation_and_metadata() {
     until(&mut ed, &ctx, |r| {
         r.view.find.next == 2 && r.view.current == 1 && !r.view.thumbs.is_empty()
     });
-    assert_eq!(ed.tab.reader.as_ref().unwrap().view.find.hits[0].0, 1);
-    ed.tab.reader.as_mut().unwrap().view.zoom = toolbar::Zoom::Fixed(1.4);
+    assert_eq!(ed.reader().view.find.hits[0].0, 1);
+    ed.reader_mut().view.zoom = toolbar::Zoom::Fixed(1.4);
     let _ = frame(&mut ed, &ctx, vec![], 658.);
     ed.cycle_tab(&ctx, false);
     ed.export_to(&ctx, SaveTarget::inspect(file.0.clone()).unwrap(), bytes)
         .unwrap();
     until(&mut ed, &ctx, |r| r.view.images.contains_key(&1));
     // A fast renderer can finish before a stray scroll animation changes the page.
-    let offset = ed.tab.reader.as_ref().unwrap().view.geometry.offset;
+    let offset = ed.reader().view.geometry.offset;
     for _ in 0..30 {
         let _ = frame(&mut ed, &ctx, vec![], 1120.);
     }
-    let r = ed.tab.reader.as_ref().unwrap();
+    let r = ed.reader();
     assert_eq!(r.view.current, 1);
     assert_eq!(r.view.geometry.offset, offset);
     assert_eq!(r.view.zoom, toolbar::Zoom::Fixed(1.4));
@@ -210,12 +304,12 @@ fn pdf_reader_handles_unicode_matches_and_invalid_files() {
     ed.open(&ctx, file.0.clone()).unwrap();
     for _ in 0..500 {
         let _ = frame(&mut ed, &ctx, vec![], 680.);
-        if ed.tab.reader.as_ref().unwrap().error {
+        if ed.reader().error {
             break;
         }
         thread::sleep(Duration::from_millis(2));
     }
-    assert!(ed.tab.reader.as_ref().unwrap().error);
+    assert!(ed.reader().error);
     assert_eq!(fs::read(&file.0).unwrap(), b"%PDF-corrupt");
 }
 
@@ -223,9 +317,9 @@ fn pdf_reader_handles_unicode_matches_and_invalid_files() {
 #[ignore = "Measure from opening a local file to the first ready texture in an existing editor"]
 fn pdf_reader_first_page() {
     let ctx = egui::Context::default();
-    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
-    let _ = frame(&mut ed, &ctx, vec![], 1120.);
     for pages in [1, 100, 1000] {
+        let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+        let _ = frame(&mut ed, &ctx, vec![], 1120.);
         let (file, bytes) = sample(
             &pages.to_string(),
             &vec!["# Introduction\n\nPDF sample text for the first screen."; pages]
@@ -243,11 +337,10 @@ fn pdf_reader_first_page() {
         results.sort();
         eprintln!(
             "{} pages, {} bytes. Median to first texture {:?}",
-            ed.tab.reader.as_ref().unwrap().doc.as_ref().unwrap().count,
+            ed.reader().doc.as_ref().unwrap().count,
             bytes.len(),
             results[3]
         );
-        ed.tab.reader = None;
     }
 }
 
@@ -291,7 +384,7 @@ fn pdf_reader_outline_distinguishes_sections_on_one_page() {
     let ctx = egui::Context::default();
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.open(&ctx, file.0.clone()).unwrap();
-    let v = &mut ed.tab.reader.as_mut().unwrap().view;
+    let v = &mut ed.reader_mut().view;
     v.sidebar = Some(Sidebar::Bookmarks);
     v.zoom = toolbar::Zoom::Fixed(2.);
     until(&mut ed, &ctx, |r| {
@@ -299,10 +392,7 @@ fn pdf_reader_outline_distinguishes_sections_on_one_page() {
     });
     let out = frame(&mut ed, &ctx, vec![], 1120.);
     let nav = ed
-        .tab
-        .reader
-        .as_ref()
-        .unwrap()
+        .reader()
         .navigation
         .value
         .as_ref()
@@ -331,15 +421,12 @@ fn pdf_reader_outline_distinguishes_sections_on_one_page() {
     assert_eq!(group.left(), costs.left());
     let left = egui::PointerButton::Primary;
     click(&mut ed, &ctx, chapter.center(), left);
-    let before = ed.tab.reader.as_ref().unwrap().view.geometry.offset.y;
+    let before = ed.reader().view.geometry.offset.y;
     for (i, bounds) in [(1, group), (3, costs), (2, details)] {
         click(&mut ed, &ctx, bounds.center(), left);
-        assert_eq!(
-            ed.tab.reader.as_ref().unwrap().view.outline.selected(),
-            Some(i)
-        );
+        assert_eq!(ed.reader().view.outline.selected(), Some(i));
     }
-    let v = &ed.tab.reader.as_ref().unwrap().view;
+    let v = &ed.reader().view;
     assert_eq!(v.zoom, toolbar::Zoom::Fixed(2.));
     assert!(v.geometry.offset.y > before + 70., "{points:?}");
     let arrow = group.left_center() - vec2(12., 0.);
@@ -347,17 +434,11 @@ fn pdf_reader_outline_distinguishes_sections_on_one_page() {
     let out = frame(&mut ed, &ctx, vec![], 1120.);
     assert!(label(&out, "Details").is_none());
     assert!(label(&out, "Costs").is_some());
-    assert_eq!(
-        ed.tab.reader.as_ref().unwrap().view.outline.selected(),
-        Some(1)
-    );
+    assert_eq!(ed.reader().view.outline.selected(), Some(1));
     click(&mut ed, &ctx, arrow, left);
     let out = frame(&mut ed, &ctx, vec![], 1120.);
     assert!(label(&out, "Details").is_some());
-    assert_eq!(
-        ed.tab.reader.as_ref().unwrap().view.outline.selected(),
-        Some(2)
-    );
+    assert_eq!(ed.reader().view.outline.selected(), Some(2));
     let _ = frame(
         &mut ed,
         &ctx,
@@ -367,10 +448,7 @@ fn pdf_reader_outline_distinguishes_sections_on_one_page() {
         ],
         1120.,
     );
-    assert_eq!(
-        ed.tab.reader.as_ref().unwrap().view.zoom,
-        toolbar::Zoom::Fixed(2.5)
-    );
+    assert_eq!(ed.reader().view.zoom, toolbar::Zoom::Fixed(2.5));
     assert_eq!(fs::read(&file.0).unwrap(), bytes);
 }
 
@@ -380,7 +458,7 @@ fn pdf_reader_info_columns_and_copy_preserve_the_original_path() {
     let ctx = egui::Context::default();
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.open(&ctx, file.0.clone()).unwrap();
-    ed.tab.reader.as_mut().unwrap().view.info = true;
+    ed.reader_mut().view.info = true;
     until(&mut ed, &ctx, |r| r.info.value.is_some());
     let out = frame(&mut ed, &ctx, vec![], 1120.);
     let author = label(&out, "Author").unwrap();
@@ -399,7 +477,7 @@ fn pdf_reader_info_columns_and_copy_preserve_the_original_path() {
     let popup = frame(&mut ed, &ctx, vec![], 1120.);
     let button = label(&popup, "Copy file path").unwrap();
     let out = click(&mut ed, &ctx, button.center(), egui::PointerButton::Primary);
-    let expected = &ed.tab.reader.as_ref().unwrap().path;
+    let expected = &ed.reader().path;
     assert_eq!(
         expected.canonicalize().unwrap(),
         file.0.canonicalize().unwrap()
@@ -414,7 +492,7 @@ fn pdf_reader_conformance_note_introduces_technical_information() {
     let ctx = egui::Context::default();
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.open(&ctx, file.0.clone()).unwrap();
-    let view = &mut ed.tab.reader.as_mut().unwrap().view;
+    let view = &mut ed.reader_mut().view;
     view.info = true;
     view.file_closed = true;
     view.metadata_closed = true;
@@ -432,7 +510,7 @@ fn pdf_reader_conformance_note_introduces_technical_information() {
         assert!(heading.bottom() < message.top());
         assert!(message.bottom() < tagged.top() && tagged.bottom() < fonts.top());
     }
-    ed.tab.reader.as_mut().unwrap().view.technical = false;
+    ed.reader_mut().view.technical = false;
     assert!(label(&frame(&mut ed, &ctx, vec![], 690.), note).is_none());
 }
 
@@ -443,7 +521,7 @@ fn pdf_reader_status_navigation_and_width() {
     let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
     ed.open(&ctx, file.0.clone()).unwrap();
     until(&mut ed, &ctx, |r| r.view.images.contains_key(&0));
-    let view = |ed: &Editor| ed.tab.reader.as_ref().unwrap().view.current;
+    let view = |ed: &Editor| ed.reader().view.current;
     let width = tr("Fit Width", "Tilpass bredde");
     let primary = egui::PointerButton::Primary;
     for dark in [false, true] {
@@ -452,7 +530,7 @@ fn pdf_reader_status_navigation_and_width() {
         let page = label(&out, tr("Page", "Side")).unwrap();
         let fit = label(&out, width).unwrap();
         assert!(label(&out, tr("Fit", "Tilpass")).is_none());
-        let scale = ed.tab.reader.as_ref().unwrap().view.zoom.scale();
+        let scale = ed.reader().view.zoom.scale();
         let out = frame(&mut ed, &ctx, vec![], 690.);
         let percent = label(&out, &format!("{:.0}%", scale * 100.)).unwrap();
         assert!(percent.left() > fit.right());
@@ -518,7 +596,7 @@ fn pdf_reader_status_navigation_and_width() {
         vec2(5120., 1440.),
     ] {
         let out = frame_at_size(&mut ed, &ctx, vec![], size);
-        let r = ed.tab.reader.as_ref().unwrap();
+        let r = ed.reader();
         let v = &r.view;
         assert!(v.width);
         let w = v.zoom.scale() * r.doc.as_ref().unwrap().first.x;
@@ -538,10 +616,10 @@ fn pdf_reader_status_navigation_and_width() {
     }
     let _ = frame(&mut ed, &ctx, vec![], 1120.);
     let out = frame(&mut ed, &ctx, vec![], 1120.);
-    let scale = ed.tab.reader.as_ref().unwrap().view.zoom.scale();
+    let scale = ed.reader().view.zoom.scale();
     let percent = label(&out, &format!("{:.0}%", scale * 100.)).unwrap();
     click(&mut ed, &ctx, percent.center(), primary);
-    let v = &ed.tab.reader.as_ref().unwrap().view;
+    let v = &ed.reader().view;
     assert!(!v.width);
     assert_eq!(v.zoom, toolbar::Zoom::Fixed(1.));
 }

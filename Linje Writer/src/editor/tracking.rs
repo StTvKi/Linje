@@ -116,16 +116,16 @@ fn edit_markers(
     selection
 }
 
-impl Editor {
+impl MarkdownTab {
     fn spacing_selection(&self, ctx: &egui::Context) -> Option<CCursorRange> {
-        if self.tab.parsed_revision != self.tab.source_revision
-            || self.tab.pdf_only
-            || self.tab.jump_to.is_some()
+        if self.parsed_revision != self.source_revision
+            || self.preview_only
+            || self.jump_to.is_some()
         {
             return None;
         }
         Some(
-            TextEditState::load(ctx, Self::text_id())
+            TextEditState::load(ctx, Editor::text_id())
                 .and_then(|s| s.cursor.char_range())
                 .unwrap_or_else(|| CCursorRange::one(CCursor::new(0))),
         )
@@ -133,31 +133,39 @@ impl Editor {
 
     pub(super) fn local_spacing(&self, ctx: &egui::Context) -> Option<LocalSpacing> {
         let selection = self.spacing_selection(ctx)?;
-        summary(
-            &self.tab.blocks,
-            selection,
-            &self.tab.document.settings.layout,
-        )
+        summary(&self.blocks, selection, &self.document.settings.layout)
     }
 
-    pub(super) fn apply_spacing(&mut self, ctx: &egui::Context, edit: SpacingEdit) {
+    pub(super) fn apply_spacing(
+        &mut self,
+        ctx: &egui::Context,
+        edit: SpacingEdit,
+        auto_save: bool,
+        needs_paper: bool,
+    ) {
         if self.spacing_selection(ctx).is_none() {
             return;
         }
-        let tab = &mut self.tab;
-        let blocks = &tab.blocks;
+
+        let blocks = &self.blocks;
         writing::edit_with_undo(
             ctx,
-            Self::text_id(),
-            &mut tab.document.text,
+            Editor::text_id(),
+            &mut self.document.text,
             |text, selection| {
-                edit_markers(text, selection, blocks, &tab.document.settings.layout, edit)
+                edit_markers(
+                    text,
+                    selection,
+                    blocks,
+                    &self.document.settings.layout,
+                    edit,
+                )
             },
         );
-        self.tab.selected_heading = None;
-        self.document_changed(true);
-        self.parse_document();
-        self.tab.history.selection(ctx, Self::text_id(), true);
+        self.selected_heading = None;
+        self.document_changed(true, auto_save);
+        self.parse_document(needs_paper);
+        self.history.selection(ctx, Editor::text_id(), true);
     }
 }
 
