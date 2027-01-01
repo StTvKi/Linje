@@ -1,5 +1,6 @@
 mod approvals;
 mod batches;
+mod book_performance;
 mod books;
 mod collection;
 mod control_tables;

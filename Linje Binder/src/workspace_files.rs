@@ -192,8 +192,7 @@ impl Studio {
                     self.browser.invalidate();
                 } else {
                     self.browser = ui::Browser::opened();
-                    self.book_preview = None;
-                    self.book_view.clear();
+                    self.close_book();
                     self.book_sync.reset_document();
                 }
                 // Library::compare already preserved checkmarks on missing files.

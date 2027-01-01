@@ -212,8 +212,7 @@ impl Studio {
         self.visible.clear();
         self.matches.clear();
         self.select(None);
-        self.book_preview = None;
-        self.book_view.clear();
+        self.close_book();
         self.book_sync.reset_document();
         self.suggest_list = false;
         self.recent = Default::default();

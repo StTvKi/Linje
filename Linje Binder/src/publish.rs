@@ -9,7 +9,7 @@ use crate::{
 use ark_desktop::{
     document::Document,
     file_io, markdown,
-    paper::{ChapterMargins, Paper},
+    paper::{ChapterMargins, Paper, PreviewLayout},
     remote_images::ImageSet,
 };
 use std::{
@@ -32,6 +32,18 @@ pub struct Preview {
 }
 
 impl Preview {
+    pub fn saved_book(
+        sources: &[Source],
+        date: &str,
+        layout: &mut PreviewLayout,
+    ) -> io::Result<Self> {
+        Export {
+            combined: true,
+            ..Default::default()
+        }
+        .compose_book(sources, date, |_| true, Some(layout))
+    }
+
     pub fn proposed(source: &Source, changes: &Changes, date: &str) -> io::Result<Self> {
         let proposed = changes.propose(source)?.ok_or_else(file_io::changed)?;
         Self::from_text(source, &proposed.text, date)
@@ -101,6 +113,7 @@ impl Preview {
             ark_desktop::export::issues(doc, &blocks, Some(images)),
             images,
             &[],
+            None,
         )
     }
     fn pages(
@@ -110,9 +123,14 @@ impl Preview {
         mut issues: BTreeSet<String>,
         images: &ImageSet,
         chapters: &[ChapterMargins],
+        layout: Option<&mut PreviewLayout>,
     ) -> io::Result<Self> {
-        let mut paper =
-            Paper::compose_with_chapters(doc, blocks, date, Some(images), None, chapters);
+        let mut paper = match layout {
+            Some(layout) => {
+                layout.compose_with_chapters(doc, blocks, date, Some(images), None, chapters)
+            }
+            None => Paper::compose_with_chapters(doc, blocks, date, Some(images), None, chapters),
+        };
         paper.studio_output();
         if let Some(error) = paper.cover_error() {
             return Err(io::Error::other(error.to_string()));
@@ -513,13 +531,24 @@ impl Export {
         write_new(target, &bytes)
     }
 
-    // Parse each chapter with its own path and references. Only the in-memory
-    // blocks are combined, so numbering and contents run across the whole book.
     pub fn book(
         &self,
         sources: &[Source],
         date: &str,
+        progress: impl FnMut(usize) -> bool,
+    ) -> io::Result<Preview> {
+        self.compose_book(sources, date, progress, None)
+    }
+
+    // Parse each chapter with its own path and references. Only the in-memory
+    // blocks are combined, so numbering and contents run across the whole book.
+    // The active book view can reuse shaped lines, never chapter data or pages.
+    fn compose_book(
+        &self,
+        sources: &[Source],
+        date: &str,
         mut progress: impl FnMut(usize) -> bool,
+        layout: Option<&mut PreviewLayout>,
     ) -> io::Result<Preview> {
         use markdown::BlockKind;
         let first = sources.first().ok_or_else(|| {
@@ -759,7 +788,15 @@ impl Export {
         links::resolve(&files, &mut blocks, &mut issues);
         markdown::number_headings(&mut blocks);
         book.path = Some(name.into());
-        let mut preview = Preview::pages(&book, &blocks, date, issues, &first.images, &chapters)?;
+        let mut preview = Preview::pages(
+            &book,
+            &blocks,
+            date,
+            issues,
+            &first.images,
+            &chapters,
+            layout,
+        )?;
         preview.paper.install_sheets(inserts.sheets)?;
         let layout = &book.settings.layout;
         let file = first.relative.display();

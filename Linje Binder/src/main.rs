@@ -181,6 +181,7 @@ struct Studio {
     preview: Option<Result<Preview, String>>,
     warnings: ark_desktop::diagnostics::Panel,
     book_preview: Option<Result<Preview, String>>,
+    book_layout: paper::PreviewLayout,
     book_view: PageView,
     book_sync: ScrollSync,
     layout_at: Instant,
@@ -258,6 +259,7 @@ impl Studio {
             preview: None,
             warnings: Default::default(),
             book_preview: None,
+            book_layout: Default::default(),
             book_view: PageView::new("studio-book-pages"),
             book_sync: ScrollSync::new(true),
             layout_at: Instant::now(),
@@ -351,9 +353,14 @@ impl Studio {
             ctx.request_repaint();
         }
     }
+    fn close_book(&mut self) {
+        self.book_preview = None;
+        self.book_layout = Default::default();
+        self.book_view.clear();
+    }
     fn refresh_book(&mut self) {
         self.book_view.clear();
-        self.book_preview = Some((|| {
+        let preview = (|| {
             if !self.library.inventory.gaps.is_empty() || self.library.inventory.unsafe_project {
                 return Err(tr(
                     "Review missing documents before previewing the book.",
@@ -367,14 +374,13 @@ impl Studio {
                 .into_iter()
                 .map(|i| self.library.entries[i].source.clone())
                 .collect();
-            let options = publish::Export {
-                combined: true,
-                ..Default::default()
-            };
-            options
-                .book(&sources, &self.date, |_| true)
+            Preview::saved_book(&sources, &self.date, &mut self.book_layout)
                 .map_err(|e| e.to_string())
-        })());
+        })();
+        if preview.is_err() {
+            self.book_layout = Default::default();
+        }
+        self.book_preview = Some(preview);
     }
     fn refresh_preview(&mut self) {
         self.browser.invalidate();

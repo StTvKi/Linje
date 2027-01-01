@@ -151,8 +151,8 @@ impl Studio {
         if self.active_view() == view {
             return;
         }
-        if self.book_preview.take().is_some() {
-            self.book_view.clear();
+        if self.book_preview.is_some() {
+            self.close_book();
         }
         if self.browser.view == View::Gallery {
             self.browser.gallery.invalidate();
