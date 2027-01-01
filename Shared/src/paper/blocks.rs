@@ -290,13 +290,13 @@ impl<'a> Composer<'a> {
         } = position;
         let block = &blocks[index];
         let space = self.group_space(preceding, 0.0);
+        if lists::is_item(block) {
+            self.place_list_item(&blocks[index..], space, x, ink);
+            return (index + 1, 0.);
+        }
         let keep = self.text_group_height(blocks, index, space);
-        if let Some(height) = keep
-            && self.room(height)
-            && Self::list_item(block)
-        {
-            let opening = self.list_opening(&blocks[index..], self.group_space(0.0, 0.0));
-            self.room(opening);
+        if let Some(height) = keep {
+            self.room(height);
         }
         // A lead-in may already have reserved just the opening lines.
         let prose = Prose {
@@ -318,20 +318,6 @@ impl<'a> Composer<'a> {
         let (face, size, line, quote_gap) = self.prose_metrics(block);
         let before = quote_gap;
         let after = self.prose_gap(block);
-        if Self::list_item(block) {
-            let list = self.prepared_list.as_mut().unwrap();
-            let item = list.suffix_len - (blocks.len() - index);
-            let mut lines = std::mem::take(&mut list.lines[item]);
-            for line in &mut lines {
-                line.tag.member = crate::pdf::Member::Body(block.indent.max(1));
-            }
-            if !lines.is_empty() {
-                self.y += before;
-                self.text_lines(lines, line, x, ink, marker);
-                self.y += after;
-            }
-            return (index + 1, 0.0);
-        }
         let mut first_indent =
             paragraph_indent(self.style, self.body_size, &blocks[..index], block);
         if let Some(alert) = block.alert {

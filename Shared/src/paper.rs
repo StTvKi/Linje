@@ -7,6 +7,7 @@ mod fine;
 mod font_engine;
 mod formula;
 mod inspection;
+mod lists;
 mod notes;
 #[cfg(windows)]
 #[path = "paper/windows_outline.rs"]
@@ -1607,14 +1608,6 @@ struct AlertLine<'a> {
     ink: Ink,
 }
 
-struct PreparedList {
-    suffix_len: usize,
-    lines: Vec<Vec<Line>>,
-    width: f64,
-    heights: Vec<f64>,
-    has_notes: bool,
-}
-
 type LocalImages = std::cell::RefCell<HashMap<std::path::PathBuf, Option<CGImage>>>;
 
 struct Composer<'a> {
@@ -1623,7 +1616,7 @@ struct Composer<'a> {
     expanded_paragraphs: usize,
     shortfall: Option<f64>,
     table_index: usize,
-    prepared_list: Option<PreparedList>,
+    prepared_list: lists::PreparedList<'a>,
     geometry: Geometry,
     style: &'static Style,
     columns: Columns,
@@ -1708,7 +1701,7 @@ impl<'a> Composer<'a> {
             notebook: false,
             calculation_grids: HashMap::new(),
             table_index: 0,
-            prepared_list: None,
+            prepared_list: Default::default(),
             prepared_table: None,
             table_comfort: None,
             notes: Rc::default(),
@@ -2982,13 +2975,6 @@ impl<'a> Composer<'a> {
         (sum <= space.capacity && gap.powi(2) + (sum / space.page).powi(2) < 0.5).then_some(sum)
     }
 
-    fn list_item(block: &Block) -> bool {
-        block.item
-            && matches!(block.kind, BlockKind::Text)
-            && block.alert.is_none()
-            && block.spans.iter().all(|s| s.image.is_none())
-    }
-
     fn group_space(&self, preceding: f64, before: f64) -> Space {
         let page = self.geometry.bottom - self.geometry.top;
         Space {
@@ -3006,90 +2992,6 @@ impl<'a> Composer<'a> {
                 } else {
                     0.0
                 },
-        }
-    }
-
-    // All lookahead slices end at the document end. Retain the measurements
-    // across headings, the caption and the items themselves, even for long lists.
-    fn list_opening(&mut self, blocks: &'a [Block], space: Space) -> f64 {
-        let width = self.flow_width();
-        let first = &blocks[0];
-        let prior = self.prepared_list.as_ref().and_then(|list| {
-            let index = list.suffix_len.checked_sub(blocks.len())?;
-            (list.width == width && index < list.heights.len()).then_some(index)
-        });
-        if prior.is_none() {
-            let items = blocks
-                .iter()
-                .take_while(|b| Self::list_item(b) && b.quote_depth == first.quote_depth);
-            let mut heights = Vec::new();
-            let mut shaped = Vec::new();
-            let mut seen = HashSet::new();
-            let mut note_height = 0.0;
-            for item in items {
-                let (face, size, line, before) = self.prose_metrics(item);
-                let measure = self.reading_width(width - self.inset(item));
-                let lines = self.typesetter.prose_lines(
-                    &item.spans,
-                    face,
-                    size,
-                    measure,
-                    0.0,
-                    self.tracking(&[], item),
-                );
-                let notes: Vec<_> = item
-                    .spans
-                    .iter()
-                    .filter_map(|s| s.footnote)
-                    .filter(|n| seen.insert(*n))
-                    .collect();
-                let extra = self.new_notes_height(&notes, note_height);
-                note_height += extra;
-                heights.push(
-                    before
-                        + lines.iter().map(|l| line_height(line, l)).sum::<f64>()
-                        + extra
-                        + self.prose_gap(item),
-                );
-                shaped.push(lines);
-            }
-            // A trailing gap never has to fit at the foot of a page.
-            if let Some(last) = heights.last_mut() {
-                *last -= self.style.list_gap;
-            }
-            self.prepared_list = Some(PreparedList {
-                suffix_len: blocks.len(),
-                lines: shaped,
-                width,
-                heights,
-                has_notes: !seen.is_empty(),
-            });
-        }
-        let list = self.prepared_list.as_ref().unwrap();
-        let prior = prior.unwrap_or(0);
-        let remaining = &list.heights[prior..];
-        let at_top = self.y == self.flow_top() && space.capacity == space.page;
-        let capacity = if prior == 0 && !list.has_notes && space.prefers_split(remaining) {
-            space.available
-        } else {
-            space.capacity
-        };
-        let mut keep =
-            space
-                .groups
-                .keep_height(remaining, if at_top { 0 } else { prior }, capacity);
-        if remaining.len() >= 2 && (blocks[1].indent > first.indent || blocks[1].marker.is_none()) {
-            let pair = remaining[0] + remaining[1];
-            if pair <= capacity {
-                keep = keep.max(pair);
-            }
-        }
-        if keep > 0.0 {
-            keep
-        } else {
-            let (_, _, line, before) = self.prose_metrics(first);
-            let lines = &list.lines[prior];
-            before + self.text_opening(lines, line, ParagraphBreaks::BODY.opening(lines.len()))
         }
     }
 
@@ -3232,7 +3134,7 @@ impl<'a> Composer<'a> {
         space: Space,
     ) -> Option<f64> {
         let block = &blocks[index];
-        if Self::list_item(block) {
+        if lists::is_item(block) {
             return Some(self.list_opening(&blocks[index..], space));
         }
         if block.spans.len() > 1 && Block::has_figure_text(block, None) {
@@ -3303,7 +3205,7 @@ impl<'a> Composer<'a> {
         let leads_group = (label || colon || space.capacity < space.page)
             && !next.item
             && blocks.get(index + 2).is_some_and(|b| {
-                Self::list_item(b) || matches!(b.kind, BlockKind::TableRow { header: true, .. })
+                lists::is_item(b) || matches!(b.kind, BlockKind::TableRow { header: true, .. })
             });
         // The column balancer owns the two-column path. Apply the same
         // editorial relationships locally while it measures each opening.
@@ -3331,7 +3233,7 @@ impl<'a> Composer<'a> {
         }
         let gap = self.prose_gap(block);
         let before = height + gap;
-        let opening = if Self::list_item(next) {
+        let opening = if lists::is_item(next) {
             self.list_opening(&blocks[index + 1..], space.after(before))
         } else if matches!(next.kind, BlockKind::Text) && next.alert.is_none() {
             if leads_group {

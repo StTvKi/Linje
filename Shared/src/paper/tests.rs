@@ -2535,6 +2535,40 @@ fn source_flow(paper: &Paper, offset: usize) -> (usize, bool) {
 }
 
 #[test]
+fn adjacent_lists_reserve_independent_openings_including_nested_items() {
+    let first = "- Parent\n  - Child A\n  - Child B\n- Last\n";
+    let second = "1. New list\n2. Next\n3. End\n";
+    let source = format!("{first}\n{second}");
+    let blocks = crate::markdown::parse(&source, None);
+    assert_eq!(blocks.len(), 7);
+    assert_ne!(blocks[0].list_id, blocks[4].list_id);
+    assert!(blocks[1].indent > blocks[0].indent);
+    for step in -2..=2 {
+        let mut settings = Settings::default();
+        settings.layout.pagination_balance = step;
+        let opening = |items: &[Block]| {
+            let mut c = Composer::new(&settings, None, None);
+            c.opening_height(items, c.group_space(0., 0.), 0.)
+        };
+        let first_height = opening(&blocks[..4]);
+        assert!(first_height > opening(&blocks[..1]));
+        assert_eq!(opening(&blocks), first_height, "fill {step}");
+
+        let mut c = Composer::new(&settings, None, None);
+        c.y = c.geometry.bottom - first_height - 1.;
+        let mut flow = blocks::BlockFlow::default();
+        for index in 0..blocks.len() {
+            c.layout_block(&blocks, index, &mut [], &mut flow);
+            assert_eq!(
+                c.pages.len(),
+                if index < 4 { 1 } else { 2 },
+                "fill {step}, item {index}"
+            );
+        }
+    }
+}
+
+#[test]
 fn lists_and_tables_keep_their_opening_with_plain_captions_and_headings() {
     for style in DocumentStyle::ALL {
         let settings = Settings {

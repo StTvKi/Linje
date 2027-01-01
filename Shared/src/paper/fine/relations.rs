@@ -142,27 +142,26 @@ pub(super) fn classify(blocks: &[Block], rows: &[Placement], balance: i16) -> Ve
         {
             before = before.max(60);
         }
-        if Composer::list_item(block) {
+        if lists::is_item(block) {
             if i >= list.end {
                 let count = rows[i..]
                     .iter()
-                    .take_while(|r| {
-                        let item = &blocks[r.index];
-                        Composer::list_item(item)
-                            && item.list_id == block.list_id
-                            && item.quote_depth == block.quote_depth
-                    })
+                    .take_while(|r| lists::same_list(block, &blocks[r.index]))
                     .count();
                 list = i..i + count;
             }
-            if i > list.start {
-                let short = !groups.permits_split(i - list.start, list.end - i);
+            if i > 0 {
                 let parent = &blocks[rows[i - 1].index];
-                before = if short || block.indent > parent.indent || block.marker.is_none() {
-                    100
-                } else {
-                    (20 + 45 * 20_usize.saturating_sub(list.len()) / 16).min(65) as u8
-                };
+                // The first child has a new list ID but still needs its parent.
+                if lists::is_item(parent) && lists::attached(parent, block) {
+                    before = 100;
+                } else if i > list.start {
+                    before = if groups.permits_split(i - list.start, list.end - i) {
+                        (20 + 45 * 20_usize.saturating_sub(list.len()) / 16).min(65) as u8
+                    } else {
+                        100
+                    };
+                }
             }
         }
         relations.push(Relation { before, inside });
@@ -232,6 +231,16 @@ mod tests {
         assert_eq!(chart("xychart\nline [10]"), 100);
         assert_eq!(chart("xychart\nline [invalid]"), 10);
         assert_eq!(chart("flowchart TD\nA --> B"), 10);
+    }
+
+    #[test]
+    fn nested_first_item_is_attached_but_a_new_list_can_move() {
+        let text = "- Parent\n  - Child\n- Last\n\n1. New list\n2. Next\n";
+        for step in -2..=2 {
+            let v = weights(text, step);
+            assert_eq!(v[1].before, 100);
+            assert!(v[3].before < 100);
+        }
     }
 
     #[test]
