@@ -235,7 +235,12 @@ impl Workspace {
                 let convert = matches!(t, Tool::Convert);
                 let expression = formula_range(s, range.clone(), current);
                 let selection = selected(s, ctx)
-                    .filter(|r| r.start >= expression.start && r.end <= expression.end);
+                    .filter(|r| r.start >= expression.start && r.end <= expression.end)
+                    .map(|r| {
+                        let start = range.start;
+                        let whole = current.whole_operands(r.start - start..r.end - start);
+                        start + whole.start..start + whole.end
+                    });
                 range = selection.clone().unwrap_or_else(|| expression.clone());
                 if !current.calculation() && !s[range.clone()].is_empty() && selection.is_none() {
                     self.message = Some(
@@ -937,8 +942,20 @@ mod tests {
     #[test]
     fn partial_price_selection_keeps_the_expense_name_and_surrounding_source() {
         for (source, name, selection, expected) in [
-            ("Kaffe 40 kr", "Kaffe", "0", "Kaffe = 4round(0; 2) kr"),
+            ("Kaffe 40 kr", "Kaffe", "0", "Kaffe = round(40; 2) kr"),
             ("  Øl[^n] -40 kr", "Øl", "40", "  Øl[^n] = -round(40; 2) kr"),
+            (
+                "Mat 1 234,50 kr",
+                "Mat",
+                "34",
+                "Mat = round(1 234,50; 2) kr",
+            ),
+            (
+                "Food = 1,234.50 USD",
+                "Food",
+                "50",
+                "Food = round(1,234.50; 2) USD",
+            ),
         ] {
             let ctx = Context::default();
             let mut app = Workspace::new(None);
@@ -954,14 +971,46 @@ mod tests {
             let (replacement, row) = editor.candidate.as_ref().unwrap();
             assert_eq!(row.label, name, "{source}");
             assert!(row.problem.is_empty(), "{source}: {}", row.problem);
+            assert_eq!(row.result, app.rows[0].result, "{source}");
             let mut changed = app.note.text.clone();
             changed.replace_range(editor.range.clone(), replacement);
             assert_eq!(changed, format!("{expected}\nTotal = {name}\n[^n]: Note"));
-            assert!(
-                notebook::calculate(&changed, None)
-                    .iter()
-                    .all(|r| r.problem.is_empty())
-            );
+            let after = notebook::calculate(&changed, app.note.layout.digits);
+            assert!(after.iter().all(|r| r.problem.is_empty()));
+            assert_eq!(after[1].result, app.rows[1].result);
+        }
+    }
+
+    #[test]
+    fn partial_selection_uses_parsed_names_and_keeps_ambiguous_prices_invalid() {
+        for (source, expected) in [
+            ("Kaffe 1,250 kr", "1,250 kr"),
+            ("Sum = Pris 250 + 1", "Pris 250"),
+            ("Sum = 1 + 1,250", "1,250"),
+            ("Sum = 250e-2 + 1", "250e-2"),
+        ] {
+            for tool in [Tool::Function(""), Tool::Convert] {
+                let ctx = Context::default();
+                let mut app = Workspace::new(None);
+                app.note.text = format!("Pris 250 = 4\n{source}");
+                app.changed(&ctx);
+                let start = app.note.text.rfind("50").unwrap();
+                app.select(&ctx, start..start + 2);
+                app.begin_visual(&ctx, tool);
+                let editor = app.visual.as_ref().unwrap();
+                let Draft::Function { args, .. } = &editor.draft else {
+                    panic!()
+                };
+                assert_eq!(args[0], expected, "{source}");
+                if matches!(tool, Tool::Function(_)) {
+                    let _ = ark_desktop::desktop::test_frame(&ctx, Default::default(), |_| {
+                        app.show_visual(&ctx)
+                    });
+                    let (_, row) = app.visual.as_ref().unwrap().candidate.as_ref().unwrap();
+                    assert_eq!(row.result, app.rows[1].result, "{source}");
+                    assert_eq!(!row.problem.is_empty(), source.ends_with("kr"));
+                }
+            }
         }
     }
 

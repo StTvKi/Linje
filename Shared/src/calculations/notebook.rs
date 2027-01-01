@@ -174,6 +174,25 @@ impl Line {
     pub fn calculation(&self) -> bool {
         matches!(self.kind, "calc" | "total")
     }
+    /// A visual edit can surround several operands, but must not split a
+    /// parsed number or mistake the digits in a reference for a number.
+    pub fn whole_operands(&self, mut selection: Range<usize>) -> Range<usize> {
+        if self.calculation() {
+            for range in self
+                .dependencies
+                .literals
+                .iter()
+                .chain(self.dependencies.named.iter().map(|r| &r.range))
+            {
+                if selection.start < range.end && range.start < selection.end {
+                    selection.start = selection.start.min(range.start);
+                    selection.end = selection.end.max(range.end);
+                }
+            }
+        }
+        selection
+    }
+
     pub fn display_result(&self) -> &str {
         if self.problem.is_empty() {
             &self.result
@@ -266,6 +285,12 @@ impl FormulaSource {
             let range = &reference.range;
             reference.range = source_range(formula.start + range.start..formula.start + range.end);
         }
+        dependencies.literals.retain_mut(|range| {
+            *range = source_range(formula.start + range.start..formula.start + range.end);
+            // A superscript expands into an operator and an exponent, which
+            // cannot be selected independently in the original source.
+            line.get(range.clone()).is_some()
+        });
         let label =
             (!r.label.is_empty()).then(|| clean.substr_range(r.label).expect("parsed label"));
         let expression = clean

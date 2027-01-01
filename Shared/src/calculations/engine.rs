@@ -188,6 +188,12 @@ fn amount(s: &str) -> Result<i128> {
     decimal(&s).map_err(|_| AMOUNT)
 }
 fn numeric(s: &str) -> Result<Number> {
+    numeric_literal(s).map(|(number, _)| number)
+}
+
+// Preserve the exact literal for source edits. A trailing unit can stay
+// outside a function call, but a currency prefix belongs inside it.
+fn numeric_literal(s: &str) -> Result<(Number, &str)> {
     if s.len() > 128 {
         return Err(VALUE);
     }
@@ -195,27 +201,31 @@ fn numeric(s: &str) -> Result<Number> {
         && i > 0
         && let Ok(unit) = units::suffix(&s[i..])
     {
-        return Ok(Number {
-            raw: if matches!(unit, Unit::Money(_)) {
-                amount(&s[..i])?
-            } else {
-                decimal(&s[..i])?
-            },
-            unit,
-        });
+        let raw = if matches!(unit, Unit::Money(_)) {
+            amount(&s[..i])?
+        } else {
+            decimal(&s[..i])?
+        };
+        return Ok((Number { raw, unit }, s[..i].trim_end()));
     }
     for (marker, currency) in CURRENCIES {
         if let Some(amount) = s.strip_prefix(marker).or_else(|| s.strip_suffix(marker)) {
-            return Ok(Number {
-                raw: self::amount(amount)?,
-                unit: Unit::Money(currency),
-            });
+            return Ok((
+                Number {
+                    raw: self::amount(amount)?,
+                    unit: Unit::Money(currency),
+                },
+                s,
+            ));
         }
     }
-    Ok(Number {
-        raw: decimal(s)?,
-        unit: Unit::Plain,
-    })
+    Ok((
+        Number {
+            raw: decimal(s)?,
+            unit: Unit::Plain,
+        },
+        s.trim_end(),
+    ))
 }
 impl Number {
     fn combine(self, b: Self, op: u8) -> Result<Self> {
@@ -650,6 +660,8 @@ pub struct Dependencies {
     pub lines: Vec<usize>,
     /// One entry per named operand, including repetitions. Excludes implicit ans.
     pub named: Vec<NamedReference>,
+    /// Multi-character literals that a selection can split.
+    pub(super) literals: Vec<Range<usize>>,
 }
 
 #[derive(Default)]
@@ -707,6 +719,11 @@ fn operand_end(s: &str) -> usize {
     s.len()
 }
 impl Expression<'_> {
+    fn source_range(&self, word: &str) -> Range<usize> {
+        let range = self.source.substr_range(word).expect("parsed operand");
+        (self.original)(range.start)..(self.original)(range.end)
+    }
+
     fn eat(&mut self, op: char) -> bool {
         self.rest = self.rest.trim_start();
         if let Some(t) = self.rest.strip_prefix(op) {
@@ -800,20 +817,28 @@ impl Expression<'_> {
             } else if id == "ans" {
                 self.book.reference(self.book.last.ok_or(EMPTY)?)?
             } else if let Some(v) = self.book.names.get(&id) {
-                let range = self.source.substr_range(word).expect("parsed operand");
                 self.book.trace.borrow_mut().named.push(NamedReference {
                     line: v.1,
-                    range: (self.original)(range.start)..(self.original)(range.end),
+                    range: self.source_range(word),
                 });
                 self.book.reference(*v)?
             } else {
-                match numeric(word) {
+                let (number, literal) = match numeric_literal(word) {
+                    Ok((n, literal)) => (Ok(n), literal),
+                    // Keep an ambiguous amount with its currency. Otherwise
+                    // 1,250 kr could become an unambiguous decimal inside round().
+                    Err(AMOUNT) => (Err(AMOUNT), word),
                     Err(VALUE) if self.rest.starts_with('(') && valid_name(&id) => {
                         return Err("#FUNCTION!");
                     }
                     Err(VALUE) if valid_name(&id) => return Err(REF),
-                    other => other?,
+                    Err(error) => return Err(error),
+                };
+                if literal.len() > 1 {
+                    let range = self.source_range(literal);
+                    self.book.trace.borrow_mut().literals.push(range);
                 }
+                number?
             }
         };
         if n.unit == Unit::Plain {
