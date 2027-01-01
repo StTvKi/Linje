@@ -302,6 +302,22 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 1 January 2027, local optimized Writer test builds on Apple silicon with macOS 27.3 compared `f3d4e76` and `4f6b1a9`. The shared typesetter reuses the final character spacing of unchanged paragraphs and shares a lookup across tracking and line break trials. Page placement still runs on each layout update.
+
+The table shows medians of three alternating runs per revision without profiling or concurrent builds. Editing times in each run are medians of seven edits in the middle of the document. The UI layout column counts time in `update_layout`. Input to preview includes the 180 ms typing delay and the first frame of the updated preview.
+
+| Pages | UI layout, ms | Input to preview, ms | Fresh composition, ms |
+| ---: | ---: | ---: | ---: |
+| 10 | 5.7 → 4.7 | 200 → 200 | 51 → 50 |
+| 100 | 28.2 → 22.6 | 237 → 232 | 363 → 358 |
+| 500 | 67.9 → 46.2 | 326 → 304 | 2,048 → 2,050 |
+
+At 500 pages, opening from memory took 1,914 → 1,932 ms. Peak resident memory over the full run was 990.5 → 989.4 MiB. The physical footprint after editing 500 pages varied from 629 to 654 MiB before and 513 to 632 MiB after. Separate Xcode 27.3 Time Profiler runs recorded 160 → 77 samples in `expand_lines` during UI layout updates across the three sizes.
+
+All 610 Writer preview pages in each run matched fresh composition. A separate test in Binder compared 610 pages with a fresh publication after seven saved chapter changes per book. In the 500-page book the median was 148 ms for the UI update and 177 ms from the start of a folder check through the first frame.
+
+Swift and PDFKit found identical geometry, text and pixels at 144 dpi across 99 sample PDFs (327 pages) and 175 Writer exports (500 pages). These exports covered all 25 combinations of Page fill and Automatic fine-tuning in each of the seven styles. The packaged Writer executable also matched the previous build's `inspect_layout` reports for all 500 pages. Native Windows execution, manual VoiceOver testing and physical printing remain open.
+
 On 1 January 2027, local optimized Writer test binaries on Apple silicon with macOS 27.3 compared `0d85e58` and `541265e`. For a single edit to an isolated paragraph in eligible prose, Foundation now parses that paragraph and Linje shifts the following Unicode positions. Documents with cross-paragraph syntax or uncertain boundaries still use a full parse. The editor reserves space for syntax colours up front and defers offscreen rewrapping during a resize.
 
 The table shows medians from three alternating runs per revision without profiling or concurrent builds. Each timing uses the median of seven edits per run. The footprint is measured after the last edit and resize, before composing the same pages again.
