@@ -399,7 +399,7 @@ impl Variant {
         if let Some(slot) = &self.filled
             && slot.get().is_none()
             && let Some(cache) = &setter.line_cache
-            && (!expanded || cache.borrow_mut().reserve_lines(lines.len()))
+            && (!expanded || cache.borrow_mut().reserve_variant(lines.len()))
         {
             slot.get_or_init(|| Filled {
                 tracking: request.base,

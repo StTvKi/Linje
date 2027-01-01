@@ -186,12 +186,13 @@ impl Default for Limits {
 }
 
 impl LineCache {
-    // Charge filled variants to the same line budget as ordinary paragraphs.
-    pub(super) fn reserve_lines(&mut self, count: usize) -> bool {
-        if self.line_count + count > self.limits.lines {
+    // Filled alternatives must never displace the base measurements that
+    // the next spacing search needs. Both forms use the variant budget.
+    pub(super) fn reserve_variant(&mut self, count: usize) -> bool {
+        if self.optimized_lines + count > self.limits.variants {
             return false;
         }
-        self.line_count += count;
+        self.optimized_lines += count;
         true
     }
 
@@ -205,8 +206,7 @@ impl LineCache {
             }
             self.line_count -= cached.lines.len();
             for variant in cached.optimized.iter().filter_map(|(_, v)| v.as_ref()) {
-                self.optimized_lines -= variant.line_count();
-                self.line_count -= variant.filled_line_count();
+                self.optimized_lines -= variant.line_count() + variant.filled_line_count();
             }
             self.bytes -= key.text_bytes;
             false
@@ -230,13 +230,14 @@ impl LineCache {
     fn store(&mut self, key: Paragraph, origin: usize, lines: &[Line], expanded: bool) {
         let bytes = key.text_bytes;
         if !lines.is_empty()
+            && self.line_count + lines.len() <= self.limits.lines
             && self.bytes + bytes <= self.limits.bytes
-            && self.reserve_lines(lines.len())
         {
             let mut relative = lines.to_vec();
             for line in &mut relative {
                 line.source = line.source.map(|offset| offset - origin);
             }
+            self.line_count += lines.len();
             self.bytes += bytes;
             self.entries.insert(
                 key,
@@ -801,8 +802,8 @@ mod tests {
                 continue;
             }
             if origin == 500 {
-                let limit = cache.borrow().line_count;
-                cache.borrow_mut().limits.lines = limit;
+                let limit = cache.borrow().optimized_lines;
+                cache.borrow_mut().limits.variants = limit;
                 let placed = setter.paragraph_lines(req, Some(&variant));
                 assert!(placed.1);
                 assert_eq!(
@@ -810,7 +811,7 @@ mod tests {
                     metrics(reference.paragraph_lines(req, Some(&expected)))
                 );
                 assert_eq!(variant.filled_line_count(), 0);
-                assert_eq!(cache.borrow().line_count, limit);
+                assert_eq!(cache.borrow().optimized_lines, limit);
                 cache.borrow_mut().limits = Limits::default();
             } else {
                 assert_eq!(variant.filled_line_count(), variant.line_count());
