@@ -393,7 +393,7 @@ impl Plan {
                 return None;
             }
             if let Some(variant) = self.variant(block) {
-                wraps.push((i, variant.lines.len()));
+                wraps.push((i, variant.line_count()));
             }
         }
         Some(wraps)

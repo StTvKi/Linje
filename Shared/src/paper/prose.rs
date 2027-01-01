@@ -100,17 +100,8 @@ struct Paragraph {
     indent: u64,
     tracking: i16,
     fill: Option<fine::LineFill>,
-    text: String,
-    runs: Vec<RunKey>,
-}
-
-#[derive(PartialEq, Eq, Hash)]
-struct RunKey {
-    bytes: usize,
-    source: Range<usize>,
-    bold: bool,
-    italic: bool,
-    code: bool,
+    text_bytes: usize,
+    runs: Vec<u8>,
 }
 
 impl Paragraph {
@@ -132,23 +123,21 @@ impl Paragraph {
             return None;
         }
         let origin = spans.first()?.source.as_ref()?.start;
-        // Store the text once and keep its exact run boundaries. A source
-        // range can include Markdown delimiters, so its length is independent.
-        let mut text = String::with_capacity(bytes);
-        let mut runs = Vec::with_capacity(spans.len());
+        // One contiguous key for both hashing and exact equality. Each run
+        // has a fixed header followed by its UTF-8 bytes. The rendered length
+        // is independent of the source range (e.g. Markdown delimiters).
+        const HEADER: usize = 3 * size_of::<usize>() + 3;
+        let mut runs = Vec::with_capacity(bytes + spans.len() * HEADER);
         for span in spans {
             let source = span.source.as_ref()?;
             if !span.simple_text() || source.start < origin || source.end < source.start {
                 return None;
             }
-            text.push_str(&span.text);
-            runs.push(RunKey {
-                bytes: span.text.len(),
-                source: source.start - origin..source.end - origin,
-                bold: span.bold,
-                italic: span.italic,
-                code: span.code,
-            });
+            runs.extend_from_slice(&span.text.len().to_ne_bytes());
+            runs.extend_from_slice(&(source.start - origin).to_ne_bytes());
+            runs.extend_from_slice(&(source.end - origin).to_ne_bytes());
+            runs.extend_from_slice(&[span.bold as u8, span.italic as u8, span.code as u8]);
+            runs.extend_from_slice(span.text.as_bytes());
         }
         Some((
             Self {
@@ -159,7 +148,7 @@ impl Paragraph {
                 indent: indent.to_bits(),
                 tracking: base,
                 fill,
-                text,
+                text_bytes: bytes,
                 runs,
             },
             origin,
@@ -197,6 +186,15 @@ impl Default for Limits {
 }
 
 impl LineCache {
+    // Charge filled variants to the same line budget as ordinary paragraphs.
+    pub(super) fn reserve_lines(&mut self, count: usize) -> bool {
+        if self.line_count + count > self.limits.lines {
+            return false;
+        }
+        self.line_count += count;
+        true
+    }
+
     // Bound retained native lines and input text per tab. Discard paragraphs
     // absent from the latest layout, including deleted and superseded text.
     pub(super) fn finish(&mut self) {
@@ -206,13 +204,11 @@ impl LineCache {
                 return true;
             }
             self.line_count -= cached.lines.len();
-            self.optimized_lines -= cached
-                .optimized
-                .iter()
-                .filter_map(|(_, v)| v.as_ref())
-                .map(|v| v.lines.len())
-                .sum::<usize>();
-            self.bytes -= key.text.len();
+            for variant in cached.optimized.iter().filter_map(|(_, v)| v.as_ref()) {
+                self.optimized_lines -= variant.line_count();
+                self.line_count -= variant.filled_line_count();
+            }
+            self.bytes -= key.text_bytes;
             false
         });
     }
@@ -232,16 +228,15 @@ impl LineCache {
     }
 
     fn store(&mut self, key: Paragraph, origin: usize, lines: &[Line], expanded: bool) {
-        let bytes = key.text.len();
+        let bytes = key.text_bytes;
         if !lines.is_empty()
-            && self.line_count + lines.len() <= self.limits.lines
             && self.bytes + bytes <= self.limits.bytes
+            && self.reserve_lines(lines.len())
         {
             let mut relative = lines.to_vec();
             for line in &mut relative {
                 line.source = line.source.map(|offset| offset - origin);
             }
-            self.line_count += lines.len();
             self.bytes += bytes;
             self.entries.insert(
                 key,
@@ -305,18 +300,17 @@ impl Trials<'_> {
         };
         let variants = &mut cached.paragraph.optimized;
         if let Some((_, result)) = variants.iter().find(|(n, _)| *n == count) {
-            let mut result = result.clone()?;
-            result.rebase(0, cached.origin);
-            return Some(result);
+            return result.as_ref().map(|v| v.at_origin(cached.origin));
         }
-        let result = self.request.optimize(self.setter, count);
+        let mut result = self.request.optimize(self.setter, count);
         if *cached.optimized_lines + count <= cached.limit || result.is_none() {
-            let mut relative = result.clone();
-            if let Some(v) = &mut relative {
-                v.rebase(cached.origin, 0);
+            if let Some(v) = &mut result {
+                if self.request.fill.is_some() {
+                    v.enable_fill_reuse();
+                }
                 *cached.optimized_lines += count;
             }
-            variants.push((count, relative));
+            variants.push((count, result.clone()));
         }
         result
     }
@@ -376,7 +370,7 @@ impl Typesetter {
 
     // Keep the chosen word boundaries, including a deliberately earlier
     // break. Reshape each complete line against the real column width.
-    fn fill_lines(
+    pub(super) fn fill_lines(
         &mut self,
         spans: &[Span],
         lines: &mut [Line],
@@ -554,8 +548,10 @@ impl Typesetter {
             base,
             fill,
         } = request;
-        let prescribed = variant.and_then(|v| v.at(width));
-        let key = if prescribed.is_none() && self.line_cache.is_some() {
+        if let Some(v) = variant.filter(|v| v.width == width) {
+            return v.place(self, request);
+        }
+        let key = if self.line_cache.is_some() {
             Paragraph::new(request, self.digits)
         } else {
             None
@@ -567,8 +563,7 @@ impl Typesetter {
         }
         // No cache borrow while filling. The shaper may reuse individual
         // lines shared by other paragraphs.
-        let mut lines =
-            prescribed.unwrap_or_else(|| self.shape_prose(spans, face, size, width, indent, base));
+        let mut lines = self.shape_prose(spans, face, size, width, indent, base);
         let expanded =
             fill.is_some_and(|fill| self.fill_lines(spans, &mut lines, base, width, fill));
         if let (Some(cache), Some((key, origin))) = (&self.line_cache, key) {
@@ -758,6 +753,91 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_fill_follows_source_edits_and_respects_the_line_budget() {
+        let cache = Rc::new(RefCell::new(LineCache::default()));
+        let mut setter = Typesetter {
+            line_cache: Some(cache.clone()),
+            ..Default::default()
+        };
+        let mut reference = Typesetter::default();
+        let text = "Ved brygga står fem små båter. ".repeat(10);
+        let metrics = |(lines, expanded): (Vec<Line>, bool)| {
+            let positions = lines
+                .iter()
+                .map(|l| (l.source, l.width, l.tracking))
+                .collect::<Vec<_>>();
+            (positions, expanded)
+        };
+        // First consider the breaks without placing them. Then move the
+        // paragraph in both directions, including before the original offset.
+        for origin in [100, 500, 0, 20] {
+            let spans = [Span {
+                text: text.clone(),
+                source: Some(origin..origin + text.chars().count()),
+                ..Default::default()
+            }];
+            let req = breaks::Request {
+                spans: &spans,
+                face: setter.style.body.regular(),
+                size: 11.,
+                width: 320.,
+                indent: 0.,
+                base: 0,
+                fill: Some(fine::LineFill {
+                    limit: 20,
+                    extra: 8,
+                }),
+            };
+            let n = setter.paragraph_lines(req, None).0.len();
+            let expected = [n, n + 1]
+                .into_iter()
+                .find_map(|count| req.optimize(&mut reference, count))
+                .unwrap();
+            let variant = setter
+                .with_trials(req, |trials| trials.variant(expected.line_count()))
+                .unwrap();
+            if origin == 100 {
+                assert_eq!(variant.filled_line_count(), 0);
+                continue;
+            }
+            if origin == 500 {
+                let limit = cache.borrow().line_count;
+                cache.borrow_mut().limits.lines = limit;
+                let placed = setter.paragraph_lines(req, Some(&variant));
+                assert!(placed.1);
+                assert_eq!(
+                    metrics(placed),
+                    metrics(reference.paragraph_lines(req, Some(&expected)))
+                );
+                assert_eq!(variant.filled_line_count(), 0);
+                assert_eq!(cache.borrow().line_count, limit);
+                cache.borrow_mut().limits = Limits::default();
+            } else {
+                assert_eq!(variant.filled_line_count(), variant.line_count());
+            }
+            for change in [
+                req,
+                breaks::Request { fill: None, ..req },
+                breaks::Request { base: 20, ..req },
+                breaks::Request {
+                    fill: Some(fine::LineFill { limit: 0, extra: 8 }),
+                    ..req
+                },
+            ] {
+                assert_eq!(
+                    metrics(setter.paragraph_lines(change, Some(&variant))),
+                    metrics(reference.paragraph_lines(change, Some(&expected)))
+                );
+            }
+            assert_eq!(variant.filled_line_count(), variant.line_count());
+            cache.borrow_mut().finish();
+        }
+        cache.borrow_mut().finish();
+        assert_eq!(cache.borrow().line_count, 0);
+        assert_eq!(cache.borrow().optimized_lines, 0);
+    }
+
+    #[test]
     fn variants_do_not_crowd_out_base_measurements_or_change_uncached_output() {
         let mut t = Typesetter::default();
         let cache = Rc::new(RefCell::new(LineCache::default()));
@@ -776,7 +856,8 @@ mod tests {
         let original = t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
         let n = original.len();
         let compare = |v: breaks::Variant| {
-            v.lines
+            v.for_measurement(req.width)
+                .unwrap()
                 .iter()
                 .map(|l| (l.source, l.width))
                 .collect::<Vec<_>>()

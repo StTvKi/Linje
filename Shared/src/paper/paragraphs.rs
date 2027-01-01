@@ -147,20 +147,22 @@ impl Composer<'_> {
         let width = self.reading_width(width);
         let indent =
             paragraph_indent(self.style, self.body_size, preceding, block).min(width * 0.15);
-        let lines = self
-            .tuning
-            .variant(block)
-            .and_then(|v| v.at(width))
-            .unwrap_or_else(|| {
-                self.typesetter.prose_lines(
+        let variant = self.tuning.variant(block).cloned();
+        let shaped;
+        let lines = match variant.as_ref().and_then(|v| v.for_measurement(width)) {
+            Some(lines) => lines,
+            None => {
+                shaped = self.typesetter.prose_lines(
                     &block.spans,
                     face,
                     size,
                     width,
                     indent,
                     self.tracking(preceding, block),
-                )
-            });
+                );
+                &shaped
+            }
+        };
         let before = quote_gap;
         let alert = if block.alert.is_some() {
             self.alert_line() + 3.0
@@ -180,13 +182,13 @@ impl Composer<'_> {
                 .iter()
                 .all(|s| s.footnote.is_none() && s.math.is_none() && s.image.is_none())
         {
-            let whole = self.measured_opening(&lines, line, lines.len());
+            let whole = self.measured_opening(lines, line, lines.len());
             if whole <= 0.25 * space.page && whole + before + alert <= space.capacity {
                 return (before + alert + whole, lines.len());
             }
         }
         (
-            before + alert + self.measured_opening(&lines, line, count),
+            before + alert + self.measured_opening(lines, line, count),
             lines.len(),
         )
     }

@@ -1,6 +1,7 @@
 //! Bounded paragraph line breaking for ragged-right prose. Word edges are
 //! proposals, never substitutes for the platform's final shaping and metrics.
 use super::*;
+use std::cell::OnceCell;
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -325,19 +326,88 @@ fn solve(words: &[Word<'_>], width: f64, indent: f64, count: usize) -> Option<Ve
 pub(super) struct Variant {
     pub measure: fine::Measure,
     pub width: f64,
-    pub lines: Rc<[Line]>,
+    lines: Rc<[Line]>,
+    original: usize,
+    origin: usize,
+    filled: Option<Rc<OnceCell<Filled>>>,
+}
+
+// Spacing is applied only after the break pattern wins. Neither the score
+// nor opening measurements should ever read the expanded lines.
+struct Filled {
+    tracking: i16,
+    fill: fine::LineFill,
+    lines: Option<Box<[Line]>>,
 }
 
 impl Variant {
-    pub fn at(&self, width: f64) -> Option<Vec<Line>> {
-        (self.width == width).then(|| self.lines.to_vec())
+    pub fn line_count(&self) -> usize {
+        self.lines.len()
     }
-    pub fn rebase(&mut self, from: usize, to: usize) {
-        if from != to {
-            for line in Rc::make_mut(&mut self.lines) {
-                line.source = line.source.map(|n| n - from + to);
+
+    pub fn for_measurement(&self, width: f64) -> Option<&[Line]> {
+        (self.width == width).then_some(&self.lines)
+    }
+
+    pub fn enable_fill_reuse(&mut self) {
+        self.filled = Some(Rc::default());
+    }
+
+    pub fn at_origin(&self, origin: usize) -> Self {
+        Self {
+            origin,
+            ..self.clone()
+        }
+    }
+
+    pub fn filled_line_count(&self) -> usize {
+        self.filled
+            .as_ref()
+            .and_then(|slot| slot.get())
+            .and_then(|saved| saved.lines.as_ref())
+            .map_or(0, |lines| lines.len())
+    }
+
+    // Keep the original source offsets until placement. Rejected proposals
+    // need only their measure, even if an edit moved the entire paragraph.
+    pub fn place(&self, setter: &mut Typesetter, request: Request<'_>) -> (Vec<Line>, bool) {
+        let (mut lines, expanded) = self.spaced_lines(setter, request);
+        if self.origin != self.original {
+            for line in &mut lines {
+                line.source = line.source.map(|n| n - self.original + self.origin);
             }
         }
+        (lines, expanded)
+    }
+
+    fn spaced_lines(&self, setter: &mut Typesetter, request: Request<'_>) -> (Vec<Line>, bool) {
+        let Some(fill) = request.fill else {
+            return (self.lines.to_vec(), false);
+        };
+        if let Some(saved) = self.filled.as_ref().and_then(|slot| slot.get())
+            && saved.tracking == request.base
+            && saved.fill == fill
+        {
+            let lines = saved.lines.as_deref().unwrap_or(&self.lines);
+            return (lines.to_vec(), saved.lines.is_some());
+        }
+
+        // fill_lines preserves the anchors of its input. Save before rebasing
+        // even if the first actual placement occurs in a later revision.
+        let mut lines = self.lines.to_vec();
+        let expanded = setter.fill_lines(request.spans, &mut lines, request.base, self.width, fill);
+        if let Some(slot) = &self.filled
+            && slot.get().is_none()
+            && let Some(cache) = &setter.line_cache
+            && (!expanded || cache.borrow_mut().reserve_lines(lines.len()))
+        {
+            slot.get_or_init(|| Filled {
+                tracking: request.base,
+                fill,
+                lines: expanded.then(|| lines.clone().into_boxed_slice()),
+            });
+        }
+        (lines, expanded)
     }
 }
 
@@ -416,10 +486,18 @@ impl Request<'_> {
             lines.push(trial.pop().unwrap());
             start = end;
         }
+        let origin = spans
+            .first()?
+            .source
+            .as_ref()
+            .map_or(0, |range| range.start);
         Some(Variant {
             measure: fine::Measure::new(&lines, width, spans),
             width,
             lines: lines.into(),
+            original: origin,
+            origin,
+            filled: None,
         })
     }
 }
@@ -694,7 +772,7 @@ mod tests {
                 .unwrap();
             let mut rest = text.as_str();
             let mut positions = Vec::new();
-            for line in v.lines.iter() {
+            for line in &v.place(&mut t, req).0 {
                 let at = text.chars().count() - rest.chars().count();
                 assert_eq!(line.source, Some(at + origin));
                 positions.push(at);
@@ -705,6 +783,8 @@ mod tests {
             assert!(rest.is_empty());
             positions
         };
-        assert_eq!(render(10), render(500));
+        let positions = render(10);
+        assert_eq!(positions, render(500));
+        assert_eq!(positions, render(0));
     }
 }
