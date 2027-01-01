@@ -273,6 +273,7 @@ cargo test --release --locked -p linje-binder saved_chapter_book_refresh -- --ig
 cargo test --release --locked -p linje-writer long_paragraph_performance -- --ignored --nocapture
 # macOS only. Run alone so other tests do not affect the process footprint.
 cargo test --release --locked -p linje-writer long_paragraph_memory -- --ignored --nocapture
+cargo test --release --locked -p linje-writer styled_source_memory -- --ignored --nocapture
 cargo test --release --locked -p linje-binder library_performance -- --ignored --nocapture
 cargo test --locked -p linje-binder language_and_date_formats -- --ignored
 cargo test --release --locked -p linje-solve notebook_performance -- --ignored --nocapture
@@ -291,6 +292,8 @@ The input and book refresh tests simulate seven edits at each of three sizes wit
 
 Writer also reports `open_ms` for replacing the current document with in-memory Markdown, including parsing and initial pagination before the first frame. The separate `compose_ms` times a fresh composition from the parsed blocks after the last edit. It excludes PDF encoding and file I/O.
 
+On macOS, `input_to_preview` samples the process's physical footprint after opening, after the first editor frame and after seven edits with zooming and resizing. The last sample precedes the separate fresh composition. All three document sizes run in the same process. Use `styled_source_memory` for an isolated 500-page run with 32 edits. The second half adds zoom and width changes. Compare memory after warm-up and after the final edit.
+
 Use `source_resize` to measure a continuous drag separately. It narrows the Writer window from 1,100 to 960 points in seven steps, checks the reading position in the AccessKit tree and continues until the rest of the source has finished wrapping. Run the test executable alone to measure process memory. On macOS, use the maximum resident set size in bytes from `/usr/bin/time -l` on the executable itself.
 
 The macOS accessibility check reads PDFKit roles in a hidden window. It compares heading levels, order and names with the bookmarks and link names with the annotations. The five display formulas must expose their labels in order. It follows a bookmark at 75%, 125% and 200% zoom and checks the visible page and scale. It does not simulate speech. Compare samples with preview and print. Fonts, line breaking and Markdown parsing can affect pagination.
@@ -298,6 +301,20 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, local optimized Writer test binaries on Apple silicon with macOS 27.3 compared `0d85e58` and `541265e`. For a single edit to an isolated paragraph in eligible prose, Foundation now parses that paragraph and Linje shifts the following Unicode positions. Documents with cross-paragraph syntax or uncertain boundaries still use a full parse. The editor reserves space for syntax colours up front and defers offscreen rewrapping during a resize.
+
+The table shows medians from three alternating runs per revision without profiling or concurrent builds. Each timing uses the median of seven edits per run. The footprint is measured after the last edit and resize, before composing the same pages again.
+
+| Pages | Input to preview, ms | Resize frame, ms | Physical footprint, MiB |
+| ---: | ---: | ---: | ---: |
+| 10 | 209 → 202 | 5.9 → 3.1 | 73.0 → 68.9 |
+| 100 | 261 → 238 | 28.6 → 9.3 | 143.9 → 179.1 |
+| 500 | 465 → 329 | 49.2 → 47.8 | 963.5 → 644.8 |
+
+Peak resident memory across the full test fell from 1,364 to 989 MiB. The higher physical footprint at 100 pages remains unexplained. Separate macOS `heap` snapshots during editing at that size showed 123 and 122 MiB in live allocations respectively. Time in the UI layout update rose from 14 to 30 ms at 100 pages and from 63 to 68 ms at 500 pages. In separate Xcode 27.3 Time Profiler runs the Markdown worker accounted for 1,559 and 251 samples respectively. A separate 500-page run of `styled_source_memory` on the new build measured 589 MiB after eight edits and 621 MiB after 32.
+
+All 610 preview pages in each editing run agreed with fresh composition. A separate regression compared the updated preview with an independent full parse and pagination after editing styled Unicode prose. Swift and PDFKit found identical text, geometry and pixels at 144 dpi across 69 PDFs and 248 pages. Native Windows execution, manual VoiceOver testing and physical printing remain open.
 
 On 1 January 2027, Xcode 27.3 Time Profiler on Apple silicon with macOS 27.3 identified repeated Core Text queries for word boundaries and repeated shaping of the automatic hyphen. The macOS line breaker now enumerates caret positions once per unwrapped left-to-right line and uses a direct query for any missing edge. Tests checked word positions against individual Core Text queries across all seven styles and three tracking values.
 
