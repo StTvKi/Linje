@@ -2535,6 +2535,38 @@ fn source_flow(paper: &Paper, offset: usize) -> (usize, bool) {
 }
 
 #[test]
+fn adjacent_lists_share_the_footnote_separator_only_on_the_same_page() {
+    let text = "- First[^a]\n\n1. Second[^b]\n\n[^a]: One.\n[^b]: Two.";
+    let blocks = crate::markdown::parse(text, None);
+    assert_ne!(blocks[0].list_id, blocks[1].list_id);
+    for style in DocumentStyle::ALL {
+        let settings = Settings {
+            document_style: Some(style),
+            ..Settings::default()
+        };
+        for new_page in [false, true] {
+            let mut c = Composer::new(&settings, None, None);
+            c.front_matter(&blocks, "");
+            let mut flow = blocks::BlockFlow::default();
+            c.layout_block(&blocks, 0, &mut [], &mut flow);
+            assert!(c.note_height > 0.);
+            let shared = c.list_opening(&blocks[1..], c.group_space(0., 0.));
+            if new_page {
+                c.start_page();
+            }
+            let opening = c.list_opening(&blocks[1..], c.group_space(0., 0.));
+            let before = c.body_bottom() - c.y;
+            c.layout_block(&blocks, 1, &mut [], &mut flow);
+            let placed = before - (c.body_bottom() - c.y) - c.prose_gap(&blocks[1]);
+            near(opening, placed);
+            if new_page {
+                near(opening - shared, c.style.notes.gap - c.style.notes.spacing);
+            }
+        }
+    }
+}
+
+#[test]
 fn adjacent_lists_reserve_independent_openings_including_nested_items() {
     let first = "- Parent\n  - Child A\n  - Child B\n- Last\n";
     let second = "1. New list\n2. Next\n3. End\n";

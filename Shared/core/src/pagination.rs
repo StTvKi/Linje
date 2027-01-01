@@ -156,41 +156,65 @@ impl Groups {
     /// the introduction and any repeated column header from a fresh page's capacity.
     /// A zero reservation leaves an oversized item to the line breaker.
     pub fn keep_height(self, remaining: &[f64], prior: usize, capacity: f64) -> f64 {
-        let edge = self.edge();
-        let Some(&first) = remaining.first() else {
-            return 0.0;
+        self.measured_opening(remaining.iter().copied(), prior, capacity, false)
+    }
+
+    /// Measure only entries that can affect this break. Their note costs can
+    /// depend on the current page. A parent also protects its first child.
+    pub fn measured_opening(
+        self,
+        heights: impl ExactSizeIterator<Item = f64>,
+        prior: usize,
+        capacity: f64,
+        keep_pair: bool,
+    ) -> f64 {
+        let count = heights.len();
+        let whole = prior == 0 || count <= self.edge().min(prior);
+        // Reduce the preferred opening symmetrically for short groups.
+        let edge = if prior == 0 {
+            self.edge().min(count / 2)
+        } else {
+            1
         };
-        if prior == 0 {
-            let mut whole = 0.0;
-            for &height in remaining {
-                whole += height;
-                if whole > capacity {
-                    break;
-                }
+        let protected = edge.max(if keep_pair { 2 } else { 1 });
+        let mut total = 0.;
+        let mut keep = 0.;
+        for (i, height) in heights
+            .take(if whole { count } else { protected })
+            .enumerate()
+        {
+            total += height;
+            if total > capacity {
+                return keep;
             }
-            if whole <= capacity {
-                return whole;
-            }
-            // Reduce symmetrically for short groups.
-            for count in (2..=edge.min(remaining.len() / 2)).rev() {
-                let opening = remaining[..count].iter().sum::<f64>();
-                if opening <= capacity {
-                    return opening;
-                }
-            }
-        } else if remaining.len() <= edge && remaining.len() <= prior {
-            let tail = remaining.iter().sum::<f64>();
-            if tail <= capacity {
-                return tail;
+            if i < protected {
+                keep = total;
             }
         }
-        if first <= capacity { first } else { 0.0 }
+        total
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nested_opening_only_measures_the_entries_needed_for_this_break() {
+        let groups = Groups::Standard;
+        let mut measured = 0;
+        let items = (0..1000).map(|_| {
+            measured += 1;
+            10.
+        });
+        assert_eq!(groups.measured_opening(items, 4, 50., true), 20.);
+        assert_eq!(measured, 2);
+        // The first child stays with its parent even in a three-item list,
+        // unless the pair itself cannot fit on a page.
+        let items = [10., 15., 10.];
+        assert_eq!(groups.measured_opening(items.into_iter(), 0, 25., true), 25.);
+        assert_eq!(groups.measured_opening(items.into_iter(), 0, 24., true), 10.);
+    }
 
     #[test]
     fn split_candidates_and_reservations_protect_the_same_edges() {

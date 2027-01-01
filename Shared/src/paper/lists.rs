@@ -49,8 +49,7 @@ impl<'a> Composer<'a> {
         });
         let mut heights = Vec::new();
         let mut shaped = Vec::new();
-        let mut seen = HashSet::new();
-        let mut note_height = 0.0;
+        let mut has_notes = false;
         for item in items {
             let (face, size, line, before) = self.prose_metrics(item);
             let measure = self.reading_width(width - self.inset(item));
@@ -62,18 +61,10 @@ impl<'a> Composer<'a> {
                 0.0,
                 self.tracking(&[], item),
             );
-            let notes: Vec<_> = item
-                .spans
-                .iter()
-                .filter_map(|s| s.footnote)
-                .filter(|n| seen.insert(*n))
-                .collect();
-            let extra = self.new_notes_height(&notes, note_height);
-            note_height += extra;
+            has_notes |= item.spans.iter().any(|s| s.footnote.is_some());
             heights.push(
                 before
                     + lines.iter().map(|l| line_height(line, l)).sum::<f64>()
-                    + extra
                     + self.prose_gap(item),
             );
             shaped.push(lines);
@@ -88,7 +79,7 @@ impl<'a> Composer<'a> {
             lines: shaped,
             width,
             heights,
-            has_notes: !seen.is_empty(),
+            has_notes,
         }
     }
 
@@ -112,19 +103,33 @@ impl<'a> Composer<'a> {
         } else {
             space.capacity
         };
+        let pair = remaining.len() >= 2 && attached(first, &blocks[1]);
+        // Shaping is stable at a given width. Footnotes are shared by all
+        // lists in this flow and must be measured again after a page change.
+        let mut seen = HashSet::new();
+        let mut note_height = self.note_height;
+        let heights = (0..remaining.len()).map(|i| {
+            let height = self.prepared_list.heights[prior + i];
+            if !self.prepared_list.has_notes {
+                return height;
+            }
+            let notes: Vec<_> = blocks[i]
+                .spans
+                .iter()
+                .filter_map(|s| s.footnote)
+                .filter(|n| seen.insert(*n))
+                .collect();
+            let extra = self.new_notes_height(&notes, note_height);
+            note_height += extra;
+            height + extra
+        });
         let mut keep =
             space
                 .groups
-                .keep_height(remaining, if at_top { 0 } else { prior }, capacity);
-        if remaining.len() >= 2 && attached(first, &blocks[1]) {
-            let pair = remaining[0] + remaining[1];
-            if pair <= capacity {
-                keep = keep.max(pair);
-            }
-        }
+                .measured_opening(heights, if at_top { 0 } else { prior }, capacity, pair);
         if keep == 0.0 {
             let (_, _, line, before) = self.prose_metrics(first);
-            let lines = &list.lines[prior];
+            let lines = &self.prepared_list.lines[prior];
             keep =
                 before + self.text_opening(lines, line, ParagraphBreaks::BODY.opening(lines.len()));
         }
