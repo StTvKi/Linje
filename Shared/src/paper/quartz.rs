@@ -182,16 +182,18 @@ impl Paper {
                     canvas.set_text_position(*x, self.geometry.height - baseline);
                     // Core Text can change graphics state while drawing glyphs.
                     let native = &line.native;
-                    if line.formulas.is_empty() {
+                    if line.formulas.is_empty() && !line.decorations.iter().any(|d| d.underline) {
                         unsafe { CTLineDraw(native.0, canvas.as_ptr().cast()) };
                     } else {
+                        // CTRunDraw leaves underline placement to us. CTLineDraw
+                        // rounds it differently on a bitmap and a PDF context.
                         // Draw the visible runs in place of the attachment glyph. This keeps
                         // the real text and avoids an object-replacement character in the PDF.
                         let runs = unsafe {
                             CFArray::<CFType>::wrap_under_get_rule(CTLineGetGlyphRuns(native.0))
                         };
-                        for run in runs.iter() {
-                            let run = run.as_CFTypeRef();
+                        for item in runs.iter() {
+                            let run = item.as_CFTypeRef();
                             let attributes = unsafe { CTRunGetAttributes(run) };
                             let attachment = unsafe {
                                 CFDictionaryContainsKey(
@@ -221,6 +223,12 @@ impl Paper {
                                     )
                                 };
                             }
+                            underline::segments(&item, line.width, |mut rect| {
+                                rect.origin.x += x;
+                                rect.origin.y += self.geometry.height - baseline;
+                                palette.set(canvas, *ink);
+                                canvas.fill_rect(rect);
+                            });
                         }
                     }
                     if let Some(hyphen) = &line.hyphen {
@@ -242,14 +250,6 @@ impl Paper {
                                 baseline - line.ascent * 0.34,
                                 width,
                                 weight,
-                            ));
-                        }
-                        if decoration.underline && !line.formulas.is_empty() {
-                            canvas.fill_rect(self.geometry.rect(
-                                x + decoration.left,
-                                baseline + 1.0,
-                                width,
-                                self.style.rule_weight,
                             ));
                         }
                         if pdf && let Some(link) = decoration.link.as_deref() {

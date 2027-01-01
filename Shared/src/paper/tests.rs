@@ -1208,20 +1208,36 @@ fn assert_preview_matches_pdf(paper: &Paper, bytes: &[u8]) {
     assert_eq!(pdf.count(), paper.page_count());
     let width = (paper.dimensions().0 * 2.).ceil() as usize;
     for page in 0..pdf.count() {
-        let preview = paper.preview(page, width);
-        let [w, h] = preview.resolution();
-        let printed = pdf.render(page, [w, h]).unwrap();
-        for (a, b) in [(&preview, &printed), (&printed, &preview)] {
-            for (i, color) in a.pixels().iter().enumerate() {
-                if color.g() >= 128 {
-                    continue;
+        // Core Text previously shifted underlines at some zoom levels even
+        // when the 144 dpi comparison passed.
+        let underlined = paper.pages[page].0.iter().any(|mark| {
+            matches!(mark, Mark::Text { line, .. } if line.decorations.iter().any(|d| d.underline))
+        });
+        let extra = if underlined {
+            &[600, 960, 1200, 1600][..]
+        } else {
+            &[]
+        };
+        for width in std::iter::once(width).chain(extra.iter().copied()) {
+            let preview = paper.preview(page, width);
+            let [w, h] = preview.resolution();
+            let printed = pdf.render(page, [w, h]).unwrap();
+            for (a, b) in [(&preview, &printed), (&printed, &preview)] {
+                for (i, color) in a.pixels().iter().enumerate() {
+                    if color.g() >= 128 {
+                        continue;
+                    }
+                    let (x, y) = (i % w, i / w);
+                    let nearby = (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|row| {
+                        (x.saturating_sub(1)..=(x + 1).min(w - 1))
+                            .any(|col| b.pixels()[row * w + col].g() < 230)
+                    });
+                    assert!(
+                        nearby,
+                        "page {} at {w}px, unmatched ink at ({x}, {y})",
+                        page + 1
+                    );
                 }
-                let (x, y) = (i % w, i / w);
-                let nearby = (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|row| {
-                    (x.saturating_sub(1)..=(x + 1).min(w - 1))
-                        .any(|col| b.pixels()[row * w + col].g() < 230)
-                });
-                assert!(nearby, "page {}, unmatched ink at ({x}, {y})", page + 1);
             }
         }
     }
@@ -3808,6 +3824,44 @@ fn margin_warnings_include_pages_with_wider_page_numbers() {
             .1,
         two_digits,
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn underlines_skip_descenders_and_stop_at_visible_line_ends() {
+    let mut typesetter = Typesetter::default();
+    let rules = |line: &Line| {
+        let runs =
+            unsafe { CFArray::<CFType>::wrap_under_get_rule(CTLineGetGlyphRuns(line.native.0)) };
+        let mut result = Vec::new();
+        for run in runs.iter() {
+            underline::segments(&run, line.width, |rect| result.push(rect));
+        }
+        result
+    };
+    for size in [9., 13., 21.] {
+        let face = Family::Palatino.regular();
+        let mut span = plain("Ape");
+        span.underline = true;
+        let lines = typesetter.lines(&[span], face, size, 300.);
+        let parts = rules(&lines[0]);
+        assert_eq!(parts.len(), 2);
+        let end = |rect: CGRect| rect.origin.x + rect.size.width;
+        assert!(parts[0].origin.y + parts[0].size.height < 0.);
+        assert_eq!(parts[0].origin.y, parts[1].origin.y);
+        assert!(end(parts[0]) < parts[1].origin.x);
+        assert!((end(parts[1]) - lines[0].width).abs() < 0.01);
+
+        let mut link = plain("Test Test Test Test Test Test");
+        link.link = Some("https://example.org".into());
+        let lines = typesetter.lines(&[link], face, size, size * 5.);
+        assert!(lines.len() > 1);
+        for line in &lines {
+            let parts = rules(line);
+            assert_eq!(parts.len(), 1);
+            assert!((end(parts[0]) - line.width).abs() < 0.01);
+        }
+    }
 }
 
 #[test]

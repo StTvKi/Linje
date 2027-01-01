@@ -22,6 +22,8 @@ mod page_fields;
 mod paragraphs;
 mod prose;
 mod tables;
+#[cfg(target_os = "macos")]
+mod underline;
 
 pub use notes::roman as endnote_number;
 pub use outline::install as install_bookmarks;

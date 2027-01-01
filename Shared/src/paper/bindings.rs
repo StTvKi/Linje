@@ -1,4 +1,5 @@
 use super::*;
+use core_graphics::path::SysCGPathRef;
 pub(super) type Native = *const c_void;
 
 #[link(name = "CoreText", kind = "framework")]
@@ -12,6 +13,13 @@ unsafe extern "C" {
     pub(super) static kCTKernAttributeName: CFStringRef;
     pub(super) fn CTFontCreateWithName(name: CFStringRef, size: f64, matrix: Native) -> Native;
     pub(super) fn CTFontCopyPostScriptName(font: Native) -> CFStringRef;
+    pub(super) fn CTFontGetUnderlinePosition(font: Native) -> f64;
+    pub(super) fn CTFontGetUnderlineThickness(font: Native) -> f64;
+    pub(super) fn CTFontCreatePathForGlyph(
+        font: Native,
+        glyph: u16,
+        matrix: Native,
+    ) -> SysCGPathRef;
     pub(super) fn CTFontCopyFontDescriptor(font: Native) -> Native;
     pub(super) fn CTFontDescriptorCreateCopyWithFeature(
         descriptor: Native,
@@ -55,12 +63,29 @@ unsafe extern "C" {
     pub(super) fn CTLineDraw(line: Native, canvas: Native);
     pub(super) fn CTLineGetGlyphRuns(line: Native) -> CFArrayRef;
     pub(super) fn CTRunGetAttributes(run: Native) -> CFDictionaryRef;
+    pub(super) fn CTRunGetGlyphCount(run: Native) -> isize;
+    pub(super) fn CTRunGetPositions(run: Native, range: CFRange, positions: *mut CGPoint);
+    pub(super) fn CTRunGetGlyphs(run: Native, range: CFRange, glyphs: *mut u16);
+    pub(super) fn CTRunGetImageBounds(run: Native, context: Native, range: CFRange) -> CGRect;
+    pub(super) fn CTRunGetTypographicBounds(
+        run: Native,
+        range: CFRange,
+        ascent: *mut f64,
+        descent: *mut f64,
+        leading: *mut f64,
+    ) -> f64;
     pub(super) fn CTRunGetStringRange(run: Native) -> CFRange;
     pub(super) fn CTRunDraw(run: Native, canvas: Native, range: CFRange);
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
+    pub(super) fn CGPathCreateCopyByIntersectingPath(
+        path: SysCGPathRef,
+        mask: SysCGPathRef,
+        even_odd: bool,
+    ) -> SysCGPathRef;
+    pub(super) fn CGPathGetPathBoundingBox(path: SysCGPathRef) -> CGRect;
     pub(super) static kCGPDFContextTitle: CFStringRef;
     pub(super) static kCGPDFContextCreator: CFStringRef;
     pub(super) static kCGPDFTagPropertyAlternativeText: CFStringRef;
