@@ -32,6 +32,8 @@ Use these entry points and regression examples to find and understand the existi
 
 ### Inspect paragraph and page choices
 
+For headers, footers and contents numbers, run `cargo test --locked -p ark-desktop --lib -- paper::page_fields margin_`. In `Shared/src/paper/page_fields.rs`, the cache keeps shaped lines and ink bounds for resolved text. A preview shares them across edits in the same style and language. Publication uses only its own layout trials. Compare a preview and fresh output after editing chapter metadata, changing paper size and crossing the ten-page boundary in both directions. Check that each page still resolves its own fields and reports the first overlap.
+
 For Binder, run `cargo test --locked -p ark-desktop paper::book` and `cargo test --locked -p linje-binder book_performance`. In `Shared/src/paper/book.rs`, an open preview can reuse the body of a single-column chapter that starts on an empty page and contains only ordinary paragraphs and headings. The cache compares text, formatting, source positions, heading numbers, settings and the selected line breaks. Notes, column balancing and positive page fill disable reuse for the book. The compositor still evaluates whole-book trials, resolves page numbers, running fields and destinations and rebuilds the contents. Always check an edit that moves later chapters in each direction against a fresh publication. Publishing uses full pagination.
 
 In `Shared/src/paper/`, start with `blocks.rs` for placement and `lookahead.rs` for the space reserved before placing headings and introductions. `endings.rs` limits how far ahead to measure short closing sections. `paragraphs.rs` defines line counts for paragraph breaks. `lists.rs` measures each list once at its current width and reuses its lines during placement. Check two adjacent lists near a page boundary with `cargo test --locked -p ark-desktop adjacent_lists`. The first list should fit independently of the second, with the first nested item kept next to its parent. The lists share a footnote separator only within the same flow. `footnotes.rs` measures the space for new references and carries unfinished notes into the next column or page. Both local trials and whole-section plans check the final line endings and hyphenation in `Placement::permits_reflow`.
@@ -303,6 +305,20 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, local optimized Writer and Binder test builds on Apple silicon with macOS 27.3 compared `0fa7980` and `ad1fc6c`. Headers, footers and contents numbers now share measurements across trials and preview edits. The field cache holds at most 2,048 lines and 128 KiB of input text per active layout. Unused entries expire after composition.
+
+The table shows medians of three alternating runs per revision without profiling or concurrent builds. Each run measured seven edits per document size. Writer's total includes the 180 ms typing delay and Binder's includes the folder check. Both include the first updated frame.
+
+| Pages | Writer layout, ms | Writer total, ms | Binder update, ms | Binder total, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 4.62 → 4.63 | 199.83 → 204.41 | 1.88 → 1.70 | 5.96 → 5.74 |
+| 100 | 19.50 → 18.85 | 231.35 → 232.18 | 8.06 → 6.12 | 13.69 → 11.83 |
+| 500 | 46.07 → 42.06 | 304.57 → 299.31 | 39.56 → 28.48 | 52.66 → 41.54 |
+
+Writer showed no consistent total-time improvement on smaller documents. Peak resident memory for the full test was 979 → 990 MiB in Writer and 539 → 535 MiB in Binder. Separate Xcode 27.3 Time Profiler runs recorded 47 → 5 samples in `Composer::finish_document` during Writer preview updates and 95 → 9 during Binder updates. Every run compared all 610 preview pages per product with fresh publication after the last edit.
+
+The previous and updated macOS packages produced identical Writer layout reports for 175 settings combinations (500 pages) and Binder reports for 21 books (91 pages). PDFKit comparisons of 7 Writer and 21 Binder PDFs found no differences in text, geometry or pixels at 144 dpi across 161 pages. The samples included per-chapter metadata, literal braces, dates and page counts. All four apps passed signature, ZIP and MCP checks. Windows passed cross-target type checking on macOS. Native Windows execution, manual VoiceOver checks and physical printing remain open.
 
 On 1 January 2027, local optimized Binder test builds on Apple silicon with macOS 27.3 compared `f25bb6d` and `2eef810`. The new preview reused independently paged chapters. The table shows medians of three alternating runs per revision without profiling or concurrent builds. Each run changed one unselected chapter heading seven times in each book. Total time includes the folder check, scan, UI update and first updated frame.
 
