@@ -187,14 +187,13 @@ fn simple_direction(text: &str) -> bool {
 fn words<'a>(text: &'a str, line: &Line) -> Option<Vec<Word<'a>>> {
     #[cfg(target_os = "macos")]
     let mut offset = {
+        let offsets = core_text::word_offsets(line);
         let mut bytes = 0;
         let mut units = 0;
         move |at| {
             units += text[bytes..at].encode_utf16().count();
             bytes = at;
-            unsafe {
-                CTLineGetOffsetForStringIndex(line.native.0, units as isize, std::ptr::null_mut())
-            }
+            offsets(units)
         }
     };
     #[cfg(windows)]
@@ -424,6 +423,59 @@ impl Request<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn word_edges_match_individual_core_text_queries() {
+        let mut t = Typesetter::for_language(Some("nb"));
+        for style in crate::document::DocumentStyle::ALL {
+            t.style = Style::for_document(Some(style));
+            let face = t.style.body.regular();
+            for sample in [
+                "  Luft   mellom ord.  ",
+                "office fi fl Åse e\u{301}tt steg 👩‍🔬 i 10 kg.",
+                "船 の 記録 हिन्दी प्रार्थना 2027",
+                "et\u{a0}par ord \u{301}og et sværtlangtsammensattord",
+            ] {
+                let spans = [
+                    plain(sample),
+                    Span {
+                        bold: true,
+                        text: " Fet".into(),
+                        ..Default::default()
+                    },
+                    Span {
+                        italic: true,
+                        text: " kursiv".into(),
+                        ..Default::default()
+                    },
+                ];
+                let text = text_of(&spans);
+                assert!(simple_direction(&text));
+                for tracking in [-8, 0, 12] {
+                    let full =
+                        t.layout_lines(&spans, face, 11., None, letter_spacing(tracking, 11.));
+                    let line = &full[0];
+                    for word in words(&text, line).unwrap() {
+                        for (byte, actual) in [
+                            (word.offset, word.start),
+                            (word.offset + word.text.len(), word.end),
+                        ] {
+                            let index = text[..byte].encode_utf16().count() as isize;
+                            let expected = unsafe {
+                                CTLineGetOffsetForStringIndex(
+                                    line.native.0,
+                                    index,
+                                    std::ptr::null_mut(),
+                                )
+                            };
+                            assert_eq!(actual, expected, "{text:?} at {byte}, tracking {tracking}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn language_pairs_distinguish_quantities_and_near_matches() {

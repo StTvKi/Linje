@@ -7,6 +7,35 @@ use core_foundation::attributed_string::CFAttributedStringCreateWithSubstring;
 const WINDOW_UNITS: isize = 1024;
 const LOOKAHEAD_UNITS: isize = 64;
 
+// The line breaker queries both edges of every word on a single unwrapped
+// left-to-right line. Collect the leading carets in one Core Text traversal.
+// A missing edge (including the end of the string) uses the direct query.
+pub(super) fn word_offsets(line: &Line) -> impl Fn(usize) -> f64 + '_ {
+    use std::cell::Cell;
+    let offsets = vec![Cell::new(f64::NAN); line.utf16_len];
+    {
+        let record = block2::StackBlock::new(|x: f64, index: isize, leading: u8, _: *mut u8| {
+            if leading != 0
+                && let Some(offset) = offsets.get(index as usize)
+            {
+                offset.set(x);
+            }
+        });
+        // Core Text calls the block synchronously. Its C bool parameters
+        // occupy one byte on macOS. The stop flag is left untouched.
+        unsafe { CTLineEnumerateCaretOffsets(line.native.0, &record) };
+    }
+    move |index| {
+        offsets
+            .get(index)
+            .map(Cell::get)
+            .filter(|x| x.is_finite())
+            .unwrap_or_else(|| unsafe {
+                CTLineGetOffsetForStringIndex(line.native.0, index as isize, std::ptr::null_mut())
+            })
+    }
+}
+
 struct TextWindow {
     start: isize,
     end: isize,
@@ -54,6 +83,21 @@ impl TextWindow {
 }
 
 impl Typesetter {
+    // All tracking trials use the same untracked hyphen. The language
+    // belongs to the typesetter, and the glyph has no source position.
+    fn hyphen(&mut self, face: Face, size: f64) -> Option<Rc<Line>> {
+        if let Some((digits, line)) = &self.hyphen
+            && *digits == self.digits
+            && line.base_face == face
+            && line.base_size == size
+        {
+            return Some(Rc::clone(line));
+        }
+        let line = Rc::new(self.unwrapped("‐", face, size)?);
+        self.hyphen = Some((self.digits, Rc::clone(&line)));
+        Some(line)
+    }
+
     fn font(&mut self, face: Face, size: f64) -> &CFType {
         let digits = if face == Face::Mono {
             Digits::Natural
@@ -279,9 +323,7 @@ impl Typesetter {
                 length
             },
         );
-        let hyphen = can_hyphenate
-            .then(|| self.unwrapped("‐", face, size).map(Rc::new))
-            .flatten();
+        let hyphen = can_hyphenate.then(|| self.hyphen(face, size)).flatten();
         let mut lines = Vec::new();
         let mut start = 0;
         let mut source_runs = source_runs.into_iter().peekable();
@@ -530,6 +572,25 @@ impl Typesetter {
         lines
     }
 }
+
+#[test]
+fn automatic_hyphens_reuse_only_matching_font_settings() {
+    let mut setter = Typesetter::for_language(Some("en"));
+    let face = setter.style.body.regular();
+    let original = setter.hyphen(face, 11.).unwrap();
+    assert!(Rc::ptr_eq(&original, &setter.hyphen(face, 11.).unwrap()));
+    for (face, size, digits) in [
+        (face, 13., Digits::Natural),
+        (Face::Mono, 13., Digits::Natural),
+        (face, 11., Digits::Tabular),
+    ] {
+        setter.digits = digits;
+        let line = setter.hyphen(face, size).unwrap();
+        assert!(!Rc::ptr_eq(&line, &original));
+        assert_eq!(line.width, setter.unwrapped("‐", face, size).unwrap().width);
+    }
+}
+
 fn set_text_color(string: &mut CFMutableAttributedString, range: CFRange, [r, g, b]: [f64; 3]) {
     let color = CGColor::rgb(r, g, b, 1.0);
     unsafe {

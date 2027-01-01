@@ -48,6 +48,10 @@ unsafe extern "C" {
         index: isize,
         secondary: *mut f64,
     ) -> f64;
+    pub(super) fn CTLineEnumerateCaretOffsets(
+        line: Native,
+        block: &block2::Block<dyn Fn(f64, isize, u8, *mut u8) + '_>,
+    );
     pub(super) fn CTLineDraw(line: Native, canvas: Native);
     pub(super) fn CTLineGetGlyphRuns(line: Native) -> CFArrayRef;
     pub(super) fn CTRunGetAttributes(run: Native) -> CFDictionaryRef;

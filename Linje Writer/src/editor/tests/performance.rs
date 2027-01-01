@@ -156,9 +156,11 @@ fn input_to_preview() {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+        let open = Instant::now();
         editor
             .replace_document(&ctx, Document::from_markdown(&text))
             .unwrap();
+        let open = open.elapsed();
         editor
             .tab
             .md_mut()
@@ -166,6 +168,7 @@ fn input_to_preview() {
         accessible_frame(&mut editor, &ctx, vec![]);
         let pages = editor.tab.md().paper.page_count();
         println!("Editing {pages} pages, {count} unique paragraphs");
+        println!("{pages},open_ms={:.2}", open.as_secs_f64() * 1000.);
         let mut samples = [[0.; 7]; 7];
         for run in 0..7 {
             let revision = editor.tab.md().source_revision;
@@ -225,12 +228,17 @@ fn input_to_preview() {
             }
         }
         let tab = editor.tab.md();
+        let fresh = Instant::now();
         let published = Paper::compose(
             &tab.document,
             &tab.blocks,
             &tab.date,
             Some(&tab.remote_images),
             editor.preferences.proofing_language.identifier(),
+        );
+        println!(
+            "{pages},compose_ms={:.2}",
+            fresh.elapsed().as_secs_f64() * 1000.
         );
         assert_eq!(tab.paper.page_count(), published.page_count());
         for page in 1..=published.page_count() {

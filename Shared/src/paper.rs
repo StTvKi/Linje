@@ -514,6 +514,8 @@ struct Typesetter {
     language: Option<harfrust::Language>,
     #[cfg(target_os = "macos")]
     hyphenation_locale: Option<CFType>,
+    #[cfg(target_os = "macos")]
+    hyphen: Option<(Digits, Rc<Line>)>,
     formula_height: Option<f64>,
 }
 
@@ -533,6 +535,8 @@ impl Default for Typesetter {
             language: None,
             #[cfg(target_os = "macos")]
             hyphenation_locale: None,
+            #[cfg(target_os = "macos")]
+            hyphen: None,
             formula_height: None,
         }
     }
