@@ -302,6 +302,20 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 1 January 2027, local optimized Binder test builds on Apple silicon with macOS 27.3 compared `4a2805c` and `a58b21e`. The open book reuses parsed Markdown when the prepared text, path and display language still match. It continues to check the source files and project, resolve book links and notes, and paginate the complete book. Binder now waits until Document view is visible to update the separate chapter preview.
+
+The table shows medians from three alternating runs per revision without profiling or concurrent builds. Each run changed the heading of an unselected chapter seven times per book. Total time starts with the folder check and includes the scan, the UI update and the first updated frame.
+
+| Chapters | Pages | UI update, ms | First frame, ms | Total, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 10 | 3.08 → 2.05 | 17.02 → 1.03 | 22.70 → 5.63 |
+| 20 | 100 | 28.47 → 10.92 | 17.07 → 1.08 | 49.39 → 15.83 |
+| 100 | 500 | 148.16 → 54.89 | 17.67 → 1.18 | 176.98 → 67.27 |
+
+The initial 500-page layout took 1,675 → 1,679 ms. Peak resident memory across the full test rose from 493 to 518 MiB. The chapter cache estimates the size of its main allocations against a 24 MiB budget. Leaving Book view releases the cache. Separate Xcode 27.3 Time Profiler runs recorded 743 → 19 Markdown parsing samples during UI updates.
+
+All 610 preview pages in each run matched a fresh publication after the last edit. The previous and updated macOS Binder packages produced identical layout reports, PDF text, geometry and pixels at 144 dpi for three versions of a test book across all seven styles (21 PDFs and 91 pages). Native Windows execution, manual VoiceOver checks and physical printing remain open.
+
 On 1 January 2027, local optimized Writer test builds on Apple silicon with macOS 27.3 compared `f3d4e76` and `4f6b1a9`. The shared typesetter reuses the final character spacing of unchanged paragraphs and shares a lookup across tracking and line break trials. Page placement still runs on each layout update.
 
 The table shows medians of three alternating runs per revision without profiling or concurrent builds. Editing times in each run are medians of seven edits in the middle of the document. The UI layout column counts time in `update_layout`. Input to preview includes the 180 ms typing delay and the first frame of the updated preview.
