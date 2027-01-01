@@ -98,6 +98,11 @@ pub(super) struct MarkdownTab {
 }
 
 impl MarkdownTab {
+    #[cfg(test)]
+    pub(super) fn reflow_pending(&self) -> bool {
+        self.wrapped_text.reflow_pending()
+    }
+
     pub(super) fn release_layout_caches(&mut self) {
         self.wrapped_text.release_rows();
         self.view.clear();
@@ -277,7 +282,25 @@ impl MarkdownTab {
             state.store(ui.ctx(), id);
         }
         let area = self.scroll_sync.editor_area(ui, &self.source_id);
-        let editor_target = self.scroll_sync.editor_target(ui, id);
+        let mut editor_target = self.scroll_sync.editor_target(ui, id);
+        let pending = self.wrapped_text.reflow_pending();
+        // Resolve all rows before input that can move the caret or selection
+        // outside the viewport. Passive resizing can update unseen rows later.
+        let resizing = jump.is_none()
+            && ui.input(|i| {
+                i.events.iter().all(|e| {
+                    matches!(
+                        e,
+                        egui::Event::PointerMoved(_)
+                            | egui::Event::MouseMoved(_)
+                            | egui::Event::PointerButton { .. }
+                            | egui::Event::PointerGone
+                    )
+                })
+            });
+        if pending && editor_target.is_none() {
+            editor_target = self.scroll_sync.editor_anchor.map(paper::ReadingLine::at);
+        }
         // A divider press resizes the workspace. Keep focus in the source
         // so TextEdit does not collapse the selection on the next frame.
         let ctx = ui.ctx().clone();
@@ -306,13 +329,22 @@ impl MarkdownTab {
                 .layouter(&mut |ui, text, width| {
                     let text = text.as_str();
                     self.history.source(ui.ctx(), text);
-                    self.wrapped_text.layout(ui, text, width, &font)
+                    self.wrapped_text.layout_viewport(
+                        ui,
+                        text,
+                        width,
+                        &font,
+                        resizing.then_some(viewport),
+                    )
                 })
                 .desired_width(f32::INFINITY)
                 .desired_rows(22)
                 .frame(egui::Frame::NONE.inner_margin(margin))
                 .hint_text(tr("Write in Markdown", "Skriv i Markdown"))
                 .show(ui);
+            if self.wrapped_text.reflow_pending() && !ui.input(|i| i.pointer.any_down()) {
+                ui.ctx().request_repaint();
+            }
             let changed = output.response.changed();
             let handled = self.scroll_sync.editor_response(
                 ui,
@@ -390,6 +422,21 @@ impl MarkdownTab {
             ctx.options_mut(|o| o.input_options.surrender_focus_on = previous);
         }
         self.scroll_sync.editor_scrolled(ui, &scroll);
+        if resizing
+            && !scroll.inner.0.response.clicked()
+            && !scroll.inner.0.response.dragged()
+            && (pending || self.wrapped_text.reflow_pending())
+            && let Some(target) = editor_target
+        {
+            // Keep the original source character. Rounding to the start
+            // of a newly wrapped row at each step would drift backwards.
+            if self.wrapped_text.reflow_pending() {
+                self.scroll_sync.editor_anchor = Some(target.start);
+            }
+            if (scroll.state.clamped_offset().y - scroll.inner.1).abs() > 1. {
+                ctx.request_discard("Reanchor the source after wrapping earlier paragraphs");
+            }
+        }
         let (output, _, _) = scroll.inner;
         self.history
             .selection(ui.ctx(), id, output.response.changed());

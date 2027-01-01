@@ -1,3 +1,4 @@
+mod paragraphs;
 mod syntax;
 pub use crate::footnotes::reserved_note_labels;
 use crate::locale::pick as tr;
@@ -28,6 +29,7 @@ struct BatchEnd {
 pub struct WrappedText {
     cached: Option<Arc<egui::Galley>>,
     batches: Vec<BatchEnd>,
+    paragraphs: paragraphs::Paragraphs,
     syntax: Vec<(Range<usize>, &'static str)>,
     syntax_source: String,
     atlas: Weak<egui::Galley>,
@@ -40,6 +42,7 @@ impl WrappedText {
     pub fn release_rows(&mut self) {
         self.cached = None;
         self.batches.clear();
+        self.paragraphs = Default::default();
         self.atlas = Weak::new();
         self.cached_style = None;
     }
@@ -51,6 +54,21 @@ impl WrappedText {
         width: f32,
         font: &egui::FontId,
     ) -> Arc<egui::Galley> {
+        self.layout_viewport(ui, text, width, font, None)
+    }
+
+    pub fn reflow_pending(&self) -> bool {
+        self.paragraphs.pending
+    }
+
+    pub fn layout_viewport(
+        &mut self,
+        ui: &egui::Ui,
+        text: &str,
+        width: f32,
+        font: &egui::FontId,
+        viewport: Option<egui::Rect>,
+    ) -> Arc<egui::Galley> {
         let color = ui
             .visuals()
             .override_text_color
@@ -61,82 +79,43 @@ impl WrappedText {
         // Match egui's wrap-width rounding. A new atlas invalidates glyph
         // coordinates even if the text, font, scale and color are unchanged.
         let width = (width - CONTINUATION_INDENT).max(12.0).round();
+        // Replacing earlier rows during a drag moves its endpoint relative
+        // to the pointer before the scroll offset has been adjusted.
+        let advance = ui.ctx().current_pass_index() == 0
+            && ui.input(|i| !i.pointer.any_down() && !i.pointer.any_released());
         ui.fonts_mut(|fonts| {
             // A cached probe follows egui's font cache lifetime and pixel scale.
             let probe = fonts.layout_no_wrap("M".into(), font.clone(), color);
             let atlas = Arc::downgrade(&probe);
-            let previous = self.cached.take().filter(|cached| {
-                self.atlas.ptr_eq(&atlas)
-                    && cached.job.wrap.max_width == width
-                    && cached.job.sections[0].format.font_id == *font
-                    && self.cached_style == Some(style)
-            });
-            if previous
+            if !self.atlas.ptr_eq(&atlas) || self.cached_style != Some(style) {
+                self.release_rows();
+            }
+            let previous = self
+                .cached
+                .take()
+                .filter(|g| g.job.sections[0].format.font_id == *font);
+            let unchanged = previous.as_ref().is_some_and(|g| g.text() == text);
+            let same_width = previous
                 .as_ref()
-                .is_some_and(|cached| cached.text() == text)
-            {
+                .is_some_and(|g| g.job.wrap.max_width == width);
+            if unchanged && same_width && !self.reflow_pending() {
                 self.cached = previous;
                 return self.cached.as_ref().unwrap().clone();
             }
             let mut job = LayoutJob::simple(text.to_owned(), font.clone(), color, width);
             self.color_sections(&mut job, theme);
-            let mut prefix = Vec::new();
-            let mut start = 0;
-            let mut keep = 0usize;
-            if let Some(old) = previous.filter(|_| !self.batches.is_empty()) {
-                // A change near the end of a long code block can affect the
-                // colour of earlier rows even if their bytes are unchanged.
-                let styled_until = old
-                    .job
-                    .sections
-                    .iter()
-                    .zip(&job.sections)
-                    .find_map(|(a, b)| {
-                        if a.format.color != b.format.color {
-                            Some(a.byte_range.start.0)
-                        } else if a.byte_range.end != b.byte_range.end {
-                            Some(a.byte_range.end.0.min(b.byte_range.end.0))
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or(text.len());
-                let mut inspected = 0;
-                for end in &self.batches {
-                    let next = inspected.max(end.inspected);
-                    if next >= text.len()
-                        || next > styled_until
-                        || text.as_bytes()[inspected..next]
-                            != old.text().as_bytes()[inspected..next]
-                    {
-                        break;
-                    }
-                    inspected = next;
-                    keep += 1;
-                }
-                if let Some(last) = keep.checked_sub(1usize).map(|i| &self.batches[i]) {
-                    start = last.consumed;
-                    prefix = match Arc::try_unwrap(old) {
-                        Ok(mut g) => {
-                            g.rows.truncate(last.rows);
-                            g.rows
-                        }
-                        Err(g) => g.rows[..last.rows].to_vec(),
-                    };
-                }
-            }
-            self.batches.truncate(keep);
-            let galley = Arc::new(if text.len() > LAYOUT_BYTES {
-                layout_in_parts(
+            let galley = Arc::new(if paragraphs::Paragraphs::supports(text) {
+                self.batches.clear();
+                self.paragraphs.layout(
                     fonts,
                     job,
-                    start,
-                    prefix,
-                    &mut self.batches,
-                    CONTINUATION_INDENT,
+                    probe.pixels_per_point,
+                    viewport.filter(|_| unchanged),
+                    advance && same_width,
                 )
             } else {
-                wrapped_layout(fonts, job)
+                self.paragraphs = Default::default();
+                self.layout_batches(fonts, job, previous.filter(|_| same_width))
             });
             self.atlas = atlas;
             self.cached_style = Some(style);
@@ -144,13 +123,85 @@ impl WrappedText {
             galley
         })
     }
+
+    // An exceptionally long unbroken line can span many batches. Only
+    // the prefix whose shaping lookahead is unchanged may be reused.
+    fn layout_batches(
+        &mut self,
+        fonts: &mut FontsView<'_>,
+        job: LayoutJob,
+        previous: Option<Arc<egui::Galley>>,
+    ) -> egui::Galley {
+        let text = job.text.as_str();
+        let mut prefix = Vec::new();
+        let mut start = 0;
+        let mut keep = 0usize;
+        if let Some(old) = previous.filter(|_| !self.batches.is_empty()) {
+            // A change near the end of a long code block can affect the
+            // colour of earlier rows even if their bytes are unchanged.
+            let styled_until = old
+                .job
+                .sections
+                .iter()
+                .zip(&job.sections)
+                .find_map(|(a, b)| {
+                    if a.format.color != b.format.color {
+                        Some(a.byte_range.start.0)
+                    } else if a.byte_range.end != b.byte_range.end {
+                        Some(a.byte_range.end.0.min(b.byte_range.end.0))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(text.len());
+            let mut inspected = 0;
+            for end in &self.batches {
+                let next = inspected.max(end.inspected);
+                if next >= text.len()
+                    || next > styled_until
+                    || text.as_bytes()[inspected..next] != old.text().as_bytes()[inspected..next]
+                {
+                    break;
+                }
+                inspected = next;
+                keep += 1;
+            }
+            if let Some(last) = keep.checked_sub(1usize).map(|i| &self.batches[i]) {
+                start = last.consumed;
+                prefix = match Arc::try_unwrap(old) {
+                    Ok(mut g) => {
+                        g.rows.truncate(last.rows);
+                        g.rows
+                    }
+                    Err(g) => g.rows[..last.rows].to_vec(),
+                };
+            }
+        }
+        self.batches.truncate(keep);
+        if text.len() > LAYOUT_BYTES {
+            layout_in_parts(
+                fonts,
+                job,
+                start,
+                prefix,
+                &mut self.batches,
+                CONTINUATION_INDENT,
+            )
+        } else {
+            wrapped_layout(fonts, job)
+        }
+    }
 }
 
 // epaint builds a temporary glyph vector for each entire paragraph before
 // wrapping. Limit that scratch space even when a file has no hard breaks.
 fn wrapped_layout(fonts: &mut FontsView<'_>, job: LayoutJob) -> egui::Galley {
     let mut result = (*fonts.layout_job(job)).clone();
+    indent(&mut result);
+    result
+}
 
+fn indent(result: &mut egui::Galley) {
     // TextEdit uses the same rows for hit testing, selection and rendering.
     let mut continuation = false;
     for row in &mut result.rows {
@@ -163,11 +214,36 @@ fn wrapped_layout(fonts: &mut FontsView<'_>, job: LayoutJob) -> egui::Galley {
         }
         continuation = !row.ends_with_newline;
     }
-    result
 }
 
 fn translate_row(row: &mut PlacedRow, offset: egui::Vec2) {
     row.pos += offset;
+}
+
+fn section(job: &LayoutJob, bytes: Range<usize>) -> LayoutJob {
+    let format = &job.sections[0].format;
+    let mut part = LayoutJob::simple(
+        job.text[bytes.clone()].to_owned(),
+        format.font_id.clone(),
+        format.color,
+        job.wrap.max_width,
+    );
+    if job.sections.len() > 1 && !bytes.is_empty() {
+        let start = job
+            .sections
+            .partition_point(|v| v.byte_range.end.0 <= bytes.start);
+        part.sections = job.sections[start..]
+            .iter()
+            .take_while(|v| v.byte_range.start.0 < bytes.end)
+            .map(|v| {
+                let mut section = v.clone();
+                section.byte_range = v.byte_range.start.saturating_sub(bytes.start)
+                    ..(v.byte_range.end - bytes.start).min(bytes.len().into());
+                section
+            })
+            .collect();
+    }
+    part
 }
 
 fn layout_in_parts(
@@ -185,26 +261,8 @@ fn layout_in_parts(
     let mut batches = Vec::new();
     loop {
         let end = remaining.floor_char_boundary(limit);
-        let mut part = LayoutJob::simple(
-            remaining[..end].to_owned(),
-            format.font_id.clone(),
-            format.color,
-            job.wrap.max_width,
-        );
-        if job.sections.len() > 1 {
-            let from = job.text.len() - remaining.len();
-            let start = job.sections.partition_point(|v| v.byte_range.end.0 <= from);
-            part.sections = job.sections[start..]
-                .iter()
-                .take_while(|v| v.byte_range.start.0 < from + end)
-                .map(|v| {
-                    let mut section = v.clone();
-                    section.byte_range = v.byte_range.start.saturating_sub(from)
-                        ..(v.byte_range.end - from).min(end.into());
-                    section
-                })
-                .collect();
-        }
+        let from = job.text.len() - remaining.len();
+        let part = section(&job, from..from + end);
         // Store compact rows like the prefix copies. Mixing renderer capacities
         // with compact copies raises the footprint across repeated edits.
         let mut rows = fonts.layout_job(part).rows.clone();
@@ -805,6 +863,79 @@ pub fn line_column(galley: &egui::Galley, cursor: CCursor) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edits_reuse_unchanged_paragraphs_on_both_sides_of_a_newline() {
+        let ctx = egui::Context::default();
+        let _ = crate::desktop::test_frame(&ctx, Default::default(), |ui| {
+            let mut wrapped = WrappedText::default();
+            let font = egui::FontId::monospace(14.);
+            let text = format!("First\n{}\nLast", "Åpen tekst og æøå\n".repeat(1200));
+            let before = wrapped.layout(ui, &text, 300., &font);
+            let changed = text.replacen("tekst", "🦀\nny tekst", 1);
+            let after = wrapped.layout(ui, &changed, 300., &font);
+            assert!(Arc::ptr_eq(&before.rows[0].row, &after.rows[0].row));
+            assert!(Arc::ptr_eq(
+                &before.rows.last().unwrap().row,
+                &after.rows.last().unwrap().row
+            ));
+            let fresh = ui.fonts_mut(|fonts| wrapped_layout(fonts, (*after.job).clone()));
+            assert!(after.rows == fresh.rows);
+            assert_eq!(after.rect, fresh.rect);
+            assert_eq!(after.mesh_bounds, fresh.mesh_bounds);
+        });
+    }
+
+    #[test]
+    fn viewport_reflow_finishes_with_the_same_rows_as_a_full_layout() {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(1.25);
+        let _ = crate::desktop::test_frame(&ctx, Default::default(), |ui| {
+            let mut wrapped = WrappedText::default();
+            let font = egui::FontId::proportional(14.);
+            let text = format!(
+                "{}Slutt",
+                "Før **blå** og 🦀. Åpen tekst og en hel del flere ord med mellomrom.\r\n\n"
+                    .repeat(4200)
+            );
+            let blocks = crate::markdown::parse_shared(&text, None);
+            wrapped.markdown(&text, &blocks, &[]);
+            let view = egui::Rect::from_min_size(egui::pos2(0., 100.), egui::vec2(360., 600.));
+            let first = wrapped.layout(ui, &text, 460., &font);
+            let near = wrapped.layout_viewport(ui, &text, 250., &font, Some(view));
+            assert!(wrapped.reflow_pending());
+            assert_ne!(first.rows[0].row.size, near.rows[0].row.size);
+            let fresh = ui.fonts_mut(|fonts| wrapped_layout(fonts, (*near.job).clone()));
+            for (row, expected) in near
+                .rows
+                .iter()
+                .zip(&fresh.rows)
+                .take_while(|(row, _)| row.pos.y < view.bottom())
+            {
+                assert!(row == expected);
+            }
+            let mut last = near;
+            for _ in 0..8 {
+                if !wrapped.reflow_pending() {
+                    break;
+                }
+                last = wrapped.layout_viewport(ui, &text, 250., &font, Some(view));
+            }
+            assert!(!wrapped.reflow_pending());
+            assert!(last.rows == fresh.rows);
+            assert_eq!(last.rect, fresh.rect);
+            assert_eq!(last.mesh_bounds, fresh.mesh_bounds);
+            assert_eq!(last.num_vertices, fresh.num_vertices);
+            assert_eq!(last.num_indices, fresh.num_indices);
+            wrapped.layout_viewport(ui, &text, 360., &font, Some(view));
+            assert!(wrapped.reflow_pending());
+            let edit = format!("ø{text}");
+            let full = wrapped.layout_viewport(ui, &edit, 360., &font, Some(view));
+            assert!(!wrapped.reflow_pending());
+            let cold = ui.fonts_mut(|fonts| wrapped_layout(fonts, (*full.job).clone()));
+            assert!(full.rows == cold.rows);
+        });
+    }
 
     #[test]
     fn styled_markdown_preserves_text_over_unicode_batch_boundaries() {

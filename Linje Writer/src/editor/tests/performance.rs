@@ -1,25 +1,158 @@
 use super::*;
 use std::fmt::Write;
 
+fn manuscript(count: usize) -> (String, usize) {
+    let mut text = String::new();
+    let mut middle = 0;
+    for i in 0..count {
+        if i == count / 2 {
+            middle = text.chars().count();
+        }
+        writeln!(
+            text,
+            "Avsnitt {i}. {}\n",
+            "En linje med norske tegn og en **utheving**. ".repeat(4)
+        )
+        .unwrap();
+    }
+    (text, middle)
+}
+
+fn open_manuscript(count: usize) -> (Editor, egui::Context, String, usize) {
+    let (text, middle) = manuscript(count);
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    editor
+        .replace_document(&ctx, Document::from_markdown(&text))
+        .unwrap();
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, middle..middle, true);
+    for _ in 0..3 {
+        accessible_frame(&mut editor, &ctx, vec![]);
+    }
+    (editor, ctx, text, middle)
+}
+
+fn paragraph(tree: &egui::accesskit::TreeUpdate, number: usize) -> egui::Pos2 {
+    let prefix = format!("Avsnitt {number}.");
+    let bounds = tree
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::TextRun && node.value()?.starts_with(&prefix))
+                .then(|| node.bounds())
+                .flatten()
+        })
+        .expect("the paragraph at the reading position");
+    assert!(bounds.y0 >= 0. && bounds.y1 <= 750., "{bounds:?}");
+    egui::pos2(
+        bounds.x0 as f32 + 4.,
+        ((bounds.y0 + bounds.y1) * 0.5) as f32,
+    )
+}
+
+#[test]
+#[ignore = "measure continuous resizing and completion in an optimized build"]
+fn source_resize() {
+    let (mut editor, ctx, _, middle) = open_manuscript(6000);
+    let anchor = editor.tab.md().scroll_sync.editor_anchor.unwrap();
+    let mut frames = Vec::new();
+    for width in [1080., 1060., 1040., 1020., 1000., 980., 960.] {
+        let start = Instant::now();
+        let tree = accessible_frame_at_width(&mut editor, &ctx, vec![], width);
+        frames.push(start.elapsed());
+        paragraph(&tree, 3000);
+        assert_eq!(editor.tab.md().scroll_sync.editor_anchor, Some(anchor));
+    }
+    let start = Instant::now();
+    let mut passes = 0;
+    while editor.tab.md().reflow_pending() {
+        assert!(passes < 32);
+        let tree = accessible_frame_at_width(&mut editor, &ctx, vec![], 960.);
+        paragraph(&tree, 3000);
+        passes += 1;
+    }
+    let elapsed = start.elapsed();
+    frames.sort_unstable();
+    println!(
+        "resize median {:?}, max {:?}, settled in {passes} more frames and {elapsed:?}",
+        frames[3], frames[6]
+    );
+    assert_eq!(editor.tab.md().scroll_sync.caret, Some(middle));
+}
+
+#[test]
+fn click_and_type_while_the_rest_of_the_source_is_wrapping() {
+    let (mut editor, ctx, text, middle) = open_manuscript(1600);
+    let tree = accessible_frame_at_width(&mut editor, &ctx, vec![], 960.);
+    // Click a visible row while earlier paragraphs still have the previous
+    // width. The click must land on the source character shown on screen.
+    let pos = paragraph(&tree, 800);
+    assert!(editor.tab.md().reflow_pending());
+    for pressed in [true, false] {
+        accessible_frame_at_width(
+            &mut editor,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            960.,
+        );
+    }
+    let caret = editor.tab.md().scroll_sync.caret.unwrap();
+    assert!(caret.abs_diff(middle) <= 1, "{caret} vs {middle}");
+    accessible_frame_at_width(&mut editor, &ctx, vec![egui::Event::Text("ø".into())], 960.);
+    assert!(!editor.tab.md().reflow_pending());
+    assert_eq!(editor.tab.md().document.text.chars().nth(caret), Some('ø'));
+    accessible_frame_at_width(&mut editor, &ctx, vec![history_shortcut(false)], 960.);
+    assert_eq!(editor.tab.md().document.text, text);
+    assert!(!editor.tab.md().document.dirty());
+
+    let pos = paragraph(&accessible_frame(&mut editor, &ctx, vec![]), 800);
+    assert!(editor.tab.md().reflow_pending());
+    let end = pos + egui::vec2(42., 0.);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    accessible_frame(
+        &mut editor,
+        &ctx,
+        vec![egui::Event::PointerMoved(pos), button(pos, true)],
+    );
+    accessible_frame(&mut editor, &ctx, vec![egui::Event::PointerMoved(end)]);
+    accessible_frame(&mut editor, &ctx, vec![button(end, false)]);
+    let selection = TextEditState::load(&ctx, Editor::text_id())
+        .unwrap()
+        .cursor
+        .char_range()
+        .unwrap()
+        .as_sorted_char_range();
+    assert!(
+        selection.start.0.abs_diff(middle) <= 1
+            && (middle + 2..middle + 10).contains(&selection.end.0),
+        "{selection:?} vs {middle}"
+    );
+}
+
 // Exercise the split editor and the real parser thread. The test driver
 // stands in for the event loop, so no window or user files are required.
 #[test]
 #[ignore = "measure input through preview in an optimized build"]
 fn input_to_preview() {
     for count in [120, 1200, 6000] {
-        let mut text = String::new();
-        let mut middle = 0;
-        for i in 0..count {
-            if i == count / 2 {
-                middle = text.chars().count();
-            }
-            writeln!(
-                text,
-                "Avsnitt {i}. {}\n",
-                "En linje med norske tegn og en **utheving**. ".repeat(4)
-            )
-            .unwrap();
-        }
+        let (text, middle) = manuscript(count);
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
