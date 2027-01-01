@@ -71,6 +71,134 @@ pub(super) fn ordinary(block: &Block) -> bool {
 }
 
 impl Composer<'_> {
+    pub(super) fn text_opening(&self, lines: &[Line], height: f64, count: usize) -> f64 {
+        let opening = &lines[..count.min(lines.len())];
+        let height = opening
+            .iter()
+            .map(|line| line_height(height, line))
+            .sum::<f64>();
+        let note = opening
+            .iter()
+            .flat_map(|line| &line.decorations)
+            .filter_map(|decoration| decoration.footnote)
+            .any(|number| {
+                self.note_definitions.contains_key(&number) && !self.note_seen.contains(&number)
+            });
+        height
+            + if note && self.note_lines.is_empty() {
+                self.style.notes.gap + self.style.notes.line
+            } else {
+                0.0
+            }
+    }
+
+    // Lookahead must include wrapped definitions before committing the
+    // heading or introduction. Individual lines can still defer long notes.
+    pub(super) fn measured_opening(&mut self, lines: &[Line], height: f64, count: usize) -> f64 {
+        let opening = &lines[..count.min(lines.len())];
+        let notes: Vec<_> = opening
+            .iter()
+            .flat_map(|line| &line.decorations)
+            .filter_map(|decoration| decoration.footnote)
+            .collect();
+        opening
+            .iter()
+            .map(|line| line_height(height, line))
+            .sum::<f64>()
+            + self.new_notes_height(&notes, self.note_height)
+    }
+
+    pub(super) fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {
+        self.measure_prose_opening(preceding, block, None)
+    }
+
+    pub(super) fn measure_prose_opening(
+        &mut self,
+        preceding: &[Block],
+        block: &Block,
+        after_lead: Option<Space>,
+    ) -> (f64, usize) {
+        let width = self.flow_width() - self.inset(block);
+        if let Some((span, image)) = block
+            .spans
+            .first()
+            .and_then(|span| self.image(span).map(|image| (span, image)))
+        {
+            let explicit = Block::has_figure_text(block, None);
+            let mut height = self.image_layout(block, span, &image, width, explicit).3;
+            if explicit {
+                let (face, size, line, gap) = self.prose_metrics(block);
+                let lines = self.typesetter.prose_lines(
+                    &block.spans[1..],
+                    face,
+                    size,
+                    self.reading_width(width),
+                    0.0,
+                    0,
+                );
+                height += gap
+                    + self.measured_opening(
+                        &lines,
+                        line,
+                        ParagraphBreaks::BODY.opening(lines.len()),
+                    );
+            }
+            return (height, 1);
+        }
+        let (face, size, line, quote_gap) = self.prose_metrics(block);
+        let width = self.reading_width(width);
+        let indent =
+            paragraph_indent(self.style, self.body_size, preceding, block).min(width * 0.15);
+        let lines = self
+            .tuning
+            .variant(block)
+            .and_then(|v| v.at(width))
+            .unwrap_or_else(|| {
+                self.typesetter.prose_lines(
+                    &block.spans,
+                    face,
+                    size,
+                    width,
+                    indent,
+                    self.tracking(preceding, block),
+                )
+            });
+        let before = quote_gap;
+        let alert = if block.alert.is_some() {
+            self.alert_line() + 3.0
+        } else {
+            0.0
+        };
+        // At maximum cohesion, keep a heading with its whole first
+        // paragraph when it is short enough to move as a single unit.
+        let count = ParagraphBreaks::minimum(self.column_edges(block)).opening(lines.len());
+        if let Some(space) = after_lead
+            && self.settings.layout.balance() == -2
+            && block.tracking.is_some()
+            && lines.len() <= 12
+            && lines.len() > count
+            && block
+                .spans
+                .iter()
+                .all(|s| s.footnote.is_none() && s.math.is_none() && s.image.is_none())
+        {
+            let whole = self.measured_opening(&lines, line, lines.len());
+            if whole <= 0.25 * space.page && whole + before + alert <= space.capacity {
+                return (before + alert + whole, lines.len());
+            }
+        }
+        (
+            before + alert + self.measured_opening(&lines, line, count),
+            lines.len(),
+        )
+    }
+
+    // Only a fully measured, short paragraph can be added to a compact group.
+    pub(super) fn short_height(&mut self, preceding: &[Block], block: &Block) -> Option<f64> {
+        let (height, lines) = self.prose_opening(preceding, block);
+        (lines <= ParagraphBreaks::BODY.keep_lines).then_some(height)
+    }
+
     pub(super) fn column_edges(&self, block: &Block) -> bool {
         self.columns.refine
             && self.settings.layout.balance() < 2

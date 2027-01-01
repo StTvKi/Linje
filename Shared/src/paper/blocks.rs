@@ -186,40 +186,13 @@ impl<'a> Composer<'a> {
         let before = (metrics.before - self.preceding_gap(&blocks[..index])).max(0.0);
         let lead =
             preceding + heading_height + metrics.after + if preceding > 0.0 { before } else { 0.0 };
-        let space = self
-            .group_space(preceding, before)
-            .after(heading_height + metrics.after);
-        // A full-width headline must reserve the opening at column width.
-        let resume = self.columns.resume_after_heading;
-        if resume {
-            self.columns.top = Some(self.y);
-        }
-        let opening = self.opening_height(&blocks[index + 1..], space, metrics.after);
-        let keep = heading_height + metrics.after + opening;
-        let page_height = self.geometry.bottom - self.geometry.top;
-        let keep = if keep <= page_height {
-            keep
-        } else {
-            heading_height + metrics.after
-        };
-        let keep = if level <= 2 {
-            self.closing_section(&blocks[index + 1..], space)
-                .map_or(keep, |section| {
-                    keep.max(heading_height + metrics.after + section)
-                })
-        } else {
-            keep
-        };
-        let keep = if preceding == 0.0 {
-            let space = self.group_space(0.0, before);
-            self.final_sections(&blocks[index..], space, heading_height + metrics.after)
-                .map_or(keep, |tail| keep.max(tail))
-        } else {
-            keep
-        };
-        if resume {
-            self.columns.top = None;
-        }
+        let keep = self.heading_reservation(
+            &blocks[index..],
+            preceding,
+            before,
+            heading_height,
+            metrics.after,
+        );
         self.space_before(before, keep);
         heading.page_number = self.pages.len();
         self.mark(Mark::Destination {
