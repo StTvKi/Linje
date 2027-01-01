@@ -2,7 +2,7 @@
 use super::*;
 use std::cell::RefCell;
 
-/// One document's preview. Publishing and printing use Paper::compose directly.
+/// One active document or book. Publishing and printing always compose afresh.
 #[derive(Default)]
 pub struct PreviewLayout {
     style: Option<crate::document::DocumentStyle>,
@@ -19,29 +19,55 @@ impl PreviewLayout {
         remote_images: Option<&dyn RemoteImages>,
         language: Option<&str>,
     ) -> Paper {
-        let settings = document.output_settings();
+        Paper::compose_settings(
+            document,
+            blocks,
+            date,
+            remote_images,
+            language,
+            None,
+            Some(self),
+        )
+    }
+
+    pub fn compose_with_chapters(
+        &mut self,
+        document: &Document,
+        blocks: &[Block],
+        date: &str,
+        remote_images: Option<&dyn RemoteImages>,
+        language: Option<&str>,
+        chapters: &[ChapterMargins],
+    ) -> Paper {
+        Paper::compose_settings(
+            document,
+            blocks,
+            date,
+            remote_images,
+            language,
+            Some(chapters),
+            Some(self),
+        )
+    }
+
+    pub(super) fn paragraphs(
+        &mut self,
+        settings: &Settings,
+        language: Option<&str>,
+    ) -> &Rc<RefCell<Paragraphs>> {
         if self.style != settings.document_style || self.language.as_deref() != language {
             self.style = settings.document_style;
             self.language = language.map(str::to_owned);
             self.lines = Rc::default();
         }
-        let paper = Paper::compose_settings(
-            document,
-            &settings,
-            blocks,
-            date,
-            remote_images,
-            language,
-            &[],
-            Some(&self.lines),
-        );
-        self.lines.borrow_mut().finish();
-        paper
+        self.lines.borrow_mut().limits = Limits::PREVIEW;
+        &self.lines
     }
 }
 
 #[derive(Default)]
 pub(super) struct Paragraphs {
+    limits: Limits,
     pub(super) pages: ark_core::composition::Cache,
     entries: HashMap<Paragraph, Cached>,
     #[cfg(test)]
@@ -127,15 +153,39 @@ impl Paragraph {
     }
 }
 
-impl Paragraphs {
-    // A large preview can hold both a paragraph and separately spaced
-    // lines. A second pool bounds the proposed paragraph shapes.
-    const BASE_LINES: usize = 6144;
-    const VARIANT_LINES: usize = 4096;
+struct Limits {
+    lines: usize,
+    variants: usize,
+    bytes: usize,
+}
 
+impl Limits {
+    // Active previews need room for the unchanged body, line fill trials
+    // and alternative breaks. The 500-page editing fixture uses about
+    // 30,000 lines, 18,000 alternative lines and 2 MB of input keys.
+    // These are ceilings, never preallocated. A miss always shapes afresh.
+    const PREVIEW: Self = Self {
+        lines: 32 * 1024,
+        variants: 20 * 1024,
+        bytes: 2 * 1024 * 1024,
+    };
+}
+
+// A single publication only reuses work between layout trials.
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            lines: 6144,
+            variants: 4096,
+            bytes: 512 * 1024,
+        }
+    }
+}
+
+impl Paragraphs {
     // Bound retained native lines and input text per tab. Discard paragraphs
     // absent from the latest layout, including deleted and superseded text.
-    fn finish(&mut self) {
+    pub(super) fn finish(&mut self) {
         self.entries.retain(|key, cached| {
             if std::mem::take(&mut cached.used) {
                 return true;
@@ -173,8 +223,8 @@ impl Paragraphs {
         let lines = shape();
         let bytes = key.bytes();
         if !lines.is_empty()
-            && self.line_count + lines.len() <= Self::BASE_LINES
-            && self.bytes + bytes <= 512 * 1024
+            && self.line_count + lines.len() <= self.limits.lines
+            && self.bytes + bytes <= self.limits.bytes
         {
             let mut relative = lines.clone();
             for line in &mut relative {
@@ -447,7 +497,7 @@ impl Typesetter {
             return req.optimize(self, count);
         };
         let mut cache = cache.borrow_mut();
-        let space = cache.optimized_lines + count <= Paragraphs::VARIANT_LINES;
+        let space = cache.optimized_lines + count <= cache.limits.variants;
         let Some(cached) = cache.entries.get_mut(&key) else {
             return req.optimize(self, count);
         };
@@ -475,6 +525,71 @@ impl Typesetter {
 mod tests {
     use super::*;
     use crate::{document::DocumentStyle, markdown};
+
+    #[test]
+    fn edits_before_between_and_after_page_breaks_match_fresh_layout() {
+        let mut preview = PreviewLayout::default();
+        let mut paragraphs: Vec<_> = (0..120)
+            .map(|n| {
+                format!(
+                    "Avsnitt {n}. {}",
+                    "Målinger ved **brygga** etter flommen. ".repeat(5)
+                )
+            })
+            .collect();
+        let tail = paragraphs.pop().unwrap();
+        for edit in [None, Some(0), Some(59), Some(118)] {
+            if let Some(index) = edit {
+                paragraphs[index].insert_str(0, "Ny måling 🍎. ");
+            }
+            let source = format!(
+                "# Oversikt\n\n{}\n\n<!-- linje:pagebreak -->\n\n## Etterpå\n\n{tail}[^n]\n\n[^n]: Kilde.",
+                paragraphs.join("\n\n")
+            );
+            let mut document = Document::from_markdown(&source);
+            document.settings.contents = true;
+            let blocks = markdown::parse_shared(&document.text, None);
+            let warm = preview.compose(&document, &blocks, "", None, Some("nb"));
+            let fresh = Paper::compose(&document, &blocks, "", None, Some("nb"));
+            assert_eq!(warm.page_count(), fresh.page_count());
+            assert_eq!(warm.adjusted_paragraphs, fresh.adjusted_paragraphs);
+            for n in 1..=fresh.page_count() {
+                assert_eq!(
+                    warm.inspect_layout(n).unwrap(),
+                    fresh.inspect_layout(n).unwrap()
+                );
+            }
+            for anchor in &fresh.source_positions {
+                let p = anchor.position;
+                assert_eq!(
+                    warm.source_at(p.page, 100., p.y),
+                    fresh.source_at(p.page, 100., p.y)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_cache_still_shapes_misses_and_releases_unused_lines() {
+        let mut t = Typesetter::default();
+        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        cache.borrow_mut().limits.lines = 1;
+        t.paragraphs = Some(cache.clone());
+        let blocks = markdown::parse_shared("Kort.\n\nAnnen tekst.", None);
+        let face = t.style.body.regular();
+        let shape = |t: &mut Typesetter, i: usize| {
+            t.prose_lines(&blocks[i].spans, face, 11., 300., 0., 0)[0].width
+        };
+        let first = shape(&mut t, 0);
+        cache.borrow_mut().finish();
+        let second = shape(&mut t, 1);
+        assert_ne!(first, second);
+        assert_eq!(cache.borrow().line_count, 1);
+        cache.borrow_mut().finish();
+        assert!(cache.borrow().entries.is_empty());
+        assert_eq!(shape(&mut t, 1), second);
+        assert_eq!(cache.borrow().line_count, 1);
+    }
 
     #[test]
     fn fine_tuning_reuses_measurements_without_evicting_base_lines() {
@@ -547,11 +662,11 @@ mod tests {
         cache.borrow_mut().finish();
         cache.borrow_mut().finish();
         assert_eq!(cache.borrow().optimized_lines, 0);
-        cache.borrow_mut().optimized_lines = Paragraphs::VARIANT_LINES;
+        cache.borrow_mut().optimized_lines = Limits::default().variants;
         t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
         assert_eq!(compare(t.paragraph_variant(req, count).unwrap()), result);
         assert_eq!(cache.borrow().line_count, n);
-        assert_eq!(cache.borrow().optimized_lines, Paragraphs::VARIANT_LINES);
+        assert_eq!(cache.borrow().optimized_lines, Limits::default().variants);
     }
 
     #[test]

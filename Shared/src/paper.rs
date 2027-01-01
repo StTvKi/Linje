@@ -1005,17 +1005,7 @@ impl Paper {
         remote_images: Option<&dyn RemoteImages>,
         language: Option<&str>,
     ) -> Self {
-        let settings = document.output_settings();
-        Self::compose_settings(
-            document,
-            &settings,
-            blocks,
-            date,
-            remote_images,
-            language,
-            &[],
-            None,
-        )
+        Self::compose_settings(document, blocks, date, remote_images, language, None, None)
     }
 
     pub fn pdf(&self) -> std::io::Result<Vec<u8>> {
@@ -1050,30 +1040,34 @@ impl Paper {
         language: Option<&str>,
         chapters: &[ChapterMargins],
     ) -> Self {
-        // Binder has already resolved the current project and reviewed chapter values.
         Self::compose_settings(
             document,
-            &document.settings,
             blocks,
             date,
             remote_images,
             language,
-            chapters,
+            Some(chapters),
             None,
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn compose_settings(
         document: &Document,
-        settings: &Settings,
         blocks: &[Block],
         date: &str,
         remote_images: Option<&dyn RemoteImages>,
         language: Option<&str>,
-        chapters: &[ChapterMargins],
-        paragraphs: Option<&Rc<std::cell::RefCell<prose::Paragraphs>>>,
+        chapters: Option<&[ChapterMargins]>,
+        preview: Option<&mut PreviewLayout>,
     ) -> Self {
+        // Binder already resolved the reviewed chapter values, even when
+        // no chapter overrides the margins. Only standalone files read saved control.
+        let settings = match chapters {
+            Some(_) => std::borrow::Cow::Borrowed(&document.settings),
+            None => document.output_settings(),
+        };
+        let chapters = chapters.unwrap_or_default();
+        let paragraphs = preview.map(|p| p.paragraphs(&settings, language));
         let paper = crate::platform::pool(|| {
             let title = document.title();
             // Measure, place and balance against the same pixels. The next
@@ -1087,7 +1081,7 @@ impl Paper {
                 || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
-            fine::select_fill(settings, |settings, gaps| {
+            fine::select_fill(&settings, |settings, gaps| {
                 let render = |refine| {
                     notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
                         // A new note plan can change the text of table cells.
@@ -1120,6 +1114,9 @@ impl Paper {
                 result
             })
         });
+        if let Some(cache) = paragraphs {
+            cache.borrow_mut().finish();
+        }
         let mut paper = paper;
         paper.metadata.language = match document.callout_language(language) {
             crate::locale::Language::Bokmal => "nb",
