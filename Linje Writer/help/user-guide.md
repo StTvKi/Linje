@@ -53,7 +53,7 @@ Choose a **Default folder** or use **Reset** to return to the system default. Yo
 
 Choose **File → Open…** (⌘O), drag a PDF into Writer or choose **Open With** in Finder or File Explorer. On Windows, select the extracted Linje Writer.exe if needed. PDFs open read-only in a tab or window according to your file settings. Use **Print…** (⌘P) to print the PDF. Keep the Markdown source for editing.
 
-- Open **Pages** to browse thumbnails. Use the arrows at the bottom left to turn pages, or enter a page number and press Return. Page Up and Page Down move between pages.
+- Open **Pages** to browse thumbnails. Use the arrows at the bottom left to turn pages, or enter a page number and press Return. With a thumbnail focused, use Page Up and Page Down to turn pages, ⌘+ and ⌘− to zoom, and ⌘0 to fit the page.
 - Open **Bookmarks** to see the heading levels and page numbers. Click an arrow to show or hide subsections. Click a title to jump to the heading at your current zoom. If the PDF only specifies a page, Writer goes to that page. The highlight follows your reading position as you scroll. Both panels start closed.
 - Select **Fit Width** for reading. In very wide windows, Writer centers the page and limits its width for easier reading. Use **+** to enlarge it further. Use the four-corner button to fit the page, click the zoom value for 100%, pinch or hold **⌘** and scroll.
 - Use **Find** (⌘F) to search. Drag over text on one page and choose **Copy** (⌘C). Double-click a word to select it. Scans without a text layer cannot be searched. Fonts and text order can affect selection and copying.

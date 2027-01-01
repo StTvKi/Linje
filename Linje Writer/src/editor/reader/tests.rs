@@ -81,6 +81,92 @@ fn until(ed: &mut Editor, ctx: &egui::Context, done: impl Fn(&Reader) -> bool) {
 const SAMPLE: &str = "# First\n\n[Jump to the next page](#second) and [site](https://example.com).\n\n<!-- linje:pagebreak -->\n\n## Second\n\nRødgrøt. Another line.";
 
 #[test]
+fn pdf_thumbnail_focus_preserves_page_and_zoom_shortcuts() {
+    use egui::accesskit::{Action, ActionRequest, Role, Toggled, TreeId, TreeUpdate};
+    let (file, _) = sample("thumbnails", SAMPLE);
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut ed = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    ed.open(&ctx, file.0.clone()).unwrap();
+    ed.reader_mut().view.sidebar = Some(Sidebar::Pages);
+    until(&mut ed, &ctx, |r| r.doc.is_some());
+    let draw = |ed: &mut Editor, events| {
+        frame(ed, &ctx, events, 1120.)
+            .platform_output
+            .accesskit_update
+            .unwrap()
+    };
+    let thumbnail = |tree: &TreeUpdate, page, state| {
+        let label = tr_format!("Page {page} of 2", "Side {page} av 2");
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Button && node.label() == Some(&label))
+            .unwrap();
+        assert_eq!(node.toggled(), Some(state));
+        *id
+    };
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    let tree = draw(&mut ed, vec![]);
+    let first = thumbnail(&tree, 1, Toggled::True);
+    thumbnail(&tree, 2, Toggled::False);
+    let focus = egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::Focus,
+        target_node: first,
+        target_tree: TreeId::ROOT,
+        data: None,
+    });
+    assert_eq!(draw(&mut ed, vec![focus]).focus, first);
+    let scale = ed.reader().view.zoom.scale();
+    draw(&mut ed, vec![key(Key::Plus, egui::Modifiers::COMMAND)]);
+    let enlarged = ed.reader().view.zoom.scale();
+    assert!(enlarged > scale);
+    draw(&mut ed, vec![key(Key::Minus, egui::Modifiers::COMMAND)]);
+    assert!(ed.reader().view.zoom.scale() < enlarged);
+    draw(&mut ed, vec![key(Key::Num0, egui::Modifiers::COMMAND)]);
+    assert!(matches!(ed.reader().view.zoom, toolbar::Zoom::Fit(_)));
+    assert_eq!(ctx.zoom_factor(), 1.);
+    draw(&mut ed, vec![key(Key::PageDown, egui::Modifiers::NONE)]);
+    assert_eq!(ed.reader().view.current, 1);
+    let tree = draw(&mut ed, vec![]);
+    thumbnail(&tree, 1, Toggled::False);
+    thumbnail(&tree, 2, Toggled::True);
+    draw(&mut ed, vec![key(Key::PageUp, egui::Modifiers::NONE)]);
+    assert_eq!(ed.reader().view.current, 0);
+    draw(&mut ed, vec![key(Key::ArrowRight, egui::Modifiers::NONE)]);
+    assert_eq!(ed.reader().view.current, 0);
+
+    ed.perform(&ctx, native::Action::Find).unwrap();
+    let tree = draw(&mut ed, vec![]);
+    for label in [
+        tr("Previous match", "Forrige treff"),
+        tr("Next match", "Neste treff"),
+    ] {
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label))
+        );
+    }
+    assert!(ctx.text_edit_focused());
+    draw(
+        &mut ed,
+        vec![
+            key(Key::PageDown, egui::Modifiers::NONE),
+            egui::Event::Text("Rød".into()),
+        ],
+    );
+    assert_eq!(ed.reader().view.current, 0);
+    assert_eq!(ed.reader().view.find.input, "Rød");
+}
+
+#[test]
 fn opening_a_pdf_at_startup_has_no_editable_source_or_save_target() {
     let (file, bytes) = sample("startup", SAMPLE);
     let ctx = egui::Context::default();

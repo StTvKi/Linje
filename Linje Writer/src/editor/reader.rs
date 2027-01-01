@@ -440,19 +440,21 @@ impl View {
                             navigate = Some(ui.input(|i| i.modifiers.shift));
                             resp.request_focus()
                         }
-                        if ui
-                            .add_enabled(n > 0, egui::Button::new("↑"))
-                            .on_hover_text(tr("Previous match", "Forrige treff"))
-                            .clicked()
-                        {
-                            navigate = Some(true)
-                        }
-                        if ui
-                            .add_enabled(n > 0, egui::Button::new("↓"))
-                            .on_hover_text(tr("Next match", "Neste treff"))
-                            .clicked()
-                        {
-                            navigate = Some(false)
+                        for (arrow, label, back) in [
+                            ("↑", tr("Previous match", "Forrige treff"), true),
+                            ("↓", tr("Next match", "Neste treff"), false),
+                        ] {
+                            let button = ui.add_enabled(n > 0, egui::Button::new(arrow));
+                            button.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::Role::Button,
+                                    button.enabled(),
+                                    label,
+                                )
+                            });
+                            if button.on_hover_text(label).clicked() {
+                                navigate = Some(back)
+                            }
                         }
                         if !f.query.is_empty() {
                             if n > 0 {

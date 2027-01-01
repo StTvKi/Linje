@@ -94,6 +94,16 @@ impl View {
                         vec2(ui.available_width(), h + 30.),
                         egui::Sense::click(),
                     );
+                    let selected = i == self.current;
+                    response.widget_info(|| {
+                        let number = i + 1;
+                        egui::WidgetInfo::selected(
+                            egui::Role::Button,
+                            response.enabled(),
+                            selected,
+                            tr_format!("Page {number} of {count}", "Side {number} av {count}"),
+                        )
+                    });
                     let content =
                         Rect::from_center_size(box_rect.center() - vec2(0., 10.), vec2(w, h));
                     if !self.thumbs.contains_key(&i) {
@@ -105,12 +115,20 @@ impl View {
                         size * (w / size.x).min(h / size.y),
                     );
                     draw(ui, self.thumbs.get(&i), rect);
-                    if i == self.current || response.hovered() {
+                    if selected || response.hovered() {
                         ui.painter().rect_stroke(
                             rect.expand(2.),
                             2.,
                             Stroke::new(2., ui.visuals().selection.stroke.color),
                             StrokeKind::Outside,
+                        );
+                    }
+                    if response.has_focus() {
+                        ui.painter().rect_stroke(
+                            box_rect,
+                            4.,
+                            ui.visuals().widgets.active.bg_stroke,
+                            StrokeKind::Inside,
                         );
                     }
                     ui.painter().text(
@@ -129,21 +147,18 @@ impl View {
     }
 
     fn controls(&mut self, ui: &egui::Ui, count: usize) {
-        if !ui.is_enabled() || ui.ctx().egui_wants_keyboard_input() {
+        if !ui.is_enabled() || ui.ctx().text_edit_focused() {
             return;
         }
+        // A focused button keeps its navigation keys. Page and zoom shortcuts
+        // still belong to the document, even while browsing the sidebar.
+        let focused = ui.ctx().egui_wants_keyboard_input();
         ui.input_mut(|i| {
-            if i.key_pressed(Key::PageUp) || i.key_pressed(Key::ArrowLeft) {
+            if i.key_pressed(Key::PageUp) || (!focused && i.key_pressed(Key::ArrowLeft)) {
                 self.goto = Some(Jump::Page(self.current.saturating_sub(1)))
             }
-            if i.key_pressed(Key::PageDown) || i.key_pressed(Key::ArrowRight) {
+            if i.key_pressed(Key::PageDown) || (!focused && i.key_pressed(Key::ArrowRight)) {
                 self.goto = Some(Jump::Page((self.current + 1).min(count - 1)))
-            }
-            if i.key_pressed(Key::Home) {
-                self.goto = Some(Jump::Page(0))
-            }
-            if i.key_pressed(Key::End) {
-                self.goto = Some(Jump::Page(count - 1))
             }
             if i.consume_key(egui::Modifiers::COMMAND, Key::Num0) {
                 self.zoom = Zoom::Fit(1.);
@@ -157,6 +172,15 @@ impl View {
             if i.consume_key(egui::Modifiers::COMMAND, Key::Minus) {
                 self.zoom.step(-1)
             }
+            if focused {
+                return;
+            }
+            if i.key_pressed(Key::Home) {
+                self.goto = Some(Jump::Page(0))
+            }
+            if i.key_pressed(Key::End) {
+                self.goto = Some(Jump::Page(count - 1))
+            }
             if i.consume_key(egui::Modifiers::COMMAND, Key::A)
                 && let Some(text) = self.text.get(&self.current)
             {
@@ -166,7 +190,8 @@ impl View {
                 self.selection = None
             }
         });
-        if ui.input(|i| i.events.contains(&egui::Event::Copy))
+        if !focused
+            && ui.input(|i| i.events.contains(&egui::Event::Copy))
             && let Some((page, start, end)) = self.selection
             && let Some(text) = self.text.get(&page)
         {
