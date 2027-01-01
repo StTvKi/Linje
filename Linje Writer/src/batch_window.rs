@@ -1,8 +1,10 @@
 use crate::locale::{pick as tr, tr_format};
 use crate::{
-    batch::{Active, Edit, Overrides, Run, Status, Task, measures},
+    batch::{Active, Edit, Overrides, Run, Status, Task, measure_label},
     chrome, dialog,
-    document::{ContentsDepth, Document, DocumentStyle, MarginFields, PaperSize, Settings},
+    document::{
+        ContentsDepth, Document, DocumentStyle, LayoutMeasure, MarginFields, PaperSize, Style,
+    },
     native, page_layout, paper,
 };
 use eframe::egui::{self, Align, Layout, RichText, Ui, vec2};
@@ -965,18 +967,16 @@ fn options(ui: &mut Ui, v: &mut Overrides) -> bool {
         choice(ui, label, edit, &toggle);
     }
     ui.separator();
-    let defaults = Settings {
-        document_style: Some(v.style.unwrap_or_default()),
-        ..Settings::default()
-    }
-    .default_measures();
-    for (name, range) in [
-        (tr("Margins", "Marger"), 0..4),
-        (tr("Typography", "Typografi"), 4..7),
+    let style = Style::for_document(v.style);
+    for (name, fields) in [
+        (tr("Margins", "Marger"), LayoutMeasure::MARGINS),
+        (tr("Typography", "Typografi"), LayoutMeasure::TYPOGRAPHY),
     ] {
         ui.collapsing(name, |ui| {
-            for i in range {
-                let (label, min, max, suffix) = measures()[i];
+            for &field in fields {
+                let i = field as usize;
+                let label = measure_label(field);
+                let default = field.style_value(style);
                 let edit = &mut v.measures[i];
                 edit_choice(
                     ui,
@@ -986,21 +986,20 @@ fn options(ui: &mut Ui, v: &mut Overrides) -> bool {
                         tr("Set value", "Angi verdi"),
                         tr("Style default", "Stilstandard"),
                     ],
-                    || defaults[i],
+                    || default,
                 );
                 if let Edit::Set(value) = edit {
                     let mut shown = Some(*value);
                     ui.push_id(i, |ui| {
                         edited |= page_layout::layout_measure(
                             ui,
+                            field,
                             tr("Value", "Verdi"),
                             &mut shown,
-                            defaults[i],
-                            min..=max,
-                            suffix,
+                            default,
                         );
                     });
-                    *value = shown.unwrap_or(defaults[i]);
+                    *value = shown.unwrap_or(default);
                 }
             }
         });
@@ -1011,6 +1010,7 @@ fn options(ui: &mut Ui, v: &mut Overrides) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::Settings;
     use std::{fs, time::Instant};
 
     #[test]

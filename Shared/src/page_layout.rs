@@ -10,8 +10,8 @@ use eframe::egui::{
 use crate::{
     Action, chrome,
     document::{
-        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, Heading1Break, MarginFields,
-        PaperSize, Settings,
+        AutomaticValue, ContentsDepth, DocumentStyle, FieldPosition, Heading1Break, LayoutMeasure,
+        MarginFields, PaperSize, Settings,
     },
     paper::{MarginIssue, MarginWarning, MarginWarnings},
 };
@@ -1342,38 +1342,37 @@ fn group_heading(ui: &mut egui::Ui, name: &str) {
 
 fn typography_settings(ui: &mut egui::Ui, options: &mut Settings) -> bool {
     let mut changed = false;
-    let defaults = options.style().measures;
-    let layout = &mut options.layout;
-    for (label, hint, value, default, range, suffix) in [
+    let style = options.style();
+    for (field, hint) in [
         (
-            tr("Body text size", "Skriftstørrelse"),
+            LayoutMeasure::BodySize,
             tr(
                 "Reset body text size",
                 "Nullstill skriftstørrelse for brødtekst",
             ),
-            &mut layout.body_size,
-            defaults.size,
-            8.0..=28.0,
-            " pt",
         ),
         (
-            tr("Line spacing", "Linjeavstand"),
+            LayoutMeasure::LineSpacing,
             tr("Reset line spacing", "Nullstill linjeavstand"),
-            &mut layout.leading_percent,
-            defaults.leading,
-            105.0..=220.0,
-            " %",
         ),
         (
-            tr("Paragraph spacing", "Avsnittsavstand"),
+            LayoutMeasure::ParagraphGap,
             tr("Reset paragraph spacing", "Nullstill avsnittsavstand"),
-            &mut layout.paragraph_gap,
-            defaults.gap,
-            0.0..=32.0,
-            " pt",
         ),
     ] {
-        changed |= measure_row(ui, label, value, default, range, suffix, Some(hint));
+        let label = if field == LayoutMeasure::BodySize {
+            tr("Body text size", "Skriftstørrelse")
+        } else {
+            field.label()
+        };
+        changed |= measure_row(
+            ui,
+            field,
+            label,
+            field.slot(&mut options.layout),
+            field.style_value(style),
+            Some(hint),
+        );
     }
     changed
 }
@@ -1382,34 +1381,36 @@ fn page_margins(ui: &mut egui::Ui, options: &mut Settings) -> bool {
     let mut changed = false;
     // Inherited margins adapt to the paper size and orientation.
     let page = crate::paper::Geometry::new(options);
-    let layout = &mut options.layout;
-    for (label, hint, value, default) in [
+    for (field, hint, default) in [
         (
-            tr("Top", "Topp"),
+            LayoutMeasure::Top,
             tr("Reset top margin", "Nullstill toppmarg"),
-            &mut layout.top,
             page.top,
         ),
         (
-            tr("Bottom", "Bunn"),
+            LayoutMeasure::Bottom,
             tr("Reset bottom margin", "Nullstill bunnmarg"),
-            &mut layout.bottom,
             page.height - page.bottom,
         ),
         (
-            tr("Left", "Venstre"),
+            LayoutMeasure::Left,
             tr("Reset left margin", "Nullstill venstre marg"),
-            &mut layout.left,
             page.left,
         ),
         (
-            tr("Right", "Høyre"),
+            LayoutMeasure::Right,
             tr("Reset right margin", "Nullstill høyre marg"),
-            &mut layout.right,
             page.width - page.right,
         ),
     ] {
-        changed |= measure_row(ui, label, value, default, 24.0..=134.0, " pt", Some(hint));
+        changed |= measure_row(
+            ui,
+            field,
+            field.label(),
+            field.slot(&mut options.layout),
+            default,
+            Some(hint),
+        );
     }
     changed
 }
@@ -1448,23 +1449,21 @@ fn text_field(edit: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
 
 pub fn layout_measure(
     ui: &mut egui::Ui,
+    field: LayoutMeasure,
     label: &str,
     value: &mut Option<f64>,
     default: f64,
-    range: std::ops::RangeInclusive<f64>,
-    suffix: &str,
 ) -> bool {
     // Batch and project editors have their own explicit inheritance choices.
-    measure_row(ui, label, value, default, range, suffix, None)
+    measure_row(ui, field, label, value, default, None)
 }
 
 fn measure_row(
     ui: &mut egui::Ui,
+    measure: LayoutMeasure,
     label: &str,
     value: &mut Option<f64>,
     default: f64,
-    range: std::ops::RangeInclusive<f64>,
-    suffix: &str,
     reset: Option<&str>,
 ) -> bool {
     let mut shown = value.unwrap_or(default);
@@ -1477,10 +1476,10 @@ fn measure_row(
         };
         let field = ui.add(
             egui::DragValue::new(&mut shown)
-                .range(range)
+                .range(measure.range())
                 .clamp_existing_to_range(false)
                 .max_decimals(2)
-                .suffix(suffix),
+                .suffix(measure.suffix()),
         );
         let changed = if clicked || (reset.is_some() && field.double_clicked()) {
             field.surrender_focus();

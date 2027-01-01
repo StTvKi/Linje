@@ -7,7 +7,8 @@ use crate::{
 };
 use ark_desktop::{
     document::{
-        ContentsDepth, Document, DocumentStyle, MarginFields, PageLayout, PaperSize, Settings,
+        ContentsDepth, Document, DocumentStyle, LayoutMeasure, MarginFields, PageLayout, PaperSize,
+        Settings,
     },
     file_io::{self, Revision},
 };
@@ -55,7 +56,7 @@ pub struct Changes {
     pub measures: Option<PageLayout>,
     // None leaves this chapter alone. Inherit removes only that local measurement.
     #[serde(default)]
-    pub measure_edits: [Option<Setting<f64>>; 7],
+    pub measure_edits: [Option<Setting<f64>>; LayoutMeasure::ALL.len()],
     pub paper: Option<PaperSize>,
     pub name: Option<String>,
     pub number: Option<String>,
@@ -292,18 +293,8 @@ impl Changes {
     }
 
     pub fn apply_measure_edits(&self, m: &mut PageLayout) {
-        for (slot, edit) in [
-            &mut m.top,
-            &mut m.bottom,
-            &mut m.left,
-            &mut m.right,
-            &mut m.body_size,
-            &mut m.leading_percent,
-            &mut m.paragraph_gap,
-        ]
-        .into_iter()
-        .zip(self.measure_edits)
-        {
+        for (field, edit) in LayoutMeasure::ALL.into_iter().zip(self.measure_edits) {
+            let slot = field.slot(m);
             match edit {
                 Some(Setting::Inherit) => *slot = None,
                 Some(Setting::Value(v)) => *slot = Some(v),
@@ -331,23 +322,11 @@ impl Changes {
             settings.document_style = Some(style)
         }
         if self.measures.is_some() || self.measure_edits.iter().any(Option::is_some) {
-            let mut measures = self
-                .measures
-                .clone()
-                .unwrap_or_else(|| settings.layout.clone());
-            self.apply_measure_edits(&mut measures);
-            let layout = PageLayout {
-                paper: settings.layout.paper,
-                landscape: settings.layout.landscape,
-                // These Writer choices are not part of Binder's measurement controls.
-                heading1_break: settings.layout.heading1_break,
-                pagination_balance: settings.layout.pagination_balance,
-                disable_fine_tuning: settings.layout.disable_fine_tuning,
-                fine_tuning_strength: settings.layout.fine_tuning_strength,
-                body_tracking: settings.layout.body_tracking,
-                heading_tracking: settings.layout.heading_tracking,
-                ..measures
-            };
+            let mut layout = settings.layout.clone();
+            if let Some(measures) = &self.measures {
+                layout.copy_measures_from(measures);
+            }
+            self.apply_measure_edits(&mut layout);
             if settings.layout != layout {
                 details.push(
                     tr(

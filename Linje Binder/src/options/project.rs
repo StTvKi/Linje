@@ -612,41 +612,17 @@ fn choice<T: PartialEq + Copy>(
 }
 
 fn measures(ui: &mut Ui, rules: &mut crate::project::Rules) {
-    let defaults = Settings {
-        document_style: Some(rules.style.unwrap_or_default()),
-        ..Settings::default()
-    }
-    .default_measures();
+    let style = Style::for_document(rules.style);
     let mut m = rules.measures.clone().unwrap_or_default();
     let mut changed = false;
-    for ((name, field, range, unit), default) in [
-        (tr("Top", "Topp"), &mut m.top, 24.0..=134.0, " pt"),
-        (tr("Bottom", "Bunn"), &mut m.bottom, 24.0..=134.0, " pt"),
-        (tr("Left", "Venstre"), &mut m.left, 24.0..=134.0, " pt"),
-        (tr("Right", "Høyre"), &mut m.right, 24.0..=134.0, " pt"),
-        (
-            tr("Body text", "Brødtekst"),
-            &mut m.body_size,
-            8.0..=28.0,
-            " pt",
-        ),
-        (
-            tr("Line spacing", "Linjeavstand"),
-            &mut m.leading_percent,
-            105.0..=220.0,
-            " %",
-        ),
-        (
-            tr("Paragraph spacing", "Avsnittsavstand"),
-            &mut m.paragraph_gap,
-            0.0..=32.0,
-            " pt",
-        ),
-    ]
-    .into_iter()
-    .zip(defaults)
-    {
-        changed |= page_layout::layout_measure(ui, name, field, default, range, unit);
+    for field in LayoutMeasure::ALL {
+        changed |= page_layout::layout_measure(
+            ui,
+            field,
+            field.label(),
+            field.slot(&mut m),
+            field.style_value(style),
+        );
     }
     if changed {
         rules.measures = Some(m);

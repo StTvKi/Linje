@@ -6,7 +6,9 @@ use crate::{
     update::Changes,
 };
 use ark_desktop::{
-    document::{ContentsDepth, DocumentStyle, MarginFields, PageLayout, PaperSize},
+    document::{
+        ContentsDepth, DocumentStyle, LayoutMeasure, MarginFields, PageLayout, PaperSize, Style,
+    },
     page_layout::{self, DisclosureGroup},
 };
 use eframe::egui::{self, Ui};
@@ -1110,17 +1112,9 @@ fn term_inputs(ui: &mut Ui, terms: &mut Vec<crate::terms::Term>) -> bool {
 }
 
 fn dimensions(layout: &PageLayout) -> PageLayout {
-    PageLayout {
-        paper: Default::default(),
-        landscape: false,
-        heading1_break: Default::default(),
-        pagination_balance: 0,
-        disable_fine_tuning: false,
-        fine_tuning_strength: 0,
-        body_tracking: 0,
-        heading_tracking: 0,
-        ..layout.clone()
-    }
+    let mut measures = PageLayout::default();
+    measures.copy_measures_from(layout);
+    measures
 }
 
 pub fn spacing(ui: &mut Ui, measures: &mut Option<PageLayout>, entries: &[&Entry]) {
@@ -1157,42 +1151,15 @@ pub fn adjust_measures(ui: &mut Ui, c: &mut Changes, entries: &[&Entry]) {
     egui::CollapsingHeader::new(tr("Adjust individual values", "Juster enkeltverdier")).show(
         ui,
         |ui| {
-            let defaults = ark_desktop::document::Settings {
-                document_style: c.style.or(Some(entries[0].style)),
-                ..Default::default()
-            }
-            .default_measures();
+            let style = Style::for_document(c.style.or(Some(entries[0].style)));
             ui.weak(tr(
                 "Untouched fields keep their values in each file.",
                 "Urørte felt beholder verdiene i hver fil.",
             ));
-            for (i, (name, range, suffix)) in [
-                (tr("Top", "Topp"), 24.0..=134.0, " pt"),
-                (tr("Bottom", "Bunn"), 24.0..=134.0, " pt"),
-                (tr("Left", "Venstre"), 24.0..=134.0, " pt"),
-                (tr("Right", "Høyre"), 24.0..=134.0, " pt"),
-                (tr("Body text", "Brødtekst"), 8.0..=28.0, " pt"),
-                (tr("Line spacing", "Linjeavstand"), 105.0..=220.0, " %"),
-                (
-                    tr("Paragraph spacing", "Avsnittsavstand"),
-                    0.0..=32.0,
-                    " pt",
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for field in LayoutMeasure::ALL {
+                let i = field as usize;
                 let previous = common(entries, |e| {
-                    let m = c.measures.as_ref().unwrap_or(&e.layout);
-                    [
-                        m.top,
-                        m.bottom,
-                        m.left,
-                        m.right,
-                        m.body_size,
-                        m.leading_percent,
-                        m.paragraph_gap,
-                    ][i]
+                    field.value(c.measures.as_ref().unwrap_or(&e.layout))
                 });
                 ui.push_id(i, |ui| {
                     let edit = &mut c.measure_edits[i];
@@ -1201,8 +1168,13 @@ pub fn adjust_measures(ui: &mut Ui, c: &mut Changes, entries: &[&Entry]) {
                         Some(Setting::Inherit) => None,
                         None => previous.flatten(),
                     };
-                    if page_layout::layout_measure(ui, name, &mut value, defaults[i], range, suffix)
-                    {
+                    if page_layout::layout_measure(
+                        ui,
+                        field,
+                        field.label(),
+                        &mut value,
+                        field.style_value(style),
+                    ) {
                         *edit = value.map(Setting::Value);
                     }
                     ui.horizontal_wrapped(|ui| {

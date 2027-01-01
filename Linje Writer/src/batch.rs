@@ -3,7 +3,8 @@
 use crate::locale::{pick as tr, tr_format};
 use crate::{
     document::{
-        AutomaticValue, ContentsDepth, Document, DocumentStyle, MarginFields, PaperSize, Settings,
+        AutomaticValue, ContentsDepth, Document, DocumentStyle, LayoutMeasure, MarginFields,
+        PaperSize, Settings,
     },
     file_io::{self, Revision},
     markdown,
@@ -40,19 +41,17 @@ pub struct Overrides {
     pub header: Edit<MarginFields>,
     pub footer: Edit<MarginFields>,
     pub pages: Option<bool>,
-    pub measures: [Edit<f64>; 7],
+    pub measures: [Edit<f64>; LayoutMeasure::ALL.len()],
 }
 
-pub fn measures() -> [(&'static str, f64, f64, &'static str); 7] {
-    [
-        (tr("Top margin", "Toppmarg"), 24., 134., " pt"),
-        (tr("Bottom margin", "Bunnmarg"), 24., 134., " pt"),
-        (tr("Left margin", "Venstre marg"), 24., 134., " pt"),
-        (tr("Right margin", "Høyre marg"), 24., 134., " pt"),
-        (tr("Body text", "Brødtekst"), 8., 28., " pt"),
-        (tr("Line spacing", "Linjeavstand"), 105., 220., " %"),
-        (tr("Paragraph spacing", "Avsnittsavstand"), 0., 32., " pt"),
-    ]
+pub fn measure_label(field: LayoutMeasure) -> &'static str {
+    match field {
+        LayoutMeasure::Top => tr("Top margin", "Toppmarg"),
+        LayoutMeasure::Bottom => tr("Bottom margin", "Bunnmarg"),
+        LayoutMeasure::Left => tr("Left margin", "Venstre marg"),
+        LayoutMeasure::Right => tr("Right margin", "Høyre marg"),
+        _ => field.label(),
+    }
 }
 
 impl Overrides {
@@ -88,16 +87,8 @@ impl Overrides {
         if let Some(show) = self.pages {
             set_page_numbers(s, show)
         }
-        let layout = &mut s.layout;
-        for (edit, to) in self.measures.iter().zip([
-            &mut layout.top,
-            &mut layout.bottom,
-            &mut layout.left,
-            &mut layout.right,
-            &mut layout.body_size,
-            &mut layout.leading_percent,
-            &mut layout.paragraph_gap,
-        ]) {
+        for (field, edit) in LayoutMeasure::ALL.into_iter().zip(&self.measures) {
+            let to = field.slot(&mut s.layout);
             match edit {
                 Edit::Set(value) => *to = Some(*value),
                 Edit::Clear => *to = None,
@@ -122,9 +113,9 @@ impl Overrides {
                 ));
             }
         }
-        for (edit, (_, min, max, _)) in self.measures.iter().zip(measures()) {
+        for (field, edit) in LayoutMeasure::ALL.into_iter().zip(&self.measures) {
             if let Edit::Set(v) = edit
-                && !(min..=max).contains(v)
+                && !field.range().contains(v)
             {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -245,7 +236,9 @@ impl Overrides {
                 .into(),
             )
         }
-        for (edit, (label, _, _, unit)) in self.measures.iter().zip(measures()) {
+        for (field, edit) in LayoutMeasure::ALL.into_iter().zip(&self.measures) {
+            let label = measure_label(field);
+            let unit = field.suffix();
             match edit {
                 Edit::Keep => {}
                 Edit::Set(v) => entries.push(format!("{label} · {v}{unit}")),

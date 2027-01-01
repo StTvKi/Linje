@@ -1,4 +1,6 @@
 use crate::locale::pick as tr;
+mod measures;
+pub use measures::LayoutMeasure;
 mod recovery;
 pub use recovery::Recovery;
 
@@ -449,23 +451,22 @@ impl Settings {
         self.document_style.unwrap_or_default()
     }
 
-    pub fn default_measures(&self) -> [f64; 7] {
-        let m = self.style().measures;
-        [m.top, m.bottom, m.sides, m.sides, m.size, m.leading, m.gap]
+    pub fn default_measures(&self) -> [f64; LayoutMeasure::ALL.len()] {
+        LayoutMeasure::ALL.map(|field| field.style_value(self.style()))
     }
     /// Body size, minimum line height and paragraph gap, in points.
     pub fn body_metrics(&self) -> (f64, f64, f64) {
-        let defaults = self.style().measures;
-        let layout = &self.layout;
-        let size = layout.body_size.unwrap_or(defaults.size).clamp(8.0, 28.0);
-        let leading = layout
-            .leading_percent
-            .unwrap_or(defaults.leading)
-            .clamp(105.0, 220.0);
-        let gap = layout
-            .paragraph_gap
-            .unwrap_or(defaults.gap)
-            .clamp(0.0, 32.0);
+        let style = self.style();
+        let resolve = |field: LayoutMeasure| {
+            let range = field.range();
+            field
+                .value(&self.layout)
+                .unwrap_or_else(|| field.style_value(style))
+                .clamp(*range.start(), *range.end())
+        };
+        let size = resolve(LayoutMeasure::BodySize);
+        let leading = resolve(LayoutMeasure::LineSpacing);
+        let gap = resolve(LayoutMeasure::ParagraphGap);
         (size, size * leading / 100.0, gap)
     }
 
