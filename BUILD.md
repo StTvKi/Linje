@@ -308,6 +308,22 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 1 January 2027, local optimized test builds on Apple silicon with macOS 27.3 compared `188f80a` and `c30629f`. Writer and Binder defer source offset adjustments until placement, compare complete paragraph keys in one buffer and reuse final spacing for selected break patterns. In an intermediate build (`6ed94b0`), storing those lines alongside ordinary paragraphs slowed 500-page Writer layout to 47.46 ms. Charging them to the existing alternative line limit protected the base measurements without increasing either limit.
+
+The table reports the median of three runs of seven edits per size and revision, alternating builds without concurrent compilation or profiling. Writer total includes the 180 ms typing delay. Binder total includes the folder check. Both include the first updated frame.
+
+| Pages | Writer layout, ms | Writer total, ms | Binder update, ms | Binder total, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 4.60 → 3.77 | 199.50 → 197.12 | 1.67 → 1.58 | 5.31 → 5.13 |
+| 100 | 18.79 → 12.13 | 227.57 → 222.35 | 6.10 → 5.72 | 11.09 → 10.64 |
+| 500 | 42.86 → 38.21 | 300.07 → 297.33 | 28.71 → 26.55 | 41.24 → 38.80 |
+
+Writer layout improved more than end-to-end latency. Its first updated frame at 500 pages took 23.73 → 24.36 ms. Peak resident memory across the full run was 971 → 977 MiB for Writer and 536 → 534 MiB for Binder. In a separate 32-edit Writer test with zoom and resize, the final physical footprint was 602 → 580 MiB. Both runs stayed within the test's growth limit. Separate Xcode 27.3 Time Profiler runs recorded 112 → 65 samples in `paragraph_lines` and 66 → 45 in `expand_lines` during Writer preview updates. These samples can overlap.
+
+Preview and fresh publication matched across all 610 pages per application in each run. Separate tests compared scores, source positions, destinations, layout and preview pixels against compositions with line and chapter reuse disabled. Local macOS packages produced identical Writer layout reports across 175 style and pagination combinations (500 pages) and identical Binder reports (91 pages). The Swift comparison at `0a81cb1` found no differences across 7 Writer and 21 Binder PDFs (179 pages), including text, geometry, pixels at 144 dpi, page labels, 588 link annotations and 196 bookmarks. Three altered copies confirmed detection of changed internal, external and bookmark destinations with unchanged pixels.
+
+All four macOS apps passed signature, archive and MCP checks. Screenshot review covered each app and selected pages in Editorial, Literary and Technical. Writer still showed missing glyphs for some Japanese characters in the source editor. They appeared in the sampled PDFs. Windows passed cross-target type checking on macOS. Native Windows execution, manual VoiceOver checks and physical printing remain open.
+
 On 1 January 2027, local optimized Writer and Binder test builds on Apple silicon with macOS 27.3 compared `0fa7980` and `ad1fc6c`. Headers, footers and contents numbers now share measurements across trials and preview edits. The field cache holds at most 2,048 lines and 128 KiB of input text per active layout. Unused entries expire after composition.
 
 The table shows medians of three alternating runs per revision without profiling or concurrent builds. Each run measured seven edits per document size. Writer's total includes the 180 ms typing delay and Binder's includes the folder check. Both include the first updated frame.
