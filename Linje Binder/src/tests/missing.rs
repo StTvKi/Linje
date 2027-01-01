@@ -15,8 +15,8 @@ fn missing_checked_chapter_never_widens_scope_and_order_keeps_slot() {
     app.root = Some(d.0.clone());
     app.library = d.scan();
     app.filter();
-    app.marked.insert(1);
-    app.desk.collective = true;
+    app.selection.marked.insert(1);
+    app.selection.collective = true;
     fs::remove_file(d.0.join("B.md")).unwrap();
     app.refresh(&ctx);
     let deadline = Instant::now() + Duration::from_secs(10);

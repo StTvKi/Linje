@@ -230,7 +230,7 @@ impl Studio {
     fn export_choices(&mut self, ui: &mut Ui, ctx: &Context) {
         use panels::ExportFormat;
         controls::menu_style(ui, 213.);
-        let count = self.selection_indices().len();
+        let count = self.selection_indices().count();
         line(ui, RichText::new(self.scope_caption()).strong()).on_hover_text(self.scope_caption());
         ui.separator();
         let heading = |ui: &mut Ui, text: &str| {
@@ -328,7 +328,7 @@ impl Studio {
     }
 
     fn document_bar(&mut self, ui: &mut Ui) {
-        let active = self.current.is_some();
+        let active = self.selection.current.is_some();
         let can_create = self.root.as_ref().is_some_and(|p| p.is_dir());
         let mut edit = false;
         let mut create = false;
@@ -501,7 +501,7 @@ impl Studio {
                 Some(tr("Last valid preview", "Siste gyldige visning"))
             } else if self.desk.proposed.is_some() {
                 Some(tr("Proposed changes", "Foreslåtte endringer"))
-            } else if self.has_marks() && self.current.is_some_and(|i| !self.marked.contains(&i)) {
+            } else if self.current_outside_selection() {
                 Some(tr("Outside selection", "Utenfor utvalget"))
             } else {
                 None
@@ -578,7 +578,7 @@ impl Studio {
         use toolbar::status_text;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.set_min_height(chrome::CONTROL_HEIGHT);
-            if (document && self.current.is_some()) || self.book_preview.is_some() {
+            if (document && self.selection.current.is_some()) || self.book_preview.is_some() {
                 let (ready, view) = if let Some(book) = &self.book_preview {
                     (book.as_ref().ok(), &mut self.book_view)
                 } else {
@@ -862,7 +862,7 @@ impl Studio {
         }
         if self.warnings.open {
             let preview = self.book_preview.as_ref().or(self.preview.as_ref());
-            let pending = preview.is_none() && self.current.is_some();
+            let pending = preview.is_none() && self.selection.current.is_some();
             let rows = preview_warnings(preview, book)
                 .map(|mut row| {
                     let index = if book {
@@ -871,7 +871,7 @@ impl Studio {
                                 .starts_with(&format!("{} · ", e.source.relative.display()))
                         })
                     } else {
-                        self.current
+                        self.selection.current
                     };
                     row.line = index;
                     row
@@ -880,7 +880,8 @@ impl Studio {
             let title = if book {
                 tr("Book", "Bok").into()
             } else {
-                self.current
+                self.selection
+                    .current
                     .and_then(|i| self.library.entries.get(i))
                     .and_then(|e| e.source.path.file_name())
                     .map(|s| s.to_string_lossy())
@@ -889,7 +890,7 @@ impl Studio {
             let action = self.warnings.show(
                 root,
                 Kind::Preview,
-                (self.current, book),
+                (self.selection.current, book),
                 &title,
                 (!pending).then_some(&rows),
             );
@@ -1031,7 +1032,7 @@ impl Studio {
                     }
                     None => {
                         ui.centered_and_justified(|ui| {
-                            ui.weak(if self.current.is_none() {
+                            ui.weak(if self.selection.current.is_none() {
                                 tr(
                                     "Select a document to preview its pages",
                                     "Velg et dokument for å forhåndsvise sidene",
@@ -1412,7 +1413,7 @@ impl Studio {
             let gaps = self.gaps(batch::Scope::Visible, false);
             let count = self.visible.len() + gaps.len();
             let mut all = count > 0
-                && self.marked.len() == self.visible.len()
+                && self.selection.marked.len() == self.visible.len()
                 && gaps.iter().all(|g| g.marked);
             let partial = self.has_marks() && !all;
             if ui
@@ -1425,14 +1426,7 @@ impl Studio {
                             crate::locale::tr_format!(
                                 "{} selected",
                                 "{} valgt",
-                                self.marked.len()
-                                    + self
-                                        .library
-                                        .inventory
-                                        .gaps
-                                        .iter()
-                                        .filter(|g| g.marked)
-                                        .count()
+                                self.checked_count()
                             )
                         })
                         .size(13.),
@@ -1533,7 +1527,7 @@ impl Studio {
         if std::mem::take(&mut self.reveal)
             && let Some(index) = nodes
                 .iter()
-                .position(|n| n.file == self.current && n.file.is_some())
+                .position(|n| n.file == self.selection.current && n.file.is_some())
         {
             area = area.vertical_scroll_offset(row_offset(ui, "docs", index, row));
         }
@@ -1571,7 +1565,7 @@ impl Studio {
                     continue;
                 }
                 let i = node.file.unwrap();
-                let mut mark = self.marked.contains(&i);
+                let mut mark = self.selection.marked.contains(&i);
                 let mut select = false;
                 ui.push_id(i, |ui| {
                     ui.allocate_ui_with_layout(
@@ -1589,9 +1583,9 @@ impl Studio {
                             {
                                 if mark {
                                     self.include_branch(i);
-                                    self.marked.insert(i);
+                                    self.selection.marked.insert(i);
                                 } else {
-                                    self.marked.remove(&i);
+                                    self.selection.marked.remove(&i);
                                 }
                             }
                             let entry = &self.library.entries[i];
@@ -1604,7 +1598,7 @@ impl Studio {
                             }
                             let theme = chrome::theme(ui);
                             let painter = ui.painter();
-                            let active = self.current == Some(i) && !self.group_active();
+                            let active = self.selection.current == Some(i) && !self.group_active();
                             if active || r.hovered() || r.has_focus() {
                                 painter.rect_filled(
                                     rect,
@@ -1737,8 +1731,8 @@ impl Studio {
                 });
                 if select {
                     self.include_branch(i);
-                    self.desk.collective = false;
-                    if self.current != Some(i) {
+                    self.selection.collective = false;
+                    if self.selection.current != Some(i) {
                         self.select(Some(i));
                     }
                 }
@@ -1763,7 +1757,7 @@ impl Studio {
             self.desk.sections = options::Sections::with_open(3);
             // Keep other checkmarks intact when inspecting just the highlighted row.
             let mut c = Box::<update::Changes>::default();
-            if self.selection_indices().as_slice() != self.current.as_slice() {
+            if self.selection_indices().ne(self.selection.current) {
                 c.batch.scope = batch::Scope::Current;
             }
             if approve {

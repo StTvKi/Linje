@@ -452,7 +452,7 @@ fn project_table_targets_preserve_selection_and_reject_external_changes() {
     );
     app.library = root.scan();
     app.filter();
-    app.marked.extend([0, 2]);
+    app.selection.marked.extend([0, 2]);
     let mut editor = ProjectEditor::new(
         project::Project::open(&root.0).unwrap(),
         options::ProjectTab::Labels,
@@ -529,7 +529,7 @@ fn project_save_preserves_overrides_and_review_resets_only_changed_fields() {
     app.library = root.scan();
     app.search.query = "felles".into();
     app.filter();
-    app.marked.insert(1);
+    app.selection.marked.insert(1);
     let mut editor = panels::ProjectEditor::new(project, options::ProjectTab::Details);
     editor.data.rules.paper = Some(PaperSize::A4);
     editor.data.values.author = "Team".into();

@@ -115,9 +115,6 @@ impl Library {
     }
 }
 impl Studio {
-    pub fn has_marks(&self) -> bool {
-        !self.marked.is_empty() || self.library.inventory.gaps.iter().any(|g| g.marked)
-    }
     pub fn gaps(&self, scope: batch::Scope, all: bool) -> Vec<&Gap> {
         if self.batch.is_some() {
             return vec![];
@@ -158,36 +155,6 @@ impl Studio {
                     && (self.search.query.is_empty() && self.filter == Filter::All || g.matched)
             })
             .collect()
-    }
-    pub fn mark_visible(&mut self) {
-        let paths: BTreeSet<_> = self
-            .gaps(batch::Scope::Visible, false)
-            .into_iter()
-            .map(|g| g.path.clone())
-            .collect();
-        self.marked.extend(&self.visible);
-        for g in &mut self.library.inventory.gaps {
-            g.marked = paths.contains(&g.path);
-        }
-    }
-    pub fn checked_paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
-        self.marked
-            .iter()
-            .map(|&i| self.library.entries[i].source.path.clone())
-            .chain(
-                self.library
-                    .inventory
-                    .gaps
-                    .iter()
-                    .filter(|g| g.marked)
-                    .filter_map(|g| self.root.as_ref().map(|r| r.join(&g.path))),
-            )
-    }
-    pub fn clear_marks(&mut self) {
-        self.marked.clear();
-        for g in &mut self.library.inventory.gaps {
-            g.marked = false;
-        }
     }
     pub fn check_export(&self, items: &[Source], visible: bool) -> Option<usize> {
         if self.batch.is_none() && self.library.inventory.unsafe_project {

@@ -230,7 +230,8 @@ impl Options {
                 Scope::Selected => tr_format!(
                     "Selected · {}",
                     "Valgte · {}",
-                    app.marked.len() + app.gaps(crate::batch::Scope::Selection, false).len()
+                    app.selection.marked.len()
+                        + app.gaps(crate::batch::Scope::Selection, false).len()
                 ),
             },
         );
@@ -407,7 +408,7 @@ impl Options {
         let mut indices = match self.scope {
             Scope::All => (0..app.library.entries.len()).collect(),
             Scope::Visible => app.visible.clone(),
-            Scope::Selected => app.marked.iter().copied().collect(),
+            Scope::Selected => app.selection.marked.iter().copied().collect(),
         };
         app.sort_indices(&mut indices);
         indices
@@ -839,7 +840,7 @@ mod tests {
             .insert("A æ.md".into(), "North/A".into());
         p.save().unwrap();
         let mut app = open(&folder, &Context::default());
-        app.marked.insert(0);
+        app.selection.marked.insert(0);
         app.visible = vec![0, 1];
         let mut editor = Editor::new(&app);
         let o = &mut editor.options;
@@ -1105,7 +1106,7 @@ mod tests {
             );
             o.fields[i] = false;
         }
-        app.marked.insert(1);
+        app.selection.marked.insert(1);
         o.scope = Scope::Selected;
         let stats = Coverage::new(o.entries(&app));
         assert_eq!(stats.total, 1);

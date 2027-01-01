@@ -422,7 +422,7 @@ fn batch_paste_targets_only_edited_paths_and_shared_changes_include_the_selectio
         c.batch.rows[&ready[0].path][&Field::RevisionDate],
         "17.12.2026"
     );
-    assert_eq!(app.marked.len(), 0);
+    assert_eq!(app.selection.marked.len(), 0);
 }
 
 #[test]
@@ -521,7 +521,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
             run(app, vec![]);
         }
     };
-    app.desk.collective = true;
+    app.selection.collective = true;
     app.action(&ctx, native::STUDIO_UPDATE);
     // The platform menu and font metrics affect how many sections fit at once.
     scroll(&mut app, "Paper size", -700.);
@@ -748,7 +748,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     press(&mut app, "Cancel");
     press(&mut app, "Discard Changes");
     assert!(!draft.exists());
-    assert!(app.marked.is_empty());
+    assert!(app.selection.marked.is_empty());
     assert!(
         app.library
             .entries
@@ -783,14 +783,14 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
         press(&mut app, "Discard Changes");
     }
     // Return to the highlighted row after the group edit.
-    app.desk.collective = false;
+    app.selection.collective = false;
     // A book can start from the visible set, without changing checkmarks.
     press(&mut app, "Export");
     press(&mut app, "Combined PDF…");
     assert!(
         matches!(&app.panel, Some(Panel::Export {options, order, ..}) if options.visible && options.combined && order.len() == 35)
     );
-    assert!(app.marked.is_empty());
+    assert!(app.selection.marked.is_empty());
     press(&mut app, "Table of contents");
     scroll(&mut app, "Table of contents", -140.);
     press(&mut app, "Heading 2");
@@ -808,7 +808,7 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     );
     assert_eq!(app.target_entries().len(), 1);
     press(&mut app, "Cancel");
-    app.marked.extend([1, 4]);
+    app.selection.marked.extend([1, 4]);
     for (item, combined, markdown) in [
         ("Combined PDF…", true, false),
         ("Individual PDFs…", false, false),
@@ -854,8 +854,8 @@ fn batch_keyboard_paste_scroll_back_and_insert_today_in_output_names() {
     assert!(app.panel.is_none());
     app.desk.properties = Some(false);
     press(&mut app, "Clear");
-    assert!(app.marked.is_empty());
-    app.marked.insert(4);
+    assert!(app.selection.marked.is_empty());
+    app.selection.marked.insert(4);
     app.action(&ctx, native::STUDIO_UPDATE);
     app.desk.sections = options::Sections::with_open(4);
     press(&mut app, "Edit entries…");

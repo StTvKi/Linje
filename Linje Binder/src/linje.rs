@@ -63,7 +63,7 @@ impl Studio {
                     self.search = Default::default();
                     self.filter = Filter::All;
                     self.category = None;
-                    self.desk.reset_scope();
+                    self.reset_scope();
                     self.clear_marks();
                     self.folder = None;
                     self.begin(

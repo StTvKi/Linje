@@ -25,6 +25,7 @@ mod publication;
 mod publish;
 mod recent;
 mod search;
+mod selection;
 mod template;
 mod terms;
 mod ui;
@@ -175,8 +176,7 @@ struct Studio {
     order: Sort,
     check_day: Instant,
     visible: Vec<usize>,
-    marked: BTreeSet<usize>,
-    current: Option<usize>,
+    selection: selection::Selection,
     reveal: bool,
     preview: Option<Result<Preview, String>>,
     warnings: ark_desktop::diagnostics::Panel,
@@ -251,8 +251,7 @@ impl Studio {
             order: Sort::Reading,
             check_day: Instant::now() + Duration::from_secs(60),
             visible: vec![],
-            marked: BTreeSet::new(),
-            current: None,
+            selection: Default::default(),
             reveal: false,
             images: Default::default(),
             batch_images: Default::default(),
@@ -340,64 +339,6 @@ impl Studio {
         self.refresh_preview();
         Ok(())
     }
-    fn selected(&self) -> Option<&Entry> {
-        self.current.map(|i| &self.library.entries[i])
-    }
-    fn first_target(&self) -> Option<&Entry> {
-        if let Some(batch) = &self.batch {
-            return batch.entries.first();
-        }
-        self.visible
-            .iter()
-            .find(|i| self.marked.contains(i) || self.group_active())
-            .map(|&i| &self.library.entries[i])
-            .or_else(|| {
-                if self.has_marks() {
-                    None
-                } else {
-                    self.selected()
-                }
-            })
-    }
-    fn target_entries(&self) -> Vec<&Entry> {
-        if let Some(batch) = &self.batch {
-            batch.entries.iter().collect()
-        } else {
-            self.selection_indices()
-                .into_iter()
-                .map(|i| &self.library.entries[i])
-                .collect()
-        }
-    }
-    #[cfg(test)]
-    fn targets(&self) -> Vec<Source> {
-        self.target_entries()
-            .into_iter()
-            .map(|e| e.source.clone())
-            .collect()
-    }
-    fn group_active(&self) -> bool {
-        self.desk.collective && !self.has_marks() && self.batch.is_none()
-    }
-    fn selection_indices(&self) -> Vec<usize> {
-        if self.group_active() {
-            self.visible.clone()
-        } else if !self.has_marks() {
-            self.current.into_iter().collect()
-        } else {
-            self.visible
-                .iter()
-                .copied()
-                .filter(|i| self.marked.contains(i))
-                .collect()
-        }
-    }
-    fn pending_approvals(&self) -> usize {
-        if self.batch.is_none() && !self.has_marks() && !self.group_active() {
-            return usize::from(self.selected().is_some_and(|e| e.changed));
-        }
-        self.target_entries().iter().filter(|e| e.changed).count()
-    }
     fn review_approvals(&mut self, ctx: &Context) {
         if self.pending_approvals() > 0 {
             let mut changes = update::Changes {
@@ -445,7 +386,7 @@ impl Studio {
         self.search.refresh_marker();
     }
     fn select(&mut self, i: Option<usize>) {
-        self.current = i;
+        self.selection.current = i;
         self.desk.proposed = None;
         self.desk.preview_pending = false;
         self.desk.preview_error = None;
@@ -478,9 +419,12 @@ impl Studio {
             .map(|(i, _)| i)
             .collect();
         self.sort();
-        let visible: BTreeSet<_> = self.visible.iter().copied().collect();
-        self.marked.retain(|i| visible.contains(i));
-        if self.current.is_none_or(|i| !self.visible.contains(&i)) {
+        self.selection.retain_visible(&self.visible);
+        if self
+            .selection
+            .current
+            .is_none_or(|i| !self.visible.contains(&i))
+        {
             self.select(self.visible.first().copied());
         }
         self.reveal = true;
@@ -539,7 +483,11 @@ impl Studio {
             self.step_hit(next);
             return;
         }
-        if let Some(pos) = self.visible.iter().position(|i| Some(*i) == self.current) {
+        if let Some(pos) = self
+            .visible
+            .iter()
+            .position(|i| Some(*i) == self.selection.current)
+        {
             let n = self.visible.len();
             self.select(Some(
                 self.visible[if next {
@@ -645,10 +593,10 @@ impl Studio {
                 self.switch_view(ui::View::Document);
                 self.desk.properties = Some(true);
             }
-            native::STUDIO_EXPORT_SELECTION if !self.selection_indices().is_empty() => {
+            native::STUDIO_EXPORT_SELECTION if self.selection_indices().next().is_some() => {
                 self.panel = Some(Panel::export(self.library.project.as_deref()))
             }
-            native::STUDIO_PUBLISH if !self.selection_indices().is_empty() => {
+            native::STUDIO_PUBLISH if self.selection_indices().next().is_some() => {
                 let all_drafts = self
                     .target_entries()
                     .iter()
@@ -682,8 +630,8 @@ impl Studio {
         self.poll(ctx);
         self.resume_properties(ctx);
         self.live.project(self.root.as_deref(),||serde_json::json!({
-            "selected":self.current.and_then(|i|self.library.entries.get(i)).map(|e|&e.source.relative),
-            "marked":self.marked.iter().filter_map(|i|self.library.entries.get(*i).map(|e|&e.source.relative)).collect::<Vec<_>>(),
+            "selected":self.selection.current.and_then(|i|self.library.entries.get(i)).map(|e|&e.source.relative),
+            "marked":self.selection.marked.iter().filter_map(|i|self.library.entries.get(*i).map(|e|&e.source.relative)).collect::<Vec<_>>(),
             "documents":self.library.entries.len()
         }));
         self.poll_images(ctx);

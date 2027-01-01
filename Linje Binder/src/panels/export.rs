@@ -473,7 +473,7 @@ impl Studio {
         outcome: &mut DialogResult,
     ) {
         let pending = self.pending_approvals();
-        let mut indices = self.selection_indices();
+        let mut indices: Vec<_> = self.selection_indices().collect();
         let count = self
             .batch
             .as_ref()

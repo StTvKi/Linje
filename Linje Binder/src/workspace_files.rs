@@ -137,7 +137,7 @@ impl Studio {
                         }
                         return;
                     }
-                    library.compare(&self.library, &self.marked, &self.matches);
+                    library.compare(&self.library, &self.selection.marked, &self.matches);
                 }
                 let checked: BTreeSet<_> = self.checked_paths().filter(|_| refresh).collect();
                 if !refresh || library.fixed().is_some() {
@@ -149,7 +149,7 @@ impl Studio {
                     self.order = Sort::Reading;
                     self.filter = Filter::All;
                     self.folder = None;
-                    self.desk.reset_scope();
+                    self.reset_scope();
                     self.desk.categories = library.project.as_ref().is_some_and(|p| {
                         p.rules.categories.follow_folders || !p.rules.categories.paths.is_empty()
                     });
@@ -179,7 +179,7 @@ impl Studio {
                     })
                 {
                     self.category = None;
-                    self.desk.collective = false;
+                    self.selection.collective = false;
                 }
                 let keep_position = refresh
                     && self
@@ -196,13 +196,9 @@ impl Studio {
                     self.book_view.clear();
                     self.book_sync.reset_document();
                 }
-                self.marked = self
-                    .library
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, e)| checked.contains(&e.source.path).then_some(i))
-                    .collect();
+                // Library::compare already preserved checkmarks on missing files.
+                self.selection
+                    .restore_files(&self.library.entries, &checked);
                 if self.desk.folder.as_ref().is_some_and(|folder| {
                     !self
                         .library
@@ -217,7 +213,7 @@ impl Studio {
                             .any(|g| g.path.starts_with(folder))
                 }) {
                     self.desk.folder = None;
-                    self.desk.collective = false;
+                    self.selection.collective = false;
                 }
                 let set = self.images.snapshot();
                 for e in &mut self.library.entries {
@@ -259,7 +255,7 @@ impl Studio {
                 self.filter();
                 if keep_position && let Some(selected) = selected {
                     self.resume_search(selected, occurrence);
-                    if self.current == Some(selected) {
+                    if self.selection.current == Some(selected) {
                         self.sync.reset_preview = false;
                     }
                 }
@@ -368,7 +364,11 @@ impl Studio {
             self.monitor.retry = None;
             self.monitor.check_folder = true;
         }
-        if let Some(entry) = self.current.and_then(|i| self.library.entries.get(i)) {
+        if let Some(entry) = self
+            .selection
+            .current
+            .and_then(|i| self.library.entries.get(i))
+        {
             self.monitor
                 .active
                 .indexed(ctx, &entry.source.path, &entry.source.stamp);

@@ -184,7 +184,7 @@ impl Studio {
         let checked: Vec<_> = order
             .iter()
             .copied()
-            .filter(|i| self.marked.contains(i))
+            .filter(|i| self.selection.marked.contains(i))
             .take(3)
             .collect();
         let indices = if let [a, b] = checked.as_slice() {
@@ -192,7 +192,7 @@ impl Studio {
         } else {
             let pos = order
                 .iter()
-                .position(|i| Some(*i) == self.current)
+                .position(|i| Some(*i) == self.selection.current)
                 .unwrap_or(0);
             [order[pos], order[(pos + 1) % order.len()]]
         };
@@ -211,7 +211,7 @@ impl Studio {
             }
             return;
         }
-        let checked = (self.marked.len() == 2).then(|| self.initial_pair());
+        let checked = (self.selection.marked.len() == 2).then(|| self.initial_pair());
         if self.browser.comparison.pair.is_none() {
             let pair = self.initial_pair();
             self.browser.comparison.select(pair);

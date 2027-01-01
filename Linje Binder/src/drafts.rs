@@ -248,7 +248,7 @@ impl View {
             folder: app.folder.clone(),
             category: app.category.clone(),
             branch: app.desk.folder.clone(),
-            collective: app.desk.collective,
+            collective: app.selection.collective,
             filter: app.filter,
             order: app.order,
             query: app.search.query.clone(),
@@ -286,7 +286,7 @@ impl View {
             app.folder.clone_from(&self.folder);
             app.category.clone_from(&self.category);
             app.desk.folder.clone_from(&self.branch);
-            app.desk.collective = self.collective;
+            app.selection.collective = self.collective;
             if self.category.is_some() || self.branch.is_some() {
                 app.desk.categories = self.category.is_some();
             }
@@ -317,17 +317,9 @@ impl View {
                     _ => {}
                 }
             }
-            if let Some(root) = &app.root {
-                for g in &mut app.library.inventory.gaps {
-                    g.marked = self.marked.contains(&root.join(&g.path));
-                }
-            }
-            app.marked = app
-                .visible
-                .iter()
-                .copied()
-                .filter(|&i| self.marked.contains(&app.library.entries[i].source.path))
-                .collect();
+            app.selection
+                .restore_marks(&mut app.library, app.root.as_deref(), &self.marked);
+            app.selection.retain_visible(&app.visible);
         }
         if matches!(form, Form::Project { .. }) {
             return Ok(());
@@ -1212,7 +1204,7 @@ mod tests {
         app.root = Some(root.0.clone());
         app.library = root.scan();
         app.filter();
-        app.marked.insert(0);
+        app.selection.marked.insert(0);
         app.drafts.start(&Panel::Properties(Box::default()));
         let mut changes = update::Changes::default();
         changes
@@ -1241,8 +1233,8 @@ mod tests {
             matches!(read(&app.drafts), Form::Project { data, .. } if data.0.company == "North")
         );
         app.drafts.finish(&mut app.notice);
-        app.marked.clear();
-        app.marked.insert(1);
+        app.selection.marked.clear();
+        app.selection.marked.insert(1);
         app.resume_properties(&ctx);
         assert!(app.panel.is_none() && app.drafts.prompt == Some(Prompt::Resume));
         assert!(!app.drafts.history.undo.is_empty());
@@ -1347,7 +1339,7 @@ mod tests {
         let Some(Panel::Properties(c)) = &app.panel else {
             panic!("{}", app.drafts.error)
         };
-        assert_eq!(app.marked.len(), 2);
+        assert_eq!(app.selection.marked.len(), 2);
         assert_eq!(app.targets()[0].path, two);
         assert!(c.batch.tab == batch::Tab::Review && c.renew.is_none());
         assert_eq!(c.batch.rows[&one][&batch::Field::Number], "A-002");
@@ -1372,7 +1364,7 @@ mod tests {
         app.root = Some(root.0.clone());
         app.library = root.scan();
         app.desk.folder = Some("Drift".into());
-        app.desk.collective = true;
+        app.selection.collective = true;
         app.filter();
         app.drafts.start(&Panel::Properties(Box::default()));
         let p = Panel::Properties(Box::new(update::Changes {
@@ -1413,7 +1405,7 @@ mod tests {
         let mut app = window(&ctx, &data);
         app.root = Some(root.0.clone());
         app.library = root.scan();
-        app.desk.collective = true;
+        app.selection.collective = true;
         app.order = Sort::Title;
         app.filter();
         let mut p = Panel::export(None);
@@ -1436,7 +1428,7 @@ mod tests {
             panic!("{}", app.drafts.error)
         };
         assert_eq!(order, &[0, 1]);
-        assert_eq!(app.selection_indices(), [1, 0]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [1, 0]);
     }
 
     #[test]

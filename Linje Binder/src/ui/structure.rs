@@ -12,7 +12,6 @@ pub(crate) struct Workspace {
     pub flat: bool,
     pub folder: Option<PathBuf>,
     pub collapsed: BTreeSet<String>,
-    pub collective: bool,
     pub sections: options::Sections,
 }
 impl Default for Workspace {
@@ -27,17 +26,16 @@ impl Default for Workspace {
             flat: false,
             folder: None,
             collapsed: BTreeSet::new(),
-            collective: false,
             sections: options::Sections::with_open(0),
         }
     }
 }
-impl Workspace {
-    pub fn reset_scope(&mut self) {
-        self.folder = None;
-        self.collapsed.clear();
-        self.flat = false;
-        self.collective = false;
+impl Studio {
+    pub(crate) fn reset_scope(&mut self) {
+        self.desk.folder = None;
+        self.desk.collapsed.clear();
+        self.desk.flat = false;
+        self.selection.collective = false;
     }
 }
 
@@ -114,14 +112,7 @@ impl Studio {
             return crate::locale::tr_format!(
                 "Checked · {}",
                 "Avkrysset · {}",
-                self.marked.len()
-                    + self
-                        .library
-                        .inventory
-                        .gaps
-                        .iter()
-                        .filter(|g| g.marked)
-                        .count()
+                self.checked_count()
             );
         }
         if self.group_active() {
@@ -182,7 +173,7 @@ impl Studio {
         if !self.in_branch(i) {
             self.category = None;
             self.desk.folder = None;
-            self.desk.collective = false;
+            self.selection.collective = false;
             self.visible.clone_from(&self.matches);
         }
     }
@@ -203,7 +194,7 @@ impl Studio {
             }
         }
         self.clear_marks();
-        self.desk.collective = true;
+        self.selection.collective = true;
         self.filter();
         self.reveal = false;
     }
@@ -249,12 +240,12 @@ impl Studio {
                     self.desk.flat = flat;
                     self.desk.categories = categories;
                     self.desk.collapsed.clear();
-                    if self.desk.collective
+                    if self.selection.collective
                         && !self.has_marks()
                         && (self.category.is_some() || self.desk.folder.is_some())
                     {
                         self.mark_visible();
-                        self.desk.collective = false;
+                        self.selection.collective = false;
                     }
                     self.category = None;
                     self.desk.folder = None;
@@ -273,7 +264,7 @@ impl Studio {
                 }
                 if ui
                     .add_enabled(
-                        self.current.is_some(),
+                        self.selection.current.is_some(),
                         Button::new(tr("Assign", "Tilordne")).frame(false),
                     )
                     .on_hover_text(tr(
@@ -704,27 +695,27 @@ mod tests {
             [2]
         );
         app.open_branch(Some("A"));
-        assert_eq!(app.selection_indices(), [0, 1]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [0, 1]);
         app.order = Sort::Title;
         app.sort();
-        assert_eq!(app.selection_indices(), [1, 0]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [1, 0]);
         assert_eq!(app.chapter_order(&app.target_entries()), [1, 0]);
         assert!(app.move_document(0, 1).is_err());
-        app.marked.insert(1);
-        assert_eq!(app.selection_indices(), [1]);
+        app.selection.marked.insert(1);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [1]);
         app.open_branch(Some("A/Sub"));
-        assert_eq!(app.selection_indices(), [1]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [1]);
         app.order = Sort::Reading;
         app.open_branch(None);
         app.move_branch("Appendix", "A", false).unwrap();
-        assert_eq!(app.selection_indices(), [2, 0, 1]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [2, 0, 1]);
         assert_eq!(
             project::Project::open(&root.0).unwrap().rules.reading_order,
             ["B/Øvelse.md", "A/01.md", "A/Sub/02.md"]
         );
         app.desk.categories = false;
         app.open_branch(Some("B"));
-        assert_eq!(app.selection_indices(), [2]);
+        assert_eq!(app.selection_indices().collect::<Vec<_>>(), [2]);
         for (path, text) in [(a, "# Zebra"), (b, "# Apple"), (c, "# Third")] {
             assert_eq!(std::fs::read_to_string(path).unwrap(), text);
         }

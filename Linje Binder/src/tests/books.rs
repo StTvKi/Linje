@@ -384,11 +384,11 @@ fn reading_order_and_book_front_matter_follow_the_project() {
     app.filter();
     app.desk.flat = true;
     app.visible = vec![0, 2, 3];
-    app.marked.extend([0, 2]);
+    app.selection.marked.extend([0, 2]);
     app.select(Some(2));
     app.move_document(0, 2).unwrap();
     assert_eq!(app.visible, [2, 3, 0]);
-    assert_eq!(app.current, Some(2));
+    assert_eq!(app.selection.current, Some(2));
     assert_eq!(
         app.targets()
             .iter()
@@ -432,7 +432,7 @@ fn reading_order_and_book_front_matter_follow_the_project() {
     }
     assert!(app.order == Sort::Reading);
     assert_eq!(app.visible, [2, 1, 3, 0]);
-    app.marked.extend([0, 1, 2, 3]);
+    app.selection.marked.extend([0, 1, 2, 3]);
     let sources = app.targets();
     let mut options = publish::Export {
         combined: true,
@@ -1042,7 +1042,7 @@ fn saved_book_preview_follows_chapter_saves_without_changing_selection() {
     app.library = root.scan();
     app.refresh_book();
     assert!(native::pdf_page_text(&pdf(&app), 0).contains("Revised"));
-    assert_eq!(app.current, Some(1));
+    assert_eq!(app.selection.current, Some(1));
 }
 
 #[test]

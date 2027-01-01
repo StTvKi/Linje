@@ -269,7 +269,7 @@ impl Studio {
             query: std::mem::take(&mut self.search.query),
             original: self.selected().map(|e| e.source.path.clone()),
             checked: self.checked_paths().collect(),
-            collective: self.desk.collective,
+            collective: self.selection.collective,
             ..Default::default()
         };
     }
@@ -284,19 +284,9 @@ impl Studio {
         self.search.query.clear();
         self.sync.highlight = None;
         let saved = &self.search;
-        self.desk.collective = saved.collective;
-        self.marked = self
-            .library
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| saved.checked.contains(&e.source.path).then_some(i))
-            .collect();
-        if let Some(root) = &self.root {
-            for g in &mut self.library.inventory.gaps {
-                g.marked = saved.checked.contains(&root.join(&g.path));
-            }
-        }
+        self.selection.collective = saved.collective;
+        self.selection
+            .restore_marks(&mut self.library, self.root.as_deref(), &saved.checked);
         if saved.original.is_some() {
             self.select(
                 self.library
@@ -345,7 +335,7 @@ impl Studio {
         self.visible.clear();
         self.matches.clear();
         self.clear_marks();
-        self.desk.collective = false;
+        self.selection.collective = false;
 
         let files = self
             .search
@@ -400,7 +390,7 @@ impl Studio {
 
     fn reveal_search_row(&mut self) {
         let index = self.search.results.current();
-        if self.current != index {
+        if self.selection.current != index {
             self.select(index);
         }
         self.search.jump = true;
@@ -749,7 +739,7 @@ mod tests {
         app.order = Sort::Path;
         app.filter();
         app.select(Some(1));
-        app.marked.insert(0);
+        app.selection.marked.insert(0);
         app.start_search();
         app.search.query = "første".into();
         app.queue_search(&ctx);
@@ -767,7 +757,7 @@ mod tests {
             }
             if scope == Scope::All {
                 assert_eq!(app.visible, [0, 1]);
-                assert_eq!(app.current, Some(1));
+                assert_eq!(app.selection.current, Some(1));
             } else {
                 assert_eq!(app.visible, [0]);
                 assert_eq!(app.search.results.total, 1);
@@ -776,7 +766,7 @@ mod tests {
         app.queue_search(&ctx);
         app.close_search();
         assert!(app.search.pending.is_none() && app.search.query.is_empty());
-        assert_eq!(app.current, Some(1));
+        assert_eq!(app.selection.current, Some(1));
     }
 
     #[test]
@@ -810,7 +800,7 @@ mod tests {
                     }
                     let results = &app.search.results;
                     assert_eq!(app.visible, [0, 1, 2]);
-                    assert_eq!(app.current, Some(expected));
+                    assert_eq!(app.selection.current, Some(expected));
                     assert_eq!((results.total, results.documents), (3, 2));
                     assert_eq!(results.ordinal(), Some(ordinal));
                     let hit = results.hit().unwrap();
@@ -818,7 +808,7 @@ mod tests {
                     assert_eq!(text, if expected == 2 { "ÅSE" } else { "Åse" });
                 }
                 app.close_search();
-                assert_eq!(app.current, Some(active));
+                assert_eq!(app.selection.current, Some(active));
             }
         }
     }
@@ -842,7 +832,7 @@ mod tests {
         app.order = Sort::Path;
         app.filter();
         app.select(Some(1));
-        app.marked.extend([0, 2]);
+        app.selection.marked.extend([0, 2]);
         app.start_search();
         app.search.query = "åse".into();
         app.rebuild_search();
@@ -860,14 +850,14 @@ mod tests {
             (3, 2)
         );
         // The active document wins even on the synchronous path.
-        assert_eq!(app.current, Some(1));
+        assert_eq!(app.selection.current, Some(1));
         app.step_hit(false);
-        assert_eq!(app.current, Some(0));
+        assert_eq!(app.selection.current, Some(0));
         assert_eq!(app.search.results.occurrence, 1);
         app.step_hit(true);
-        assert_eq!(app.current, Some(1));
+        assert_eq!(app.selection.current, Some(1));
         app.step_hit(true);
-        assert_eq!(app.current, Some(0));
+        assert_eq!(app.selection.current, Some(0));
         app.step_hit(true);
         assert_eq!(app.search.results.occurrence, 1);
         app.preview = Some(Ok(
@@ -902,7 +892,7 @@ mod tests {
         c.ignore_case = false;
         assert!(app.edit_targets(&c).is_empty());
         app.close_search();
-        assert_eq!(app.marked, BTreeSet::from([0, 2]));
+        assert_eq!(app.selection.marked, BTreeSet::from([0, 2]));
         assert!(!app.search.open && app.sync.highlight.is_none());
     }
 }

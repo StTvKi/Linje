@@ -41,7 +41,7 @@ fn diagnostics_follow_the_chapter_and_book_preview() {
     app.library = root.scan();
     app.root = Some(root.0.clone());
     app.filter();
-    app.current = Some(0);
+    app.selection.current = Some(0);
     app.layout_at = Instant::now();
     draw_workspace(&ctx, &mut app, vec![]);
     let preview = app.preview.as_ref().unwrap().as_ref().unwrap();
@@ -99,12 +99,12 @@ fn layout_search_shortcuts_and_modal_states() {
     assert_eq!(app.visible, [0]);
     app.search.query.clear();
     app.filter();
-    app.marked.insert(0);
+    app.selection.marked.insert(0);
     app.step(true);
     assert_eq!(app.targets()[0].path, app.library.entries[0].source.path);
     app.search.query = "other".into();
     app.filter();
-    assert!(app.marked.is_empty());
+    assert!(app.selection.marked.is_empty());
     assert_eq!(app.targets()[0].path, app.library.entries[1].source.path);
     for dark in [true, false] {
         chrome::install(&ctx, dark);
@@ -283,9 +283,9 @@ fn folder_worker_and_keyboard_navigation_refresh_the_right_preview() {
         modifiers,
     };
     frame(&mut app, vec![key(Modifiers::CTRL | Modifiers::ALT)]);
-    assert_eq!(app.current, Some(0));
+    assert_eq!(app.selection.current, Some(0));
     frame(&mut app, vec![key(Modifiers::NONE)]);
-    assert_eq!(app.current, Some(1));
+    assert_eq!(app.selection.current, Some(1));
     assert!(app.preview.is_none());
     app.layout_at = Instant::now();
     frame(&mut app, vec![]);
@@ -307,9 +307,9 @@ fn folder_worker_and_keyboard_navigation_refresh_the_right_preview() {
         std::thread::sleep(Duration::from_millis(5));
         assert!(Instant::now() < deadline);
     }
-    assert_eq!(app.current, Some(0));
+    assert_eq!(app.selection.current, Some(0));
     // A late Linje Writer autosave arrives after Binder has already regained focus.
-    app.marked.insert(0);
+    app.selection.marked.insert(0);
     app.view.zoom = ark_desktop::toolbar::Zoom::Fixed(1.4);
     let mut doc = Document::load(app.selected().unwrap().source.path.clone()).unwrap();
     doc.text = "# Saved after focus".into();
@@ -319,8 +319,8 @@ fn folder_worker_and_keyboard_navigation_refresh_the_right_preview() {
         std::thread::sleep(Duration::from_millis(10));
         assert!(Instant::now() < deadline);
     }
-    assert_eq!(app.current, Some(0));
-    assert!(app.marked.contains(&0));
+    assert_eq!(app.selection.current, Some(0));
+    assert!(app.selection.marked.contains(&0));
     assert_eq!(app.view.zoom, ark_desktop::toolbar::Zoom::Fixed(1.4));
     assert!(!app.sync.reset_preview);
 }
@@ -348,7 +348,7 @@ fn library_performance() {
     let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
     app.root = Some(temp.0.clone());
     app.library = library;
-    app.desk.collective = true;
+    app.selection.collective = true;
     app.filter();
     let draw = |app: &mut Studio| {
         ark_desktop::desktop::test_frame(
@@ -450,7 +450,7 @@ fn sidebar_drag_double_click_and_approval_target_the_intended_row() {
     app.root = Some(root.0.clone());
     app.library = root.scan();
     app.filter();
-    app.marked.insert(1);
+    app.selection.marked.insert(1);
     let frame = |app: &mut Studio, events| {
         ark_desktop::desktop::test_frame(
             &ctx,
@@ -501,7 +501,7 @@ fn sidebar_drag_double_click_and_approval_target_the_intended_row() {
     frame(&mut app, vec![Event::PointerMoved(to)]);
     frame(&mut app, vec![button(to, false)]);
     assert_eq!(app.visible, [2, 0, 1], "{}", app.notice);
-    assert_eq!(app.marked, BTreeSet::from([1]));
+    assert_eq!(app.selection.marked, BTreeSet::from([1]));
     let title = pos(&mut app, "First title");
     click(&mut app, title);
     click(&mut app, title);
@@ -697,12 +697,12 @@ fn continuous_preview_preserves_selection_zoom_and_drafts() {
     app.order = Sort::Title;
     app.filter();
     assert_eq!(app.visible.len(), 2);
-    app.marked.extend(&app.visible);
+    app.selection.marked.extend(&app.visible);
     app.layout_at = Instant::now();
     app.view.zoom = ark_desktop::toolbar::Zoom::Fixed(1.2);
     let visible = app.visible.clone();
-    let checked = app.marked.clone();
-    let current = app.current;
+    let checked = app.selection.marked.clone();
+    let current = app.selection.current;
     // Only visible headings are painted. Check their full order with enough
     // height for both platforms' fonts, then exercise a scrolled inspector.
     for _ in 0..4 {
@@ -773,7 +773,7 @@ fn continuous_preview_preserves_selection_zoom_and_drafts() {
     assert!(matches!(app.preview, Some(Ok(_))));
     assert_eq!(app.view.zoom, ark_desktop::toolbar::Zoom::Fixed(1.2));
     assert_eq!(app.visible, visible);
-    assert_eq!(app.current, current);
+    assert_eq!(app.selection.current, current);
     assert!(app.order == Sort::Title && app.folder.as_deref() == Some(Path::new("Safety")));
     app.panel = Some(Panel::Properties(Box::new(Changes {
         owner: Some("Anna".into()),
@@ -795,7 +795,7 @@ fn continuous_preview_preserves_selection_zoom_and_drafts() {
         assert!(
             matches!(&app.panel,Some(Panel::Properties(c)) if c.owner.as_deref()==Some("Anna"))
         );
-        assert_eq!(app.marked, checked);
+        assert_eq!(app.selection.marked, checked);
     }
     assert_eq!(fs::read_to_string(first).unwrap(), "# First");
 }
@@ -814,7 +814,7 @@ fn documents_reveals_a_document_chosen_below_the_first_screen() {
     app.filter();
     app.select(Some(58));
     click_label(&ctx, &mut app, "Note 58", 0.);
-    assert_eq!(app.current, Some(57));
+    assert_eq!(app.selection.current, Some(57));
 }
 
 #[test]
@@ -830,7 +830,7 @@ fn search_results_replace_and_cancel_leave_the_files_and_selection_intact() {
     app.root = Some(root.0.clone());
     app.library = root.scan();
     app.filter();
-    app.marked.insert(1);
+    app.selection.marked.insert(1);
     let run = |app: &mut Studio, events| draw_workspace(&ctx, app, events);
     let click = |app: &mut Studio, name: &str, offset: f32| click_label(&ctx, app, name, offset);
 
@@ -840,11 +840,11 @@ fn search_results_replace_and_cancel_leave_the_files_and_selection_intact() {
     run(&mut app, vec![Event::Text("båt".into())]);
     assert_eq!(app.visible, [0, 1]);
     click(&mut app, "Beta", 0.);
-    assert_eq!(app.current, Some(1));
+    assert_eq!(app.selection.current, Some(1));
     app.select_visible(0);
-    assert!(app.current == Some(0));
+    assert!(app.selection.current == Some(0));
     app.step(true);
-    assert_eq!(app.current, Some(0));
+    assert_eq!(app.selection.current, Some(0));
     click(&mut app, "Current", 0.);
     assert_eq!(app.visible, [0]);
     click(&mut app, "Selected (1)", 0.);
@@ -872,13 +872,13 @@ fn search_results_replace_and_cancel_leave_the_files_and_selection_intact() {
     click(&mut app, "Discard Changes", 0.);
     assert!(!app.drafts.dirty() && app.panel.is_none());
     click(&mut app, "Back to list", 0.);
-    assert_eq!(app.current, Some(0));
+    assert_eq!(app.selection.current, Some(0));
     click(&mut app, "Search text and documents", 0.);
     click(&mut app, "Current", 0.);
     assert!(app.search.open && app.search.query.is_empty());
     click(&mut app, "Properties", 0.);
     assert!(!app.search.open);
-    assert_eq!(app.marked, BTreeSet::from([1]));
+    assert_eq!(app.selection.marked, BTreeSet::from([1]));
     assert_eq!(fs::read_to_string(a).unwrap(), "# Alpha\n\nBåt og båt");
     assert_eq!(fs::read_to_string(b).unwrap(), "# Beta\n\nBåt");
 }
@@ -1301,7 +1301,7 @@ fn project_book_preview_includes_unticked_files_and_returns_without_saving() {
     app.root = Some(root.0.clone());
     app.library = root.scan();
     app.filter();
-    app.marked.insert(0);
+    app.selection.marked.insert(0);
     let project = project::Project::open(&root.0).unwrap();
     app.panel = Some(Panel::Project(Box::new(panels::ProjectEditor::new(
         project,
@@ -1526,7 +1526,7 @@ fn project_gallery_and_comparison_keep_file_selection_and_saved_contents() {
     app.library = folder.scan();
     app.filter();
     app.select(Some(0));
-    app.marked.insert(1);
+    app.selection.marked.insert(1);
     app.switch_view(ui::View::Dashboard);
     for _ in 0..3 {
         draw_workspace(&ctx, &mut app, vec![]);
@@ -1559,8 +1559,8 @@ fn project_gallery_and_comparison_keep_file_selection_and_saved_contents() {
     assert!(app.active_view() == ui::View::Compare);
     click_label(&ctx, &mut app, "Swap sides", 0.);
     click_label(&ctx, &mut app, "Preview", 0.);
-    assert_eq!(app.marked, BTreeSet::from([1]));
-    assert_eq!(app.current, Some(0));
+    assert_eq!(app.selection.marked, BTreeSet::from([1]));
+    assert_eq!(app.selection.current, Some(0));
     assert_eq!(app.targets()[0].path, second);
     assert_eq!(
         original,

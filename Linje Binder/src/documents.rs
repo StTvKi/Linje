@@ -212,7 +212,7 @@ impl Plan {
                 .contains(&categories::key(&g.path).unwrap_or_default())
         });
         if had_marks && !app.has_marks() {
-            app.desk.collective = false;
+            app.selection.collective = false;
         }
         Ok(())
     }
@@ -536,7 +536,7 @@ fn accepting_an_absence_in_a_plain_folder_rechecks_the_file_and_project() {
     std::fs::remove_file(&file).unwrap();
     app.library = root.scan();
     app.library.compare(&original, &BTreeSet::new(), &[]);
-    app.desk.collective = true;
+    app.selection.collective = true;
     app.library.inventory.gaps[0].marked = true;
     let plan = Plan {
         remove: BTreeSet::from([name.into()]),

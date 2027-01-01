@@ -243,7 +243,7 @@ impl Studio {
             )
             .into();
         }
-        self.desk.collective = false;
+        self.selection.collective = false;
         self.select_visible(index);
         self.reveal = true;
         self.switch_view(View::Document);
@@ -368,7 +368,7 @@ impl Studio {
         self.desk.flat = true;
         self.desk.navigation = true;
         self.desk.properties = Some(false);
-        self.desk.collective = false;
+        self.selection.collective = false;
         self.switch_view(View::Document);
         self.notice = self.order_hint().into();
     }

@@ -24,7 +24,7 @@ impl Studio {
             ),
         };
         let with_name = !matches!(editor.action, Action::Assign);
-        let can_assign = self.current.is_some();
+        let can_assign = self.selection.current.is_some();
         let selected = self.target_entries();
         let description = if selected.len() == 1 {
             tr_format!("Assign “{}”", "Tilordne «{}»", selected[0].title)
@@ -113,8 +113,8 @@ impl Studio {
                         // A category may already contain other documents. Keep the
                         // assigned subset selected, including when it now spans folders.
                         if editor.assign && self.group_active() {
-                            self.marked.extend(&self.visible);
-                            self.desk.collective = false;
+                            self.selection.marked.extend(&self.visible);
+                            self.selection.collective = false;
                         }
                         self.category =
                             if target.is_empty() && editor.data.rules.categories.follow_folders {

@@ -771,11 +771,11 @@ impl Studio {
             return;
         }
         let mut invalid = None;
-        let pending = match (&self.panel, self.current, self.selected()) {
+        let pending = match (&self.panel, self.selection.current, self.selected()) {
             (Some(Panel::Properties(c) | Panel::Task(c, _)), Some(index), Some(entry))
                 if self.batch.is_none() =>
             {
-                let selected = !self.has_marks() || self.marked.contains(&index);
+                let selected = !self.current_outside_selection();
                 let included = match c.batch.scope {
                     batch::Scope::Search => self.search.targets.contains(&index),
                     batch::Scope::Current | batch::Scope::Visible => true,

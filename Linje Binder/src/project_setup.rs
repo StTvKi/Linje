@@ -208,7 +208,7 @@ impl Studio {
         self.search = Default::default();
         self.filter = Filter::All;
         self.order = Sort::Reading;
-        self.marked.clear();
+        self.selection = Default::default();
         self.visible.clear();
         self.matches.clear();
         self.select(None);
@@ -335,7 +335,11 @@ mod tests {
         wait(&mut app, &ctx);
         app.mark_visible();
         app.close_project();
-        assert!(app.marked.is_empty() && app.visible.is_empty() && app.current.is_none());
+        assert!(
+            app.selection.marked.is_empty()
+                && app.visible.is_empty()
+                && app.selection.current.is_none()
+        );
         fs::rename(chapter, dir.0.join("C.md")).unwrap();
         app.open(&ctx, dir.0.clone());
         wait(&mut app, &ctx);
