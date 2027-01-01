@@ -796,6 +796,44 @@ mod tests {
         }
     }
     #[test]
+    fn incomplete_formulas_and_totals_keep_valid_source_ranges_while_typing() {
+        for input in [
+            "",
+            "  ",
+            "!",
+            "!  ",
+            "=",
+            "! =  ",
+            " ! Øst[^n] =  ",
+            " ! Øst = [^n]",
+            "Øst = ?",
+            " ! Sum = Hva er ?",
+            " ! Sum = round(Øst × ",
+            " ! Sum: Øst delt på ",
+            " ! Hva er Øst?",
+            " ! Hvor mange prosent er Øst av ",
+            " ! = Øst[^n] +",
+        ] {
+            for end in input.char_indices().map(|(i, _)| i).chain([input.len()]) {
+                let typing = &input[..end];
+                let rows = calculate(&format!("Øst = 4\n{typing}\n[^n]: Note"), None);
+                let row = &rows[1];
+                if !row.calculation() {
+                    continue;
+                }
+                let source = row.source.as_ref().unwrap();
+                assert!(typing.get(source.expression.clone()).is_some(), "{typing}");
+                if let Some(range) = &source.definition {
+                    assert!(typing.get(range.clone()).is_some(), "{typing}");
+                }
+                for reference in &row.dependencies.named {
+                    assert!(typing.get(reference.range.clone()).is_some(), "{typing}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn source_ranges_follow_normalized_words_and_math_symbols() {
         let prefix = "Øst = 10\nVest = 30\nSats = 25%\n";
         for (formula, expected) in [
