@@ -274,6 +274,7 @@ cargo test --release --locked -p ark-desktop file_watch_performance -- --ignored
 cargo test --release --locked -p linje-writer editor_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer preview_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer input_to_preview -- --ignored --nocapture --test-threads=1
+cargo test --release --locked -p linje-writer typing_to_preview -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-writer source_resize -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-binder saved_chapter_book_refresh -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-writer long_paragraph_performance -- --ignored --nocapture
@@ -296,6 +297,8 @@ Run the measurements without concurrent builds. The Writer preview test edits th
 
 The input and book refresh tests simulate seven edits at each of three sizes with AccessKit enabled. Writer inserts a character in the middle of 120, 1,200 or 6,000 distinct paragraphs. Binder simulates returning to a book of 2, 20 or 100 chapters after a change to an unselected chapter on disk. The drivers poll the actual workers and time the first updated egui frame, including the Writer typing delay or Binder folder scan. They compare every page after the last edit with a fresh composition and time page jumps, scrolling, zoom and resizing separately. Frame timings cover CPU work through the first frame and exclude deferred redraws, operating system event delivery and GPU presentation.
 
+Writer's `input_to_preview` spaces edits at least 250 ms apart. Use `typing_to_preview` to measure ten consecutive keystrokes at 60 and 120 ms intervals. Check the number of intermediate updates, input time and delay from the final keystroke to the updated frame. The test checks every page against a fresh parse and composition after each burst.
+
 Writer also reports `open_ms` for replacing the current document with in-memory Markdown, including parsing and initial pagination before the first frame. The separate `compose_ms` times a fresh composition from the parsed blocks after the last edit. It excludes PDF encoding and file I/O.
 
 On macOS, `input_to_preview` samples the process's physical footprint after opening, after the first editor frame and after seven edits with zooming and resizing. The last sample precedes the separate fresh composition. All three document sizes run in the same process. Use `styled_source_memory` for an isolated 500-page run with 32 edits. The second half adds zoom and width changes. Compare memory after warm-up and after the final edit.
@@ -307,6 +310,26 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page labels, geometry, extracted text and rendered pixels at 144 dpi. The check also compares link rectangles, labels and targets, and the bookmark hierarchy and destinations. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, optimized Writer test builds on Apple silicon with macOS 27.3 and Xcode 27.3 compared `ba4a5b9` with `5d12f1d`. Both ran the same test drivers. Writer schedules a full preview after 80 ms for an isolated edit and 150 ms for edits less than 200 ms apart. Export and print still compose the current revision immediately.
+
+The table shows median milliseconds to the first updated frame across three alternating runs without concurrent builds. Each run measured seven isolated edits and two bursts of ten keys. Burst times start at the final key.
+
+| Pages | Isolated edit | Keys 60 ms apart | Keys 120 ms apart |
+| ---: | ---: | ---: | ---: |
+| 10 | 198.84 → 98.91 | 192.13 → 170.01 | 195.66 → 168.62 |
+| 100 | 225.78 → 127.52 | 231.87 → 202.88 | 237.77 → 211.81 |
+| 500 | 301.33 → 178.78 | 306.20 → 257.74 | 318.03 → 281.29 |
+
+At 60 ms no intermediate preview completed. At 120 ms the updated build showed at most one intermediate preview. An earlier trial with a 150 ms grouping interval sometimes completed nine on 500 pages. The isolated input frame alone rose from 5.90 to 10.05 ms at 100 pages and from 32.45 to 32.63 ms at 500 pages. Peak resident memory was 976 → 971 MiB for isolated edits and 999 → 998 MiB for bursts. Every final preview matched a fresh composition. A separate test delayed a stale parser reply across an edit and checked both export during the delay and export after layout.
+
+Writer layout reports matched across 175 combinations of style, page fill and fine-tuning (500 pages) at `edf8a77`, `1904212`, `ba4a5b9` and `5d12f1d`. In 120 additional documents (331 pages), three list cases differed between `edf8a77` and `1904212`. None changed between `1904212` and `ba4a5b9`. Balancing occupied columns before a section turn at `352b99e` changed 14 Editorial pages while preserving page counts, text lines, tracking values and source offsets. Tests also switched both sliders while reusing a preview and compared local spacing overrides, including zero, with uncached layout.
+
+Of 179 pages in 7 Writer and 21 Binder PDFs, two Editorial pages changed visually from `ba4a5b9`. Both had more even columns. One automatic spacing change of 0.1% shifted a link rectangle by less than half a point. Extracted text and all 588 link and 196 bookmark targets matched.
+
+On macOS with the `pdf-reader` feature, tests compare preview ink directly with the exported PDF rendered by PDFKit at approximately 144 dpi, allowing a one-pixel fringe. All 72 mixed-content pages across the seven styles on portrait A4 and landscape A5 passed. Extra checks at 1,200 and 1,600 pixels wide found a difference of about a point in the vertical position of one Literary link underline. The same difference occurred at `1904212`. Text and page breaks matched. PDFKit accessibility checks covered 38 headings, 50 link names, five formulas and bookmark navigation at three zoom levels.
+
+The four local macOS builds passed signature, extracted archive and MCP checks. The packaged apps reproduced all 295 Writer layout reports, 21 Binder reports and 179 reference PDF pages from the corrected build. Screenshot review included the corrected list in Writer and all four app windows. Some Japanese characters still appeared as boxes in the source editor and rendered correctly in the sampled PDF. Windows passed release cross-target type checking on macOS. Native Windows testing, manual VoiceOver and physical print checks remain open.
 
 On 1 January 2027, local optimized test builds on Apple silicon with macOS 27.3 compared `188f80a` and `c30629f`. Writer and Binder defer source offset adjustments until placement, compare complete paragraph keys in one buffer and reuse final spacing for selected break patterns. In an intermediate build (`6ed94b0`), storing those lines alongside ordinary paragraphs slowed 500-page Writer layout to 47.46 ms. Charging them to the existing alternative line limit protected the base measurements without increasing either limit.
 
