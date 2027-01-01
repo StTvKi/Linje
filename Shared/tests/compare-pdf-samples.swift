@@ -30,6 +30,51 @@ func pixels(_ page: PDFPage) -> Data {
     return Data(bytes: context.data!, count: width * height * 4)
 }
 
+// A stale destination can leave the rendered page completely unchanged.
+// Compare where a reader lands, independent of PDF object numbering.
+struct Target: Equatable {
+    let page: Int?
+    let point: CGPoint?
+    let zoom: CGFloat?
+    let url: URL?
+
+    init(_ document: PDFDocument, _ action: PDFAction?, _ direct: PDFDestination?, url: URL? = nil) {
+        let destination = (action as? PDFActionGoTo)?.destination ?? direct
+        page = destination?.page.map { document.index(for: $0) }
+        point = destination?.point
+        zoom = destination?.zoom
+        self.url = (action as? PDFActionURL)?.url ?? url
+    }
+}
+
+struct Link: Equatable {
+    let bounds: CGRect
+    let label: String?
+    let target: Target
+}
+
+func links(_ page: PDFPage, in document: PDFDocument) -> [Link] {
+    page.annotations.filter { $0.type == "Link" }.map {
+        Link(bounds: $0.bounds, label: $0.contents,
+             target: Target(document, $0.action, $0.destination, url: $0.url))
+    }
+}
+
+struct Bookmark: Equatable {
+    let title: String?
+    let target: Target
+    let children: [Bookmark]
+}
+
+func bookmarks(_ parent: PDFOutline?, in document: PDFDocument) -> [Bookmark] {
+    guard let parent else { return [] }
+    return (0..<parent.numberOfChildren).map { index in
+        guard let item = parent.child(at: index) else { fail("Cannot read PDF outline") }
+        return Bookmark(title: item.label, target: Target(document, item.action, item.destination),
+                        children: bookmarks(item, in: document))
+    }
+}
+
 guard CommandLine.arguments.count == 3 else {
     fail("Usage: swift compare-pdf-samples.swift BASELINE CURRENT")
 }
@@ -51,6 +96,10 @@ for path in paths.sorted() {
             print("\(path) changed from \(old.pageCount) to \(new.pageCount) pages")
             differences += 1
         }
+        if bookmarks(old.outlineRoot, in: old) != bookmarks(new.outlineRoot, in: new) {
+            print("\(path) differs in bookmarks")
+            differences += 1
+        }
         for index in 0..<min(old.pageCount, new.pageCount) {
             autoreleasepool {
                 guard let a = old.page(at: index), let b = new.page(at: index) else {
@@ -61,6 +110,8 @@ for path in paths.sorted() {
                     || a.bounds(for: .cropBox) != b.bounds(for: .cropBox)
                     || a.rotation != b.rotation { changes.append("geometry") }
                 if a.string != b.string { changes.append("text") }
+                if a.label != b.label { changes.append("page label") }
+                if links(a, in: old) != links(b, in: new) { changes.append("links") }
                 if pixels(a) != pixels(b) { changes.append("pixels") }
                 if !changes.isEmpty {
                     print("\(path) page \(index + 1) differs in \(changes.joined(separator: ", "))")
