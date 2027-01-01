@@ -1,5 +1,6 @@
-//! Reuse immutable paragraph lines. Independently paged book chapters have
-//! their own cache. Linked files are resolved again on each composition.
+//! Reuse immutable lines for paragraphs and page fields. Independently
+//! paged book chapters have their own cache. Linked files are resolved
+//! again on each composition.
 use super::*;
 use std::cell::RefCell;
 
@@ -9,7 +10,7 @@ pub struct PreviewLayout {
     pub(super) book: RefCell<book::Cache>,
     style: Option<crate::document::DocumentStyle>,
     language: Option<String>,
-    lines: Rc<RefCell<Paragraphs>>,
+    lines: Rc<RefCell<LineCache>>,
 }
 
 impl PreviewLayout {
@@ -52,11 +53,11 @@ impl PreviewLayout {
         )
     }
 
-    pub(super) fn paragraphs(
+    pub(super) fn line_cache(
         &mut self,
         settings: &Settings,
         language: Option<&str>,
-    ) -> &Rc<RefCell<Paragraphs>> {
+    ) -> &Rc<RefCell<LineCache>> {
         if self.style != settings.document_style || self.language.as_deref() != language {
             self.style = settings.document_style;
             self.language = language.map(str::to_owned);
@@ -68,8 +69,9 @@ impl PreviewLayout {
 }
 
 #[derive(Default)]
-pub(super) struct Paragraphs {
+pub(super) struct LineCache {
     limits: Limits,
+    pub(super) fields: page_fields::Cache,
     pub(super) pages: ark_core::composition::Cache,
     entries: HashMap<Paragraph, Cached>,
     #[cfg(test)]
@@ -194,10 +196,11 @@ impl Default for Limits {
     }
 }
 
-impl Paragraphs {
+impl LineCache {
     // Bound retained native lines and input text per tab. Discard paragraphs
     // absent from the latest layout, including deleted and superseded text.
     pub(super) fn finish(&mut self) {
+        self.fields.finish();
         self.entries.retain(|key, cached| {
             if std::mem::take(&mut cached.used) {
                 return true;
@@ -325,7 +328,7 @@ impl Typesetter {
         request: breaks::Request<'_>,
         choose: impl FnOnce(&mut Trials<'_>) -> T,
     ) -> T {
-        let cache = self.paragraphs.clone();
+        let cache = self.line_cache.clone();
         let mut cache = cache.as_ref().map(|c| c.borrow_mut());
         let cached = cache.as_deref_mut().and_then(|c| {
             let (key, origin) = Paragraph::new(request, self.digits)?;
@@ -552,12 +555,12 @@ impl Typesetter {
             fill,
         } = request;
         let prescribed = variant.and_then(|v| v.at(width));
-        let key = if prescribed.is_none() && self.paragraphs.is_some() {
+        let key = if prescribed.is_none() && self.line_cache.is_some() {
             Paragraph::new(request, self.digits)
         } else {
             None
         };
-        if let (Some(cache), Some((key, origin))) = (&self.paragraphs, &key)
+        if let (Some(cache), Some((key, origin))) = (&self.line_cache, &key)
             && let Some(lines) = cache.borrow_mut().lookup(key, *origin)
         {
             return lines;
@@ -568,7 +571,7 @@ impl Typesetter {
             prescribed.unwrap_or_else(|| self.shape_prose(spans, face, size, width, indent, base));
         let expanded =
             fill.is_some_and(|fill| self.fill_lines(spans, &mut lines, base, width, fill));
-        if let (Some(cache), Some((key, origin))) = (&self.paragraphs, key) {
+        if let (Some(cache), Some((key, origin))) = (&self.line_cache, key) {
             cache.borrow_mut().store(key, origin, &lines, expanded);
         }
         (lines, expanded)
@@ -599,9 +602,9 @@ mod tests {
                 },
             ]
         };
-        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        let cache = Rc::new(RefCell::new(LineCache::default()));
         let mut setter = Typesetter {
-            paragraphs: Some(cache.clone()),
+            line_cache: Some(cache.clone()),
             ..Default::default()
         };
         let face = setter.style.body.regular();
@@ -696,9 +699,9 @@ mod tests {
     #[test]
     fn a_full_cache_still_shapes_misses_and_releases_unused_lines() {
         let mut t = Typesetter::default();
-        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        let cache = Rc::new(RefCell::new(LineCache::default()));
         cache.borrow_mut().limits.lines = 1;
-        t.paragraphs = Some(cache.clone());
+        t.line_cache = Some(cache.clone());
         let blocks = markdown::parse_shared("Kort.\n\nAnnen tekst.", None);
         let face = t.style.body.regular();
         let shape = |t: &mut Typesetter, i: usize| {
@@ -719,8 +722,8 @@ mod tests {
     fn fine_tuning_reuses_measurements_without_evicting_base_lines() {
         let settings = Settings::default();
         let mut c = Composer::new(&settings, None, None);
-        let cache = Rc::new(RefCell::new(Paragraphs::default()));
-        c.typesetter.paragraphs = Some(cache.clone());
+        let cache = Rc::new(RefCell::new(LineCache::default()));
+        c.typesetter.line_cache = Some(cache.clone());
         let blocks = markdown::parse_shared("Båter i kveldssol ved fjorden.", None);
         let spans = &blocks[0].spans;
         let base = c
@@ -757,8 +760,8 @@ mod tests {
     #[test]
     fn variants_do_not_crowd_out_base_measurements_or_change_uncached_output() {
         let mut t = Typesetter::default();
-        let cache = Rc::new(RefCell::new(Paragraphs::default()));
-        t.paragraphs = Some(cache.clone());
+        let cache = Rc::new(RefCell::new(LineCache::default()));
+        t.line_cache = Some(cache.clone());
         let text = ["Den lille båten ligger ved brygga."; 8].join(" ");
         let blocks = markdown::parse_shared(&text, None);
         let req = breaks::Request {

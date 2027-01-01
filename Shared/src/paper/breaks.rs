@@ -658,8 +658,8 @@ mod tests {
     #[test]
     fn dynamic_lines_retain_mixed_text_and_anchors_when_reused() {
         let mut t = Typesetter::default();
-        let cache = Rc::new(std::cell::RefCell::new(prose::Paragraphs::default()));
-        t.paragraphs = Some(cache);
+        let cache = Rc::new(std::cell::RefCell::new(prose::LineCache::default()));
+        t.line_cache = Some(cache);
         let text = "Når vinden snur, legger båtene til ved den andre brygga. ".repeat(5);
         let make = |origin| {
             let mut offset = origin;

@@ -347,7 +347,7 @@ impl Section<'_> {
         rules: Rules,
         proposal: &mut Proposal,
     ) -> bool {
-        let solution = if let Some(cache) = &c.typesetter.paragraphs {
+        let solution = if let Some(cache) = &c.typesetter.line_cache {
             cache.borrow_mut().pages.search(&self.pieces, rules)
         } else {
             Cache::default().search(&self.pieces, rules)

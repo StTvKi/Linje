@@ -18,6 +18,7 @@ mod notes;
 mod outline;
 #[cfg(target_os = "macos")]
 mod outline;
+mod page_fields;
 mod paragraphs;
 mod prose;
 mod tables;
@@ -499,7 +500,7 @@ enum Digits {
 }
 
 struct Typesetter {
-    paragraphs: Option<Rc<std::cell::RefCell<prose::Paragraphs>>>,
+    line_cache: Option<Rc<std::cell::RefCell<prose::LineCache>>>,
     #[cfg(target_os = "macos")]
     fonts: HashMap<(Face, u32, Digits), CFType>,
     #[cfg(target_os = "macos")]
@@ -527,7 +528,7 @@ impl Default for Typesetter {
             fonts: HashMap::new(),
             #[cfg(target_os = "macos")]
             font_names: HashMap::new(),
-            paragraphs: None,
+            line_cache: None,
             formulas: HashMap::new(),
             style: Style::for_document(None),
             digits: Digits::Natural,
@@ -1074,8 +1075,8 @@ impl Paper {
             None => document.output_settings(),
         };
         let chapters = chapters.unwrap_or_default();
-        let (paragraphs, book) = if let Some(preview) = preview {
-            let lines = preview.paragraphs(&settings, language).clone();
+        let (line_cache, book) = if let Some(preview) = preview {
+            let lines = preview.line_cache(&settings, language).clone();
             let active = preview
                 .book
                 .get_mut()
@@ -1093,7 +1094,7 @@ impl Paper {
             // Publishing has no preview cache. Reuse the same bounded line
             // cache for any trial and discard it when this composition ends.
             let transient = Rc::default();
-            let paragraphs = paragraphs.as_ref().or((settings.style().two_columns
+            let line_cache = line_cache.as_ref().or((settings.style().two_columns
                 || !settings.layout.disable_fine_tuning
                 || settings.layout.balance() > 0)
                 .then_some(&transient));
@@ -1109,7 +1110,7 @@ impl Paper {
                             composer.alert_language = document.callout_language(language);
                             composer.chapters = chapters;
                             composer.book = book;
-                            composer.typesetter.paragraphs = paragraphs.cloned();
+                            composer.typesetter.line_cache = line_cache.cloned();
                             composer.notes = Rc::clone(&notes);
                             composer.local_images = Rc::clone(&local_images);
                             composer.table_widths = Rc::clone(&table_widths);
@@ -1131,7 +1132,7 @@ impl Paper {
                 result
             })
         });
-        if let Some(cache) = paragraphs {
+        if let Some(cache) = line_cache {
             cache.borrow_mut().finish();
         }
         let mut paper = paper;
@@ -3735,13 +3736,10 @@ impl<'a> Composer<'a> {
             .collect();
         let digits = std::mem::replace(&mut self.typesetter.digits, Digits::Tabular);
         for (page, position, baseline, heading) in self.contents_positions.into_iter().rev() {
-            let number = headings[heading].page_number.to_string();
-            if let Some(line) = self.typesetter.single(
-                &number,
-                self.secondary_body_face,
-                self.style.number_size,
-                38.0,
-            ) {
+            if let Some(line) = self
+                .typesetter
+                .contents_number(headings[heading].page_number, self.secondary_body_face)
+            {
                 let x = self.geometry.right - line.width;
                 self.pages[page].0.insert(
                     position,
@@ -3940,75 +3938,6 @@ impl<'a> Composer<'a> {
             source_positions: self.source_positions,
             title,
             warnings,
-        }
-    }
-}
-
-impl Page {
-    fn header_rule(&mut self, geometry: Geometry, y: f64, weight: f64) {
-        self.0.push(Mark::Rect {
-            x: geometry.left,
-            y,
-            w: geometry.content(),
-            h: weight,
-            radii: [0.; 2],
-            ink: Ink::Rule,
-        });
-        self.0.push(Mark::Rect {
-            x: geometry.left,
-            y,
-            w: 32.0,
-            h: 1.8,
-            radii: [0.; 2],
-            ink: Ink::Accent,
-        });
-    }
-
-    fn margin_row(
-        &mut self,
-        geometry: Geometry,
-        typesetter: &mut Typesetter,
-        fields: [String; 3],
-        face: Face,
-        baseline: f64,
-        mut report: impl FnMut(MarginIssue),
-    ) {
-        let mut intervals: Vec<(FieldPosition, f64, f64)> = Vec::new();
-        let size = typesetter.style.margin_size;
-        for (position, value) in FieldPosition::ALL.into_iter().zip(fields) {
-            if value.trim().is_empty() {
-                continue;
-            }
-            let value = value
-                .replace("\r\n", " ")
-                .replace(['\r', '\n', '\u{2028}', '\u{2029}'], " ");
-            let Some(mut line) = typesetter.unwrapped(&value, face, size) else {
-                continue;
-            };
-            let (offset, width) = line.horizontal_ink();
-            let left = match position {
-                FieldPosition::Left => geometry.left,
-                FieldPosition::Center => (geometry.left + geometry.right - width) / 2.0,
-                FieldPosition::Right => geometry.right - width,
-            };
-            let right = left + width;
-            let tolerance = 1e-6;
-            if left < geometry.left - tolerance || right > geometry.right + tolerance {
-                report(MarginIssue::OutsideMargins(position));
-            }
-            for &(other, other_left, other_right) in &intervals {
-                if right.min(other_right) - left.max(other_left) > tolerance {
-                    report(MarginIssue::Overlap(other, position));
-                }
-            }
-            intervals.push((position, left, right));
-            line.tag.role = crate::pdf::TextRole::Artifact;
-            self.0.push(Mark::Text {
-                x: left - offset,
-                baseline,
-                line,
-                ink: Ink::Muted,
-            });
         }
     }
 }
