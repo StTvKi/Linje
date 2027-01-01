@@ -2,6 +2,13 @@
 //! Saved PDFs have their own Reader and never enter this lifecycle.
 use super::*;
 
+const PREVIEW_DELAY: Duration = Duration::from_millis(80);
+// Allow for an intervening layout and paint on large manuscripts when
+// deciding whether successive edits belong to the same typing burst.
+const TYPING_INTERVAL: Duration = Duration::from_millis(200);
+const TYPING_PAUSE: Duration = Duration::from_millis(150);
+const SPELLING_DELAY: Duration = Duration::from_millis(180);
+
 pub(super) struct Warning {
     pub(super) message: String,
     pub(super) source: Option<std::ops::Range<usize>>,
@@ -79,6 +86,7 @@ pub(super) struct MarkdownTab {
     pub(super) parsed_revision: u64,
     pub(super) blocks: Arc<[markdown::Block]>,
     pub(super) next_layout: Option<Instant>,
+    pub(super) last_edit: Option<Instant>,
     pub(super) parse_job: Option<(u64, mpsc::Receiver<ParsedDocument>)>,
     pub(super) date: String,
     pub(super) next_date_check: Instant,
@@ -177,6 +185,7 @@ impl MarkdownTab {
             parsed_revision: 0,
             blocks,
             next_layout: None,
+            last_edit: None,
             parse_job: None,
             date,
             next_date_check: Instant::now() + DATE_CHECK_INTERVAL,
@@ -210,10 +219,16 @@ impl MarkdownTab {
             self.navigator.preview = None;
             self.source_revision = self.source_revision.wrapping_add(1);
             if let Some(review) = &mut self.spelling {
-                review.changed(now + LAYOUT_DELAY);
+                review.changed(now + SPELLING_DELAY);
             }
         }
-        self.schedule_layout(now + LAYOUT_DELAY);
+        // Respond quickly to an isolated edit. During continuous typing,
+        // let nearby keystrokes share a single full pagination pass.
+        let typing = self
+            .last_edit
+            .replace(now)
+            .is_some_and(|last| now.duration_since(last) < TYPING_INTERVAL);
+        self.schedule_layout(now + if typing { TYPING_PAUSE } else { PREVIEW_DELAY });
         self.autosave.schedule(auto_save, &self.document);
     }
 

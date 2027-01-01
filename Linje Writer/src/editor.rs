@@ -37,7 +37,6 @@ use native::{ExternalChoice, SaveTarget, UnsavedChoice};
 use paper::Paper;
 use preferences::Preferences;
 const DATE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
-const LAYOUT_DELAY: Duration = Duration::from_millis(180);
 
 pub(crate) fn install_fonts(ctx: &egui::Context) {
     use egui::{FontFamily, FontInsert, FontPriority, InsertFontFamily};
@@ -601,6 +600,7 @@ impl Editor {
         tab.layout_panel.clear_pagination_feedback();
         tab.document = replacement;
         tab.preview_layout = Default::default();
+        tab.last_edit = None;
         tab.parse_job = None;
         self.recent.remember(tab.document.path.as_deref());
         tab.source_revision = tab.source_revision.wrapping_add(1);

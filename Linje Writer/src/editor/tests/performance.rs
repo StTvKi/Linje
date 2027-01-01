@@ -165,6 +165,160 @@ fn wait_for_preview(editor: &mut Editor, ctx: &egui::Context, start: Instant) ->
     layout
 }
 
+// Hold an earlier parser result until the next edit. Neither a late reply nor
+// an export during the typing delay may restore the old text or page count.
+#[test]
+fn latest_edit_reaches_preview_and_pdf_even_when_a_parse_is_in_flight() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let intro = "Prøver fra den **nordre** brygga veide 10 kg. ".repeat(5);
+    let initial = format!("# Målinger\n\n{intro}\n\n<!-- linje:tracking 0% -->\n\n{intro}");
+    editor
+        .replace_document(&ctx, Document::from_markdown(&initial))
+        .unwrap();
+    for export_first in [false, true] {
+        let tab = editor.tab.md_mut();
+        tab.document.text = format!("{initial}\n\nForeløpig");
+        tab.document_changed(true, false);
+        let stale = ParsedDocument::new(
+            markdown::parse(&tab.document.text, None).into(),
+            &tab.document.text,
+        );
+        let (tx, rx) = mpsc::sync_channel(1);
+        tab.parse_job = Some((tab.source_revision, rx));
+
+        let latest = if export_first {
+            format!("{initial}\n\nOppdatert")
+        } else {
+            format!("{initial}\n\n<!-- linje:pagebreak -->\n\n## Resultat\n\nOppdatert")
+        };
+        tab.document.text.clone_from(&latest);
+        tab.document_changed(true, false);
+        tab.document.settings.layout.pagination_balance = 2;
+        tab.document.settings.layout.fine_tuning_strength = 2;
+        tab.document_changed(false, false);
+        let first = if export_first {
+            // The same synchronous preparation is used by Export and Print.
+            tab.layout_document(&editor.preferences);
+            assert!(tab.next_layout.is_none());
+            Some(tab.paper.pdf().unwrap())
+        } else {
+            tab.next_layout = Some(Instant::now());
+            None
+        };
+        tx.send(stale).unwrap();
+        editor.update_layout(&ctx);
+        wait_for_preview(&mut editor, &ctx, Instant::now());
+
+        let tab = editor.tab.md_mut();
+        assert_eq!(tab.document.text, latest);
+        let blocks = markdown::parse(&latest, None);
+        let reference = Paper::compose(
+            &tab.document,
+            &blocks,
+            &tab.date,
+            Some(&tab.remote_images),
+            editor.preferences.proofing_language.identifier(),
+        );
+        let pages = if export_first { 1 } else { 2 };
+        assert_eq!(tab.paper.page_count(), pages);
+        assert_eq!(reference.page_count(), pages);
+        let preview_pdf = tab.paper.pdf().unwrap();
+        for page in 0..pages {
+            assert_eq!(
+                tab.paper.inspect_layout(page + 1).unwrap(),
+                reference.inspect_layout(page + 1).unwrap()
+            );
+            assert!(tab.paper.preview(page, 600).pixels() == reference.preview(page, 600).pixels());
+        }
+        let exported = first.unwrap_or_else(|| {
+            tab.layout_document(&editor.preferences);
+            tab.paper.pdf().unwrap()
+        });
+        let preview = native::PdfSource::open(&preview_pdf).unwrap();
+        let saved = native::PdfSource::open(&exported).unwrap();
+        assert_eq!(preview.count(), pages);
+        assert_eq!(saved.count(), pages);
+        for page in 0..pages {
+            let printed = native::pdf_page_text(&exported, page);
+            assert!(!printed.contains("Foreløpig"));
+            assert_eq!(printed.contains("Oppdatert"), page == pages - 1);
+            assert_eq!(saved.size(page).unwrap(), preview.size(page).unwrap());
+            let size = tab.paper.preview(page, 600).resolution();
+            assert!(
+                saved.render(page, size).unwrap().pixels()
+                    == preview.render(page, size).unwrap().pixels()
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "measure typing bursts through the first updated preview in a release build"]
+fn typing_to_preview() {
+    for count in [120, 1200, 6000] {
+        let (mut editor, ctx, _, _) = open_manuscript(count);
+        let pages = editor.tab.md().paper.page_count();
+        for interval in [60, 120] {
+            let mut next = Instant::now();
+            let mut updates = 0;
+            let mut input = Vec::new();
+            for _ in 0..10 {
+                // Run the same deadline and worker checks as an idle frame
+                // between keystrokes. Count any intermediate reflows.
+                while let Some(deadline) = editor.tab.md().next_layout {
+                    if deadline >= next || Instant::now() >= next {
+                        break;
+                    }
+                    thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                    editor.update_layout(&ctx);
+                    if editor.tab.md().next_layout.is_none() {
+                        updates += 1;
+                        accessible_frame(&mut editor, &ctx, vec![]);
+                    } else {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                }
+                thread::sleep(next.saturating_duration_since(Instant::now()));
+                let start = Instant::now();
+                accessible_frame(&mut editor, &ctx, vec![egui::Event::Text("ø".into())]);
+                input.push(start.elapsed());
+                next = start + Duration::from_millis(interval);
+            }
+            let last = next - Duration::from_millis(interval);
+            wait_for_preview(&mut editor, &ctx, last);
+            accessible_frame(&mut editor, &ctx, vec![]);
+            let total = last.elapsed();
+            input.sort_unstable();
+            println!(
+                "{pages} pages, {interval} ms keys, {updates} interim updates, median input {:?}, final preview {total:?}",
+                input[5]
+            );
+            let tab = editor.tab.md();
+            assert_eq!(
+                tab.document.text.matches('ø').count(),
+                if interval == 60 { 10 } else { 20 }
+            );
+            let parsed = markdown::parse(&tab.document.text, None);
+            let paper = Paper::compose(
+                &tab.document,
+                &parsed,
+                &tab.date,
+                Some(&tab.remote_images),
+                editor.preferences.proofing_language.identifier(),
+            );
+            assert_eq!(paper.page_count(), tab.paper.page_count());
+            for n in 1..=paper.page_count() {
+                assert_eq!(
+                    paper.inspect_layout(n).unwrap(),
+                    tab.paper.inspect_layout(n).unwrap()
+                );
+            }
+        }
+    }
+}
+
 // Exercise the split editor and the real parser thread. The test driver
 // stands in for the event loop, so no window or user files are required.
 #[test]
@@ -235,6 +389,8 @@ fn input_to_preview() {
             {
                 sample[run] = elapsed.as_secs_f64() * 1000.;
             }
+            // Keep these edits isolated. typing_to_preview measures bursts.
+            thread::sleep(Duration::from_millis(250).saturating_sub(start.elapsed()));
         }
         let tab = editor.tab.md();
         #[cfg(target_os = "macos")]
