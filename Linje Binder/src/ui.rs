@@ -25,6 +25,33 @@ fn line(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     ui.add(Label::new(text).truncate().selectable(false))
 }
 
+// Document titles can repeat in different folders. Keep the relative path
+// available even when the visible row has to truncate it.
+pub(super) fn document_row(
+    ui: &Ui,
+    row: &egui::Response,
+    entry: &Entry,
+    active: bool,
+    detail: &str,
+) {
+    row.widget_info(|| {
+        let mut label = format!("{} · {}", entry.title, entry.source.relative.display());
+        if !detail.is_empty() {
+            label.push_str(" · ");
+            label.push_str(detail);
+        }
+        egui::WidgetInfo::selected(egui::Role::Button, row.enabled(), active, label)
+    });
+    if row.has_focus() {
+        ui.painter().rect_stroke(
+            row.rect,
+            4,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
 // Keep scrolling local to each list and move only as far as needed to
 // reveal the active row, even if less than one full row fits.
 fn row_offset(ui: &Ui, list: &str, index: usize, row: f32) -> f32 {
@@ -1547,19 +1574,21 @@ impl Studio {
                     ui.allocate_ui(egui::vec2(ui.available_width(), row), |ui| {
                         ui.horizontal(|ui| {
                             ui.add_space(node.depth as f32 * 10.);
-                            ui.checkbox(&mut gap.marked, "");
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(format!(
-                                        "⚠ {} · {}",
-                                        gap.problem.label(),
-                                        gap.path.display()
-                                    ))
-                                    .color(chrome::ink(ui, "error")),
+                            let mark = ui.checkbox(&mut gap.marked, "");
+                            let label = ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(format!(
+                                            "⚠ {} · {}",
+                                            gap.problem.label(),
+                                            gap.path.display()
+                                        ))
+                                        .color(chrome::ink(ui, "error")),
+                                    )
+                                    .truncate(),
                                 )
-                                .truncate(),
-                            )
-                            .on_hover_text(gap.path.display().to_string());
+                                .on_hover_text(gap.path.display().to_string());
+                            mark.labelled_by(label.id);
                         });
                     });
                     continue;
@@ -1573,14 +1602,12 @@ impl Studio {
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             ui.add_space((node.depth as f32 * 14.).min(65.));
-                            if ui
-                                .checkbox(&mut mark, "")
-                                .on_hover_text(tr(
-                                    "Include in edits and exports",
-                                    "Ta med i redigering og eksport",
-                                ))
-                                .changed()
-                            {
+                            let hint = tr(
+                                "Include in edits and exports",
+                                "Ta med i redigering og eksport",
+                            );
+                            let include = ui.checkbox(&mut mark, "").on_hover_text(hint);
+                            if include.changed() {
                                 if mark {
                                     self.include_branch(i);
                                     self.selection.marked.insert(i);
@@ -1589,6 +1616,11 @@ impl Studio {
                                 }
                             }
                             let entry = &self.library.entries[i];
+                            include.accessible_name(format!(
+                                "{hint} · {} · {}",
+                                entry.title,
+                                entry.source.relative.display()
+                            ));
                             let (rect, r) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), row),
                                 egui::Sense::click_and_drag(),
@@ -1693,14 +1725,7 @@ impl Studio {
                                     theme.color(tint),
                                 );
                             }
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::Role::Button,
-                                    true,
-                                    active,
-                                    format!("{} · {status}", entry.title),
-                                )
-                            });
+                            document_row(ui, &r, entry, active, status);
                             let on_status = entry.fields.managed()
                                 && r.hover_pos()
                                     .is_some_and(|pos| tag.expand(5.).contains(pos));

@@ -475,6 +475,7 @@ impl Studio {
             ] {
                 if ui
                     .add_enabled(can_step, egui::Button::new(arrow))
+                    .accessible_name(hint)
                     .on_hover_text(hint)
                     .clicked()
                 {
@@ -597,17 +598,24 @@ impl Results {
                 if response.clicked() {
                     clicked = Some(row);
                 }
-                if row == self.row || response.hovered() {
+                let active = row == self.row;
+                if active || response.hovered() {
                     ui.painter().rect_filled(
                         rect,
                         4.,
-                        if row == self.row {
+                        if active {
                             ui.visuals().selection.bg_fill
                         } else {
                             ui.visuals().widgets.hovered.bg_fill
                         },
                     );
                 }
+                let matches = match n {
+                    0 => count.clone(),
+                    1 => tr("1 match", "1 treff").to_owned(),
+                    _ => tr_format!("{n} matches", "{n} treff"),
+                };
+                ui::document_row(ui, &response, e, active, &matches);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(5.)));
                 child.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

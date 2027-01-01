@@ -438,6 +438,94 @@ fn dates_are_validated_and_sorted() {
 }
 
 #[test]
+fn document_and_search_controls_distinguish_identical_titles() {
+    use egui::accesskit::{Action, ActionRequest, Role, Toggled, TreeId, TreeUpdate};
+    let root = Folder::new("Accessible rows");
+    root.put("A/Plan.md", "# Plan\n\nBåt");
+    root.put("B/Plan.md", "# Plan\n\nBåt og båt");
+    let lost = root.put("Lost.md", "# Lost");
+    let before = root.scan();
+    fs::remove_file(lost).unwrap();
+    let ctx = Context::default();
+    ctx.enable_accesskit();
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.root = Some(root.0.clone());
+    app.library = root.scan();
+    app.library.compare(&before, &BTreeSet::new(), &[0, 1, 2]);
+    app.filter();
+    let draw = |app: &mut Studio, events| {
+        draw_workspace(&ctx, app, events)
+            .platform_output
+            .accesskit_update
+            .unwrap()
+    };
+    let control = |tree: &TreeUpdate, role, label: &str, state| {
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, n)| n.role() == role && n.label() == Some(label))
+            .unwrap_or_else(|| panic!("Missing {role:?} {label}"));
+        assert_eq!(node.toggled(), Some(state));
+        *id
+    };
+    let request = |target_node, action| {
+        egui::Event::AccessKitActionRequest(ActionRequest {
+            target_node,
+            action,
+            target_tree: TreeId::ROOT,
+            data: None,
+        })
+    };
+    let names =
+        ["A", "B"].map(|folder| format!("Plan · {}", Path::new(folder).join("Plan.md").display()));
+    let [first, second] = &names;
+    let hint = tr(
+        "Include in edits and exports",
+        "Ta med i redigering og eksport",
+    );
+    let mark = format!("{hint} · {second}");
+    let tree = draw(&mut app, vec![]);
+    let status = app.library.entries[0].status();
+    control(
+        &tree,
+        Role::Button,
+        &format!("{first} · {status}"),
+        Toggled::True,
+    );
+    control(
+        &tree,
+        Role::Button,
+        &format!("{second} · {status}"),
+        Toggled::False,
+    );
+    let check = control(&tree, Role::CheckBox, &mark, Toggled::False);
+    let warning = tr("⚠ Missing · Lost.md", "⚠ Mangler · Lost.md");
+    assert!(tree.nodes.iter().any(|(_, node)| {
+        node.role() == Role::CheckBox
+            && tree.nodes.iter().any(|(id, label)| {
+                node.labelled_by().contains(id) && label.value() == Some(warning)
+            })
+    }));
+    let tree = draw(&mut app, vec![request(check, Action::Click)]);
+    control(&tree, Role::CheckBox, &mark, Toggled::True);
+    assert_eq!(app.selection.marked, BTreeSet::from([1]));
+    assert_eq!(app.selection.current, Some(0));
+
+    app.start_search();
+    app.search.query = "båt".into();
+    app.rebuild_search();
+    let tree = draw(&mut app, vec![]);
+    let one = format!("{first} · {}", tr("1 match", "1 treff"));
+    let two = format!("{second} · {}", tr("2 matches", "2 treff"));
+    control(&tree, Role::Button, &one, Toggled::True);
+    let row = control(&tree, Role::Button, &two, Toggled::False);
+    assert_eq!(draw(&mut app, vec![request(row, Action::Focus)]).focus, row);
+    draw(&mut app, vec![request(row, Action::Click)]);
+    assert_eq!(app.selection.current, Some(1));
+    control(&draw(&mut app, vec![]), Role::Button, &two, Toggled::True);
+}
+
+#[test]
 fn sidebar_drag_double_click_and_approval_target_the_intended_row() {
     use egui::{Event, Pos2};
     let root = Folder::new("Sidebar gestures");
