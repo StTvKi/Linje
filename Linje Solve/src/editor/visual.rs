@@ -12,6 +12,7 @@ pub(super) enum Draft {
         labels: Vec<String>,
     },
     Function {
+        prefix: String,
         function: String,
         args: Vec<String>,
         raw: Option<String>,
@@ -252,13 +253,6 @@ impl Workspace {
                     edit = true;
                     (n.into(), v)
                 } else {
-                    if selection.is_none() && !expression.is_empty() {
-                        if current.calculation() {
-                            range = expression;
-                        } else {
-                            range = range.end..range.end;
-                        }
-                    }
                     let value = s[range.clone()].to_owned();
                     if convert {
                         (
@@ -277,7 +271,17 @@ impl Workspace {
                         ("round".into(), vec![value, "2".into()])
                     }
                 };
+                // A compact price needs an assignment before the whole price,
+                // even when only a part is selected as the function argument.
+                let prefix = if current.source.as_ref().is_some_and(|s| s.compact_expense) {
+                    let before = &s[expression.start..range.start];
+                    range.start = expression.start;
+                    format!("= {before}")
+                } else {
+                    String::new()
+                };
                 Draft::Function {
+                    prefix,
                     function,
                     args,
                     raw: None,
@@ -390,20 +394,14 @@ impl Workspace {
                             }
                         }
                         Draft::Function {
+                            prefix,
                             function,
                             args,
                             raw,
                         } => {
                             let (mut formula, changed) =
                                 function_fields(ui, function, args, raw, &self.rows[..d.row]);
-                            if self.rows[d.row]
-                                .source
-                                .as_ref()
-                                .is_some_and(|s| s.compact_expense)
-                            {
-                                // The compact form only accepts a literal price.
-                                formula.insert_str(0, "= ");
-                            }
+                            formula.insert_str(0, prefix);
                             let editing = d.typing.active(ctx, changed);
                             ui.separator();
                             ui.label(
@@ -933,6 +931,37 @@ mod tests {
             changed.replace_range(editor.range.clone(), replacement);
             assert_eq!(changed, source.replace("sqrt(9)", "sqrt(16)"));
             assert_eq!(app.note.text, source);
+        }
+    }
+
+    #[test]
+    fn partial_price_selection_keeps_the_expense_name_and_surrounding_source() {
+        for (source, name, selection, expected) in [
+            ("Kaffe 40 kr", "Kaffe", "0", "Kaffe = 4round(0; 2) kr"),
+            ("  Øl[^n] -40 kr", "Øl", "40", "  Øl[^n] = -round(40; 2) kr"),
+        ] {
+            let ctx = Context::default();
+            let mut app = Workspace::new(None);
+            app.note.text = format!("{source}\nTotal = {name}\n[^n]: Note");
+            app.changed(&ctx);
+            let start = source[..source.find(selection).unwrap()].chars().count();
+            app.select(&ctx, start..start + selection.chars().count());
+            app.begin_visual(&ctx, Tool::Function(""));
+            let _ = ark_desktop::desktop::test_frame(&ctx, Default::default(), |_| {
+                app.show_visual(&ctx)
+            });
+            let editor = app.visual.as_ref().unwrap();
+            let (replacement, row) = editor.candidate.as_ref().unwrap();
+            assert_eq!(row.label, name, "{source}");
+            assert!(row.problem.is_empty(), "{source}: {}", row.problem);
+            let mut changed = app.note.text.clone();
+            changed.replace_range(editor.range.clone(), replacement);
+            assert_eq!(changed, format!("{expected}\nTotal = {name}\n[^n]: Note"));
+            assert!(
+                notebook::calculate(&changed, None)
+                    .iter()
+                    .all(|r| r.problem.is_empty())
+            );
         }
     }
 
