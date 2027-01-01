@@ -1090,6 +1090,49 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
+    fn source_fallback_preserves_wrapping_and_selection_across_scripts() {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let _ = crate::desktop::test_frame(&ctx, Default::default(), |ui| {
+            let mut wrapped = WrappedText::default();
+            let latin = "Vær og vind";
+            let source = "Vær og vind. 船の記録 汉语测试 한국어.\nNeste linje.";
+            for font in [
+                egui::FontId::monospace(14.),
+                egui::FontId::proportional(18.),
+            ] {
+                let first = wrapped.layout(ui, latin, 300., &font);
+                if font.family == egui::FontFamily::Monospace && ctx.current_pass_index() == 0 {
+                    ui.fonts(|fonts| assert!(fonts.discovered_fonts().is_empty()));
+                }
+                for width in [100., 450.] {
+                    let galley = wrapped.layout(ui, source, width, &font);
+                    ui.fonts_mut(|fonts| {
+                        assert!(fonts.has_glyphs(&font, "船の記録汉语测试한국어"));
+                    });
+                    assert_eq!(galley.text(), source);
+                    assert_eq!(galley.rows.len() > 2, width < 200.);
+                    let at = |needle: &str| {
+                        let offset = source[..source.find(needle).unwrap()].chars().count();
+                        let pos = galley.pos_from_cursor(CCursor::new(offset)).center();
+                        galley.cursor_from_pos(pos.to_vec2()).index.0
+                    };
+                    let chars: Vec<_> = source.chars().collect();
+                    assert_eq!(
+                        chars[at("船")..at(" 한국")].iter().collect::<String>(),
+                        "船の記録 汉语测试"
+                    );
+                    assert_eq!(chars[at("한")], '한');
+                }
+                let last = wrapped.layout(ui, latin, 300., &font);
+                assert_eq!(first.rect, last.rect);
+                assert!(first.rows == last.rows);
+            }
+        });
+    }
+
+    #[test]
     fn continuation_rows_keep_source_offsets_and_pointer_positions() {
         let text =
             "Åpen tekst som brytes i flere rader.\nDette er neste linje med mer tekst.\n\nSlutt";

@@ -27,6 +27,8 @@ lopdf.workspace = true
 quick-xml = { version = "0.41", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Read only the pages used from large, immutable system font collections.
+memmap2 = "0.9.12"
 winit = { version = "0.30", default-features = false }
 # Match the NSRunLoop Blocks bindings used by winit.
 block2 = "0.5.1"

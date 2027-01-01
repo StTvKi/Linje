@@ -97,6 +97,8 @@ Ved varselet **Utkast · Prøv igjen** bør du lagre en kopi med én gang. Linje
 
 I **Kilde** og **Delt** viser fargede linjer som `<!-- linje:pagebreak -->` hvor du har lagt inn kommandoer for sideoppsett. I en kodeblokk vises samme linje som et kodeeksempel. Tema og tekststørrelse i kildefeltet påvirker ikke forhåndsvisningen eller PDF-en.
 
+Når skrifttypen i kildefeltet mangler japanske, kinesiske eller koreanske tegn, bruker Writer tilgjengelige systemskrifter. Hvis et tegn fortsatt vises som en firkant, kan du sjekke det i forhåndsvisningen. Kildefeltet og dokumentsiden bruker egne skrifttyper.
+
 ## Innstillinger og språk
 
 Åpne **Innstillinger** (⌘,). Under **Redigering** kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe.

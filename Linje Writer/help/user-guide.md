@@ -35,6 +35,8 @@ Open **Settings → Appearance**. Choose **System** to follow your computer’s 
 
 In **Source** and **Split**, highlighted lines such as `<!-- linje:pagebreak -->` control the layout. Inside a code block the same line is an example. The theme and **Text size** leave the preview and exported PDF unchanged.
 
+For Japanese, Chinese and Korean characters missing from the editor font, Writer uses available system fonts. If a character still appears as a box, check the page preview. The editor and the page use separate fonts.
+
 ## Language and dates
 
 In **Settings** (⌘,), choose English or Norwegian Bokmål as the **Display language**. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
