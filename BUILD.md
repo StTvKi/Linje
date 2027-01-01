@@ -267,6 +267,8 @@ cargo test --release --locked -p ark-desktop performance_baseline -- --ignored -
 cargo test --release --locked -p ark-desktop file_watch_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer editor_performance -- --ignored --nocapture
 cargo test --release --locked -p linje-writer preview_performance -- --ignored --nocapture
+cargo test --release --locked -p linje-writer input_to_preview -- --ignored --nocapture --test-threads=1
+cargo test --release --locked -p linje-binder saved_chapter_book_refresh -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p linje-writer long_paragraph_performance -- --ignored --nocapture
 # macOS only. Run alone so other tests do not affect the process footprint.
 cargo test --release --locked -p linje-writer long_paragraph_memory -- --ignored --nocapture
@@ -282,13 +284,27 @@ swift Shared/tests/inspect-pdf-accessibility.swift target/styles/Corporate.pdf
 find target/styles target/fonts target/flowcharts target/studio-samples target/tall-samples -name '*.pdf' -exec swift Shared/tests/inspect-pdf-fonts.swift {} +
 ```
 
-Run the Linje Writer measurements without concurrent builds. The preview test edits the first of 1,000 paragraphs and measures pagination after parsing, the next UI frame and successive zoom steps separately. The frame timings cover CPU work in the test window and exclude GPU presentation. Use the long paragraph test to check the cost of opening a document without reusable paragraphs.
+Run the measurements without concurrent builds. The Writer preview test edits the first of 1,000 paragraphs and measures pagination after parsing, the next UI frame and successive zoom steps separately. Use the long paragraph test to check the cost of opening a document without reusable paragraphs.
+
+The input and book refresh tests simulate seven edits at each of three sizes with AccessKit enabled. Writer inserts a character in the middle of 120, 1,200 or 6,000 distinct paragraphs. Binder simulates returning to a book of 2, 20 or 100 chapters after a change to an unselected chapter on disk. The drivers poll the actual workers and time the first updated egui frame, including the Writer typing delay or Binder folder scan. They compare every page after the last edit with a fresh composition and time page jumps, scrolling, zoom and resizing separately. Frame timings cover CPU work through the first frame and exclude deferred redraws, operating system event delivery and GPU presentation.
 
 The macOS accessibility check reads PDFKit roles in a hidden window. It compares heading levels, order and names with the bookmarks and link names with the annotations. The five display formulas must expose their labels in order. It follows a bookmark at 75%, 125% and 200% zoom and checks the visible page and scale. It does not simulate speech. Compare samples with preview and print. Fonts, line breaking and Markdown parsing can affect pagination.
 
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, local release test binaries on Apple silicon with macOS 27.3 compared the application code at `6442e57` and `de00dcb` using the same editing scenarios. Separate Xcode 27.3 Time Profiler traces identified repeated line shaping and trials of paragraph spacing and line breaks. The following medians cover seven updates without profiling or concurrent builds.
+
+| Pages | Writer input to preview, ms | Binder return to book, ms |
+| ---: | ---: | ---: |
+| 10 | 197 → 204 | 64 → 26 |
+| 100 | 265 → 257 | 439 → 54 |
+| 500 | 2,484 → 474 | 2,394 → 185 |
+
+At 500 pages, Writer spent 65 ms in layout updates, down from 2,011 ms. The 180 ms typing delay stayed in place. Binder spent 152 ms applying the scan and refreshing the book, down from 2,361 ms. Peak resident memory across all three sizes and the fresh comparisons went from 1,293 to 1,399 MiB for Writer and from 559 to 680 MiB for Binder. These peaks cover the whole test process. A separate navigation run at 500 pages took 17 ms to jump, 24 ms to scroll, 22 ms to zoom and 153 ms to resize in Writer. The corresponding first frames in Binder each took under 1 ms.
+
+All 610 pages per app matched fresh composition with `inspect_layout`. Swift and PDFKit compared nine PDFs from local release builds across the seven Writer styles, the math fixture and a four-chapter Binder book. Geometry, extracted text and pixels at 144 dpi matched on all 45 pages. AccessKit and keyboard tests covered PDF thumbnails and Binder document lists. Manual VoiceOver checks, physical printing and native Windows execution remain open.
 
 On 1 January 2027, Xcode 27.3 Time Profiler traced all four local apps on Apple silicon with macOS 27.3. Comparing `1904212` with `b680c0c`, the share of sampled stacks containing table code fell from 67% to 23% in Writer, 68% to 22% in Binder and 77% to 69% in Solve. Each four-second trace mixed four layout or validation calls with one page preview.
 
