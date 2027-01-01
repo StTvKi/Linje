@@ -2,6 +2,8 @@ use super::*;
 use document::Recovery;
 use egui::{Key, Modifiers};
 
+mod performance;
+
 impl Tab {
     pub(super) fn md(&self) -> &MarkdownTab {
         self.markdown().expect("expected a Markdown tab")
@@ -32,13 +34,22 @@ fn accessible_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> egui::accesskit::TreeUpdate {
+    accessible_frame_at_width(editor, ctx, events, 1100.)
+}
+
+fn accessible_frame_at_width(
+    editor: &mut Editor,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    width: f32,
+) -> egui::accesskit::TreeUpdate {
     use eframe::App;
     let output = ark_desktop::desktop::test_frame(
         ctx,
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(1100., 750.),
+                egui::vec2(width, 750.),
             )),
             events,
             ..Default::default()
