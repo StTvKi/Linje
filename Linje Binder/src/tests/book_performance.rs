@@ -159,6 +159,32 @@ fn report(pages: usize, names: [&str; 4], samples: [[Duration; 7]; 4]) {
 }
 
 #[test]
+fn returning_to_document_shows_the_updated_chapter_and_search_hit() {
+    let root = Folder::new("Book selection");
+    let first = root.put("A.md", "# Before\n\nSøkeord.");
+    root.put("B.md", "# Other");
+    let (ctx, mut app, _) = open_book(&root);
+    app.start_search();
+    app.search.query = "søkeord".into();
+    app.rebuild_search();
+    fs::write(&first, "# After\n\n<!-- linje:pagebreak -->\n\nSøkeord.").unwrap();
+    refresh(&mut app, &ctx);
+    assert_eq!(paper(&app).page_count(), 3);
+    assert!(app.preview.is_none());
+    assert!(app.sync.highlight.is_none());
+    app.switch_view(ui::View::Document);
+    frame(&mut app, &ctx);
+    assert_eq!(app.selected().unwrap().source.path, first);
+    let chapter = &app.preview.as_ref().unwrap().as_ref().unwrap().paper;
+    assert_eq!(chapter.page_count(), 2);
+    assert_eq!(
+        chapter.inspect_layout(1).unwrap()["headings"][0]["title"],
+        "After"
+    );
+    assert_eq!(app.sync.highlight.unwrap().0.page, 1);
+}
+
+#[test]
 fn saved_chapter_reflows_following_content_in_the_open_book() {
     let root = Folder::new("Reflow");
     root.put("A.md", "# Start\n\nFirst paragraph.");

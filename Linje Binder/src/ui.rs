@@ -978,8 +978,12 @@ impl Studio {
         if properties {
             self.properties_panel(root, !self.busy() || self.editing_properties());
         }
-        self.update_proposal(ctx);
-        self.reveal_hit();
+        // Book has its own paper and scroll position. Leave pending chapter
+        // work and search navigation for the next Document frame.
+        if !book {
+            self.update_proposal(ctx);
+            self.reveal_hit();
+        }
         // The highlighted file remains available independently of the editing scope.
         egui::Panel::top("active-document")
             .frame(toolbar::bar_frame(ctx, 9))
