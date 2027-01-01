@@ -180,8 +180,7 @@ impl Data {
                 let (value, _, u) = cell(&row[c]).ok_or_else(|| {
                     let raw = row[c].trim();
                     if raw.starts_with('#') && raw.ends_with('!') {
-                        let reason =
-                            crate::locale::table_message(crate::calculation::explanation(raw));
+                        let reason = crate::locale::calculation_message(raw);
                         format!("{at} · {reason}")
                     } else if raw.starts_with('=') {
                         tr_format!(

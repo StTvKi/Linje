@@ -893,10 +893,7 @@ impl CellGrid {
                     let (value, error) = match self.results.get(&(r, c)) {
                         Some(Ok(v)) => (v.as_str(), None),
                         Some(Err(_)) if typing => (self.state.sheet.rows[r][c].as_str(), None),
-                        Some(Err(code)) => (
-                            *code,
-                            Some(crate::locale::table_message(calculation::explanation(code))),
-                        ),
+                        Some(Err(code)) => (*code, Some(crate::locale::calculation_message(code))),
                         None => (self.state.sheet.rows[r][c].as_str(), None),
                     };
                     let (pos, anchor) = match self.state.sheet.align[c] {
@@ -976,7 +973,7 @@ impl CellGrid {
         Some(format!(
             "{} · {}",
             sheet::address(cell),
-            crate::locale::table_message(calculation::explanation(code))
+            crate::locale::calculation_message(code)
         ))
     }
 
@@ -1577,6 +1574,7 @@ mod tests {
                 .calculation_error
                 .as_ref()
                 .unwrap()
+                .to_string()
                 .contains("B2")
         );
     }

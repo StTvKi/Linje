@@ -46,30 +46,31 @@ pub fn pick<'a>(english: &'a str, norwegian: &'a str) -> &'a str {
     if bokmal() { norwegian } else { english }
 }
 
-// The calculation and table engines return stable diagnostics without a UI dependency.
+/// Use stable formula error codes so changes to the English wording do not
+/// silently disable a translation.
+pub fn calculation_message(code: &str) -> &'static str {
+    if !bokmal() {
+        return crate::calculation::explanation(code);
+    }
+    match code {
+        "#REF!" => "Cellen mangler eller er slettet.",
+        "#VALUE!" => "Du må oppgi et tall.",
+        "#NUMBER!" => "Sjekk tallformat, størrelse eller desimaler.",
+        "#AMBIG!" => "Tvetydig tall. Bruk mellomrom som tusenskilletegn.",
+        "#EMPTY!" => "Det mangler en verdi, eller området er tomt.",
+        "#DIV/0!" => "Kan ikke dele på null.",
+        "#CYCLE!" => "Sirkulær cellereferanse.",
+        "#LIMIT!" => "Beregningen overskrider sikkerhetsgrensen.",
+        "#CURRENCY!" => "Uforenlige valutaer eller enheter.",
+        _ => "Sjekk formelen, funksjonen og argumentene.",
+    }
+}
+
 pub fn table_message(message: &'static str) -> &'static str {
     if !bokmal() {
         return message;
     }
     match message {
-        "Cell is missing or was deleted." => "Cellen mangler eller er slettet.",
-        "A number is required." => "Du må oppgi et tall.",
-        "Check the number format, size or decimal places." => {
-            "Sjekk tallformat, størrelse eller desimaler."
-        }
-        "Ambiguous number. Use spaces for thousands." => {
-            "Tvetydig tall. Bruk mellomrom som tusenskilletegn."
-        }
-        "A required value is missing or the range is empty." => {
-            "Det mangler en verdi, eller området er tomt."
-        }
-        "Cannot divide by zero." => "Kan ikke dele på null.",
-        "Circular cell reference." => "Sirkulær cellereferanse.",
-        "Calculation exceeds the safety limit." => "Beregningen overskrider sikkerhetsgrensen.",
-        "Incompatible currencies or units." => "Uforenlige valutaer eller enheter.",
-        "Check the formula, function and arguments." => {
-            "Sjekk formelen, funksjonen og argumentene."
-        }
         "This table has unsupported structure. Edit it in Markdown to keep all content." => {
             "Tabellstrukturen støttes ikke. Rediger i Markdown for å beholde alt innhold."
         }

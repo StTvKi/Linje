@@ -16,6 +16,7 @@ for pattern in (
     "packaging/app.manifest", "packaging/audit.py", "packaging/test_audit.py",
     "packaging/test_documentation.py", "packaging/test_docx.py", "packaging/prepare-cmaps.py",
     "Shared/palette.json", "Shared/build.rs",
+    "Shared/tests/display_language.rs",
     "Shared/tests/fixtures/font-audit.md", "Shared/tests/fixtures/math.md", "Shared/tests/fixtures/pagination.md",
     "Shared/tests/compare-pdf-samples.swift", "Shared/tests/inspect-pdf-accessibility.swift",
     "Shared/tests/inspect-pdf-columns.swift", "Shared/tests/inspect-pdf-fonts.swift",

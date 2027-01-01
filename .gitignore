@@ -133,6 +133,7 @@
 !/Shared/assets/feature.md
 !/Shared/palette.json
 !/Shared/tests/
+!/Shared/tests/display_language.rs
 !/Shared/tests/compare-pdf-samples.swift
 !/Shared/tests/inspect-pdf-accessibility.swift
 !/Shared/tests/inspect-pdf-columns.swift

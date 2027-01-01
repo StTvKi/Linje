@@ -312,7 +312,7 @@ impl TableLink {
                 let at = sheet::address((r, c));
                 let Some((value, _, u)) = cell(raw) else {
                     let reason = if raw.starts_with('#') && raw.ends_with('!') {
-                        crate::locale::table_message(crate::calculation::explanation(raw))
+                        crate::locale::calculation_message(raw)
                     } else {
                         tr(
                             "Enter a number in the linked table.",

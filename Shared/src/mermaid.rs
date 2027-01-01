@@ -1,4 +1,4 @@
-use crate::locale::{pick as tr, tr_format};
+use crate::locale::{Language, pick as tr, tr_format};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
@@ -207,7 +207,7 @@ impl DiagramError {
 }
 
 pub type DiagramResult = Result<Arc<Scene>, DiagramError>;
-type Scenes = VecDeque<(String, DiagramResult)>;
+type Scenes = VecDeque<(Language, String, DiagramResult)>;
 type SourceLine<'a> = (usize, &'a str);
 
 pub fn cached(source: &str) -> DiagramResult {
@@ -220,19 +220,23 @@ pub fn cached(source: &str) -> DiagramResult {
             ),
         ));
     }
+    let language = Language::current();
     static CACHE: Mutex<Scenes> = Mutex::new(VecDeque::new());
     {
         let mut cache = CACHE.lock().unwrap();
-        if let Some(index) = cache.iter().position(|(key, _)| key == source) {
+        if let Some(index) = cache
+            .iter()
+            .position(|(lang, key, _)| *lang == language && key == source)
+        {
             let entry = cache.remove(index).unwrap();
-            let result = entry.1.clone();
+            let result = entry.2.clone();
             cache.push_front(entry);
             return result;
         }
     }
     let scene = parse(source).map(Arc::new);
     let mut cache = CACHE.lock().unwrap();
-    cache.push_front((source.into(), scene.clone()));
+    cache.push_front((language, source.into(), scene.clone()));
     cache.truncate(24);
     scene
 }

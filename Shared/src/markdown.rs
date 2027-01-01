@@ -1,4 +1,4 @@
-use crate::locale::{pick as tr, tr_format};
+use crate::locale::{Language, pick as tr, tr_format};
 mod charts;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -85,6 +85,26 @@ pub enum BlockKind {
     },
 }
 
+/// Store the source of a calculation failure. The display language may
+/// change while these blocks are still in use by a preview or a batch job.
+#[derive(Clone, Copy, Debug)]
+pub struct CalculationError {
+    cell: crate::sheet::Cell,
+    code: &'static str,
+}
+
+impl std::fmt::Display for CalculationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} · {} {}",
+            crate::sheet::address(self.cell),
+            self.code,
+            crate::locale::calculation_message(self.code)
+        )
+    }
+}
+
 #[derive(Clone)]
 pub struct Block {
     /// Stable Markdown identity on a resolved definition. The numeric key in
@@ -103,7 +123,7 @@ pub struct Block {
     pub(crate) omit_heading_number: bool,
     pub omit_from_contents: bool,
     pub heading_number: Option<String>,
-    pub calculation_error: Option<String>,
+    pub calculation_error: Option<CalculationError>,
     pub spans: Vec<Span>,
     pub source_start: Option<usize>,
     pub tracking: Option<Tracking>,
@@ -564,6 +584,8 @@ impl<'a> SourcePositions<'a> {
 }
 
 struct ParsedSource {
+    // Linked chart diagnostics and lazily parsed diagrams carry translated messages.
+    language: Language,
     source: String,
     path: Option<PathBuf>,
     blocks: Arc<[Block]>,
@@ -571,7 +593,9 @@ struct ParsedSource {
 
 pub fn parse_shared(source: &str, path: Option<&Path>) -> Arc<[Block]> {
     static LAST_PARSED: Mutex<Option<ParsedSource>> = Mutex::new(None);
+    let language = Language::current();
     if let Some(cached) = LAST_PARSED.lock().unwrap().as_ref()
+        && cached.language == language
         && cached.source == source
         && cached.path.as_deref() == path
     {
@@ -579,6 +603,7 @@ pub fn parse_shared(source: &str, path: Option<&Path>) -> Arc<[Block]> {
     }
     let blocks: Arc<[Block]> = crate::platform::pool(|| parse(source, path)).into();
     *LAST_PARSED.lock().unwrap() = Some(ParsedSource {
+        language,
         source: source.to_owned(),
         path: path.map(Path::to_path_buf),
         blocks: blocks.clone(),
@@ -1128,14 +1153,9 @@ fn calculate_tables(positions: &SourcePositions<'_>, blocks: &mut [Block]) {
                         continue;
                     };
                 let text = value.unwrap_or_else(|code| {
-                    block.calculation_error.get_or_insert_with(|| {
-                        format!(
-                            "{} · {} {}",
-                            sheet::address(cell),
-                            code,
-                            crate::locale::table_message(calculation::explanation(code))
-                        )
-                    });
+                    block
+                        .calculation_error
+                        .get_or_insert(CalculationError { cell, code });
                     code
                 });
                 let source = spans.first().and_then(|s| s.source.clone());
