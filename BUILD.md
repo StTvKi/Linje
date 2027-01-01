@@ -290,6 +290,10 @@ Before a rendering or dependency change, keep a local copy of the generated PDFs
 
 ## macOS verification
 
+On 1 January 2027, Writer debug builds from `edf8a77` and `45677f6` on Apple silicon with macOS 27.3 produced matching page geometry, extracted text and rendered pixels at 144 dpi for 34 PDFs (127 pages). The comparison covered all 25 pagination settings in Contemporary, the other six styles at their defaults and the math, font and pagination fixtures. Both runs used a local image in the pagination fixture. Separate checks of the new list behaviour at `45677f6` covered 35 A5 layouts across all seven styles. All 2,625 items appeared once in order over 195 pages. First children stayed with their parents and explicit page breaks were preserved.
+
+In release builds, `performance_baseline` measured 2.85 ms and 2.88 ms for the 41-page text, 5.94 ms and 5.97 ms for the 29-page list sample and 70.57 ms and 71.40 ms for the 21-page Editorial sample respectively. The baseline used one run and the later build used the median of three runs without concurrent builds. Each run reports the median of seven measurements. Native Windows pagination and physical print output remain unverified for this comparison.
+
 On 31 December 2026, [macOS run 52937220263](https://github.com/StTvKi/Linje/actions/runs/52937220263) passed at `6d7653a`. The runner tested the workspace, built all four packages and ran the MCP and Layout export checks.
 
 The Binder UI branch at `dac040b` passed the workspace suite on Apple silicon with macOS 27.3. A separate release-mode test used 1,000 Markdown documents. It measured the time to draw the dashboard and gallery before all thumbnails finished loading. Local checks covered light and dark windows, selecting two files, changing the comparison mode, preserving the export selection and refreshing changed or missing files. The packaged Binder build passed the cross-app MCP tests.
