@@ -1,11 +1,12 @@
 //! Recognize whole expressions, never extract arbitrary numbers from prose.
 //! Keep the user's spelling for display. Only the evaluator sees the operators.
 use super::{
-    LIMIT, MONEY, Notebook, Number, Result, Unit, VALUE, hint, key, numeric, units, valid_name,
+    LIMIT, MONEY, Notebook, Number, Offsets, Result, Unit, VALUE, hint, key, numeric, units,
+    valid_name,
 };
 use std::borrow::Cow;
 
-fn question(s: &str) -> (&str, bool) {
+pub(super) fn question(s: &str) -> (&str, bool) {
     let s = s.strip_suffix('?').unwrap_or(s).trim_end();
     for prefix in [
         "hvor mange prosent er ",
@@ -149,7 +150,8 @@ fn group_function(s: &str) -> Option<&'static str> {
     }
 }
 
-fn operators(s: &str) -> Cow<'_, str> {
+fn operators(s: &str) -> (Cow<'_, str>, Offsets) {
+    let mut offsets = Offsets::default();
     let mut out = String::new();
     let mut words = s.split_whitespace().peekable();
     while let Some(word) = words.next() {
@@ -196,6 +198,7 @@ fn operators(s: &str) -> Cow<'_, str> {
         if !out.is_empty() {
             out.push(' ');
         }
+        offsets.mark(out.len(), s.substr_range(word).expect("input word").start);
         out.push_str(replacement);
     }
     let mut bytes = out.into_bytes();
@@ -209,9 +212,9 @@ fn operators(s: &str) -> Cow<'_, str> {
     }
     let out = String::from_utf8(bytes).expect("only ASCII operators changed");
     if out == s {
-        Cow::Borrowed(s)
+        (Cow::Borrowed(s), offsets)
     } else {
-        Cow::Owned(out)
+        (Cow::Owned(out), offsets)
     }
 }
 
@@ -221,13 +224,39 @@ impl Notebook {
             return Err(LIMIT);
         }
         let (s, percentage) = question(source);
+        let prefix = source.substr_range(s).expect("question body").start;
+        let original = if percentage {
+            Err(VALUE)
+        } else {
+            // Existing formulas and exact references take precedence over words
+            // like "x", "in" and "minus" inside a name.
+            let original = self.eval(s, |i| prefix + i);
+            if original.is_ok() || self.names.contains_key(&key(s)) {
+                return original;
+            }
+            if (self.group.count > 0 || self.group.error.is_some())
+                && let Some(function) = group_function(s)
+            {
+                return self.group_value(function);
+            }
+            if !s.contains(char::is_whitespace) && !s.contains(['x', 'X']) {
+                return original;
+            }
+            original
+        };
+        let (words, offsets) = operators(s);
+        // A natural-language expression may evaluate several slices, even in
+        // reverse order. Each operand still belongs to its original source.
+        let eval = |part: &str| {
+            let start = words.substr_range(part).expect("expression part").start;
+            self.eval(part, |i| prefix + offsets.original(start + i))
+        };
         if percentage {
-            let words = operators(s);
             let (part, whole) = words
                 .split_once(" av ")
                 .or_else(|| words.split_once(" of "))
                 .ok_or(VALUE)?;
-            let fraction = self.eval(part)?.combine(self.eval(whole)?, b'/')?;
+            let fraction = eval(part)?.combine(eval(whole)?, b'/')?;
             if fraction.unit != Unit::Plain {
                 return Err(MONEY);
             }
@@ -236,21 +265,6 @@ impl Notebook {
                 ..fraction
             });
         }
-        // Existing formulas and exact references take precedence over words
-        // like "x", "in" and "minus" inside a name.
-        let original = self.eval(s);
-        if original.is_ok() || self.names.contains_key(&key(s)) {
-            return original;
-        }
-        if (self.group.count > 0 || self.group.error.is_some())
-            && let Some(function) = group_function(s)
-        {
-            return self.group_value(function);
-        }
-        if !s.contains(char::is_whitespace) && !s.contains(['x', 'X']) {
-            return original;
-        }
-        let words = operators(s);
         let (expression, target) =
             conversion(&words).map_or((words.as_ref(), None), |(s, t)| (s, Some(t)));
         // Discard references from the unsuccessful literal interpretation.
@@ -266,35 +280,34 @@ impl Notebook {
             .split_once(" off ")
             .or_else(|| expression.split_once(" rabatt på "))
         {
-            let percent = self.eval(percent)?;
+            let percent = eval(percent)?;
             if percent.unit != Unit::Percent {
                 return Err(VALUE);
             }
-            self.eval(price)?.combine(percent, b'-')?
+            eval(price)?.combine(percent, b'-')?
         } else if let Some((price, rate)) = expression.split_once(" med ")
             && let Some(percent) = rate
                 .strip_suffix(" rabatt")
                 .or_else(|| rate.strip_suffix(" mva"))
         {
-            let percent = self.eval(percent)?;
+            let percent = eval(percent)?;
             if percent.unit != Unit::Percent {
                 return Err(VALUE);
             }
-            self.eval(price)?
-                .combine(percent, if rate.ends_with("rabatt") { b'-' } else { b'+' })?
+            eval(price)?.combine(percent, if rate.ends_with("rabatt") { b'-' } else { b'+' })?
         } else if let Some((a, b)) = expression
             .split_once(" av ")
             .or_else(|| expression.split_once(" of "))
         {
-            let rate = self.eval(a)?;
+            let rate = eval(a)?;
             if rate.unit != Unit::Percent {
                 return Err(VALUE);
             }
-            rate.combine(self.eval(b)?, b'*')?
+            rate.combine(eval(b)?, b'*')?
         } else if let Some(time) = duration(expression) {
             time?
         } else if target.is_some() || matches!(words, Cow::Owned(_)) {
-            self.eval(expression)?
+            eval(expression)?
         } else {
             return original;
         };
@@ -413,7 +426,7 @@ impl Notebook {
             && !(price.trim().starts_with(['-', '−', '+']) && self.names.contains_key(&key(name)))
             && expense(price)
         {
-            return Some((name, price.trim_start(), self.eval(price.trim())));
+            return Some((name, price.trim_start(), self.eval(price.trim(), |i| i)));
         }
         let (label, formula) = if question(body).0 != body || self.names.contains_key(&key(body)) {
             ("", body)

@@ -2,7 +2,9 @@
 use crate::locale::pick as tr;
 mod language;
 pub mod units;
+
 use std::collections::HashMap;
+use std::ops::Range;
 type Result<T> = std::result::Result<T, &'static str>;
 
 const REF: &str = "#NAME?";
@@ -612,12 +614,42 @@ impl Group {
     }
 }
 
+/// Byte offsets in transformed text change only where a replacement changes
+/// length. Keep the common case (unchanged text) allocation-free.
+#[derive(Default)]
+pub(super) struct Offsets(Vec<(usize, usize)>);
+
+impl Offsets {
+    pub(super) fn mark(&mut self, output: usize, input: usize) {
+        if self.0.last().map_or(output, |&(a, b)| b + (output - a)) != input {
+            self.0.push((output, input));
+        }
+    }
+
+    pub(super) fn original(&self, byte: usize) -> usize {
+        match self.0.partition_point(|&(out, _)| out <= byte) {
+            0 => byte,
+            n => {
+                let (output, input) = self.0[n - 1];
+                input + (byte - output)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct NamedReference {
+    pub line: usize,
+    /// UTF-8 byte range in the source line, independent of the display label.
+    pub range: Range<usize>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Dependencies {
     pub group: Option<std::ops::Range<usize>>,
     pub lines: Vec<usize>,
     /// One entry per named operand, including repetitions. Excludes implicit ans.
-    pub named: Vec<usize>,
+    pub named: Vec<NamedReference>,
 }
 
 #[derive(Default)]
@@ -630,6 +662,8 @@ pub(super) struct Notebook {
     group: Group,
 }
 struct Expression<'a> {
+    source: &'a str,
+    original: &'a dyn Fn(usize) -> usize,
     rest: &'a str,
     book: &'a Notebook,
 }
@@ -766,7 +800,11 @@ impl Expression<'_> {
             } else if id == "ans" {
                 self.book.reference(self.book.last.ok_or(EMPTY)?)?
             } else if let Some(v) = self.book.names.get(&id) {
-                self.book.trace.borrow_mut().named.push(v.1);
+                let range = self.source.substr_range(word).expect("parsed operand");
+                self.book.trace.borrow_mut().named.push(NamedReference {
+                    line: v.1,
+                    range: (self.original)(range.start)..(self.original)(range.end),
+                });
                 self.book.reference(*v)?
             } else {
                 match numeric(word) {
@@ -856,6 +894,11 @@ impl Expression<'_> {
     }
 }
 
+/// Keep an introductory question and its punctuation outside a formula edit.
+pub fn expression(source: &str) -> &str {
+    language::question(source).0
+}
+
 #[derive(Debug)]
 pub struct Row<'a> {
     pub kind: &'static str,
@@ -866,13 +909,15 @@ pub struct Row<'a> {
     pub problem: &'static str,
 }
 impl Notebook {
-    fn eval(&self, formula: &str) -> Result<Number> {
+    fn eval(&self, formula: &str, original: impl Fn(usize) -> usize) -> Result<Number> {
         if formula.len() > 4096 {
             return Err(LIMIT);
         }
         let mut s = String::new();
-        let mut chars = formula.chars().peekable();
-        while let Some(c) = chars.next() {
+        let mut offsets = Offsets::default();
+        let mut chars = formula.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            offsets.mark(s.len(), at);
             match c {
                 '×' | '·' => s.push('*'),
                 '÷' => s.push('/'),
@@ -883,15 +928,16 @@ impl Notebook {
                     .ends_with(|c: char| c.is_ascii_digit() || c == ')') =>
                 {
                     s.push('m');
-                    if chars.peek() == Some(&'^') && matches!(chars.clone().nth(1), Some('2' | '3'))
+                    if matches!(chars.peek(), Some((_, '^')))
+                        && matches!(chars.clone().nth(1), Some((_, '2' | '3')))
                     {
                         chars.next();
-                        s.push(if chars.next() == Some('2') {
+                        s.push(if matches!(chars.next(), Some((_, '2'))) {
                             '²'
                         } else {
                             '³'
                         });
-                    } else if let Some(exponent @ ('²' | '³')) = chars.peek().copied() {
+                    } else if let Some((_, exponent @ ('²' | '³'))) = chars.peek().copied() {
                         s.push(exponent);
                         chars.next();
                     }
@@ -914,6 +960,8 @@ impl Notebook {
             }
         }
         let mut expr = Expression {
+            source: &s,
+            original: &|byte| original(offsets.original(byte)),
             rest: &s,
             book: self,
         };

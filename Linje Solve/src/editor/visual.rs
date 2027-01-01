@@ -70,9 +70,11 @@ fn chart_source(plot: Plot, labels: &[String]) -> String {
 // Read just a complete outer call. Nested expressions remain verbatim operands.
 fn call(s: &str) -> Option<(&str, Vec<String>)> {
     let (name, inner) = s.trim().strip_suffix(')')?.split_once('(')?;
-    if name != "convert" && !engine::functions().iter().any(|(n, _)| *n == name) {
-        return None;
-    }
+    let name = match name.trim().to_ascii_lowercase().as_str() {
+        "convert" => "convert",
+        "avg" => "average",
+        name => engine::functions().into_iter().find(|(n, _)| *n == name)?.0,
+    };
     let mut depth = 0u32;
     let mut args = vec![];
     let mut start = 0;
@@ -95,15 +97,14 @@ fn call(s: &str) -> Option<(&str, Vec<String>)> {
     }
     Some((name, args))
 }
-fn formula_range(s: &str, row: usize) -> Range<usize> {
-    let span = line_span(s, row);
+fn formula_range(s: &str, span: Range<usize>, row: &Line) -> Range<usize> {
+    if let Some(source) = &row.source {
+        let range = &source.expression;
+        return span.start + range.start..span.start + range.end;
+    }
     let line = &s[span.clone()];
-    let part = line
-        .split_once('=')
-        .map_or_else(|| line.trim_start_matches([' ', '!', '\t']), |(_, v)| v);
-    let start = span.end - part.trim_start().len();
-    let body = s[start..span.end].split("[^").next().unwrap().trim_end();
-    start..start + body.len()
+    let start = span.end - line.trim_start().len();
+    start..start + line.trim().len()
 }
 fn selected(s: &str, ctx: &Context) -> Option<Range<usize>> {
     let [a, b] = TextEditState::load(ctx, editor_id())?
@@ -132,7 +133,7 @@ impl Workspace {
         let Some(r) = self.rows.get(i) else {
             return Active::default();
         };
-        let f = call(r.formula.trim()).map(|(n, _)| n);
+        let f = call(engine::expression(&r.formula)).map(|(n, _)| n);
         Active {
             chart: plot(r).is_some(),
             function: f.is_some_and(|n| n != "convert"),
@@ -231,7 +232,7 @@ impl Workspace {
             }
             Tool::Function(_) | Tool::Convert => {
                 let convert = matches!(t, Tool::Convert);
-                let expression = formula_range(s, row);
+                let expression = formula_range(s, range.clone(), current);
                 let selection = selected(s, ctx)
                     .filter(|r| r.start >= expression.start && r.end <= expression.end);
                 range = selection.clone().unwrap_or_else(|| expression.clone());
@@ -393,8 +394,16 @@ impl Workspace {
                             args,
                             raw,
                         } => {
-                            let (formula, changed) =
+                            let (mut formula, changed) =
                                 function_fields(ui, function, args, raw, &self.rows[..d.row]);
+                            if self.rows[d.row]
+                                .source
+                                .as_ref()
+                                .is_some_and(|s| s.compact_expense)
+                            {
+                                // The compact form only accepts a literal price.
+                                formula.insert_str(0, "= ");
+                            }
                             let editing = d.typing.active(ctx, changed);
                             ui.separator();
                             ui.label(
@@ -412,9 +421,15 @@ impl Workspace {
                                 return;
                             }
                             if d.candidate.as_ref().is_none_or(|(f, _)| f != &formula) {
-                                let mut text = self.note.text
-                                    [..line_span(&self.note.text, d.row).end]
-                                    .to_owned();
+                                // Footnotes may be defined below the formula. Include them
+                                // when validating a preview that refers to one.
+                                let span = line_span(&self.note.text, d.row);
+                                let end = if self.rows[d.row].references.is_empty() {
+                                    span.end
+                                } else {
+                                    self.note.text.len()
+                                };
+                                let mut text = self.note.text[..end].to_owned();
                                 text.replace_range(d.range.clone(), &formula);
                                 d.candidate = notebook::calculate(&text, self.note.layout.digits)
                                     .into_iter()
@@ -885,9 +900,46 @@ mod tests {
         }
     }
     #[test]
+    fn visual_formula_uses_the_engine_range_and_keeps_footnotes() {
+        for input in [
+            "Pris: sqrt(9)",
+            "Pris er sqrt(9)",
+            "Price is sqrt(9)",
+            " ! Øst[^n] = sqrt(9)[^n] ",
+            "Hva er sqrt(9)?",
+        ] {
+            let ctx = Context::default();
+            let mut app = Workspace::new(None);
+            let source = format!("{input}\n[^n]: Note");
+            app.note.text = source.clone();
+            app.changed(&ctx);
+            app.select(&ctx, 0..0);
+            assert!(app.active_tools(&ctx).function, "{input}");
+            app.begin_visual(&ctx, Tool::Function(""));
+            let editor = app.visual.as_mut().unwrap();
+            assert!(editor.edit, "{input}");
+            assert_eq!(editor.original, "sqrt(9)");
+            let Draft::Function { args, .. } = &mut editor.draft else {
+                panic!()
+            };
+            args[0] = "16".into();
+            let _ = ark_desktop::desktop::test_frame(&ctx, Default::default(), |_| {
+                app.show_visual(&ctx)
+            });
+            let editor = app.visual.as_ref().unwrap();
+            let (replacement, row) = editor.candidate.as_ref().unwrap();
+            assert!(row.problem.is_empty(), "{input}: {}", row.problem);
+            let mut changed = source.clone();
+            changed.replace_range(editor.range.clone(), replacement);
+            assert_eq!(changed, source.replace("sqrt(9)", "sqrt(16)"));
+            assert_eq!(app.note.text, source);
+        }
+    }
+
+    #[test]
     fn preserve_nested_arguments_and_notes() {
         let s = "Øst = round(sum(A; 3); 2)[^1]";
-        let r = formula_range(s, 0);
+        let r = formula_range(s, 0..s.len(), &notebook::calculate(s, None)[0]);
         let (_, args) = call(&s[r]).unwrap();
         assert_eq!(args, ["sum(A; 3)", "2"]);
         assert!(call("round(2; 2) + sqrt(3)").is_none());

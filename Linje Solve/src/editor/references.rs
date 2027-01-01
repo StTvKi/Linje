@@ -7,40 +7,9 @@ use std::ops::Range;
 type Names = HashMap<usize, String>;
 
 fn definition(line: &str, row: &Line) -> Option<Range<usize>> {
-    if !row.calculation() || row.label.is_empty() {
-        return None;
-    }
-    let body = line.trim_start();
-    let body = body.strip_prefix('!').unwrap_or(body).trim_start();
-    let start = line.len() - body.len();
-    body.starts_with(&row.label)
-        .then_some(start..start + row.label.len())
-}
-
-fn operands(text: &str, name: &str) -> Vec<Range<usize>> {
-    let mut matches = vec![];
-    let word = |c: char| c.is_alphanumeric() || c == '_';
-    let key = engine::key(name);
-    let count = key.split_whitespace().count();
-    for (start, c) in text.char_indices() {
-        if !word(c) || text[..start].ends_with(word) || text[..start].ends_with("[^") {
-            continue;
-        }
-        let mut tail = &text[start..];
-        for n in 0..count {
-            if n > 0 {
-                tail = tail.trim_start();
-            }
-            tail = tail.trim_start_matches(word);
-        }
-        let end = text.len() - tail.len();
-        if engine::key(&text[start..end]) == key
-            && !(tail.trim_start().starts_with('(') && engine::hint(&key).is_some())
-        {
-            matches.push(start..end);
-        }
-    }
-    matches
+    let range = row.source.as_ref()?.definition.clone()?;
+    // Never overwrite a footnote embedded in the middle of a name.
+    (line.get(range.clone())? == row.label).then_some(range)
 }
 
 fn rewrite(source: &str, rows: &[Line], names: &Names, definitions: bool) -> Option<String> {
@@ -56,35 +25,26 @@ fn rewrite(source: &str, rows: &[Line], names: &Names, definitions: bool) -> Opt
         let mut edits = Vec::new();
         if definitions && let Some(new) = names.get(&i) {
             let range = definition(line, row)?;
-            let rest = line[range.end..].trim_start();
-            // Compact expense labels accept letters only.
-            let explicit = rest == row.formula && !rest.starts_with('=');
-            edits.push((
-                range,
-                if explicit {
-                    format!("{new} =")
-                } else {
-                    new.clone()
-                },
-            ));
+            // Compact expense labels accept letters only. Suffixes in a
+            // copied name require an explicit assignment.
+            let formula = row.source.as_ref()?;
+            if formula.compact_expense {
+                let start = formula.expression.start;
+                edits.push((start..start, "= ".into()));
+            }
+            edits.push((range, new.clone()));
         }
         if row.calculation() {
-            let mut seen = HashSet::new();
-            for &id in &row.dependencies.named {
-                if !seen.insert(id) {
-                    continue;
-                }
-                let Some(new) = names.get(&(id - 1)) else {
+            for reference in &row.dependencies.named {
+                let index = reference.line - 1;
+                let Some(new) = names.get(&index) else {
                     continue;
                 };
-                let start = line.rfind(&row.formula)?;
-                let ranges = operands(&row.formula, &rows[id - 1].label);
-                if ranges.len() != row.dependencies.named.iter().filter(|&&v| v == id).count() {
+                let range = reference.range.clone();
+                if engine::key(line.get(range.clone())?) != engine::key(&rows[index].label) {
                     return None;
                 }
-                for r in ranges {
-                    edits.push((start + r.start..start + r.end, new.clone()));
-                }
+                edits.push((range, new.clone()));
             }
         } else if let Some(body) = line.trim_start().strip_prefix("//").map(str::trim_start)
             && let Some(("@chart" | "@line" | "@grouped", labels)) = body.split_once(' ')
@@ -131,11 +91,11 @@ fn copied_block(text: &str, existing: &[Line], source: &str) -> Option<String> {
             .enumerate()
         {
             let mut row = original.clone();
-            row.dependencies.named.retain_mut(|v| {
-                if *v <= first {
+            row.dependencies.named.retain_mut(|reference| {
+                if reference.line <= first {
                     return false;
                 }
-                *v = *v - first + leading;
+                reference.line = reference.line - first + leading;
                 true
             });
             rows[leading + offset] = row;
@@ -294,7 +254,11 @@ impl Workspace {
             || after.iter().zip(rows).any(|(a, b)| {
                 a.kind != b.kind
                     || a.result != b.result
-                    || a.dependencies.named != b.dependencies.named
+                    || a.dependencies.named.iter().map(|v| v.line).ne(b
+                        .dependencies
+                        .named
+                        .iter()
+                        .map(|v| v.line))
             })
         {
             self.defer_rename(edit);
@@ -308,6 +272,40 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rename_and_copy_distinguish_overlapping_names_in_real_expressions() {
+        let source = "Pris[^n] = 10\nNy pris = 20\n  Beløp: Pris[^n] + Ny pris × 2 − pris\nHva er NY   PRIS pluss Pris?\nHvor mange prosent er Pris av Ny pris?\n// @chart Pris, Ny pris\n// Pris\n[^n]: Note";
+        let mut app = Workspace::new(None);
+        app.rows = notebook::calculate(source, app.note.layout.digits);
+        assert!(app.rows.iter().all(|r| r.problem.is_empty()));
+        app.note.text = source.replacen("Pris", "Kostnad", 1);
+        app.finish_reference_edit(Edit {
+            original: None,
+            index: 0,
+            line: source.lines().next().unwrap().into(),
+        });
+        assert_eq!(
+            app.note.text,
+            "Kostnad[^n] = 10\nNy pris = 20\n  Beløp: Kostnad[^n] + Ny pris × 2 − Kostnad\nHva er NY   PRIS pluss Kostnad?\nHvor mange prosent er Kostnad av Ny pris?\n// @chart Kostnad, Ny pris\n// Pris\n[^n]: Note"
+        );
+        let block = source.split_once("\n[^n]:").unwrap().0;
+        let copy = copied_block(block, &app.rows, source).unwrap();
+        assert_eq!(
+            copy,
+            "Pris_2[^n] = 10\nNy pris_2 = 20\n  Beløp_2: Pris_2[^n] + Ny pris_2 × 2 − Pris_2\nHva er Ny pris_2 pluss Pris_2?\nHvor mange prosent er Pris_2 av Ny pris_2?\n// @chart Pris_2, Ny pris_2\n// Pris"
+        );
+    }
+
+    #[test]
+    fn copy_respects_compact_prices_function_names_and_unit_tokens() {
+        let source = "Kaffe[^1] 40 kr\nmin = 2\nTid = min(3; min) * 2 min";
+        let rows = notebook::calculate(source, None);
+        assert_eq!(
+            copied_block(source, &rows, source).unwrap(),
+            "Kaffe_2[^1] = 40 kr\nmin_2 = 2\nTid_2 = min(3; min_2) * 2 min"
+        );
+    }
+
     #[test]
     fn reference_copy_preserves_names_from_outside_the_selection() {
         let block = "A = 10\nB = Rate * A";

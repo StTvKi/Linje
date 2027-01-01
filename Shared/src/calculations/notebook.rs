@@ -3,6 +3,7 @@ use crate::locale::{pick as tr, tr_format};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fmt::Write;
+use std::ops::Range;
 
 pub use crate::document::NOTEBOOK_STYLES as STYLES;
 use crate::document::{DocumentStyle, PaperSize, Settings};
@@ -142,10 +143,20 @@ impl Layout {
     }
 }
 
+/// UTF-8 byte ranges within one line. The result gutter uses character
+/// positions instead, so these must not be added to source_start.
+#[derive(Clone, Debug)]
+pub struct FormulaSource {
+    pub definition: Option<Range<usize>>,
+    pub expression: Range<usize>,
+    pub compact_expense: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Line {
     pub dependencies: super::engine::Dependencies,
     pub source_start: usize,
+    pub source: Option<FormulaSource>,
     pub columns: Option<Fields>,
     pub kind: &'static str,
     pub label: String,
@@ -216,17 +227,57 @@ fn markers(line: &str) -> impl Iterator<Item = (usize, &str)> {
         .then_some((at, key))
     })
 }
-fn without_markers(line: &str) -> (String, Vec<String>) {
+fn without_markers(line: &str) -> (String, Vec<String>, super::engine::Offsets) {
     let mut clean = String::new();
     let mut refs = Vec::new();
+    let mut offsets = super::engine::Offsets::default();
     let mut start = 0;
     for (at, key) in markers(line) {
         clean.push_str(&line[start..at]);
         refs.push(key.to_string());
         start = at + key.len() + 3;
+        offsets.mark(clean.len(), start);
     }
     clean.push_str(&line[start..]);
-    (clean, refs)
+    (clean, refs, offsets)
+}
+
+impl FormulaSource {
+    fn parsed(
+        line: &str,
+        clean: &str,
+        offsets: &super::engine::Offsets,
+        r: &super::engine::Row<'_>,
+        dependencies: &mut super::engine::Dependencies,
+    ) -> Self {
+        let indent = line.len() - line.trim_start().len();
+        let source_range = |range: Range<usize>| {
+            let start = indent + offsets.original(range.start);
+            // A marker immediately after an operand belongs outside its range.
+            let end = if range.is_empty() {
+                start
+            } else {
+                indent + offsets.original(range.end - 1) + 1
+            };
+            start..end
+        };
+        let formula = clean.substr_range(r.formula).expect("parsed formula");
+        for reference in &mut dependencies.named {
+            let range = &reference.range;
+            reference.range = source_range(formula.start + range.start..formula.start + range.end);
+        }
+        let label =
+            (!r.label.is_empty()).then(|| clean.substr_range(r.label).expect("parsed label"));
+        let expression = clean
+            .substr_range(super::engine::expression(r.formula))
+            .expect("expression");
+        Self {
+            compact_expense: label
+                .is_some_and(|name| clean[name.end..formula.start].trim().is_empty()),
+            definition: label.map(|name| source_range(name.into())),
+            expression: source_range(expression.into()),
+        }
+    }
 }
 
 pub fn calculate(source: &str, digits: Option<u32>) -> Vec<Line> {
@@ -248,6 +299,7 @@ pub fn calculate(source: &str, digits: Option<u32>) -> Vec<Line> {
             book.line("");
             lines.push(Line {
                 source_start,
+                source: None,
                 dependencies: Default::default(),
                 kind: if s.starts_with(COLUMN_TAG) {
                     "columns"
@@ -286,6 +338,7 @@ pub fn calculate(source: &str, digits: Option<u32>) -> Vec<Line> {
             };
             lines.push(Line {
                 source_start,
+                source: None,
                 dependencies: Default::default(),
                 kind: "footnote",
                 columns: None,
@@ -301,11 +354,15 @@ pub fn calculate(source: &str, digits: Option<u32>) -> Vec<Line> {
             });
             continue;
         }
-        let (clean, references) = without_markers(s);
+        let (clean, references, offsets) = without_markers(s);
         let r = book.line(&clean);
+        let mut dependencies = book.take_dependencies();
+        let source = matches!(r.kind, "calc" | "total")
+            .then(|| FormulaSource::parsed(line, &clean, &offsets, &r, &mut dependencies));
         let mut row = Line {
             source_start,
-            dependencies: book.take_dependencies(),
+            source,
+            dependencies,
             kind: r.kind,
             columns: None,
             label: r.label.into(),
@@ -738,6 +795,31 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn source_ranges_follow_normalized_words_and_math_symbols() {
+        let prefix = "Øst = 10\nVest = 30\nSats = 25%\n";
+        for (formula, expected) in [
+            ("  ! Sum[^n] = Øst × 2 − Vest ÷ 3", vec!["Øst", "Vest"]),
+            ("Hvor mange prosent er Øst av Vest?", vec!["Øst", "Vest"]),
+            ("Sum er Øst   delt på Vest", vec!["Øst", "Vest"]),
+            ("Øst med Sats rabatt", vec!["Sats", "Øst"]),
+            ("Sum = 2Øst + round(Vest; 1)", vec!["Øst", "Vest"]),
+            ("Sum = Øst[^n] + [^n]Vest", vec!["Øst", "Vest"]),
+            ("Sum = ", vec![]),
+        ] {
+            let rows = calculate(&format!("{prefix}{formula}\n[^n]: Note"), None);
+            let row = &rows[3];
+            assert!(row.calculation(), "{formula}");
+            let ranges: Vec<_> = row
+                .dependencies
+                .named
+                .iter()
+                .map(|r| &formula[r.range.clone()])
+                .collect();
+            assert_eq!(ranges, expected, "{formula}");
+        }
+    }
+
     #[test]
     fn dependencies_follow_actual_groups_and_references() {
         let rows = calculate(
