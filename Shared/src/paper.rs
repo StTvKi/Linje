@@ -196,6 +196,12 @@ impl Geometry {
         self.right - self.left
     }
 
+    fn column_width(self, settings: &Settings) -> Option<f64> {
+        let width = (self.content() - COLUMN_GAP) / 2.0;
+        (settings.style().two_columns && width >= 120.0_f64.max(settings.body_metrics().0 * 10.0))
+            .then_some(width)
+    }
+
     #[cfg(target_os = "macos")]
     fn rect(self, x: f64, y: f64, w: f64, h: f64) -> CGRect {
         CGRect::new(&CGPoint::new(x, self.height - y - h), &CGSize::new(w, h))
@@ -1086,7 +1092,7 @@ impl Paper {
                 let result = render(true);
                 // Never buy a tidier column break with another printed page.
                 // Compare complete layouts, including page-local note numbering.
-                if result.page_count() > 1 && settings.style().two_columns {
+                if result.page_count() > 1 && result.geometry.column_width(settings).is_some() {
                     let compact = render(false);
                     if compact.page_count() < result.page_count() {
                         return compact;
@@ -1656,11 +1662,10 @@ impl<'a> Composer<'a> {
         let style = settings.style();
         let geometry = Geometry::new(settings);
         let (body_size, body_line, paragraph_gap) = settings.body_metrics();
-        let column_width = (geometry.content() - COLUMN_GAP) / 2.0;
-        let two_columns = style.two_columns && column_width >= 120.0_f64.max(body_size * 10.0);
+        let width = geometry.column_width(settings);
         let columns = Columns {
-            width: two_columns.then_some(column_width),
-            refine: two_columns,
+            width,
+            refine: width.is_some(),
             ..Columns::default()
         };
         let mut typesetter = Typesetter::for_language(language);

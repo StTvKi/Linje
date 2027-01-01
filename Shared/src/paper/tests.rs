@@ -1483,6 +1483,25 @@ fn a_tall_table_row_keeps_its_content_and_continuation_headers() {
 }
 
 #[test]
+fn editorial_column_trials_require_room_for_two_columns_at_the_selected_type_size() {
+    let mut settings = Settings {
+        document_style: Some(DocumentStyle::Editorial),
+        ..Settings::default()
+    };
+    settings.layout.body_size = Some(17.);
+    let a4 = Geometry::new(&settings);
+    near(
+        a4.column_width(&settings).unwrap(),
+        (a4.content() - COLUMN_GAP) / 2.,
+    );
+    settings.layout.paper = crate::document::PaperSize::A5;
+    assert!(Geometry::new(&settings).column_width(&settings).is_none());
+    let composer = Composer::new(&settings, None, None);
+    assert!(!composer.columns.refine);
+    assert!(composer.columns.width.is_none());
+}
+
+#[test]
 fn editorial_repeats_table_headers_across_columns_and_keeps_full_page_breaks() {
     let settings = Settings {
         document_style: Some(DocumentStyle::Editorial),
