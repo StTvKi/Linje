@@ -100,39 +100,16 @@ impl Paragraph {
         let origin = spans.first()?.source.as_ref()?.start;
         let mut runs = Vec::with_capacity(spans.len());
         for span in spans {
-            // Keep attachments, decorations, links and generated text on the
-            // normal path. New span attributes must be considered here too.
-            let Span {
-                text,
-                bold,
-                italic,
-                code,
-                source: Some(source),
-                strike: false,
-                underline: false,
-                highlight: false,
-                script: 0,
-                footnote: None,
-                math: None,
-                tokens,
-                link: None,
-                book_target: None,
-                title: None,
-                image: None,
-                image_width: None,
-            } = span
-            else {
-                return None;
-            };
-            if !tokens.is_empty() || source.start < origin || source.end < source.start {
+            let source = span.source.as_ref()?;
+            if !span.simple_text() || source.start < origin || source.end < source.start {
                 return None;
             }
             runs.push(RunKey {
-                text: text.clone(),
+                text: span.text.clone(),
                 source: source.start - origin..source.end - origin,
-                bold: *bold,
-                italic: *italic,
-                code: *code,
+                bold: span.bold,
+                italic: span.italic,
+                code: span.code,
             });
         }
         Some((

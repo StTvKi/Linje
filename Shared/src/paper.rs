@@ -701,6 +701,20 @@ fn plain(text: impl Into<String>) -> Span {
     }
 }
 
+impl Span {
+    // Keep this exhaustive. Only text, emphasis and inline code are covered
+    // by the paragraph and table text keys. Each handles source ranges separately.
+    fn simple_text(&self) -> bool {
+        matches!(self, Span {
+            text: _, bold: _, italic: _, code: _, source: _,
+            strike: false, underline: false, highlight: false,
+            script: 0, footnote: None, math: None, tokens,
+            link: None, book_target: None, title: None,
+            image: None, image_width: None,
+        } if tokens.is_empty())
+    }
+}
+
 pub(crate) fn diagram_label_sizes<'a>(labels: impl Iterator<Item = &'a str>) -> Vec<(f64, f64)> {
     let mut typesetter = Typesetter::default();
     let face = Family::Helvetica.regular();
@@ -1065,6 +1079,7 @@ impl Paper {
             // Measure, place and balance against the same pixels. The next
             // composition checks each file's full revision again.
             let local_images = Rc::default();
+            let table_widths = Rc::default();
             // Publishing has no preview cache. Reuse the same bounded line
             // cache for any trial and discard it when this composition ends.
             let transient = Rc::default();
@@ -1084,6 +1099,7 @@ impl Paper {
                             composer.typesetter.paragraphs = paragraphs.cloned();
                             composer.notes = Rc::clone(&notes);
                             composer.local_images = Rc::clone(&local_images);
+                            composer.table_widths = Rc::clone(&table_widths);
                             composer
                         };
                         fine::compose(composer, blocks, &title, date)
@@ -1640,6 +1656,7 @@ struct Composer<'a> {
     notebook: bool,
     // Header identity is local to the immutable block slice of this layout pass.
     calculation_grids: HashMap<*const Block, Rc<tables::TableMeasure>>,
+    table_widths: Rc<std::cell::RefCell<tables::TextWidths>>,
     prepared_table: Option<tables::PreparedTable<'a>>,
     table_comfort: Option<(&'a [Block], f64)>,
     notes: Rc<notes::Plan>,
@@ -1697,6 +1714,7 @@ impl<'a> Composer<'a> {
             local_images: Rc::default(),
             notebook: false,
             calculation_grids: HashMap::new(),
+            table_widths: Rc::default(),
             table_index: 0,
             prepared_list: Default::default(),
             prepared_table: None,

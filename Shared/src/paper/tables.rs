@@ -2,7 +2,7 @@ use super::{
     Block, BlockKind, Composer, Digits, Face, Ink, Line, Mark, Range, Span, Typesetter, line_height,
 };
 use ark_core::pagination::{Groups, Space};
-use std::{collections::HashMap, rc::Rc};
+use std::{borrow::Cow, collections::HashMap, rc::Rc};
 
 impl super::Style {
     /// The header is row zero, including when repeated after a page break.
@@ -36,6 +36,59 @@ pub(super) struct TableMeasure {
     groups: Vec<Vec<usize>>,
     widths: Vec<f64>,
     padding: f64,
+}
+
+// A composition has one table size, digit style and language. Store only
+// unwrapped widths. Wrapping, width caps and source positions remain local.
+#[derive(Default)]
+pub(super) struct TextWidths {
+    entries: HashMap<TextKind, HashMap<String, f64>>,
+    count: usize,
+}
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum TextKind {
+    Word(Face),
+    Cell { face: Face, code: bool },
+}
+
+impl TextWidths {
+    fn cell(&mut self, cell: &[Span], face: Face, shape: impl FnOnce() -> f64) -> f64 {
+        let [span] = cell else {
+            return shape();
+        };
+        if !span.simple_text() {
+            return shape();
+        }
+        let kind = TextKind::Cell {
+            face: face.with_emphasis(span.bold, span.italic),
+            code: span.code,
+        };
+        self.measure(kind, &span.text, shape)
+    }
+
+    fn measure(&mut self, kind: TextKind, text: &str, shape: impl FnOnce() -> f64) -> f64 {
+        if text.len() > 128 {
+            return shape();
+        }
+        let widths = self.entries.entry(kind).or_default();
+        if let Some(&width) = widths.get(text) {
+            return width;
+        }
+        let width = shape();
+        if self.count < 4096 {
+            widths.insert(text.to_owned(), width);
+            self.count += 1;
+        }
+        width
+    }
+}
+
+fn cell_text(cell: &[Span]) -> Cow<'_, str> {
+    match cell {
+        [span] => Cow::Borrowed(&span.text),
+        _ => Cow::Owned(cell.iter().map(|span| span.text.as_str()).collect()),
+    }
 }
 
 #[derive(Clone)]
@@ -487,7 +540,7 @@ impl<'a> Composer<'a> {
         let style = self.style.table;
         let size = style.size;
         let digits = self.table_digits();
-        let mut words = HashMap::<(Face, String), f64>::new();
+        let mut widths = self.table_widths.borrow_mut();
         // Sampling is fine for prose, but a missed value in a long notebook
         // can change whether the whole grid is feasible.
         let step = if self.notebook || rows[0].calculation_table {
@@ -502,13 +555,18 @@ impl<'a> Composer<'a> {
             let face = face.with_emphasis(*header, false);
             for (index, cell) in cells.iter().take(count).enumerate() {
                 // Measure joined words, since an emphasis boundary can lie inside a word.
-                let text: String = cell.iter().map(|span| span.text.as_str()).collect();
+                let text = cell_text(cell);
                 let compact = crate::table::compact_value(&text);
                 if !header && row_index > 0 && !compact && !(row_index - 1).is_multiple_of(step) {
                     continue;
                 }
-                let line = self.typesetter.layout_lines(cell, face, size, None, None);
-                let natural = line.iter().map(|line| line.width).fold(0.0, f64::max);
+                let natural = widths.cell(cell, face, || {
+                    self.typesetter
+                        .layout_lines(cell, face, size, None, None)
+                        .iter()
+                        .map(|line| line.width)
+                        .fold(0.0, f64::max)
+                });
                 let cap = if compact { width * 0.35 } else { width };
                 preferred[index] = preferred[index].max((natural + 0.5).min(cap));
                 if compact {
@@ -525,13 +583,11 @@ impl<'a> Composer<'a> {
                     face
                 };
                 for word in text.split_whitespace().take(128) {
-                    let width = *words
-                        .entry((word_face, word.to_owned()))
-                        .or_insert_with(|| {
-                            self.typesetter
-                                .unwrapped(word, word_face, size)
-                                .map_or(0.0, |line| line.width)
-                        });
+                    let width = widths.measure(TextKind::Word(word_face), word, || {
+                        self.typesetter
+                            .unwrapped(word, word_face, size)
+                            .map_or(0.0, |line| line.width)
+                    });
                     minimums[index] = minimums[index]
                         .max((width + 0.5).min(cap * if compact { 1.0 } else { 0.42 }));
                 }
@@ -943,12 +999,12 @@ impl<'a> Composer<'a> {
 // Treat a header as a hint, never as a reason to repeat missing or duplicate
 // labels. Numeric IDs may be sparse. A sequence of measurements need not be IDs.
 fn row_key(rows: &[Block]) -> bool {
-    let first_cell = |row: &Block| match &row.kind {
-        BlockKind::TableRow { cells, .. } => cells
-            .first()
-            .map(|spans| spans.iter().map(|s| s.text.as_str()).collect::<String>()),
-        _ => None,
-    };
+    fn first_cell(row: &Block) -> Option<Cow<'_, str>> {
+        match &row.kind {
+            BlockKind::TableRow { cells, .. } => Some(cell_text(cells.first()?)),
+            _ => None,
+        }
+    }
     let Some(header) = rows.first().and_then(first_cell) else {
         return false;
     };
@@ -1021,13 +1077,9 @@ fn numeric_column(rows: &[Block], column: usize) -> bool {
             BlockKind::TableRow { cells, .. } => cells.get(column),
             _ => None,
         })
-        .map(|cell| {
-            cell.iter()
-                .map(|span| span.text.as_str())
-                .collect::<String>()
-        })
+        .map(|cell| cell_text(cell))
         .filter(|text| !text.trim().is_empty());
-    let is_number = |text: String| {
+    let is_number = |text: Cow<'_, str>| {
         text.chars().any(|ch| ch.is_ascii_digit())
             && text.chars().all(|ch| {
                 ch.is_ascii_digit()
@@ -1039,4 +1091,34 @@ fn numeric_column(rows: &[Block], column: usize) -> bool {
             })
     };
     values.next().is_some_and(is_number) && values.all(is_number)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paper::{Settings, plain};
+
+    #[test]
+    fn text_widths_reuse_only_equivalent_table_text() {
+        let mut widths = TextWidths::default();
+        let face = Settings::default().style().secondary.regular();
+        let mut cell = [plain("Total")];
+        assert_eq!(widths.cell(&cell, face, || 1.), 1.);
+        cell[0].source = Some(10..15);
+        assert_eq!(widths.cell(&cell, face, || unreachable!()), 1.);
+        cell[0].bold = true;
+        assert_eq!(widths.cell(&cell, face, || 2.), 2.);
+        cell[0].bold = false;
+        assert_eq!(
+            widths.cell(&cell, face.with_emphasis(true, false), || unreachable!()),
+            2.
+        );
+        cell[0].code = true;
+        assert_eq!(widths.cell(&cell, face, || 3.), 3.);
+        cell[0].code = false;
+        cell[0].script = 1;
+        assert_eq!(widths.cell(&cell, face, || 4.), 4.);
+        assert_eq!(widths.cell(&cell, face, || 5.), 5.);
+        assert_eq!(widths.count, 3);
+    }
 }
