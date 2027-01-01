@@ -289,6 +289,8 @@ Run the measurements without concurrent builds. The Writer preview test edits th
 
 The input and book refresh tests simulate seven edits at each of three sizes with AccessKit enabled. Writer inserts a character in the middle of 120, 1,200 or 6,000 distinct paragraphs. Binder simulates returning to a book of 2, 20 or 100 chapters after a change to an unselected chapter on disk. The drivers poll the actual workers and time the first updated egui frame, including the Writer typing delay or Binder folder scan. They compare every page after the last edit with a fresh composition and time page jumps, scrolling, zoom and resizing separately. Frame timings cover CPU work through the first frame and exclude deferred redraws, operating system event delivery and GPU presentation.
 
+Writer also reports `open_ms` for replacing the current document with in-memory Markdown, including parsing and initial pagination before the first frame. The separate `compose_ms` times a fresh composition from the parsed blocks after the last edit. It excludes PDF encoding and file I/O.
+
 Use `source_resize` to measure a continuous drag separately. It narrows the Writer window from 1,100 to 960 points in seven steps, checks the reading position in the AccessKit tree and continues until the rest of the source has finished wrapping. Run the test executable alone to measure process memory. On macOS, use the maximum resident set size in bytes from `/usr/bin/time -l` on the executable itself.
 
 The macOS accessibility check reads PDFKit roles in a hidden window. It compares heading levels, order and names with the bookmarks and link names with the annotations. The five display formulas must expose their labels in order. It follows a bookmark at 75%, 125% and 200% zoom and checks the visible page and scale. It does not simulate speech. Compare samples with preview and print. Fonts, line breaking and Markdown parsing can affect pagination.
@@ -296,6 +298,20 @@ The macOS accessibility check reads PDFKit roles in a hidden window. It compares
 Before a rendering or dependency change, keep a local copy of the generated PDFs under `target/baseline`. Preserve the relative paths, including the PDFs from `"./Linje Layout/tests/verify.sh"` in a `folio` subfolder. Repeat the exports under `target/current` on the same Mac with the same fonts, input data and date. Run `swift Shared/tests/compare-pdf-samples.swift target/baseline target/current` to compare file sets, page counts, page geometry, extracted text and rendered pixels at 144 dpi. Changes to PDF metadata alone do not cause a mismatch.
 
 ## macOS verification
+
+On 1 January 2027, Xcode 27.3 Time Profiler on Apple silicon with macOS 27.3 identified repeated Core Text queries for word boundaries and repeated shaping of the automatic hyphen. The macOS line breaker now enumerates caret positions once per unwrapped left-to-right line and uses a direct query for any missing edge. Tests checked word positions against individual Core Text queries across all seven styles and three tracking values.
+
+Local release test binaries compared the engine at `a0624a8` with `e158f1b` using the same Writer timing probes. These are medians of three alternating runs per revision without profiling or concurrent builds. Input times use the median of seven edits per run.
+
+| Pages | Open from memory, ms | Fresh composition, ms | Input to preview, ms |
+| ---: | ---: | ---: | ---: |
+| 10 | 48 → 41 | 50 → 46 | 207 → 208 |
+| 100 | 460 → 379 | 441 → 359 | 252 → 251 |
+| 500 | 2,318 → 1,932 | 2,509 → 2,031 | 463 → 464 |
+
+An earlier series with the three controls first measured 455 → 466 ms from input to preview at 500 pages. The alternating runs did not reproduce that gap. Median peak resident memory in the alternating tests was 1,361 → 1,357 MiB across the three sizes. Each run compared 610 preview pages with fresh composition.
+
+Swift and PDFKit found identical text, geometry and pixels at 144 dpi across 69 sample PDFs and 248 pages. The packaged Writer executable also matched the previous build's `inspect_layout` output across 500 pages from 175 cases. One multilingual document with a footnote, a forced break and a local 0% override exercised all 25 combinations of Page fill and Automatic fine-tuning in each style. Native Windows execution, VoiceOver and physical printing remain open.
 
 On 1 January 2027, local optimized test builds on Apple silicon with macOS 27.3 compared `431939a` with `af0f429`. In the 500-page Writer drag test, the median frame time per width change fell from 165 to 18.6 ms. Across three runs of seven steps per revision, the slowest new frame took 44.8 ms. After the last change, wrapping offscreen paragraphs took 277 ms over five more frames. Median peak resident memory fell from 1,457 to 956 MiB. The three peaks ranged from 1,452 to 1,499 MiB before and 950 to 958 MiB after. Step times are medians of three seven-step medians. Completion time is the median of three runs. The new test checks that the middle paragraph stays on screen. A separate regression covers clicking, typing, undo and dragging a selection during reflow. The source editor still uses bounded batches for files with individual lines longer than 16 KiB.
 
