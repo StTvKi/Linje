@@ -227,7 +227,42 @@ pub(super) struct PreparedTable<'a> {
     notes: Vec<usize>,
 }
 
+// The slice pointer includes the row count. Its source stays alive through
+// the reference in PreparedTable for this one note-numbering pass.
+type TableKey = (*const [Block], u64);
+
+// A trial may move a table, but wrapping depends only on its immutable rows
+// and available width. Never retain the page, note area or break decisions.
+#[derive(Default)]
+pub(super) struct Trials<'a> {
+    tables: HashMap<TableKey, Rc<PreparedTable<'a>>>,
+    lines: usize,
+}
+
+impl<'a> Trials<'a> {
+    const MAX_LINES: usize = 2048;
+
+    fn retain(&mut self, table: &Rc<PreparedTable<'a>>) {
+        // Count empty cells too. Larger tables still use the single lookahead
+        // slot between measuring their opening and placing the rows.
+        let cells = table
+            .groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .flat_map(|row| &row.columns);
+        let lines = cells.map(|cell| cell.len().max(1)).sum::<usize>();
+        if lines > 0 && self.lines + lines <= Self::MAX_LINES {
+            self.lines += lines;
+            self.tables.insert(table.key(), Rc::clone(table));
+        }
+    }
+}
+
 impl PreparedTable<'_> {
+    fn key(&self) -> TableKey {
+        (std::ptr::from_ref(self.blocks), self.width.to_bits())
+    }
+
     // A table and its chart may move together only when the whole group,
     // including any lead-in and notes, can fit on a fresh page or column.
     // Otherwise retain the normal table break and repeated-header policy.
@@ -446,13 +481,26 @@ impl<'a> Composer<'a> {
         opening
     }
 
-    fn take_table(&mut self, rows: &'a [Block], width: f64) -> PreparedTable<'a> {
+    fn take_table(&mut self, rows: &'a [Block], width: f64) -> Rc<PreparedTable<'a>> {
+        let key = (std::ptr::from_ref(rows), width.to_bits());
         if let Some(table) = self.prepared_table.take()
-            && std::ptr::eq(table.blocks, rows)
-            && (table.width - width).abs() < 0.001
+            && table.key() == key
         {
             return table;
         }
+        if let Some(trials) = &self.table_trials
+            && let Some(table) = trials.borrow().tables.get(&key)
+        {
+            return Rc::clone(table);
+        }
+        let table = Rc::new(self.prepare_table(rows, width));
+        if let Some(trials) = &self.table_trials {
+            trials.borrow_mut().retain(&table);
+        }
+        table
+    }
+
+    fn prepare_table(&mut self, rows: &'a [Block], width: f64) -> PreparedTable<'a> {
         let BlockKind::TableRow {
             cells, alignments, ..
         } = &rows[0].kind
@@ -750,7 +798,7 @@ impl<'a> Composer<'a> {
         let intact = fits_here(self, table.height);
         if intact {
             self.y += gap(self);
-            self.reserve_notes(table.notes, height);
+            self.reserve_notes(table.notes.iter().copied(), height);
         } else if let Some(first) = table.groups.first() {
             self.space_before(before, first.opening(capacity, space.groups));
         }
@@ -1097,6 +1145,32 @@ fn numeric_column(rows: &[Block], column: usize) -> bool {
 mod tests {
     use super::*;
     use crate::paper::{Settings, plain};
+
+    #[test]
+    fn table_trials_require_the_same_rows_width_and_note_pass() {
+        let settings = Settings::default();
+        let rows = crate::markdown::parse("| Name | Val |\n| --- | --- |\n| Fee | 20 |\n", None);
+        let other = rows.clone();
+        let trials = Rc::default();
+        let make = || {
+            let mut composer = Composer::new(&settings, None, None);
+            composer.table_trials = Some(Rc::clone(&trials));
+            composer
+        };
+        let first = make().take_table(&rows, 300.);
+        assert!(Rc::ptr_eq(&first, &make().take_table(&rows, 300.)));
+        assert!(!Rc::ptr_eq(&first, &make().take_table(&other, 300.)));
+        assert!(!Rc::ptr_eq(&first, &make().take_table(&rows[..1], 300.)));
+        assert!(!Rc::ptr_eq(&first, &make().take_table(&rows, 200.)));
+        let mut next = Composer::new(&settings, None, None);
+        next.table_trials = Some(Rc::default());
+        assert!(!Rc::ptr_eq(&first, &next.take_table(&rows, 300.)));
+
+        trials.borrow_mut().lines = Trials::MAX_LINES;
+        let oversized = make().take_table(&rows, 400.);
+        assert!(!Rc::ptr_eq(&oversized, &make().take_table(&rows, 400.)));
+        assert!(Rc::ptr_eq(&first, &make().take_table(&rows, 300.)));
+    }
 
     #[test]
     fn text_widths_reuse_only_equivalent_table_text() {

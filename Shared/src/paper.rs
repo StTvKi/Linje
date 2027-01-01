@@ -1090,6 +1090,8 @@ impl Paper {
             fine::select_fill(settings, |settings, gaps| {
                 let render = |refine| {
                     notes::paginate(blocks, &settings.notes, chapters, |blocks, notes| {
+                        // A new note plan can change the text of table cells.
+                        let table_trials = Rc::default();
                         let composer = || {
                             let mut composer = Composer::new(settings, remote_images, language);
                             composer.gaps = gaps;
@@ -1100,6 +1102,7 @@ impl Paper {
                             composer.notes = Rc::clone(&notes);
                             composer.local_images = Rc::clone(&local_images);
                             composer.table_widths = Rc::clone(&table_widths);
+                            composer.table_trials = Some(Rc::clone(&table_trials));
                             composer
                         };
                         fine::compose(composer, blocks, &title, date)
@@ -1657,7 +1660,8 @@ struct Composer<'a> {
     // Header identity is local to the immutable block slice of this layout pass.
     calculation_grids: HashMap<*const Block, Rc<tables::TableMeasure>>,
     table_widths: Rc<std::cell::RefCell<tables::TextWidths>>,
-    prepared_table: Option<tables::PreparedTable<'a>>,
+    table_trials: Option<Rc<std::cell::RefCell<tables::Trials<'a>>>>,
+    prepared_table: Option<Rc<tables::PreparedTable<'a>>>,
     table_comfort: Option<(&'a [Block], f64)>,
     notes: Rc<notes::Plan>,
     note_insets: [f64; 2],
@@ -1715,6 +1719,7 @@ impl<'a> Composer<'a> {
             notebook: false,
             calculation_grids: HashMap::new(),
             table_widths: Rc::default(),
+            table_trials: None,
             table_index: 0,
             prepared_list: Default::default(),
             prepared_table: None,
