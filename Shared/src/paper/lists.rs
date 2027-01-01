@@ -107,7 +107,7 @@ impl<'a> Composer<'a> {
         // Shaping is stable at a given width. Footnotes are shared by all
         // lists in this flow and must be measured again after a page change.
         let mut seen = HashSet::new();
-        let mut note_height = self.note_height;
+        let mut note_height = self.footnotes.height;
         let heights = (0..remaining.len()).map(|i| {
             let height = self.prepared_list.heights[prior + i];
             if !self.prepared_list.has_notes {

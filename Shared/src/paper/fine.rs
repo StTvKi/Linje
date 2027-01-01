@@ -440,7 +440,7 @@ impl Start {
             marks: c.pages.last().unwrap().0.len(),
             remaining: c.body_bottom() - c.y,
             y: c.y,
-            notes: c.note_height,
+            notes: c.footnotes.height,
             width: c.reading_width(c.flow_width()),
         }
     }

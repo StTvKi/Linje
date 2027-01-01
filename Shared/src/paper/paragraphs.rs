@@ -81,11 +81,9 @@ impl Composer<'_> {
             .iter()
             .flat_map(|line| &line.decorations)
             .filter_map(|decoration| decoration.footnote)
-            .any(|number| {
-                self.note_definitions.contains_key(&number) && !self.note_seen.contains(&number)
-            });
+            .any(|number| self.footnotes.needs_note(number));
         height
-            + if note && self.note_lines.is_empty() {
+            + if note && self.footnotes.lines.is_empty() {
                 self.style.notes.gap + self.style.notes.line
             } else {
                 0.0
@@ -105,7 +103,7 @@ impl Composer<'_> {
             .iter()
             .map(|line| line_height(height, line))
             .sum::<f64>()
-            + self.new_notes_height(&notes, self.note_height)
+            + self.new_notes_height(&notes, self.footnotes.height)
     }
 
     pub(super) fn prose_opening(&mut self, preceding: &[Block], block: &Block) -> (f64, usize) {

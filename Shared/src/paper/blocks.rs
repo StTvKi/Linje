@@ -285,7 +285,7 @@ impl<'a> Composer<'a> {
                 && !(index > 0 && Block::has_figure_text(&blocks[index - 1], Some(block))),
         };
         let start = self.y;
-        let notes_before = self.note_height;
+        let notes_before = self.footnotes.height;
         let mut segment = Vec::new();
         let mut marker = block.marker.as_deref();
         let (face, size, line, quote_gap) = self.prose_metrics(block);
@@ -389,7 +389,7 @@ impl<'a> Composer<'a> {
         );
 
         let lead = if keep.is_some() && !block.item {
-            preceding + (self.y - start) + (self.note_height - notes_before)
+            preceding + (self.y - start) + (self.footnotes.height - notes_before)
         } else {
             0.0
         };

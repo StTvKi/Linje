@@ -364,6 +364,36 @@ impl Composer<'_> {
         self.note_insets[usize::from(end)]
     }
 
+    pub(super) fn layout_note(&mut self, number: usize, spans: &[Span]) -> Vec<Line> {
+        let notes = self.note_style();
+        let mut entry = Vec::new();
+        if !notes.hang {
+            entry.push(Span {
+                link: Some(format!("#linje-reference-{number}")),
+                ..plain(self.note_label(number))
+            });
+            entry.push(plain("  "));
+        }
+        entry.extend_from_slice(spans);
+        // Empty definitions remain a navigable destination while typing.
+        if entry.iter().all(|s| s.text.is_empty()) {
+            entry.push(plain(" "));
+        }
+        let inset = self.note_inset(number);
+        let normal_limit = self
+            .typesetter
+            .formula_height
+            .replace((self.footnote_limit() - 24.0).max(8.0));
+        let lines = self.typesetter.lines(
+            &entry,
+            self.body_face,
+            notes.size,
+            self.reading_width(self.flow_width()) - inset,
+        );
+        self.typesetter.formula_height = normal_limit;
+        lines
+    }
+
     pub(super) fn note_rule(&mut self, y: f64) {
         self.rect(
             self.geometry.left,

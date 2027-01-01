@@ -6,6 +6,7 @@ mod endings;
 mod fine;
 #[cfg(any(windows, test))]
 mod font_engine;
+mod footnotes;
 mod formula;
 mod inspection;
 mod lists;
@@ -1538,13 +1539,6 @@ fn heading_anchor(text: &str) -> String {
     }
 }
 
-struct PendingNote {
-    number: usize,
-    lines: VecDeque<Line>,
-    inset: f64,
-    start: bool,
-}
-
 struct HeadingLines {
     lines: Vec<Line>,
     label: Option<Line>,
@@ -1644,11 +1638,7 @@ struct Composer<'a> {
     table_comfort: Option<(&'a [Block], f64)>,
     notes: Rc<notes::Plan>,
     note_insets: [f64; 2],
-    note_definitions: HashMap<usize, &'a [Span]>,
-    note_seen: HashSet<usize>,
-    note_pending: VecDeque<PendingNote>,
-    note_lines: Vec<(Option<usize>, Line, f64, f64)>,
-    note_height: f64,
+    footnotes: footnotes::Footnotes<'a>,
     heading_face: Face,
     body_face: Face,
     secondary_body_face: Face,
@@ -1708,11 +1698,7 @@ impl<'a> Composer<'a> {
             table_comfort: None,
             notes: Rc::default(),
             note_insets: [0.; 2],
-            note_definitions: HashMap::new(),
-            note_seen: HashSet::new(),
-            note_pending: VecDeque::new(),
-            note_lines: Vec::new(),
-            note_height: 0.0,
+            footnotes: Default::default(),
             heading_face: style.headings[0].family.regular(),
             body_face: style.body.regular(),
             secondary_body_face: style.secondary.regular(),
@@ -1814,7 +1800,8 @@ impl<'a> Composer<'a> {
         filename: &str,
     ) -> (String, Vec<Heading>, GeneratedPages) {
         self.measure_note_labels();
-        self.note_definitions
+        self.footnotes
+            .definitions
             .extend(blocks.iter().filter_map(|block| match block.kind {
                 BlockKind::Footnote(number)
                     if self.notes.entries.get(&number).is_none_or(|entry| {
@@ -2141,7 +2128,7 @@ impl<'a> Composer<'a> {
         }
         self.endnotes(blocks, blocks.len());
         self.finish_notes();
-        while !self.note_pending.is_empty() {
+        while self.footnotes.has_pending() {
             if self.columns.shared_notes {
                 self.start_page();
             } else {
@@ -2250,7 +2237,7 @@ impl<'a> Composer<'a> {
         // Keep the old break once notes have separate column positions.
         let separate = self.columns.left_end.is_some()
             && !self.columns.shared_notes
-            && (self.columns.column_notes || self.note_height > 0.0);
+            && (self.columns.column_notes || self.footnotes.height > 0.0);
         if separate {
             self.finish_notes();
         }
@@ -2265,7 +2252,7 @@ impl<'a> Composer<'a> {
 
     fn end_wide_band(&mut self) {
         // Keep later references below the earlier notes, under the same rule.
-        self.columns.shared_notes = self.note_height > 0.0 || !self.note_pending.is_empty();
+        self.columns.shared_notes = self.footnotes.height > 0.0 || self.footnotes.has_pending();
         self.begin_columns();
     }
 
@@ -2393,7 +2380,7 @@ impl<'a> Composer<'a> {
         // The heading and the box must agree on both the rows and their notes.
         padding
             + opening.iter().map(|row| row.height).sum::<f64>()
-            + self.new_notes_height(&Self::alert_notes(opening), self.note_height)
+            + self.new_notes_height(&Self::alert_notes(opening), self.footnotes.height)
     }
 
     fn alert_block(
@@ -2444,7 +2431,7 @@ impl<'a> Composer<'a> {
                 && (height
                     + self.new_notes_height(
                         &Self::alert_notes(&remaining[..count]),
-                        self.note_height,
+                        self.footnotes.height,
                     )
                     > available
                     || count + 1 == remaining.len() && count > opening_count + 1)
@@ -2723,10 +2710,10 @@ impl<'a> Composer<'a> {
         self.block_start = None;
         self.quote_rails.clear();
         if let BlockKind::Title(part) = &block.kind {
-            if !self.pages.last().unwrap().0.is_empty() || self.note_height > 0.0 {
+            if !self.pages.last().unwrap().0.is_empty() || self.footnotes.height > 0.0 {
                 self.start_page();
             }
-            while self.note_height > 0.0 {
+            while self.footnotes.height > 0.0 {
                 self.start_page();
             }
             let start = self.pages.len() - 1;
@@ -2916,7 +2903,7 @@ impl<'a> Composer<'a> {
             && self.columns.left_end.is_none()
         {
             if !self.columns.shared_notes {
-                self.columns.column_notes = self.note_height > 0.0;
+                self.columns.column_notes = self.footnotes.height > 0.0;
                 self.finish_notes();
             }
             self.columns.left_end = Some(self.y);
@@ -2947,7 +2934,7 @@ impl<'a> Composer<'a> {
         self.columns.band_top = self.columns.top;
         self.columns.column_notes = false;
         // A continuation retains the width at which its lines were shaped.
-        self.columns.shared_notes = !self.note_pending.is_empty()
+        self.columns.shared_notes = self.footnotes.has_pending()
             && (self.columns.shared_notes
                 || self.columns.width.is_some() && self.columns.top.is_none());
         self.fill_notes(opening);
@@ -2971,7 +2958,7 @@ impl<'a> Composer<'a> {
     }
 
     fn note_top(&self) -> f64 {
-        self.geometry.bottom - self.note_height
+        self.geometry.bottom - self.footnotes.height
     }
 
     fn space_before(&mut self, gap: f64, opening: f64) {
@@ -2999,12 +2986,12 @@ impl<'a> Composer<'a> {
                 self.columns.balance_limit = None;
                 break;
             } else if (self.flow_top() > self.geometry.top
-                || self.columns.shared_notes && self.note_height > 0.0)
+                || self.columns.shared_notes && self.footnotes.height > 0.0)
                 && self.y + height > self.note_top()
             {
                 // A tall block cannot fit below a title or above full-width notes.
                 self.start_page_for(height);
-            } else if self.note_height > 0.0 && self.y + height > self.note_top() {
+            } else if self.footnotes.height > 0.0 && self.y + height > self.note_top() {
                 self.advance_flow_for(height);
             } else {
                 break;
@@ -3012,171 +2999,6 @@ impl<'a> Composer<'a> {
             moved = true;
         }
         moved
-    }
-
-    fn reserve_notes(&mut self, notes: impl IntoIterator<Item = usize>, main_height: f64) {
-        for number in notes {
-            if !self.note_seen.insert(number) {
-                continue;
-            }
-            let Some(spans) = self.note_definitions.get(&number) else {
-                continue;
-            };
-            let lines = self.layout_note(number, spans);
-            // An earlier continuation may have filled its allowance, but a
-            // new reference still owns the first line of its own note.
-            let mut earlier = std::mem::take(&mut self.note_pending);
-            self.note_pending.push_back(PendingNote {
-                number,
-                lines: lines.into(),
-                inset: self.note_inset(number),
-                start: true,
-            });
-            self.fill_notes(main_height);
-            earlier.append(&mut self.note_pending);
-            self.note_pending = earlier;
-        }
-    }
-
-    fn layout_note(&mut self, number: usize, spans: &[Span]) -> Vec<Line> {
-        let notes = self.note_style();
-        let mut entry = Vec::new();
-        if !notes.hang {
-            entry.push(Span {
-                link: Some(format!("#linje-reference-{number}")),
-                ..plain(self.note_label(number))
-            });
-            entry.push(plain("  "));
-        }
-        entry.extend_from_slice(spans);
-        // Empty definitions remain a navigable destination while typing.
-        if entry.iter().all(|s| s.text.is_empty()) {
-            entry.push(plain(" "));
-        }
-        let inset = self.note_inset(number);
-        let normal_limit = self
-            .typesetter
-            .formula_height
-            .replace(((self.geometry.bottom - self.geometry.top) * 0.34 - 24.0).max(8.0));
-        let lines = self.typesetter.lines(
-            &entry,
-            self.body_face,
-            notes.size,
-            self.reading_width(self.flow_width()) - inset,
-        );
-        self.typesetter.formula_height = normal_limit;
-        lines
-    }
-
-    fn new_notes_height(&mut self, numbers: &[usize], existing: f64) -> f64 {
-        let limit = (self.geometry.bottom - self.geometry.top) * 0.34;
-        let mut height = existing;
-        let mut seen = HashSet::new();
-        for &number in numbers {
-            if self.note_seen.contains(&number) || !seen.insert(number) {
-                continue;
-            }
-            let Some(spans) = self.note_definitions.get(&number) else {
-                continue;
-            };
-            let lines = self.layout_note(number, spans);
-            for (index, line) in lines.iter().enumerate() {
-                let gap = if height == 0.0 {
-                    self.style.notes.gap
-                } else if index == 0 {
-                    self.style.notes.spacing
-                } else {
-                    0.0
-                };
-                let next = height + gap + line_height(self.style.notes.line, line);
-                if index > 0 && next > limit
-                    || index >= 2
-                        && index + 2 == lines.len()
-                        && next + line_height(self.style.notes.line, &lines[index + 1]) > limit
-                {
-                    break;
-                }
-                height = next;
-            }
-        }
-        height - existing
-    }
-
-    fn fill_notes(&mut self, main_height: f64) {
-        let mut body = self.y + main_height;
-        if self.columns.shared_notes
-            && let Some(left) = self.columns.left_end
-        {
-            body = body.max(left);
-        }
-        let limit =
-            ((self.geometry.bottom - self.geometry.top) * 0.34).min(self.geometry.bottom - body);
-        let at_start = body == self.flow_top();
-        let flow_height = self.geometry.bottom - self.flow_top();
-        while let Some(note) = self.note_pending.front_mut() {
-            let Some(line) = note.lines.front() else {
-                self.note_pending.pop_front();
-                continue;
-            };
-            let notes = self.style.notes;
-            let height = line_height(notes.line, line);
-            let gap = if self.note_lines.is_empty() {
-                notes.gap
-            } else if note.start {
-                notes.spacing
-            } else {
-                0.0
-            };
-            let next = self.note_height + gap + height;
-            // Keep the last pair together only if the current fragment is
-            // already substantial. Even a one-line note area must make progress.
-            if note.lines.len() == 2
-                && !note.start
-                && self.note_lines.len() >= 2
-                && self
-                    .note_lines
-                    .last()
-                    .is_some_and(|(number, ..)| number.is_none())
-                && next + line_height(notes.line, &note.lines[1]) > limit
-            {
-                break;
-            }
-            if next > limit
-                && !(note.start && next <= self.geometry.bottom - body)
-                && !(at_start && self.note_lines.is_empty() && gap + height <= flow_height)
-            {
-                break;
-            }
-            let line = note.lines.pop_front().unwrap();
-            let number = std::mem::take(&mut note.start).then_some(note.number);
-            self.note_lines.push((number, line, gap, note.inset));
-            self.note_height = next;
-        }
-    }
-
-    fn finish_notes(&mut self) {
-        if self.note_lines.is_empty() {
-            return;
-        }
-        self.pages
-            .last_mut()
-            .unwrap()
-            .3
-            .footnotes(&self.columns, self.note_height);
-        // Shared notes always start at the left margin, even if the final
-        // reference was in the right column.
-        let column = self.columns.left_end;
-        if self.columns.shared_notes {
-            self.columns.left_end = None;
-        }
-        let mut y = self.note_top();
-        self.note_rule(y);
-        for (number, line, gap, inset) in std::mem::take(&mut self.note_lines) {
-            y += gap;
-            y += self.place_note_line(number, line, y, inset);
-        }
-        self.note_height = 0.0;
-        self.columns.left_end = column;
     }
 
     fn rect(&mut self, x: f64, y: f64, w: f64, h: f64, ink: Ink) {
@@ -3348,7 +3170,7 @@ impl<'a> Composer<'a> {
                 if keep_next && let Some(next) = next {
                     numbers.extend(next.decorations.iter().filter_map(|d| d.footnote));
                 }
-                self.new_notes_height(&numbers, self.note_height)
+                self.new_notes_height(&numbers, self.footnotes.height)
             } else {
                 0.0
             };

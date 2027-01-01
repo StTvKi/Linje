@@ -656,7 +656,7 @@ impl<'a> Composer<'a> {
             }
         };
         let fits_here = |composer: &mut Self, height: f64| {
-            let notes = composer.new_notes_height(&table.notes, composer.note_height);
+            let notes = composer.new_notes_height(&table.notes, composer.footnotes.height);
             composer.y + gap(composer) + height + notes <= composer.body_bottom()
         };
         // Match the opening measurement. A nearly page-sized table must
@@ -680,7 +680,7 @@ impl<'a> Composer<'a> {
                     self.advance_flow();
                 } else if self.flow_top() > self.geometry.top {
                     self.start_page();
-                } else if self.note_height > 0.0 && !advanced_past_notes {
+                } else if self.footnotes.height > 0.0 && !advanced_past_notes {
                     advanced_past_notes = true;
                     self.advance_flow();
                 } else {
@@ -791,7 +791,7 @@ impl<'a> Composer<'a> {
                     (start + 2).min(row.heights.len())
                 };
                 let notes = row.notes(start..opening_end).collect::<Vec<_>>();
-                keep += self.new_notes_height(&notes, self.note_height);
+                keep += self.new_notes_height(&notes, self.footnotes.height);
                 let occupied = self.y
                     > self.flow_top()
                         + if !continued && index > 0 && rows_on_flow == 0 {

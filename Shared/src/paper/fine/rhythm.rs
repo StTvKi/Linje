@@ -40,7 +40,7 @@ impl Metrics {
             measured.len() as f64 * leading + c.prose_gap(block)
         } else {
             c.y - c.flow_top() - self.offset
-                + (c.note_height - if moved { 0. } else { start.notes }).max(0.)
+                + (c.footnotes.height - if moved { 0. } else { start.notes }).max(0.)
         };
     }
 }

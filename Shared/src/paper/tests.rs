@@ -469,7 +469,7 @@ fn note_lookahead_and_continuation_agree_on_the_last_pair() {
         };
         let mut c = Composer::new(&settings, None, None);
         let definition = [plain("First\nSecond\nThird\nFourth\nFifth")];
-        c.note_definitions.insert(1, &definition);
+        c.footnotes.definitions.insert(1, &definition);
         let lines = c.layout_note(1, &definition);
         assert_eq!(lines.len(), 5);
         let notes = c.style.notes;
@@ -482,11 +482,11 @@ fn note_lookahead_and_continuation_agree_on_the_last_pair() {
         let measured = c.new_notes_height(&[1], 0.0);
         c.reserve_notes([1], c.body_line);
         c.fill_notes(c.body_line);
-        near(c.note_height, measured);
-        assert_eq!(c.note_lines.len(), 3, "{style:?}");
+        near(c.footnotes.height, measured);
+        assert_eq!(c.footnotes.lines.len(), 3, "{style:?}");
         c.start_page();
-        assert_eq!(c.note_lines.len(), 2, "{style:?}");
-        assert!(c.note_pending.is_empty());
+        assert_eq!(c.footnotes.lines.len(), 2, "{style:?}");
+        assert!(!c.footnotes.has_pending());
     }
 }
 
@@ -500,8 +500,8 @@ fn an_additional_note_near_the_bottom_moves_with_its_reference() {
         let mut c = Composer::new(&settings, None, None);
         let first = [plain("First note.")];
         let second = [plain("Another\nshort\nnote.")];
-        c.note_definitions.insert(1, &first);
-        c.note_definitions.insert(2, &second);
+        c.footnotes.definitions.insert(1, &first);
+        c.footnotes.definitions.insert(2, &second);
         c.reserve_notes([1], c.body_line);
         c.y = c.body_bottom() - c.body_line - 1.0;
         let mut reference = plain("2");
@@ -523,8 +523,8 @@ fn an_additional_note_near_the_bottom_moves_with_its_reference() {
             Prose::default(),
         );
         assert_eq!(c.pages.len(), 2, "{style:?}");
-        assert!(c.note_pending.is_empty());
-        assert_eq!(c.note_lines[0].0, Some(2));
+        assert!(!c.footnotes.has_pending());
+        assert_eq!(c.footnotes.lines[0].number, Some(2));
         assert!(
             c.pages[0]
                 .0
@@ -543,7 +543,7 @@ fn wrapped_note_cannot_displace_the_second_line_of_a_paragraph() {
         };
         let mut c = Composer::new(&settings, None, None);
         let definition = [plain("Detailed explanation. ".repeat(25))];
-        c.note_definitions.insert(1, &definition);
+        c.footnotes.definitions.insert(1, &definition);
         let mut reference = plain("1");
         reference.footnote = Some(1);
         reference.link = Some("#linje-footnote-1".into());
@@ -2549,7 +2549,7 @@ fn adjacent_lists_share_the_footnote_separator_only_on_the_same_page() {
             c.front_matter(&blocks, "");
             let mut flow = blocks::BlockFlow::default();
             c.layout_block(&blocks, 0, &mut [], &mut flow);
-            assert!(c.note_height > 0.);
+            assert!(c.footnotes.height > 0.);
             let shared = c.list_opening(&blocks[1..], c.group_space(0., 0.));
             if new_page {
                 c.start_page();

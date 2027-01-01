@@ -212,8 +212,14 @@ mod tests {
         // The first child stays with its parent even in a three-item list,
         // unless the pair itself cannot fit on a page.
         let items = [10., 15., 10.];
-        assert_eq!(groups.measured_opening(items.into_iter(), 0, 25., true), 25.);
-        assert_eq!(groups.measured_opening(items.into_iter(), 0, 24., true), 10.);
+        assert_eq!(
+            groups.measured_opening(items.into_iter(), 0, 25., true),
+            25.
+        );
+        assert_eq!(
+            groups.measured_opening(items.into_iter(), 0, 24., true),
+            10.
+        );
     }
 
     #[test]
