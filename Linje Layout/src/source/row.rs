@@ -99,10 +99,6 @@ pub(super) struct Cell {
 impl Cell {
     fn property(&mut self, line: usize, key: &str, value: &str) -> Result<(), String> {
         match key {
-            "at" | "x" | "y" | "margin" | "space" => Err(ark_desktop::tr_format!(
-                "Set '{key}' on the Row. It positions its boxes.",
-                "Angi «{key}» på Row for å plassere boksene."
-            )),
             "width" | "weight" | "size" => {
                 let width = match key {
                     "weight" => {
@@ -117,7 +113,7 @@ impl Cell {
                         Width::Share(weight)
                     }
                     "size" => {
-                        self.spec.options.set(key, value, false)?;
+                        self.spec.options.set(key, value)?;
                         self.spec
                             .options
                             .width
@@ -128,7 +124,7 @@ impl Cell {
                 self.width = Some((line, width));
                 Ok(())
             }
-            _ => self.spec.options.set(key, value, false),
+            _ => self.spec.options.set(key, value),
         }
     }
 }
@@ -162,25 +158,12 @@ impl GroupSpec {
 
     pub(super) fn property(&mut self, line: usize, key: &str, value: &str) -> Result<(), String> {
         if let Some(cell) = self.cells.last_mut() {
-            if self.layers {
-                match key {
-                    "anchor" | "offset" => return cell.layer.set(key, value),
-                    "weight" | "at" | "x" | "y" | "margin" | "space" => {
-                        return Err(ark_desktop::tr_format!(
-                            "Use width, anchor and offset instead of '{key}' inside Layers.",
-                            "Bruk width, anchor og offset i stedet for «{key}» i Layers."
-                        ));
-                    }
-                    _ => {}
-                }
+            if self.layers && matches!(key, "anchor" | "offset") {
+                return cell.layer.set(key, value);
             }
             return cell.property(line, key, value);
         }
         match key {
-            "widths" | "gap" if self.layers => Err(ark_desktop::tr_format!(
-                "Use '{key}' on a Row instead of Layers.",
-                "Bruk «{key}» på Row i stedet for Layers."
-            )),
             "widths" => {
                 if let Some((first, _)) = &self.widths {
                     return Err(ark_desktop::tr_format!(
@@ -199,12 +182,7 @@ impl GroupSpec {
                 self.gap = number(value)? * MM;
                 Ok(())
             }
-            "columns" => Err(ark_desktop::locale::pick(
-                "Use columns inside a Box. Add another Box for an independent story.",
-                "Bruk columns inne i en Box. Legg til en ny Box for en separat tekst.",
-            )
-            .into()),
-            _ => self.options.set(key, value, false),
+            _ => self.options.set(key, value),
         }
     }
 

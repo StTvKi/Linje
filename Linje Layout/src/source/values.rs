@@ -128,7 +128,7 @@ impl Definition {
             group.add_box(2);
             return group.property(3, key, &v).is_ok();
         }
-        Options::default().set(key, &v, false).is_ok()
+        Options::default().set(key, &v).is_ok()
     }
 }
 

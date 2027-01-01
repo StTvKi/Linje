@@ -1,5 +1,9 @@
 //! Linje Layout document model and property resolution.
 mod decoration;
+mod properties;
+pub use properties::{
+    PROPERTIES, TYPE_KEYS, check_property, dimensions, image_property, style_key,
+};
 mod vector;
 pub use vector::{Artwork, Segment};
 mod shape;
@@ -182,72 +186,6 @@ pub fn lines(text: &str) -> impl Iterator<Item = (Kind, &str)> {
     structure::scan(text).map(|l| (l.kind, l.raw))
 }
 
-pub const PROPERTIES: &[&str] = &[
-    "anchor",
-    "offset",
-    "opacity",
-    "mode",
-    "paper",
-    "orientation",
-    "pdf title",
-    "pdf author",
-    "pdf organization",
-    "pdf subject",
-    "pdf keywords",
-    "pdf copyright",
-    "pdf number",
-    "pdf revision",
-    "pdf language",
-    "image",
-    "image alt",
-    "image decorative",
-    "image height",
-    "fill",
-    "line style",
-    "fit",
-    "ink",
-    "path",
-    "gradient",
-    "repeat",
-    "shape",
-    "rotation",
-    "text rotation",
-    "text direction",
-    "radius",
-    "pad",
-    "font",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "body",
-    "headings",
-    "align",
-    "valign",
-    "width",
-    "height",
-    "size",
-    "at",
-    "x",
-    "y",
-    "margin",
-    "space",
-    "columns",
-    "gap",
-    "widths",
-    "weight",
-    "border",
-    "border width",
-    "border style",
-    "accent",
-    "accent width",
-    "accent side",
-];
-
-pub const TYPE_KEYS: [&str; 7] = ["font", "h1", "h2", "h3", "h4", "h5", "h6"];
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TypeSizes {
     pub body: f64,
@@ -366,6 +304,8 @@ fn size(v: &str) -> Result<(Option<f64>, Option<f64>), String> {
 
 #[derive(Clone, Debug, Default)]
 pub struct ImageOptions {
+    // Includes explicit defaults such as fit: contain and image height: auto.
+    first_setting: Option<usize>,
     pub file: Option<(usize, String)>,
     /// None leaves a legacy image undecided. Only an explicit decorative
     /// choice maps to the empty PDF alternative.
@@ -453,7 +393,7 @@ fn length(value: &str) -> Result<Option<f64>, String> {
     Ok(Some(n))
 }
 impl Options {
-    fn set(&mut self, key: &str, v: &str, global: bool) -> Result<(), String> {
+    fn set(&mut self, key: &str, v: &str) -> Result<(), String> {
         if v.is_empty() {
             return Err(ark_desktop::tr_format!(
                 "Add a value for '{key}'.",
@@ -464,19 +404,6 @@ impl Options {
             return self.sizes.set(level, v);
         }
         match key {
-            "paper" | "orientation" => {
-                return Err(ark_desktop::tr_format!(
-                    "Set '{key}' in Defaults at the start of the document.",
-                    "Angi «{key}» i Defaults i starten av dokumentet."
-                ));
-            }
-            "at" | "x" | "y" if global => {
-                return Err(ark_desktop::locale::pick(
-                    "Set position on a Box, Row or Layers. Use margin in Defaults.",
-                    "Angi plassering på Box, Row eller Layers. Bruk margin i Defaults.",
-                )
-                .into());
-            }
             "at" => {
                 let (x, y) = pair(v)?;
                 self.x = Some(x);
@@ -504,12 +431,6 @@ impl Options {
                         "Bruk 0 % til 100 % for opacity.",
                     ))?
                     / 100.;
-            }
-            "anchor" | "offset" => {
-                return Err(ark_desktop::tr_format!(
-                    "Set '{key}' on a Box inside Layers.",
-                    "Angi «{key}» på en Box i Layers."
-                ));
             }
             "fill" => {
                 self.fill = if v == "none" { None } else { Some(color(v)?) };
@@ -613,7 +534,7 @@ impl Options {
             .into());
         };
         for (key, v) in [("x", *x), ("y", *y), ("width", *w), ("height", *h)] {
-            self.set(key, v, false)?;
+            self.set(key, v)?;
         }
         for field in rest.chunks(2) {
             let [key, value] = field else {
@@ -623,7 +544,7 @@ impl Options {
                     field[0]
                 ));
             };
-            self.set(key, value, false)?;
+            self.set(key, value)?;
         }
         Ok(())
     }
@@ -671,12 +592,9 @@ impl Spec {
 
     fn frame(self, mut rect: Rect, auto_height: bool, page: Page) -> Result<Frame, Issue> {
         let mut o = self.options;
+        o.image.validate(o.line_style.is_some())?;
         if o.line_style.is_some() {
-            if !self.text.trim().is_empty()
-                || o.image.file.is_some()
-                || o.image.height.is_some()
-                || o.image.cover
-            {
+            if !self.text.trim().is_empty() {
                 return Err(Issue {
                     line: self.line,
                     message: ark_desktop::locale::pick("A line needs an empty Box. Move text or images to another box or remove line style.", "En linje krever en tom Box. Flytt tekst eller bilder til en annen boks eller fjern line style.").into(),
@@ -707,18 +625,6 @@ impl Spec {
             rect.h = height;
         }
         let pad = o.pad.unwrap_or(if geometric { 2. * MM } else { 0. });
-        if o.image.file.is_none()
-            && (o.image.height.is_some() || o.image.cover || o.image.alt.is_some())
-        {
-            return Err(Issue {
-                line: self.line,
-                message: ark_desktop::locale::pick(
-                    "Add image: photo.jpg to this box before setting image properties.",
-                    "Legg til image: photo.jpg i boksen før du velger bildeegenskaper.",
-                )
-                .into(),
-            });
-        }
         let frame = Frame {
             image: o.image,
             line: self.line,
@@ -812,22 +718,6 @@ impl Item {
     }
 }
 
-// Shared by group validation and context-sensitive editor suggestions.
-pub fn dimensions(key: &str) -> &'static [&'static str] {
-    match key {
-        "size" => &["width", "height"],
-        "width" | "weight" => &["width"],
-        "height" => &["height"],
-        "at" => &["x", "y"],
-        "x" => &["x"],
-        "y" => &["y"],
-        "anchor" => &["anchor"],
-        "offset" => &["offset"],
-        "gap" => &["gap"],
-        _ => &[],
-    }
-}
-
 // Plain Markdown also produces a box, but only explicit boxes can be closed.
 #[derive(Default, PartialEq)]
 enum Story {
@@ -835,35 +725,6 @@ enum Story {
     None,
     Plain,
     Box,
-}
-
-pub fn style_key(key: &str) -> bool {
-    TYPE_KEYS.contains(&key)
-        || matches!(
-            key,
-            "opacity"
-                | "fill"
-                | "ink"
-                | "body"
-                | "headings"
-                | "pad"
-                | "path"
-                | "gradient"
-                | "repeat"
-                | "shape"
-                | "rotation"
-                | "text rotation"
-                | "text direction"
-                | "radius"
-                | "align"
-                | "valign"
-                | "border"
-                | "border width"
-                | "border style"
-                | "accent"
-                | "accent width"
-                | "accent side"
-        )
 }
 
 #[derive(Default)]
@@ -891,6 +752,16 @@ impl Parser {
         Self {
             values: values::Values::editing(src, pending),
             ..Self::default()
+        }
+    }
+
+    fn active_box<'a>(group: &'a mut Option<GroupSpec>, items: &'a mut [Item]) -> &'a mut Spec {
+        if let Some(group) = group {
+            &mut group.cells.last_mut().expect("active group box").spec
+        } else if let Some(Item::Box(spec)) = items.last_mut() {
+            spec
+        } else {
+            unreachable!("a story starts with a box")
         }
     }
 
@@ -1019,270 +890,14 @@ impl Parser {
                             "Ukjent stil «{name}». Definer Style {name} øverst."
                         )
                     })?;
-                    let options = if let Some(group) = &mut self.group {
-                        &mut group.cells.last_mut().unwrap().spec.options
-                    } else if let Some(Item::Box(spec)) = self.items.last_mut() {
-                        &mut spec.options
-                    } else {
-                        unreachable!()
-                    };
+                    let options = &mut Self::active_box(&mut self.group, &mut self.items).options;
                     for (key, value) in style {
-                        options.set(key, value, false)?;
+                        options.set(key, value)?;
                     }
                 }
             }
             _ if self.skip_body => {}
-            Kind::Property => {
-                let (key, value) = s.split_once(':').ok_or(ark_desktop::locale::pick(
-                    "Use an indented property such as fill: navy.",
-                    "Bruk en egenskap med innrykk, for eksempel fill: navy.",
-                ))?;
-                let key = key.trim().to_ascii_lowercase();
-                if let Some(field) = key.strip_prefix("pdf ") {
-                    if !self.seen_defaults
-                        || self.defining.is_some()
-                        || self.group.is_some()
-                        || !self.items.is_empty()
-                    {
-                        return Err(ark_desktop::locale::pick(
-                            "Set PDF metadata in Defaults.",
-                            "Angi PDF-metadata i Defaults.",
-                        )
-                        .into());
-                    }
-                    let value = value.trim();
-                    let target = if field == "language" {
-                        if !matches!(value, "en" | "nb") {
-                            return Err(ark_desktop::locale::pick(
-                                "Use en or nb for the PDF language.",
-                                "Bruk en eller nb for PDF-språk.",
-                            )
-                            .into());
-                        }
-                        &mut self.metadata.language
-                    } else {
-                        self.metadata
-                            .fields()
-                            .into_iter()
-                            .find(|(k, _, _)| *k == field)
-                            .map(|(_, _, v)| v)
-                            .ok_or_else(|| {
-                                ark_desktop::locale::pick("Unknown PDF field.", "Ukjent PDF-felt.")
-                                    .to_owned()
-                            })?
-                    };
-                    if !target.is_empty() || value.is_empty() {
-                        return Err(ark_desktop::locale::pick(
-                            "Give each PDF field one value.",
-                            "Angi én verdi for hvert PDF-felt.",
-                        )
-                        .into());
-                    }
-                    *target = value.into();
-                    return Ok(());
-                }
-                if key.starts_with('$') {
-                    if self.defining.is_some() || self.group.is_some() || !self.items.is_empty() {
-                        return Err(ark_desktop::locale::pick(
-                            "Define shared values in Defaults.",
-                            "Definer delte verdier i Defaults.",
-                        )
-                        .into());
-                    }
-                    return self.values.check(line, &key, value.trim());
-                }
-                if key == "line style"
-                    && (self.story != Story::Box || self.group.as_ref().is_some_and(|g| !g.layers))
-                {
-                    return Err(ark_desktop::locale::pick(
-                        "Set line style on an empty standalone Box or a Box in Layers.",
-                        "Bruk line style på en tom frittstående Box eller en Box i Layers.",
-                    )
-                    .into());
-                }
-                if matches!(
-                    key.as_str(),
-                    "image" | "image alt" | "image decorative" | "image height" | "fit"
-                ) {
-                    if self.story != Story::Box || self.defining.is_some() {
-                        return Err(ark_desktop::locale::pick(
-                            "Set images on an individual Box.",
-                            "Angi bilder i én enkelt Box.",
-                        )
-                        .into());
-                    }
-                    let image = if let Some(group) = &mut self.group {
-                        &mut group.cells.last_mut().unwrap().spec.options.image
-                    } else if let Some(Item::Box(spec)) = self.items.last_mut() {
-                        &mut spec.options.image
-                    } else {
-                        unreachable!()
-                    };
-                    let value = value.trim();
-                    match key.as_str() {
-                        "image" if value.is_empty() => {
-                            return Err(ark_desktop::locale::pick(
-                                "Give the image a relative file name.",
-                                "Angi en relativ filsti for bildet.",
-                            )
-                            .into());
-                        }
-                        "image" if image.file.is_some() => {
-                            return Err(ark_desktop::locale::pick(
-                                "Use one image per box.",
-                                "Bruk ett bilde per boks.",
-                            )
-                            .into());
-                        }
-                        "image" => image.file = Some((line, value.to_owned())),
-                        "image alt" | "image decorative" if image.alt.is_some() => {
-                            return Err(ark_desktop::locale::pick(
-                                "Use either image alt or image decorative once per box.",
-                                "Bruk enten image alt eller image decorative én gang per boks.",
-                            )
-                            .into());
-                        }
-                        "image alt" if value.is_empty() || value.contains(['\r', '\0']) => {
-                            return Err(ark_desktop::locale::pick(
-                                "Describe the image on one line or use image decorative: yes.",
-                                "Beskriv bildet på én linje eller bruk image decorative: yes.",
-                            )
-                            .into());
-                        }
-                        "image alt" => image.alt = Some(value.to_owned()),
-                        "image decorative" if value == "yes" => image.alt = Some(String::new()),
-                        "image decorative" => {
-                            return Err(ark_desktop::locale::pick(
-                                "Use image decorative: yes or remove this property.",
-                                "Bruk image decorative: yes eller fjern egenskapen.",
-                            )
-                            .into());
-                        }
-                        "image height" => image.height = length(value)?,
-                        _ => {
-                            image.cover = match value {
-                                "cover" => true,
-                                "contain" => false,
-                                _ => {
-                                    return Err(ark_desktop::locale::pick(
-                                        "Choose fit: contain or fit: cover.",
-                                        "Velg fit: contain eller fit: cover.",
-                                    )
-                                    .into());
-                                }
-                            }
-                        }
-                    }
-                    return Ok(());
-                }
-                let value = value.trim();
-                let value = if value.starts_with('$') {
-                    if !values::supported(&key) {
-                        return Err(ark_desktop::tr_format!(
-                            "Use a literal value for '{key}'.",
-                            "Angi verdien for «{key}» direkte."
-                        ));
-                    }
-                    self.values.resolve(value)?
-                } else {
-                    value
-                };
-                let value = if matches!(key.as_str(), "body" | "headings") {
-                    value.to_owned()
-                } else {
-                    value.to_ascii_lowercase()
-                };
-                if let Some(name) = &self.defining {
-                    if !style_key(&key) {
-                        return Err(ark_desktop::tr_format!(
-                            "Set '{key}' outside Style. Use only text and appearance settings here.",
-                            "Angi «{key}» utenfor Style. Bruk bare valg for tekst og utseende her."
-                        ));
-                    }
-                    Options::default().set(&key, &value, false)?;
-                    let style = self.styles.get_mut(name).unwrap();
-                    if style.iter().any(|(field, _)| field == &key) {
-                        return Err(ark_desktop::tr_format!(
-                            "Set '{key}' once in this style.",
-                            "Angi «{key}» bare én gang i stilen."
-                        ));
-                    }
-                    style.push((key, value));
-                    return Ok(());
-                }
-                if let Some(group) = &mut self.group {
-                    // Reject two declarations of the same dimension in one
-                    // header. Inheritance and local overrides use distinct headers.
-                    let fields = dimensions(&key);
-                    if let Some((field, first)) =
-                        self.dimensions.iter().find(|(f, _)| fields.contains(f))
-                    {
-                        return Err(ark_desktop::tr_format!(
-                            "The {field} is already set on line {first}. Use one value per header.",
-                            "{field} er allerede angitt på linje {first}. Bruk én verdi per oppsettslinje."
-                        ));
-                    }
-                    group.property(line, &key, &value)?;
-                    self.dimensions
-                        .extend(fields.iter().map(|&field| (field, line)));
-                } else if let Some(Item::Box(spec)) = self.items.last_mut() {
-                    spec.options.set(&key, &value, false)?;
-                } else {
-                    if key == "paper" {
-                        if self.page.is_some() {
-                            return Err(ark_desktop::locale::pick(
-                                "Set paper only once in Defaults.",
-                                "Angi paper bare én gang i Defaults.",
-                            )
-                            .into());
-                        }
-                        self.page = Some(Page::parse(&value)?);
-                    } else if key == "orientation" {
-                        if self.landscape.is_some() {
-                            return Err(ark_desktop::locale::pick(
-                                "Set orientation only once in Defaults.",
-                                "Angi orientation bare én gang i Defaults.",
-                            )
-                            .into());
-                        }
-                        self.landscape = Some(match value.as_str() {
-                            "landscape" => true,
-                            "portrait" => false,
-                            _ => {
-                                return Err(ark_desktop::locale::pick(
-                                    "Choose orientation: portrait or orientation: landscape.",
-                                    "Velg orientation: portrait eller orientation: landscape.",
-                                )
-                                .into());
-                            }
-                        });
-                    } else if key == "mode" {
-                        if self.flow.is_some() {
-                            return Err(ark_desktop::locale::pick(
-                                "Set mode only once in Defaults.",
-                                "Angi mode bare én gang i Defaults.",
-                            )
-                            .into());
-                        }
-                        self.flow = Some(match value.as_str() {
-                            "single" => false,
-                            "flow" => true,
-                            _ => {
-                                return Err(ark_desktop::locale::pick(
-                                    "Choose mode: single or mode: flow in Defaults.",
-                                    "Velg mode: single eller mode: flow i Defaults.",
-                                )
-                                .into());
-                            }
-                        });
-                    } else {
-                        self.defaults.set(&key, &value, true)?;
-                        if key == "margin" {
-                            self.margin_line = Some(line);
-                        }
-                    }
-                }
-            }
+            Kind::Property => self.property(line, s)?,
             Kind::Fenced | Kind::Markdown => {
                 if self.story == Story::None {
                     if s.trim().is_empty() {
@@ -1299,14 +914,7 @@ impl Parser {
                         .push(Item::Box(Spec::new(line, self.defaults.clone())));
                     self.story = Story::Plain;
                 }
-                let spec = if let Some(group) = &mut self.group {
-                    &mut group.cells.last_mut().expect("active group box").spec
-                } else {
-                    let Some(Item::Box(spec)) = self.items.last_mut() else {
-                        unreachable!()
-                    };
-                    spec
-                };
+                let spec = Self::active_box(&mut self.group, &mut self.items);
                 spec.text.push_str(s);
                 spec.text.push('\n');
             }

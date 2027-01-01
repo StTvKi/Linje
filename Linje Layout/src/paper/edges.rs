@@ -294,3 +294,32 @@ fn dividers_respect_margins_flow_and_thickness_in_preview_and_pdf() {
         assert!(Paper::layout(src).pdf("Invalid").is_err(), "{src}");
     }
 }
+
+#[test]
+fn divider_image_settings_are_validated_before_resetting_appearance() {
+    for property in [
+        "image alt: Museum",
+        "image decorative: yes",
+        "image height: auto",
+        "fit: contain",
+    ] {
+        for (src, line) in [
+            (
+                format!("Box\n  line style: solid\n  {property}\nEnd Box"),
+                3,
+            ),
+            (
+                format!("Layers\n  Box\n    {property}\n    line style: dotted\nEnd Layers"),
+                3,
+            ),
+        ] {
+            let paper = Paper::layout(&src);
+            assert!(
+                paper.issues.iter().any(|issue| issue.line == line),
+                "{src} {:?}",
+                paper.issues
+            );
+            assert!(paper.pdf("Invalid").is_err(), "{src}");
+        }
+    }
+}

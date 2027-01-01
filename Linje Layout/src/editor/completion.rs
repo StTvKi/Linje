@@ -85,31 +85,18 @@ impl Scope {
     }
 
     fn valid_key(&self, key: &str) -> bool {
-        if self.header == Some(Kind::Style) && !source::style_key(key) {
+        let Some(header) = self.header else {
+            return false;
+        };
+        if source::check_property(header, self.group, key).is_err() {
             return false;
         }
-        let cell = self.group.is_some() && self.header == Some(Kind::Box);
-        match key {
-            "image alt" | "image decorative" => {
-                self.header == Some(Kind::Box)
-                    && !self
-                        .used
-                        .iter()
-                        .any(|k| matches!(k.as_str(), "image alt" | "image decorative"))
-            }
-            "image" | "image height" | "fit" => self.header == Some(Kind::Box),
-            key if key.starts_with("pdf ") => self.header == Some(Kind::Defaults),
-            "paper" | "orientation" | "mode" => self.header == Some(Kind::Defaults),
-            "line style" => self.header == Some(Kind::Box) && self.group != Some(Kind::Row),
-            "weight" => cell && self.group == Some(Kind::Row),
-            "anchor" | "offset" => cell && self.group == Some(Kind::Layers),
-            "gap" => self.header != Some(Kind::Layers),
-            "widths" => self.header == Some(Kind::Row),
-            "columns" => !matches!(self.header, Some(Kind::Row | Kind::Layers)),
-            "margin" | "space" => !cell,
-            "at" | "x" | "y" => !cell && self.header != Some(Kind::Defaults),
-            _ => true,
-        }
+        !self.used.iter().any(|used| {
+            (matches!(key, "image alt" | "image decorative")
+                && matches!(used.as_str(), "image alt" | "image decorative"))
+                || (key == "line style" && source::image_property(used))
+                || (source::image_property(key) && used == "line style")
+        })
     }
 
     fn include_following_keys(&mut self, text: &str, number: usize) {
@@ -272,6 +259,11 @@ impl Menu {
             return None;
         } else if let Some((key, value)) = line.split_once(':') {
             let key = key.trim().to_ascii_lowercase();
+            if matches!(key.as_str(), "height" | "size" | "line style")
+                || source::image_property(&key)
+            {
+                scope.include_following_keys(text, 1 + before.matches('\n').count());
+            }
             if !scope.valid_key(&key) {
                 return None;
             }
@@ -317,9 +309,6 @@ impl Menu {
                 prefix = " ";
             }
             part = value.trim_start();
-            if key == "height" || key == "size" {
-                scope.include_following_keys(text, 1 + before.matches('\n').count());
-            }
             let divider = scope.used.iter().any(|k| k == "line style");
             match key.as_str() {
                 _ if part.starts_with('$') => {}
@@ -795,6 +784,65 @@ mod tests {
         assert!(choices("Box\n  fill: $brand").is_empty());
         assert!(choices("Box\n\n  fill: $").is_empty());
         assert!(choices("~~~\nBox\n  fill: $").is_empty());
+    }
+
+    #[test]
+    fn property_suggestions_match_parser_header_rules() {
+        for (header, end) in [
+            ("Defaults", ""),
+            ("Style Card", ""),
+            ("Box", ""),
+            ("Row", "\n  Box\nEnd Row"),
+            ("Row\n  Box", "\nEnd Row"),
+            ("Layers", "\n  Box\nEnd Layers"),
+            ("Layers\n  Box", "\nEnd Layers"),
+        ] {
+            let indent = if header.contains('\n') { "    " } else { "  " };
+            let start = format!("{header}\n{indent}");
+            let choices = labels(&start);
+            for (key, value) in [
+                ("mode", "flow"),
+                ("paper", "A4"),
+                ("pdf title", "Book"),
+                ("widths", "1"),
+                ("weight", "2"),
+                ("gap", "2"),
+                ("anchor", "center"),
+                ("offset", "1, 2"),
+                ("at", "2, 3"),
+                ("space", "1"),
+                ("margin", "1"),
+                ("columns", "2"),
+                ("line style", "solid"),
+                ("image", "photo.jpg"),
+                ("fill", "blue"),
+            ] {
+                let src = format!("{start}{key}: {value}{end}");
+                let (_, issues) = source::parse(&src);
+                assert_eq!(
+                    choices.contains(&key),
+                    issues.is_empty(),
+                    "{src} {issues:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dividers_and_images_are_mutually_exclusive_in_both_directions() {
+        for key in [
+            "image",
+            "image height",
+            "image alt",
+            "image decorative",
+            "fit",
+        ] {
+            assert!(!labels("Box\n  line style: solid\n  ").contains(&key));
+            assert!(!labels(&format!("Box\n  {key}: value\n  ")).contains(&"line style"));
+        }
+        let start = "Box\n  line style: ";
+        let full = format!("{start}\n  image: x.png");
+        assert!(Menu::suggest(&full, start.len(), true).is_none());
     }
 
     #[test]
