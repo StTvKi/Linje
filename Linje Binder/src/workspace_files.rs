@@ -145,7 +145,6 @@ impl Studio {
                 }
                 if !refresh {
                     self.images = Default::default();
-                    self.query.clear();
                     self.search = Default::default();
                     self.order = Sort::Reading;
                     self.filter = Filter::All;

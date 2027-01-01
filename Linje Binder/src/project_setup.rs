@@ -205,9 +205,7 @@ impl Studio {
         self.folder = None;
         self.folders.clear();
         self.category = None;
-        self.query.clear();
         self.search = Default::default();
-        self.focus_search = false;
         self.filter = Filter::All;
         self.order = Sort::Reading;
         self.marked.clear();

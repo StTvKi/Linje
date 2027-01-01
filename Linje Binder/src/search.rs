@@ -7,14 +7,147 @@ use std::sync::{
     mpsc,
 };
 
-struct Results {
-    rows: Vec<(usize, usize)>,
-    first: Option<(usize, Vec<Match>)>,
+struct SearchFile {
+    index: usize,
+    body: Arc<String>,
+    details: bool,
+    original: bool,
 }
+
+struct ResultRow {
+    index: usize,
+    before: usize,
+    count: usize,
+}
+
+#[derive(Default)]
+struct Results {
+    rows: Vec<ResultRow>,
+    total: usize,
+    documents: usize,
+    row: usize,
+    occurrence: usize,
+    hits: Vec<Match>,
+}
+
+impl Results {
+    // Keep the displayed order. Prefer the document that was active when
+    // search opened if its text matches, otherwise take the first text hit.
+    // Retain match ranges for only that row, even for very large projects.
+    fn scan(query: String, files: impl IntoIterator<Item = SearchFile>) -> Self {
+        let mut result = Self::default();
+        let mut finder = Find {
+            query,
+            ..Default::default()
+        };
+        for file in files {
+            ark_desktop::platform::pool(|| finder.refresh(&file.body, 0));
+            let count = finder.matches.len();
+            let before = result.total;
+            if count > 0 {
+                if file.original || result.hits.is_empty() {
+                    result.row = result.rows.len();
+                    result.hits = std::mem::take(&mut finder.matches);
+                }
+                result.total += count;
+                result.documents += 1;
+            }
+            if count > 0 || file.details {
+                result.rows.push(ResultRow {
+                    index: file.index,
+                    before,
+                    count,
+                });
+            }
+        }
+        result
+    }
+
+    fn current(&self) -> Option<usize> {
+        self.rows.get(self.row).map(|row| row.index)
+    }
+
+    fn hit(&self) -> Option<&Match> {
+        self.hits.get(self.occurrence)
+    }
+
+    fn ordinal(&self) -> Option<usize> {
+        self.hit()
+            .map(|_| self.rows[self.row].before + self.occurrence + 1)
+    }
+
+    fn position(&self, index: usize) -> Option<usize> {
+        self.rows.iter().position(|row| row.index == index)
+    }
+
+    fn select(&mut self, row: usize, occurrence: usize, entries: &[Entry], query: &str) {
+        let target = &self.rows[row];
+        if self.row != row {
+            self.hits = matches(&entries[target.index].body, query);
+            self.row = row;
+        }
+        self.occurrence = occurrence.min(target.count.saturating_sub(1));
+    }
+
+    // Details-only rows participate in navigation only if no text matched.
+    fn step(&mut self, next: bool, entries: &[Entry], query: &str) -> bool {
+        let n = self.rows.len();
+        if n == 0 {
+            return false;
+        }
+        if next && self.occurrence + 1 < self.rows[self.row].count {
+            self.occurrence += 1;
+        } else if !next && self.occurrence > 0 {
+            self.occurrence -= 1;
+        } else {
+            let mut row = self.row;
+            for _ in 0..n {
+                row = if next {
+                    (row + 1) % n
+                } else {
+                    (row + n - 1) % n
+                };
+                if self.total == 0 || self.rows[row].count != 0 {
+                    break;
+                }
+            }
+            let at = if next {
+                0
+            } else {
+                self.rows[row].count.saturating_sub(1)
+            };
+            self.select(row, at, entries, query);
+        }
+        true
+    }
+}
+
 struct Pending {
     cancel: Arc<AtomicBool>,
     receiver: mpsc::Receiver<Results>,
 }
+impl Pending {
+    fn start(ctx: &Context, query: String, files: Vec<SearchFile>) -> io::Result<Self> {
+        let (send, receiver) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let ctx = ctx.clone();
+        std::thread::Builder::new()
+            .name("studio-search".into())
+            .spawn(move || {
+                // Dropping Pending cancels this scan and discards its receiver.
+                let files = files
+                    .into_iter()
+                    .take_while(|_| !stop.load(Ordering::Relaxed));
+                let results = Results::scan(query, files);
+                if send.send(results).is_ok() {
+                    ctx.request_repaint();
+                }
+            })?;
+        Ok(Self { receiver, cancel })
+    }
+}
+
 impl Drop for Pending {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
@@ -32,29 +165,61 @@ enum Scope {
 #[derive(Default)]
 pub struct Search {
     pub open: bool,
+    pub query: String,
+    pub focus: bool,
     scope: Scope,
     original: Option<PathBuf>,
     checked: BTreeSet<PathBuf>,
     collective: bool,
     pub targets: Vec<usize>,
     pending: Option<Pending>,
-    counts: Vec<usize>,
-    total: usize,
-    documents: usize,
-    row: usize,
-    occurrence: usize,
-    hits: Vec<Match>,
+    results: Results,
     jump: bool,
 }
 
 impl Search {
+    pub(super) fn active(&self) -> bool {
+        self.open && !self.query.is_empty()
+    }
+
     pub(super) fn current_occurrence(&self) -> usize {
-        self.occurrence
+        self.results.occurrence
     }
 
     pub fn refresh_marker(&mut self) {
-        self.jump = self.open && !self.hits.is_empty();
+        self.jump = self.open && !self.results.hits.is_empty();
     }
+
+    fn reset_results(&mut self) {
+        self.pending = None;
+        self.results = Results::default();
+        self.jump = false;
+    }
+
+    fn includes(&self, entry: &Entry) -> bool {
+        match self.scope {
+            Scope::All => true,
+            Scope::Selected => self.checked.contains(&entry.source.path),
+            Scope::Current => self.original.as_ref() == Some(&entry.source.path),
+        }
+    }
+
+    fn files(&self, entries: &[Entry], indices: Vec<usize>) -> Vec<SearchFile> {
+        let lower = self.query.to_lowercase();
+        indices
+            .into_iter()
+            .map(|index| {
+                let entry = &entries[index];
+                SearchFile {
+                    index,
+                    body: entry.body.clone(),
+                    details: entry.metadata_matches(&lower),
+                    original: self.original.as_ref() == Some(&entry.source.path),
+                }
+            })
+            .collect()
+    }
+
     // Resuming a draft may never widen its scope to include new files.
     pub fn pin(&mut self, paths: &[PathBuf]) {
         self.scope = Scope::Selected;
@@ -101,6 +266,7 @@ impl Studio {
         }
         self.search = Search {
             open: true,
+            query: std::mem::take(&mut self.search.query),
             original: self.selected().map(|e| e.source.path.clone()),
             checked: self.checked_paths().collect(),
             collective: self.desk.collective,
@@ -114,14 +280,9 @@ impl Studio {
     }
 
     pub fn clear_results(&mut self) {
-        self.search.pending = None;
-        self.query.clear();
+        self.search.reset_results();
+        self.search.query.clear();
         self.sync.highlight = None;
-        self.search.jump = false;
-        self.search.counts.clear();
-        self.search.hits.clear();
-        self.search.total = 0;
-        self.search.documents = 0;
         let saved = &self.search;
         self.desk.collective = saved.collective;
         self.marked = self
@@ -153,11 +314,7 @@ impl Studio {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, e)| match self.search.scope {
-                Scope::All => true,
-                Scope::Selected => self.search.checked.contains(&e.source.path),
-                Scope::Current => self.search.original.as_ref() == Some(&e.source.path),
-            })
+            .filter(|(_, e)| self.search.includes(e))
             .map(|(i, _)| i)
             .collect();
         self.sort_indices(&mut indices);
@@ -165,99 +322,45 @@ impl Studio {
     }
 
     pub(super) fn resume_search(&mut self, index: usize, occurrence: usize) {
-        if self.search.open
-            && !self.query.is_empty()
-            && let Some(row) = self.visible.iter().position(|i| *i == index)
+        if self.search.active()
+            && let Some(row) = self.search.results.position(index)
         {
-            self.show_hit(
-                row,
-                occurrence.min(self.search.counts[row].saturating_sub(1)),
-            );
+            self.show_hit(row, occurrence);
         }
     }
 
-    fn reset_matches(&mut self) {
-        self.search.pending = None;
+    // Restoration needs its results immediately. Interactive searches can
+    // defer the same scan on a snapshot of the immutable text.
+    pub(crate) fn queue_search(&mut self, ctx: &Context) {
+        self.run_search(Some(ctx));
+    }
+
+    pub fn rebuild_search(&mut self) {
+        self.run_search(None);
+    }
+
+    fn run_search(&mut self, ctx: Option<&Context>) {
+        self.search.reset_results();
         self.sync.highlight = None;
-        self.search.hits.clear();
-        self.search.jump = false;
-        self.search.row = 0;
-        self.search.occurrence = 0;
-        self.search.counts.clear();
-        self.search.total = 0;
-        self.search.documents = 0;
         self.visible.clear();
         self.matches.clear();
         self.clear_marks();
         self.desk.collective = false;
-    }
 
-    // Keep synchronous restoration for callers that immediately resume a
-    // particular occurrence. Interactive searches only share immutable text.
-    pub(crate) fn queue_search(&mut self, ctx: &Context) {
-        let indices = self.search_indices();
-        if indices.len() < 128
-            && indices
-                .iter()
-                .map(|&i| self.library.entries[i].body.len())
-                .sum::<usize>()
-                < 256 * 1024
+        let files = self
+            .search
+            .files(&self.library.entries, self.search_indices());
+        let query = self.search.query.clone();
+        if let Some(ctx) = ctx
+            && (files.len() >= 128
+                || files.iter().map(|file| file.body.len()).sum::<usize>() >= 256 * 1024)
         {
-            self.rebuild_search();
-            return;
-        }
-        self.reset_matches();
-        let query = self.query.clone();
-        let lower = query.to_lowercase();
-        let mut files: Vec<_> = indices
-            .into_iter()
-            .enumerate()
-            .map(|(order, i)| {
-                let entry = &self.library.entries[i];
-                (order, i, entry.body.clone(), entry.metadata_matches(&lower))
-            })
-            .collect();
-        if let Some(at) = files.iter().position(|f| {
-            Some(&self.library.entries[f.1].source.path) == self.search.original.as_ref()
-        }) {
-            files[..=at].rotate_right(1);
-        }
-        let (send, receiver) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let stop = cancel.clone();
-        let ctx = ctx.clone();
-        let worker = std::thread::Builder::new()
-            .name("studio-search".into())
-            .spawn(move || {
-                let mut finder = Find {
-                    query,
-                    ..Default::default()
-                };
-                let mut first = None;
-                let mut found = Vec::new();
-                for (order, i, body, metadata) in files {
-                    if stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    ark_desktop::platform::pool(|| finder.refresh(&body, 0));
-                    let count = finder.matches.len();
-                    if count > 0 && first.is_none() {
-                        first = Some((i, std::mem::take(&mut finder.matches)));
-                    }
-                    if count > 0 || metadata {
-                        found.push((order, i, count));
-                    }
-                }
-                found.sort_unstable_by_key(|row| row.0);
-                let rows = found.into_iter().map(|(_, i, n)| (i, n)).collect();
-                if send.send(Results { rows, first }).is_ok() {
-                    ctx.request_repaint();
-                }
-            });
-        if worker.is_ok() {
-            self.search.pending = Some(Pending { receiver, cancel });
+            match Pending::start(ctx, query, files) {
+                Ok(pending) => self.search.pending = Some(pending),
+                Err(_) => self.rebuild_search(),
+            }
         } else {
-            self.rebuild_search();
+            self.apply_search(Results::scan(query, files));
         }
     }
 
@@ -265,64 +368,29 @@ impl Studio {
         let Some(pending) = &self.search.pending else {
             return true;
         };
-        let result = match pending.receiver.try_recv() {
-            Ok(result) => result,
+        match pending.receiver.try_recv() {
+            Ok(result) => self.apply_search(result),
             Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.rebuild_search();
-                return true;
-            }
-        };
-        self.search.pending = None;
-        for (i, count) in result.rows {
-            self.visible.push(i);
-            self.search.counts.push(count);
-            self.search.total += count;
-            self.search.documents += usize::from(count > 0);
-        }
-        self.matches.clone_from(&self.visible);
-        if let Some((index, hits)) = result.first {
-            self.select(Some(index));
-            self.search.row = self.visible.iter().position(|&i| i == index).unwrap();
-            self.search.hits = hits;
-            self.search.jump = true;
-            self.reveal = true;
-        } else {
-            self.show_hit(0, 0);
+            Err(mpsc::TryRecvError::Disconnected) => self.rebuild_search(),
         }
         true
     }
 
-    pub fn rebuild_search(&mut self) {
-        self.reset_matches();
-        let query = self.query.to_lowercase();
-        let indices = self.search_indices();
-        let mut finder = Find {
-            query: self.query.clone(),
-            ..Default::default()
-        };
-        for i in indices {
-            let e = &self.library.entries[i];
-            finder.refresh(&e.body, 0);
-            let count = finder.matches.len();
-            if count > 0 || e.metadata_matches(&query) {
-                self.visible.push(i);
-                self.search.counts.push(count);
-                self.search.total += count;
-                self.search.documents += usize::from(count > 0);
-            }
-        }
+    fn apply_search(&mut self, results: Results) {
+        self.search.pending = None;
+        self.visible.clear();
+        self.visible
+            .extend(results.rows.iter().map(|row| row.index));
         self.matches.clone_from(&self.visible);
-        let row = self.search.counts.iter().position(|&n| n > 0).unwrap_or(0);
-        self.show_hit(row, 0);
+        self.search.results = results;
+        self.reveal_search_row();
     }
 
-    // Opening a row from a recovered form must also move the
-    // search cursor. A match range belongs to exactly one document.
+    // A match range belongs to one document. Always move the search cursor
+    // when opening a result from a recovered form or another view.
     pub fn select_visible(&mut self, index: usize) {
-        if self.search.open
-            && !self.query.is_empty()
-            && let Some(row) = self.visible.iter().position(|&i| i == index)
+        if self.search.active()
+            && let Some(row) = self.search.results.position(index)
         {
             self.show_hit(row, 0);
         } else {
@@ -330,54 +398,30 @@ impl Studio {
         }
     }
 
-    fn show_hit(&mut self, row: usize, occurrence: usize) {
-        let index = self.visible.get(row).copied();
+    fn reveal_search_row(&mut self) {
+        let index = self.search.results.current();
         if self.current != index {
             self.select(index);
         }
-        if let Some(i) = index {
-            self.search.hits = matches(&self.library.entries[i].body, &self.query);
-        } else {
-            self.search.hits.clear();
-        }
-        self.search.row = row;
-        self.search.occurrence = occurrence;
         self.search.jump = true;
         self.reveal = true;
     }
 
+    fn show_hit(&mut self, row: usize, occurrence: usize) {
+        self.search
+            .results
+            .select(row, occurrence, &self.library.entries, &self.search.query);
+        self.reveal_search_row();
+    }
+
     pub fn step_hit(&mut self, next: bool) {
-        let n = self.search.counts.len();
-        if n == 0 {
-            return;
+        if self
+            .search
+            .results
+            .step(next, &self.library.entries, &self.search.query)
+        {
+            self.reveal_search_row();
         }
-        let mut row = self.search.row;
-        let k = self.search.occurrence;
-        if next && k + 1 < self.search.counts[row] {
-            self.search.occurrence += 1;
-        } else if !next && k > 0 {
-            self.search.occurrence -= 1;
-        } else {
-            for _ in 0..n {
-                row = if next {
-                    (row + 1) % n
-                } else {
-                    (row + n - 1) % n
-                };
-                if self.search.total == 0 || self.search.counts[row] != 0 {
-                    break;
-                }
-            }
-            self.show_hit(
-                row,
-                if next {
-                    0
-                } else {
-                    self.search.counts[row].saturating_sub(1)
-                },
-            );
-        }
-        self.search.jump = true;
     }
 
     pub fn search_tools(&mut self, ui: &mut Ui, mut changed: bool) {
@@ -413,17 +457,19 @@ impl Studio {
             )
             .on_hover_text(path.display().to_string());
         }
-        changed |= previous != self.search.scope || self.search.counts.len() != self.visible.len();
-        if changed && !self.query.is_empty() {
+        changed |=
+            previous != self.search.scope || self.search.results.rows.len() != self.visible.len();
+        if changed && !self.search.query.is_empty() {
             self.queue_search(ui.ctx());
         }
         if !self.poll_search() {
             ui.weak(tr("Searching…", "Søker…"));
             return;
         }
-        if !self.query.is_empty() {
-            ui.strong(summary(self.search.total, self.search.documents));
-            let extra = self.visible.len() - self.search.documents;
+        if !self.search.query.is_empty() {
+            let results = &self.search.results;
+            ui.strong(summary(results.total, results.documents));
+            let extra = results.rows.len() - results.documents;
             if extra > 0 {
                 ui.weak(tr_format!(
                     "Also in file names or details · {extra}",
@@ -432,7 +478,7 @@ impl Studio {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            let can_step = !self.query.is_empty() && !self.visible.is_empty();
+            let can_step = !self.search.query.is_empty() && !self.visible.is_empty();
             for (next, arrow, hint) in [
                 (false, "↑", tr("Previous match", "Forrige treff")),
                 (true, "↓", tr("Next match", "Neste treff")),
@@ -445,15 +491,12 @@ impl Studio {
                     self.step_hit(next);
                 }
             }
-            if self.search.total > 0 && !self.query.is_empty() && !self.search.hits.is_empty() {
-                let index = self.search.counts[..self.search.row].iter().sum::<usize>()
-                    + self.search.occurrence
-                    + 1;
-                ui.label(format!("{index} / {}", self.search.total));
+            if let Some(index) = self.search.results.ordinal() {
+                ui.label(format!("{index} / {}", self.search.results.total));
             }
             if ui.button(tr("Replace…", "Erstatt…")).clicked() {
                 let mut c = update::Changes {
-                    find: self.query.clone(),
+                    find: self.search.query.clone(),
                     ignore_case: true,
                     ..Default::default()
                 };
@@ -463,17 +506,48 @@ impl Studio {
             }
         });
         ui.separator();
-        if self.query.is_empty() {
+        if self.search.query.is_empty() {
             ui.weak(tr(
                 "Search text, file names and document details.",
                 "Søk i tekst, filnavn og dokumentopplysninger.",
             ));
             return;
         }
-        if let Some(hit) = self.search.hits.get(self.search.occurrence)
-            && let Some(index) = self.visible.get(self.search.row)
+        let reveal = std::mem::take(&mut self.reveal);
+        let clicked = self.search.results.show(ui, &self.library.entries, reveal);
+        if let Some(row) = clicked {
+            self.show_hit(row, 0);
+        }
+    }
+
+    pub fn reveal_hit(&mut self) {
+        if self.desk.proposed.is_some() {
+            self.sync.highlight = None;
+            self.search.jump = self.search.active();
+            return;
+        }
+        if self.search.jump
+            && self.search.open
+            && self.panel.is_none()
+            && let Some(Ok(preview)) = &self.preview
         {
-            let text = &self.library.entries[*index].body;
+            self.search.jump = false;
+            self.sync.highlight = None;
+            if let Some(hit) = self.search.results.hit() {
+                self.sync.reset_preview = false;
+                self.sync.highlight = preview.search_position(hit.chars.start);
+                self.sync.destination = self.sync.highlight.map(|(position, _)| position);
+            }
+        }
+    }
+}
+
+impl Results {
+    fn show(&self, ui: &mut Ui, entries: &[Entry], reveal: bool) -> Option<usize> {
+        if let Some(hit) = self.hit()
+            && let Some(index) = self.current()
+        {
+            let text = &entries[index].body;
             let left = text[..hit.bytes.start]
                 .rsplit('\n')
                 .next()
@@ -509,17 +583,18 @@ impl Studio {
         let mut clicked = None;
         let stride = 46.;
         let mut area = egui::ScrollArea::vertical().id_salt("search-results");
-        if std::mem::take(&mut self.reveal) {
+        if reveal {
             area = area.vertical_scroll_offset(
-                (self.search.row as f32 * (stride + ui.spacing().item_spacing.y)
+                (self.row as f32 * (stride + ui.spacing().item_spacing.y)
                     - ui.available_height() * 0.4)
                     .max(0.),
             );
         }
-        area.show_rows(ui, stride, self.visible.len(), |ui, range| {
+        area.show_rows(ui, stride, self.rows.len(), |ui, range| {
             for row in range {
-                let e = &self.library.entries[self.visible[row]];
-                let n = self.search.counts[row];
+                let result = &self.rows[row];
+                let e = &entries[result.index];
+                let n = result.count;
                 let count = if n == 0 {
                     tr("Details", "Opplysninger").to_owned()
                 } else {
@@ -532,11 +607,11 @@ impl Studio {
                 if response.clicked() {
                     clicked = Some(row);
                 }
-                if row == self.search.row || response.hovered() {
+                if row == self.row || response.hovered() {
                     ui.painter().rect_filled(
                         rect,
                         4.,
-                        if row == self.search.row {
+                        if row == self.row {
                             ui.visuals().selection.bg_fill
                         } else {
                             ui.visuals().widgets.hovered.bg_fill
@@ -566,30 +641,7 @@ impl Studio {
                 response.on_hover_text(e.source.relative.display().to_string());
             }
         });
-        if let Some(row) = clicked {
-            self.show_hit(row, 0);
-        }
-    }
-
-    pub fn reveal_hit(&mut self) {
-        if self.desk.proposed.is_some() {
-            self.sync.highlight = None;
-            self.search.jump = self.search.open && !self.query.is_empty();
-            return;
-        }
-        if self.search.jump
-            && self.search.open
-            && self.panel.is_none()
-            && let Some(Ok(preview)) = &self.preview
-        {
-            self.search.jump = false;
-            self.sync.highlight = None;
-            if let Some(hit) = self.search.hits.get(self.search.occurrence) {
-                self.sync.reset_preview = false;
-                self.sync.highlight = preview.search_position(hit.chars.start);
-                self.sync.destination = self.sync.highlight.map(|(position, _)| position);
-            }
-        }
+        clicked
     }
 }
 
@@ -699,10 +751,10 @@ mod tests {
         app.select(Some(1));
         app.marked.insert(0);
         app.start_search();
-        app.query = "første".into();
+        app.search.query = "første".into();
         app.queue_search(&ctx);
         let stop = app.search.pending.as_ref().unwrap().cancel.clone();
-        app.query = "slutt".into();
+        app.search.query = "slutt".into();
         app.queue_search(&ctx);
         assert!(stop.load(Ordering::Relaxed));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -718,13 +770,57 @@ mod tests {
                 assert_eq!(app.current, Some(1));
             } else {
                 assert_eq!(app.visible, [0]);
-                assert_eq!(app.search.total, 1);
+                assert_eq!(app.search.results.total, 1);
             }
         }
         app.queue_search(&ctx);
         app.close_search();
-        assert!(app.search.pending.is_none() && app.query.is_empty());
+        assert!(app.search.pending.is_none() && app.search.query.is_empty());
         assert_eq!(app.current, Some(1));
+    }
+
+    #[test]
+    fn search_keeps_order_counts_and_hit_ranges_across_execution_modes() {
+        let ctx = Context::default();
+        let root = Folder::new("Search priority");
+        root.put("a-åse.md", "Bare i filnavnet");
+        root.put("b.md", "Åse og Åse");
+        root.put("c.md", "Her er ÅSE");
+        for background in [false, true] {
+            root.put("d.md", &"x".repeat(if background { 256 * 1024 } else { 1 }));
+            let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+            app.library = root.scan();
+            app.order = Sort::Path;
+            app.filter();
+            // Active text hit, details-only match and no match in the active file.
+            for (active, expected, ordinal) in [(2, 2, 3), (0, 1, 1), (3, 1, 1)] {
+                app.select(Some(active));
+                app.start_search();
+                app.search.query = "åse".into();
+                app.queue_search(&ctx);
+                assert_eq!(app.search.pending.is_some(), background);
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !app.poll_search() {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                for rebuild in [false, true] {
+                    if rebuild {
+                        app.rebuild_search();
+                    }
+                    let results = &app.search.results;
+                    assert_eq!(app.visible, [0, 1, 2]);
+                    assert_eq!(app.current, Some(expected));
+                    assert_eq!((results.total, results.documents), (3, 2));
+                    assert_eq!(results.ordinal(), Some(ordinal));
+                    let hit = results.hit().unwrap();
+                    let text = &app.library.entries[expected].body[hit.bytes.clone()];
+                    assert_eq!(text, if expected == 2 { "ÅSE" } else { "Åse" });
+                }
+                app.close_search();
+                assert_eq!(app.current, Some(active));
+            }
+        }
     }
 
     #[test]
@@ -748,16 +844,32 @@ mod tests {
         app.select(Some(1));
         app.marked.extend([0, 2]);
         app.start_search();
-        app.query = "åse".into();
+        app.search.query = "åse".into();
         app.rebuild_search();
-        assert_eq!(app.search.counts, [2, 1, 0]);
-        assert_eq!((app.search.total, app.search.documents), (3, 2));
+        assert_eq!(
+            app.search
+                .results
+                .rows
+                .iter()
+                .map(|r| r.count)
+                .collect::<Vec<_>>(),
+            [2, 1, 0]
+        );
+        assert_eq!(
+            (app.search.results.total, app.search.results.documents),
+            (3, 2)
+        );
+        // The active document wins even on the synchronous path.
+        assert_eq!(app.current, Some(1));
         app.step_hit(false);
+        assert_eq!(app.current, Some(0));
+        assert_eq!(app.search.results.occurrence, 1);
+        app.step_hit(true);
         assert_eq!(app.current, Some(1));
         app.step_hit(true);
         assert_eq!(app.current, Some(0));
         app.step_hit(true);
-        assert_eq!(app.search.occurrence, 1);
+        assert_eq!(app.search.results.occurrence, 1);
         app.preview = Some(Ok(
             Preview::load_entry(app.selected().unwrap(), &app.date).unwrap()
         ));
@@ -775,7 +887,7 @@ mod tests {
         assert_eq!(app.visible, [0, 2]);
         app.search.targets = app.search_indices();
         let mut c = update::Changes {
-            find: app.query.clone(),
+            find: app.search.query.clone(),
             replacement: "Bjørn".into(),
             ignore_case: true,
             ..Default::default()

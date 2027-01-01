@@ -97,12 +97,12 @@ fn layout_search_shortcuts_and_modal_states() {
     frame(&mut app, vec![]);
     frame(&mut app, vec![egui::Event::Paste("ÅPEN".into())]);
     assert_eq!(app.visible, [0]);
-    app.query.clear();
+    app.search.query.clear();
     app.filter();
     app.marked.insert(0);
     app.step(true);
     assert_eq!(app.targets()[0].path, app.library.entries[0].source.path);
-    app.query = "other".into();
+    app.search.query = "other".into();
     app.filter();
     assert!(app.marked.is_empty());
     assert_eq!(app.targets()[0].path, app.library.entries[1].source.path);
@@ -388,7 +388,7 @@ fn library_performance() {
     }
     app.switch_view(ui::View::Document);
     app.start_search();
-    app.query = "document".into();
+    app.search.query = "document".into();
     let start = Instant::now();
     app.rebuild_search();
     assert_eq!(app.visible.len(), 1000);
@@ -875,7 +875,7 @@ fn search_results_replace_and_cancel_leave_the_files_and_selection_intact() {
     assert_eq!(app.current, Some(0));
     click(&mut app, "Search text and documents", 0.);
     click(&mut app, "Current", 0.);
-    assert!(app.search.open && app.query.is_empty());
+    assert!(app.search.open && app.search.query.is_empty());
     click(&mut app, "Properties", 0.);
     assert!(!app.search.open);
     assert_eq!(app.marked, BTreeSet::from([1]));

@@ -101,6 +101,8 @@ Merknadstitlene i forhåndsvisning og PDF følger språket i hvert dokument, ogs
 
 Trykk ⌘F og skriv et ord eller en frase. **Alle** søker i alle prosjektdokumentene, også utenfor aktive filtre. **Gjeldende** søker i dokumentet som var markert da du åpnet søket. For å søke i **Valgte** krysser du av filene før du åpner søket.
 
+Hvis dokumentet som var markert da du åpnet søket, er med i utvalget og har et teksttreff, viser Binder det treffet først. Ellers vises det første teksttreffet i listen.
+
 Binder teller treff i lagret Markdown uten å skille mellom store og små bokstaver. Listen viser antall treff per fil. **Opplysninger** betyr at bare filnavnet, stien eller dokumentopplysningene ga treff. Disse treffene telles separat. Klikk på et resultat eller bruk ↑ og ↓, ⌘G eller ⇧⌘G. Utdraget viser søkeordet, og forhåndsvisningen markerer linjen når den finnes. Trykk Escape eller velg **Tilbake til listen** for å gjenopprette utvalget. Er søket tomt, kan du også klikke utenfor søkepanelet.
 
 Velg **Erstatt…** for å endre tekst i søkeområdet. Kryss av for **Skill mellom store og små bokstaver** om det er viktig. Et tomt erstatningsfelt sletter treffene. Kontroller endringene før du oppdaterer filene. Beskyttede tabellverdier endres under **Dokumentstyring** eller **Endringslogg**.

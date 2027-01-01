@@ -170,7 +170,6 @@ struct Studio {
     desk: ui::Workspace,
     browser: ui::Browser,
     matches: Vec<usize>,
-    query: String,
     search: search::Search,
     filter: Filter,
     order: Sort,
@@ -179,7 +178,6 @@ struct Studio {
     marked: BTreeSet<usize>,
     current: Option<usize>,
     reveal: bool,
-    focus_search: bool,
     preview: Option<Result<Preview, String>>,
     warnings: ark_desktop::diagnostics::Panel,
     book_preview: Option<Result<Preview, String>>,
@@ -248,7 +246,6 @@ impl Studio {
             desk: Default::default(),
             browser: Default::default(),
             matches: vec![],
-            query: String::new(),
             search: Default::default(),
             filter: Filter::All,
             order: Sort::Reading,
@@ -257,7 +254,6 @@ impl Studio {
             marked: BTreeSet::new(),
             current: None,
             reveal: false,
-            focus_search: false,
             images: Default::default(),
             batch_images: Default::default(),
             preview: None,
@@ -464,11 +460,11 @@ impl Studio {
         {
             self.filter = Filter::All;
         }
-        if self.search.open && !self.query.is_empty() {
+        if self.search.active() {
             self.rebuild_search();
             return;
         }
-        let query = self.query.to_lowercase();
+        let query = self.search.query.to_lowercase();
         self.matches = self
             .library
             .entries
@@ -539,7 +535,7 @@ impl Studio {
         });
     }
     fn step(&mut self, next: bool) {
-        if self.search.open && !self.query.is_empty() {
+        if self.search.active() {
             self.step_hit(next);
             return;
         }
@@ -617,7 +613,7 @@ impl Studio {
                 if ctx.content_rect().width() < 990. {
                     self.desk.properties = Some(false);
                 }
-                self.focus_search = true;
+                self.search.focus = true;
             }
             FindNext | FindPrevious => {
                 self.switch_view(ui::View::Document);

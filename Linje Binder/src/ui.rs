@@ -931,8 +931,8 @@ impl Studio {
                 .show(root, |ui| {
                     if !busy
                         && self.search.open
-                        && self.query.is_empty()
-                        && !self.focus_search
+                        && self.search.query.is_empty()
+                        && !self.search.focus
                         && ui.input(|i| {
                             i.pointer.primary_pressed()
                                 && i.pointer
@@ -1229,7 +1229,7 @@ impl Studio {
 
     fn search(&mut self, ui: &mut Ui) -> bool {
         let width = ui.available_width() - 31.;
-        let field = egui::TextEdit::singleline(&mut self.query)
+        let field = egui::TextEdit::singleline(&mut self.search.query)
             .id(search_id())
             .hint_text(tr("Search text and documents", "Søk i tekst og dokumenter"))
             .margin(egui::Margin {
@@ -1248,20 +1248,20 @@ impl Studio {
             response.rect.left_center() + vec2(16., 0.),
             secondary_ink(ui),
         );
-        if std::mem::take(&mut self.focus_search) {
+        if std::mem::take(&mut self.search.focus) {
             response.request_focus()
         }
         let mut changed = response.changed();
         if !self.search.open && (response.has_focus() || changed || response.gained_focus()) {
             self.start_search();
-            changed |= !self.query.is_empty();
+            changed |= !self.search.query.is_empty();
         }
         if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
             self.close_search();
             response.surrender_focus();
             return false;
         }
-        if self.search.open && changed && self.query.is_empty() {
+        if self.search.open && changed && self.search.query.is_empty() {
             self.clear_results();
             changed = false;
         }
@@ -1490,7 +1490,7 @@ impl Studio {
                     "Ingen samsvarende dokumenter.",
                 ));
                 if ui.button(tr("Clear filters", "Tøm filtre")).clicked() {
-                    self.query.clear();
+                    self.search.query.clear();
                     self.filter = Filter::All;
                     self.folder = None;
                     self.category = None;

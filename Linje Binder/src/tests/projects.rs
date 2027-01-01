@@ -527,7 +527,7 @@ fn project_save_preserves_overrides_and_review_resets_only_changed_fields() {
         Default::default(),
     );
     app.library = root.scan();
-    app.query = "felles".into();
+    app.search.query = "felles".into();
     app.filter();
     app.marked.insert(1);
     let mut editor = panels::ProjectEditor::new(project, options::ProjectTab::Details);

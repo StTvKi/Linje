@@ -251,7 +251,7 @@ impl View {
             collective: app.desk.collective,
             filter: app.filter,
             order: app.order,
-            query: app.query.clone(),
+            query: app.search.query.clone(),
         }
     }
 
@@ -282,7 +282,7 @@ impl View {
                     .collect();
                 app.search.pin(&self.files);
             }
-            app.query.clone_from(&self.query);
+            app.search.query.clone_from(&self.query);
             app.folder.clone_from(&self.folder);
             app.category.clone_from(&self.category);
             app.desk.folder.clone_from(&self.branch);
@@ -1266,7 +1266,7 @@ mod tests {
         app.library = root.scan();
         app.filter();
         app.start_search();
-        app.query = "åse".into();
+        app.search.query = "åse".into();
         app.search.targets = vec![
             app.library
                 .entries
@@ -1275,7 +1275,7 @@ mod tests {
                 .unwrap(),
         ];
         let mut c = update::Changes {
-            find: app.query.clone(),
+            find: app.search.query.clone(),
             ignore_case: true,
             ..Default::default()
         };

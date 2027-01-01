@@ -226,7 +226,7 @@ impl Studio {
         if self.search.open {
             self.close_search();
         }
-        self.query.clear();
+        self.search.query.clear();
         self.filter = Filter::All;
         self.folder = None;
         self.desk.folder = None;

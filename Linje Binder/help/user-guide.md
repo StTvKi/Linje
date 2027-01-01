@@ -155,6 +155,8 @@ Binder reads UTF-8 files ending in .md, .markdown, .mdown or .mkd, including sub
 
 Press ⌘F and type a word or phrase. **All** searches all project documents, including files outside the active filters. **Current** searches the document highlighted when you opened search. For **Selected**, check the files before opening search.
 
+If the document highlighted when you opened search has a text match in the chosen scope, Binder shows that match first. Otherwise it shows the first text match in list order.
+
 Binder counts matches in saved Markdown, ignoring case. The list shows a count per file. A **Details** result matches only the file name, path or document details and is excluded from the text count. Click a result or use ↑ and ↓, ⌘G or ⇧⌘G to move between matches. The excerpt highlights the match and the preview points to the corresponding line when available. Press Escape or choose **Back to list** to restore the previous selection. When the search is empty you can also click outside the search panel.
 
 Choose **Replace…** to review replacements in the search scope. Check **Match case** for exact capitalization. The replacement applies only to the Markdown text. Edit protected table values in **Document control** or **Change log**.

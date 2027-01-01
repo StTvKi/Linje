@@ -60,7 +60,6 @@ impl Studio {
                             ));
                         }
                     }
-                    self.query.clear();
                     self.search = Default::default();
                     self.filter = Filter::All;
                     self.category = None;

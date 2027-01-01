@@ -155,7 +155,7 @@ impl Studio {
                             g.category.as_ref().is_some_and(|s| categories::below(s, c))
                         }
                     })
-                    && (self.query.is_empty() && self.filter == Filter::All || g.matched)
+                    && (self.search.query.is_empty() && self.filter == Filter::All || g.matched)
             })
             .collect()
     }

@@ -37,7 +37,7 @@ fn missing_checked_chapter_never_widens_scope_and_order_keeps_slot() {
     assert_eq!(app.gaps(batch::Scope::Selection, false).len(), 1);
     assert_eq!(app.checked_paths().count(), 3);
     app.start_search();
-    app.query = "File".into();
+    app.search.query = "File".into();
     app.rebuild_search();
     app.close_search();
     assert_eq!(app.checked_paths().count(), 3);

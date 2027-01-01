@@ -296,7 +296,10 @@ impl Studio {
             ui,
             caption,
             self.matches.len()
-                + if self.query.is_empty() && self.filter == Filter::All && self.folder.is_none() {
+                + if self.search.query.is_empty()
+                    && self.filter == Filter::All
+                    && self.folder.is_none()
+                {
                     self.library.inventory.gaps.len()
                 } else {
                     0
@@ -421,7 +424,7 @@ impl Studio {
         };
         let ranks = self.library.positions();
         let mut rows: Vec<_> = self.matches.iter().map(|&i| (Some(i), None)).collect();
-        if self.query.is_empty()
+        if self.search.query.is_empty()
             && self.filter == Filter::All
             && self.folder.is_none()
             && !self.library.inventory.gaps.is_empty()
@@ -470,7 +473,7 @@ impl Studio {
             );
         }
         if self.desk.categories
-            && self.query.is_empty()
+            && self.search.query.is_empty()
             && self.filter == Filter::All
             && self.folder.is_none()
         {
@@ -484,7 +487,7 @@ impl Studio {
         while let Some(mut node) = stack.pop() {
             if let Some(key) = &node.branch {
                 node.count = counts[key];
-                if (!self.desk.collapsed.contains(key) || !self.query.is_empty())
+                if (!self.desk.collapsed.contains(key) || !self.search.query.is_empty())
                     && let Some(items) = children.remove(key)
                 {
                     stack.extend(items.into_iter().rev());
@@ -504,7 +507,7 @@ impl Studio {
         nodes: &[Node],
     ) {
         let active = self.group_key().as_deref() == Some(key);
-        let closed = self.desk.collapsed.contains(key) && self.query.is_empty();
+        let closed = self.desk.collapsed.contains(key) && self.search.query.is_empty();
         let name = if key == "/" {
             tr("Uncategorized", "Uten kategori")
         } else {
@@ -523,7 +526,7 @@ impl Studio {
                     ui.add_space((depth as f32 * 14.).min(65.));
                     if ui
                         .add_enabled(
-                            self.query.is_empty(),
+                            self.search.query.is_empty(),
                             Button::new(if closed { "▶" } else { "▼" }).frame(false),
                         )
                         .on_hover_text(if closed {
@@ -655,7 +658,7 @@ mod tests {
         assert_eq!(app.visible, [0, 2, 1]);
         app.move_document(0, 2).unwrap();
         assert_eq!(app.visible, [1, 2, 0]);
-        app.query = "Two".into();
+        app.search.query = "Two".into();
         app.filter();
         assert!(app.move_branch("A", "B", true).is_err());
         assert_eq!(app.reading_indices(), [1, 2, 0]);
