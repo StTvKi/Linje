@@ -3098,28 +3098,23 @@ impl<'a> Composer<'a> {
         first_indent: f64,
         prose: Prose,
     ) {
-        let mut lines = prose
-            .variant
-            .as_ref()
-            .and_then(|v| v.at(width))
-            .unwrap_or_else(|| {
-                self.typesetter.prose_lines(
-                    spans,
-                    face,
-                    size,
-                    width,
-                    first_indent.min(width * 0.15),
-                    prose.tracking,
-                )
-            });
+        let (lines, expanded) = self.typesetter.paragraph_lines(
+            breaks::Request {
+                spans,
+                face,
+                size,
+                width,
+                indent: first_indent.min(width * 0.15),
+                base: prose.tracking,
+                fill: prose.fill,
+            },
+            prose.variant.as_ref(),
+        );
         if lines.is_empty() {
             return;
         }
-        if let Some(fill) = prose.fill
-            && self.typesetter.fill_lines(spans, &mut lines, prose.tracking, fill)
-            // Paragraph-wide tracking already counts this block once.
-            && prose.tracking == self.settings.layout.body_spacing()
-        {
+        // Paragraph-wide tracking already counts this block once.
+        if expanded && prose.tracking == self.settings.layout.body_spacing() {
             self.expanded_paragraphs += 1;
         }
         let (opening_height, edge) = self.paragraph_opening(&lines, height, &prose);

@@ -33,6 +33,39 @@ fn local_image_snapshot_ends_with_the_composition() {
     assert_ne!(warnings[0].source, warnings[1].source);
 }
 
+#[test]
+fn text_surrounding_missing_and_available_images_stays_in_reading_order() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/sample.md");
+    let text = "Start ![MissingA](missing.png) middle ![PhotoA {width=40}](Writer.png) between ![PhotoB {width=40}](Writer.png) tail ![MissingB](missing.png) End";
+    let blocks = crate::markdown::parse(text, Some(&path));
+    assert_eq!(blocks.len(), 1);
+    let paper = Paper::compose(&Document::default(), &blocks, DATE, None, Some("en"));
+    let pdf = paper.pdf().unwrap();
+    let body = (0..paper.page_count())
+        .map(|p| crate::native::pdf_page_text(&pdf, p))
+        .collect::<String>();
+    let mut rest = body.as_str();
+    for token in [
+        "Start", "MissingA", "middle", "between", "tail", "MissingB", "End",
+    ] {
+        assert_eq!(body.matches(token).count(), 1, "{body}");
+        rest = rest
+            .split_once(token)
+            .unwrap_or_else(|| panic!("Expected {token} in {rest}"))
+            .1;
+    }
+    let images: Vec<_> = paper
+        .pages
+        .iter()
+        .flat_map(|page| &page.0)
+        .filter_map(|mark| match mark {
+            Mark::Image { alt, .. } => Some(alt.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images, ["PhotoA", "PhotoB"]);
+}
+
 fn compose(text: &str, settings: Settings) -> Paper {
     let mut document = Document::default();
     document.text = text.into();

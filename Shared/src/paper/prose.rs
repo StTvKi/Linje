@@ -79,6 +79,7 @@ pub(super) struct Paragraphs {
 
 struct Cached {
     lines: Vec<Line>,
+    expanded: bool,
     // Store scalar metrics for tracking probes and shaped lines for the
     // dynamic breaks. Evict both with the base paragraph, never cache pages.
     probes: Vec<(i16, fine::Measure)>,
@@ -94,12 +95,14 @@ struct Paragraph {
     width: u64,
     indent: u64,
     tracking: i16,
+    fill: Option<fine::LineFill>,
+    text: String,
     runs: Vec<RunKey>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
 struct RunKey {
-    text: String,
+    bytes: usize,
     source: Range<usize>,
     bold: bool,
     italic: bool,
@@ -107,31 +110,36 @@ struct RunKey {
 }
 
 impl Paragraph {
-    fn bytes(&self) -> usize {
-        self.runs.iter().map(|r| r.text.len()).sum()
-    }
-
-    fn new(
-        spans: &[Span],
-        face: Face,
-        digits: Digits,
-        size: f64,
-        width: f64,
-        indent: f64,
-        tracking: i16,
-    ) -> Option<(Self, usize)> {
-        if spans.len() > 48 || spans.iter().map(|s| s.text.len()).sum::<usize>() > 16384 {
+    fn new(request: breaks::Request<'_>, digits: Digits) -> Option<(Self, usize)> {
+        let breaks::Request {
+            spans,
+            face,
+            size,
+            width,
+            indent,
+            base,
+            fill,
+        } = request;
+        if spans.len() > 48 {
+            return None;
+        }
+        let bytes = spans.iter().map(|s| s.text.len()).sum::<usize>();
+        if bytes > 16384 {
             return None;
         }
         let origin = spans.first()?.source.as_ref()?.start;
+        // Store the text once and keep its exact run boundaries. A source
+        // range can include Markdown delimiters, so its length is independent.
+        let mut text = String::with_capacity(bytes);
         let mut runs = Vec::with_capacity(spans.len());
         for span in spans {
             let source = span.source.as_ref()?;
             if !span.simple_text() || source.start < origin || source.end < source.start {
                 return None;
             }
+            text.push_str(&span.text);
             runs.push(RunKey {
-                text: span.text.clone(),
+                bytes: span.text.len(),
                 source: source.start - origin..source.end - origin,
                 bold: span.bold,
                 italic: span.italic,
@@ -145,7 +153,9 @@ impl Paragraph {
                 size: size.to_bits(),
                 width: width.to_bits(),
                 indent: indent.to_bits(),
-                tracking,
+                tracking: base,
+                fill,
+                text,
                 runs,
             },
             origin,
@@ -197,36 +207,32 @@ impl Paragraphs {
                 .filter_map(|(_, v)| v.as_ref())
                 .map(|v| v.lines.len())
                 .sum::<usize>();
-            self.bytes -= key.bytes();
+            self.bytes -= key.text.len();
             false
         });
     }
 
-    fn lines(
-        &mut self,
-        key: Paragraph,
-        origin: usize,
-        shape: impl FnOnce() -> Vec<Line>,
-    ) -> Vec<Line> {
-        if let Some(cached) = self.entries.get_mut(&key) {
-            #[cfg(test)]
-            {
-                self.hits += 1;
-            }
-            cached.used = true;
-            let mut lines = cached.lines.clone();
-            for line in &mut lines {
-                line.source = line.source.map(|offset| offset + origin);
-            }
-            return lines;
+    fn lookup(&mut self, key: &Paragraph, origin: usize) -> Option<(Vec<Line>, bool)> {
+        let cached = self.entries.get_mut(key)?;
+        #[cfg(test)]
+        {
+            self.hits += 1;
         }
-        let lines = shape();
-        let bytes = key.bytes();
+        cached.used = true;
+        let mut lines = cached.lines.clone();
+        for line in &mut lines {
+            line.source = line.source.map(|offset| offset + origin);
+        }
+        Some((lines, cached.expanded))
+    }
+
+    fn store(&mut self, key: Paragraph, origin: usize, lines: &[Line], expanded: bool) {
+        let bytes = key.text.len();
         if !lines.is_empty()
             && self.line_count + lines.len() <= self.limits.lines
             && self.bytes + bytes <= self.limits.bytes
         {
-            let mut relative = lines.clone();
+            let mut relative = lines.to_vec();
             for line in &mut relative {
                 line.source = line.source.map(|offset| offset - origin);
             }
@@ -236,50 +242,102 @@ impl Paragraphs {
                 key,
                 Cached {
                     lines: relative,
+                    expanded,
                     probes: Vec::new(),
                     optimized: Vec::new(),
                     used: true,
                 },
             );
         }
-        lines
     }
 }
 
-impl Typesetter {
-    // Every tracking proposal uses the real measure. Only the spacing
-    // differs, so create and hash the paragraph key once per search.
-    pub(super) fn measure_variants(
-        &mut self,
-        req: breaks::Request<'_>,
-        choose: impl FnOnce(&mut dyn FnMut(i16) -> fine::Measure),
-    ) {
+// A tracking search and its dynamic line breaks use the same base
+// paragraph. Look it up once, even when several line counts are tried.
+pub(super) struct Trials<'a> {
+    setter: &'a mut Typesetter,
+    request: breaks::Request<'a>,
+    cached: Option<CachedTrials<'a>>,
+}
+
+struct CachedTrials<'a> {
+    paragraph: &'a mut Cached,
+    origin: usize,
+    optimized_lines: &'a mut usize,
+    limit: usize,
+}
+
+impl Trials<'_> {
+    pub(super) fn tracking(&mut self, tracking: i16) -> fine::Measure {
+        if let Some(cached) = &self.cached
+            && let Some((_, result)) = cached.paragraph.probes.iter().find(|(v, _)| *v == tracking)
+        {
+            return *result;
+        }
         let breaks::Request {
             spans,
             face,
             size,
             width,
             indent,
-            base,
-        } = req;
+            ..
+        } = self.request;
+        let lines = self
+            .setter
+            .shape_prose(spans, face, size, width, indent, tracking);
+        let result = fine::Measure::new(&lines, width, spans);
+        if let Some(cached) = &mut self.cached {
+            cached.paragraph.probes.push((tracking, result));
+        }
+        result
+    }
+
+    // One result per target line count. Bound alternatives separately so
+    // early trials cannot crowd out base paragraphs later in the document.
+    pub(super) fn variant(&mut self, count: usize) -> Option<breaks::Variant> {
+        let Some(cached) = &mut self.cached else {
+            return self.request.optimize(self.setter, count);
+        };
+        let variants = &mut cached.paragraph.optimized;
+        if let Some((_, result)) = variants.iter().find(|(n, _)| *n == count) {
+            let mut result = result.clone()?;
+            result.rebase(0, cached.origin);
+            return Some(result);
+        }
+        let result = self.request.optimize(self.setter, count);
+        if *cached.optimized_lines + count <= cached.limit || result.is_none() {
+            let mut relative = result.clone();
+            if let Some(v) = &mut relative {
+                v.rebase(cached.origin, 0);
+                *cached.optimized_lines += count;
+            }
+            variants.push((count, relative));
+        }
+        result
+    }
+}
+
+impl Typesetter {
+    pub(super) fn with_trials<T>(
+        &mut self,
+        request: breaks::Request<'_>,
+        choose: impl FnOnce(&mut Trials<'_>) -> T,
+    ) -> T {
         let cache = self.paragraphs.clone();
         let mut cache = cache.as_ref().map(|c| c.borrow_mut());
-        let mut entry = cache.as_mut().and_then(|c| {
-            let (key, _) = Paragraph::new(spans, face, self.digits, size, width, indent, base)?;
-            c.entries.get_mut(&key)
+        let cached = cache.as_deref_mut().and_then(|c| {
+            let (key, origin) = Paragraph::new(request, self.digits)?;
+            Some(CachedTrials {
+                paragraph: c.entries.get_mut(&key)?,
+                origin,
+                optimized_lines: &mut c.optimized_lines,
+                limit: c.limits.variants,
+            })
         });
-        choose(&mut |tracking| {
-            if let Some(cached) = &entry
-                && let Some((_, result)) = cached.probes.iter().find(|(v, _)| *v == tracking)
-            {
-                return *result;
-            }
-            let lines = self.shape_prose(spans, face, size, width, indent, tracking);
-            let result = fine::Measure::new(&lines, width, spans);
-            if let Some(cached) = &mut entry {
-                cached.probes.push((tracking, result));
-            }
-            result
+        choose(&mut Trials {
+            setter: self,
+            request,
+            cached,
         })
     }
 
@@ -309,11 +367,12 @@ impl Typesetter {
 
     // Keep the chosen word boundaries, including a deliberately earlier
     // break. Reshape each complete line against the real column width.
-    pub(super) fn fill_lines(
+    fn fill_lines(
         &mut self,
         spans: &[Span],
         lines: &mut [Line],
         tracking: i16,
+        width: f64,
         fill: fine::LineFill,
     ) -> bool {
         if lines.len() < 2 || tracking >= fill.limit {
@@ -324,7 +383,7 @@ impl Typesetter {
             // A font can veto a predicted expansion. Check actual neighbours
             // before replacing the original, including the untouched tail.
             let mut trial = lines.to_vec();
-            let changed = self.expand_lines(spans, &mut trial, tracking, fill.width, max);
+            let changed = self.expand_lines(spans, &mut trial, tracking, width, max);
             if trial.windows(2).all(|pair| {
                 (pair[1].tracking - pair[0].tracking).abs() <= Self::MAX_TRACKING_CHANGE
             }) {
@@ -340,7 +399,7 @@ impl Typesetter {
             spans,
             lines,
             tracking,
-            fill.width,
+            width,
             max.min(Self::MAX_TRACKING_CHANGE),
         )
     }
@@ -454,70 +513,59 @@ impl Typesetter {
         first_indent: f64,
         tracking: i16,
     ) -> Vec<Line> {
-        if let Some(cache) = self.paragraphs.clone()
-            && let Some((key, origin)) = Paragraph::new(
+        self.paragraph_lines(
+            breaks::Request {
                 spans,
                 face,
-                self.digits,
                 size,
                 width,
-                first_indent,
-                tracking,
-            )
-        {
-            return cache.borrow_mut().lines(key, origin, || {
-                self.shape_prose(spans, face, size, width, first_indent, tracking)
-            });
-        }
-        self.shape_prose(spans, face, size, width, first_indent, tracking)
+                indent: first_indent,
+                base: tracking,
+                fill: None,
+            },
+            None,
+        )
+        .0
     }
-}
 
-impl Typesetter {
-    // One memo per target line count. Only store relative source anchors
-    // and bound these lines separately. Storing early alternatives must
-    // never prevent later base paragraphs from caching their measurements.
-    pub(super) fn paragraph_variant(
+    // Cache the final spacing for ordinary paragraphs. Lookahead and
+    // single-line measurements request unfilled lines. A prescribed break
+    // pattern is a separate shape and must never replace the native wrap.
+    pub(super) fn paragraph_lines(
         &mut self,
-        req: breaks::Request<'_>,
-        count: usize,
-    ) -> Option<breaks::Variant> {
-        let Some(cache) = self.paragraphs.clone() else {
-            return req.optimize(self, count);
+        request: breaks::Request<'_>,
+        variant: Option<&breaks::Variant>,
+    ) -> (Vec<Line>, bool) {
+        let breaks::Request {
+            spans,
+            face,
+            size,
+            width,
+            indent,
+            base,
+            fill,
+        } = request;
+        let prescribed = variant.and_then(|v| v.at(width));
+        let key = if prescribed.is_none() && self.paragraphs.is_some() {
+            Paragraph::new(request, self.digits)
+        } else {
+            None
         };
-        let Some((key, origin)) = Paragraph::new(
-            req.spans,
-            req.face,
-            self.digits,
-            req.size,
-            req.width,
-            req.indent,
-            req.base,
-        ) else {
-            return req.optimize(self, count);
-        };
-        let mut cache = cache.borrow_mut();
-        let space = cache.optimized_lines + count <= cache.limits.variants;
-        let Some(cached) = cache.entries.get_mut(&key) else {
-            return req.optimize(self, count);
-        };
-        if let Some((_, result)) = cached.optimized.iter().find(|(n, _)| *n == count) {
-            let mut result = result.clone()?;
-            result.rebase(0, origin);
-            return Some(result);
+        if let (Some(cache), Some((key, origin))) = (&self.paragraphs, &key)
+            && let Some(lines) = cache.borrow_mut().lookup(key, *origin)
+        {
+            return lines;
         }
-        let result = req.optimize(self, count);
-        if space || result.is_none() {
-            let mut relative = result.clone();
-            if let Some(v) = &mut relative {
-                v.rebase(origin, 0);
-            }
-            cached.optimized.push((count, relative));
-            if result.is_some() {
-                cache.optimized_lines += count;
-            }
+        // No cache borrow while filling. The shaper may reuse individual
+        // lines shared by other paragraphs.
+        let mut lines =
+            prescribed.unwrap_or_else(|| self.shape_prose(spans, face, size, width, indent, base));
+        let expanded =
+            fill.is_some_and(|fill| self.fill_lines(spans, &mut lines, base, width, fill));
+        if let (Some(cache), Some((key, origin))) = (&self.paragraphs, key) {
+            cache.borrow_mut().store(key, origin, &lines, expanded);
         }
-        result
+        (lines, expanded)
     }
 }
 
@@ -525,6 +573,76 @@ impl Typesetter {
 mod tests {
     use super::*;
     use crate::{document::DocumentStyle, markdown};
+
+    #[test]
+    fn identical_text_and_source_ranges_still_distinguish_style_boundaries() {
+        // Rendered byte lengths need not follow source offsets, e.g. for
+        // escaped text. Keep the emphasis boundary in the paragraph key.
+        let runs = |first: &str, second: &str| {
+            [
+                Span {
+                    text: first.into(),
+                    source: Some(2..6),
+                    ..Span::default()
+                },
+                Span {
+                    text: second.into(),
+                    source: Some(6..11),
+                    bold: true,
+                    ..Span::default()
+                },
+            ]
+        };
+        let cache = Rc::new(RefCell::new(Paragraphs::default()));
+        let mut setter = Typesetter {
+            paragraphs: Some(cache.clone()),
+            ..Default::default()
+        };
+        let face = setter.style.body.regular();
+        for spans in [runs("ø", "yene"), runs("øy", "ene"), runs("ø", "yene")] {
+            setter.prose_lines(&spans, face, 11., 300., 0., 0);
+        }
+        assert_eq!(cache.borrow().entries.len(), 2);
+        assert_eq!(cache.borrow().hits, 1);
+    }
+
+    #[test]
+    fn filled_lines_keep_their_spacing_and_count_across_edits_and_settings() {
+        let paragraph = "Mange **ord** i teksten ved den gamle brygga. ".repeat(5);
+        let mut preview = PreviewLayout::default();
+        for (prefix, step) in [
+            ("", 0),
+            ("Æble 🍏", 0),
+            ("Litt mer tekst", 2),
+            ("Kort", -2),
+            ("", 1),
+            ("", -1),
+            ("", 0),
+        ] {
+            let text =
+                format!("{prefix}\n\n{paragraph}\n\n<!-- linje:tracking 0% -->\n\n{paragraph}");
+            let mut doc = Document::from_markdown(&text);
+            doc.settings.layout.disable_fine_tuning = step == -2;
+            doc.settings.layout.fine_tuning_strength = step.max(-1);
+            let blocks = markdown::parse(&doc.text, None);
+            let fresh = Paper::compose(&doc, &blocks, "", None, Some("nb"));
+            for _ in 0..2 {
+                let warm = preview.compose(&doc, &blocks, "", None, Some("nb"));
+                assert_eq!(warm.page_count(), fresh.page_count());
+                assert_eq!(warm.adjusted_paragraphs, fresh.adjusted_paragraphs);
+                for page in 1..=fresh.page_count() {
+                    assert_eq!(
+                        warm.inspect_layout(page).unwrap(),
+                        fresh.inspect_layout(page).unwrap(),
+                        "step {step}"
+                    );
+                }
+            }
+        }
+        let cache = preview.lines.borrow();
+        assert!(cache.hits > 0);
+        assert!(cache.entries.values().any(|entry| entry.expanded));
+    }
 
     #[test]
     fn edits_before_between_and_after_page_breaks_match_fresh_layout() {
@@ -603,7 +721,7 @@ mod tests {
             .typesetter
             .prose_lines(spans, c.body_face, 11., 100., 0., 0);
         for _ in 0..2 {
-            c.typesetter.measure_variants(
+            c.typesetter.with_trials(
                 breaks::Request {
                     spans,
                     face: c.body_face,
@@ -611,12 +729,13 @@ mod tests {
                     width: 100.,
                     indent: 0.,
                     base: 0,
+                    fill: None,
                 },
-                |measure| {
+                |trials| {
                     for value in [-1, -2, 1] {
-                        measure(value);
+                        trials.tracking(value);
                     }
-                    measure(2);
+                    trials.tracking(2);
                 },
             );
         }
@@ -643,6 +762,7 @@ mod tests {
             width: 320.,
             indent: 0.,
             base: 0,
+            fill: None,
         };
         let original = t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
         let n = original.len();
@@ -656,7 +776,7 @@ mod tests {
             .into_iter()
             .find(|&n| req.optimize(&mut t, n).is_some())
             .unwrap();
-        let result = compare(t.paragraph_variant(req, count).unwrap());
+        let result = compare(t.with_trials(req, |trials| trials.variant(count)).unwrap());
         assert_eq!(cache.borrow().line_count, n);
         assert_eq!(cache.borrow().optimized_lines, count);
         cache.borrow_mut().finish();
@@ -664,7 +784,10 @@ mod tests {
         assert_eq!(cache.borrow().optimized_lines, 0);
         cache.borrow_mut().optimized_lines = Limits::default().variants;
         t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
-        assert_eq!(compare(t.paragraph_variant(req, count).unwrap()), result);
+        assert_eq!(
+            compare(t.with_trials(req, |trials| trials.variant(count)).unwrap()),
+            result
+        );
         assert_eq!(cache.borrow().line_count, n);
         assert_eq!(cache.borrow().optimized_lines, Limits::default().variants);
     }

@@ -524,9 +524,7 @@ impl Placement {
         near: bool,
     ) -> (Option<i16>, Option<Spacing>, Option<rhythm::Alternative>) {
         use crate::document::PageLayout;
-        let breaks::Request {
-            spans, width, base, ..
-        } = req;
+        let breaks::Request { width, base, .. } = req;
         let mut best = self.tail_cost();
         // Fade out the benefit of correcting an ordinary short ending across
         // four percentage points. A nearby page break or a separate conflict
@@ -631,20 +629,20 @@ impl Placement {
                 });
             }
         };
-        if rebalance {
-            for n in self.lines..=self.lines + usize::from(self.quality.conflict && !near) {
-                if let Some(variant) = setter.paragraph_variant(req, n) {
-                    consider(Measure::new(&variant.lines, width, spans), 0, Some(variant));
+        setter.with_trials(req, |trials| {
+            if rebalance {
+                for n in self.lines..=self.lines + usize::from(self.quality.conflict && !near) {
+                    if let Some(variant) = trials.variant(n) {
+                        consider(variant.measure, 0, Some(variant));
+                    }
                 }
             }
-        }
-        setter.measure_variants(req, |measure| {
             for amount in 1..=max.min(base - PageLayout::BODY_TRACKING.start()) {
-                consider(measure(base - amount), -amount, None);
+                consider(trials.tracking(base - amount), -amount, None);
             }
             if rebalance {
                 for amount in 1..=limits.expansion.min(PageLayout::BODY_TRACKING.end() - base) {
-                    consider(measure(base + amount), amount, None);
+                    consider(trials.tracking(base + amount), amount, None);
                 }
             }
         });
@@ -670,19 +668,18 @@ fn adjustable(block: &Block) -> bool {
                 && !s.code
                 && s.image.is_none()
                 && s.script == 0
-                && !s.text.contains(['\r', '\n', '\t'])
+                && !s.text.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\t'))
         })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct LineFill {
-    pub width: f64,
     pub limit: i16,
     pub extra: i16,
 }
 
 impl LineFill {
-    pub(super) fn new(settings: &Settings, block: &Block, width: f64) -> Option<Self> {
+    pub(super) fn new(settings: &Settings, block: &Block) -> Option<Self> {
         let layout = &settings.layout;
         let extra = match layout.fine_tuning_step() {
             -2 => return None,
@@ -708,7 +705,6 @@ impl LineFill {
             *crate::document::PageLayout::BODY_TRACKING.end()
         };
         Some(Self {
-            width,
             extra,
             limit: (base + extra).min(max),
         })
@@ -931,6 +927,7 @@ impl Trace {
                 width: row.width,
                 indent,
                 base,
+                fill: LineFill::new(c.settings, b),
             };
             let (compact, normal, alternative) =
                 row.choose_spacing(&mut c.typesetter, req, limits, max, rebalance, near_break);

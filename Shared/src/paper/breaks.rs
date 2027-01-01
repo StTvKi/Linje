@@ -323,6 +323,7 @@ fn solve(words: &[Word<'_>], width: f64, indent: f64, count: usize) -> Option<Ve
 
 #[derive(Clone)]
 pub(super) struct Variant {
+    pub measure: fine::Measure,
     pub width: f64,
     pub lines: Rc<[Line]>,
 }
@@ -348,6 +349,7 @@ pub(super) struct Request<'a> {
     pub width: f64,
     pub indent: f64,
     pub base: i16,
+    pub fill: Option<fine::LineFill>,
 }
 
 impl Request<'_> {
@@ -359,6 +361,7 @@ impl Request<'_> {
             width,
             indent,
             base,
+            ..
         } = self;
         let text = text_of(spans);
         // Only introduce ordinary space boundaries in left-to-right prose.
@@ -414,6 +417,7 @@ impl Request<'_> {
             start = end;
         }
         Some(Variant {
+            measure: fine::Measure::new(&lines, width, spans),
             width,
             lines: lines.into(),
         })
@@ -682,9 +686,12 @@ mod tests {
                 width: 453.,
                 indent: 0.,
                 base: 0,
+                fill: None,
             };
             let original = t.prose_lines(req.spans, req.face, req.size, req.width, 0., 0);
-            let v = t.paragraph_variant(req, original.len()).unwrap();
+            let v = t
+                .with_trials(req, |trials| trials.variant(original.len()))
+                .unwrap();
             let mut rest = text.as_str();
             let mut positions = Vec::new();
             for line in v.lines.iter() {

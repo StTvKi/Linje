@@ -275,7 +275,7 @@ impl<'a> Composer<'a> {
         let prose = Prose {
             variant: self.tuning.variant(block).cloned(),
             break_line: self.tuning.break_line(block),
-            fill: fine::LineFill::new(self.settings, block, self.reading_width(width)),
+            fill: fine::LineFill::new(self.settings, block),
             tracking: self.tracking(&blocks[..index], block),
             column_edges: self.column_edges(block) && keep.is_none(),
             keep_short: self.settings.layout.balance() < 0
@@ -286,7 +286,6 @@ impl<'a> Composer<'a> {
         };
         let start = self.y;
         let notes_before = self.footnotes.height;
-        let mut segment = Vec::new();
         let mut marker = block.marker.as_deref();
         let (face, size, line, quote_gap) = self.prose_metrics(block);
         let before = quote_gap;
@@ -322,11 +321,18 @@ impl<'a> Composer<'a> {
                 Prose::default(),
             );
         }
-        for span in &block.spans {
+        // Text between images is already contiguous. Only a missing image
+        // needs a replacement span in the source used for layout.
+        let mut spans = std::borrow::Cow::Borrowed(block.spans.as_slice());
+        let mut start_span = 0;
+        for (i, span) in block.spans.iter().enumerate() {
+            if span.image.is_none() {
+                continue;
+            }
             if let Some(image) = self.image(span) {
-                if !segment.is_empty() {
+                if start_span < i {
                     self.text_block(
-                        &segment,
+                        &spans[start_span..i],
                         face,
                         size,
                         line,
@@ -339,9 +345,9 @@ impl<'a> Composer<'a> {
                         first_indent,
                         prose.clone(),
                     );
-                    segment.clear();
                     first_indent = 0.0;
                 }
+                start_span = i + 1;
                 let explicit = Block::has_figure_text(block, blocks.get(index + 1));
                 let (w, h, caption_lines, keep) =
                     self.image_layout(block, span, &image, width, explicit);
@@ -367,14 +373,12 @@ impl<'a> Composer<'a> {
                 if !explicit {
                     self.y += 6.0 * self.tuning.figure_gap(block);
                 }
-            } else if span.image.is_some() {
-                segment.push(self.unavailable_image(span));
             } else {
-                segment.push(span.clone());
+                spans.to_mut()[i] = self.unavailable_image(span);
             }
         }
         self.text_block(
-            &segment,
+            &spans[start_span..],
             face,
             size,
             line,
