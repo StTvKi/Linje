@@ -1199,6 +1199,103 @@ fn editorial_numbered_opening_keeps_its_note_and_automatic_contents() {
     }
 }
 
+// Match the 144 dpi PDF comparison used for release checks. Compare ink
+// both ways so either a missing or an extra line fails. Allow a one-pixel
+// fringe for differences between the bitmap and vector rasterizers.
+#[cfg(all(target_os = "macos", feature = "pdf-reader"))]
+fn assert_preview_matches_pdf(paper: &Paper, bytes: &[u8]) {
+    let pdf = crate::native::PdfSource::open(bytes).unwrap();
+    assert_eq!(pdf.count(), paper.page_count());
+    let width = (paper.dimensions().0 * 2.).ceil() as usize;
+    for page in 0..pdf.count() {
+        let preview = paper.preview(page, width);
+        let [w, h] = preview.resolution();
+        let printed = pdf.render(page, [w, h]).unwrap();
+        for (a, b) in [(&preview, &printed), (&printed, &preview)] {
+            for (i, color) in a.pixels().iter().enumerate() {
+                if color.g() >= 128 {
+                    continue;
+                }
+                let (x, y) = (i % w, i / w);
+                let nearby = (y.saturating_sub(1)..=(y + 1).min(h - 1)).any(|row| {
+                    (x.saturating_sub(1)..=(x + 1).min(w - 1))
+                        .any(|col| b.pixels()[row * w + col].g() < 230)
+                });
+                assert!(nearby, "page {}, unmatched ink at ({x}, {y})", page + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn editorial_balances_used_columns_before_a_forced_page_turn() {
+    use crate::document::Heading1Break;
+    let mut settings = Settings {
+        document_style: Some(DocumentStyle::Editorial),
+        ..Default::default()
+    };
+    settings.layout.pagination_balance = -2;
+    settings.layout.disable_fine_tuning = true;
+    let opening = format!(
+        "# First chapter\n\n{}## Tasks\n\n{}\n1. Last item\n2. After checking",
+        "The year was 2026.\n\n".repeat(12),
+        "- Register the measurement\n  - Use the same equipment\n  - Note the time\n".repeat(4),
+    );
+    for (separator, rule) in [
+        ("<!-- linje:pagebreak -->\n\n", Heading1Break::Automatic),
+        ("", Heading1Break::Always),
+    ] {
+        settings.layout.heading1_break = rule;
+        let text = format!(
+            "{opening}\n\n{separator}# Next chapter\n\n{}End of section.\n\n{separator}# Final chapter\n\nFinal text.",
+            "Short paragraph.\n\n".repeat(8)
+        );
+        let paper = compose(&text, settings.clone());
+        assert_eq!(paper.page_count(), 3);
+        #[cfg(all(target_os = "macos", feature = "pdf-reader"))]
+        assert_preview_matches_pdf(&paper, &paper.pdf().unwrap());
+        assert_eq!(
+            source_flow(&paper, text.find("# Next").unwrap()),
+            (1, false)
+        );
+        // A short section intentionally ended on the left must stay there.
+        assert_eq!(
+            source_flow(&paper, text.find("End of section").unwrap()),
+            (1, false)
+        );
+        assert_eq!(
+            source_flow(&paper, text.find("# Final").unwrap()),
+            (2, false)
+        );
+        assert_eq!(
+            source_flow(&paper, text.find("After checking").unwrap()),
+            (0, true)
+        );
+        let tasks = source_flow(&paper, text.find("## Tasks").unwrap());
+        for (at, _) in text.match_indices("Register") {
+            assert_eq!(source_flow(&paper, at), tasks);
+            assert_eq!(
+                source_flow(&paper, at + text[at..].find("Use the").unwrap()),
+                tasks
+            );
+        }
+        let bottom = |right| {
+            paper
+                .source_positions
+                .iter()
+                .filter(|a| a.position.page == 0 && a.right_column == right)
+                .map(|a| a.position.y + f64::from(a.height))
+                .fold(0., f64::max)
+        };
+        assert!(
+            (bottom(false) - bottom(true)).abs() < 5. * settings.body_metrics().1,
+            "{rule:?}, left={} right={}",
+            bottom(false),
+            bottom(true)
+        );
+    }
+}
+
 #[test]
 fn editorial_balances_the_feature_and_tracks_source_positions_in_each_column() {
     let mut document = Document::from_template(
@@ -1237,6 +1334,8 @@ fn editorial_balances_the_feature_and_tracks_source_positions_in_each_column() {
     assert_eq!(paper.outline.len(), 3);
     assert!(paper.destinations.contains_key("linje-footnote-1"));
     let pdf = paper.pdf().unwrap();
+    #[cfg(all(target_os = "macos", feature = "pdf-reader"))]
+    assert_preview_matches_pdf(&paper, &pdf);
     let page = crate::native::pdf_page_text(&pdf, 0)
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -3904,7 +4003,10 @@ Term
                     .iter()
                     .any(|pixel| *pixel != Color32::WHITE)
             );
-            assert!(paper.pdf().unwrap().starts_with(b"%PDF-"));
+            let pdf = paper.pdf().unwrap();
+            assert!(pdf.starts_with(b"%PDF-"));
+            #[cfg(all(target_os = "macos", feature = "pdf-reader"))]
+            assert_preview_matches_pdf(&paper, &pdf);
         }
     }
 }

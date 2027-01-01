@@ -1671,6 +1671,7 @@ struct Columns {
 }
 
 struct ColumnEnd {
+    section: Option<usize>,
     page: usize,
     top: f64,
     left: f64,
@@ -1980,8 +1981,17 @@ impl<'a> Composer<'a> {
             && block.is_chapter_heading()
     }
 
-    fn break_before_heading(&self, block: &Block) -> bool {
+    fn starts_section(&self, blocks: &[Block], index: usize) -> bool {
         use crate::document::Heading1Break;
+        let block = &blocks[index];
+        if matches!(block.kind, BlockKind::PageBreak) {
+            // Collapse leading, repeated and trailing breaks. Unplaced note
+            // definitions cannot start a page on their own.
+            return self.pages.last().is_some_and(|page| !page.0.is_empty())
+                && blocks[index + 1..].iter().any(|next| {
+                    !matches!(next.kind, BlockKind::Footnote(_) | BlockKind::PageBreak)
+                });
+        }
         let mode = self.settings.layout.heading1_break;
         if self.notebook
             || mode == Heading1Break::Automatic
@@ -2085,21 +2095,24 @@ impl<'a> Composer<'a> {
         let mut trace = fine::Trace::default();
         self.align_tables(blocks);
         let mut endings = Vec::new();
+        let mut limits = limits.iter().copied();
+        self.columns.balance_limit = limits.next().flatten();
         // Once a band regresses, no subsequent content can repair it.
         // Abandon this candidate before shaping the rest of the document.
-        let mut record = |new: ColumnEnd| {
+        let mut record = |composer: &mut Self, section: Option<usize>| {
+            let new = composer.column_end(section);
             if let Some(old) = original.get(endings.len())
-                && (new.page > old.page
+                && (new.section != old.section
+                    || new.page > old.page
                     || (new.page == old.page && new.difference() > old.difference() + 0.01)
                     || new.right > 0.0 && new.left <= 0.0)
             {
                 return None;
             }
             endings.push(new);
+            composer.columns.balance_limit = limits.next().flatten();
             Some(())
         };
-        let mut limits = limits.iter().copied();
-        self.columns.balance_limit = limits.next().flatten();
         let (title, mut headings, mut generated_pages) = self.front_matter(blocks, filename);
         // The opening headline and any preceding front matter share one
         // full-width band. Start the columns only after the headline.
@@ -2151,7 +2164,12 @@ impl<'a> Composer<'a> {
             self.endnotes(blocks, index);
             // Apply the boundary after the preceding chapter's notes and before
             // capturing chapter links, margins or automatic spacing proposals.
-            if self.break_before_heading(block) {
+            if self.starts_section(blocks, index) {
+                // A section turn ends the current pair of columns. If the
+                // author stopped in the first column, leave it there.
+                if self.columns.left_end.is_some() {
+                    record(&mut self, Some(index))?;
+                }
                 self.start_section();
                 flow.lead = 0.;
             }
@@ -2202,8 +2220,7 @@ impl<'a> Composer<'a> {
                     0..blocks.len()
                 };
                 if self.columns.top.is_some() {
-                    record(self.column_end())?;
-                    self.columns.balance_limit = limits.next().flatten();
+                    record(&mut self, None)?;
                     self.start_wide_band();
                 }
                 self.placed_page(block, &headings, scope, &mut generated_pages, filename);
@@ -2216,8 +2233,7 @@ impl<'a> Composer<'a> {
             if self.columns.top.is_some()
                 && let Some(end) = self.wide_band_end(blocks, index)
             {
-                record(self.column_end())?;
-                self.columns.balance_limit = limits.next().flatten();
+                record(&mut self, None)?;
                 self.start_wide_band();
                 wide_end = Some(end);
             }
@@ -2260,7 +2276,7 @@ impl<'a> Composer<'a> {
             self.finish_notes();
         }
         if self.columns.top.is_some() {
-            record(self.column_end())?;
+            record(&mut self, None)?;
         }
         // A trailing break followed only by an empty contents marker has no page.
         if self.pages.len() > 1
@@ -2285,9 +2301,10 @@ impl<'a> Composer<'a> {
         ))
     }
 
-    fn column_end(&self) -> ColumnEnd {
+    fn column_end(&self, section: Option<usize>) -> ColumnEnd {
         let top = self.flow_top();
         ColumnEnd {
+            section,
             page: self.pages.len() - 1,
             top,
             left: self.columns.left_end.unwrap_or(self.y) - top,

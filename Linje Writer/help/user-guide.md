@@ -160,7 +160,7 @@ Editing only the text of a plain file keeps it free of Linje settings. Older fil
 
 In **Editorial**, start the body with a level 1 heading (`#`) to span both columns. A title page, table of contents or page break can come before it. Text then flows down the left column, then down the right and on to the next page. Wide tables, detailed diagrams, display equations and code with long lines can use both columns. Long level 1 and 2 headings and tables with crowded headers can also span both columns when this saves lines.
 
-Before a wide block and on the last page, Writer compares column breaks. When splitting a regular paragraph, it tries to keep at least three lines on each side. Columns can end at different heights to keep a heading with its text or avoid adding a page.
+Writer compares column breaks before a wide block and on the last page. When a manual page break or a chapter heading starts a new page, Writer also balances the preceding columns if both are in use. If you end the page in the left column, the right column stays empty. When splitting a regular paragraph, Writer tries to keep at least three lines on each side. Columns can end at different heights to keep a heading with its text or avoid adding a page.
 
 **Literary** gives wide tables and diagrams extra room within its default margins and keeps a narrower measure for prose. Title pages, tables of contents and page headers and footers use the full width. If your page is too narrow for readable columns, Linje Writer uses one. Preview, PDF and print use the same layout. The Markdown stays in reading order, with the style saved in Linje Writer’s usual metadata comment.
 

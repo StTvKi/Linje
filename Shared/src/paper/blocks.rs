@@ -132,15 +132,7 @@ impl<'a> Composer<'a> {
             }
             BlockKind::Footnote(_) => flow.lead = preceding,
             BlockKind::Contents { .. } | BlockKind::Title(_) => unreachable!("handled by layout"),
-            BlockKind::PageBreak => {
-                if self.pages.last().is_some_and(|page| !page.0.is_empty())
-                    && blocks[index + 1..].iter().any(|block| {
-                        !matches!(block.kind, BlockKind::Footnote(_) | BlockKind::PageBreak)
-                    })
-                {
-                    self.start_section();
-                }
-            }
+            BlockKind::PageBreak => {} // Already handled with chapter boundaries in layout.
 
             BlockKind::Code => self.place_code(blocks, index, position, indent),
             BlockKind::TableRow { .. } => {

@@ -940,6 +940,85 @@ mod tests {
         }
     }
 
+    fn check_preview(preview: &mut PreviewLayout, doc: &Document, blocks: &[Block]) -> Paper {
+        let warm = preview.compose(doc, blocks, "", None, Some("nb"));
+        let published = Paper::compose(doc, blocks, "", None, Some("nb"));
+        let reference =
+            Paper::compose_settings(doc, blocks, "", None, Some("nb"), None, Reuse::Disabled);
+        reference.assert_same_layout(&[&warm, &published]);
+        warm
+    }
+
+    fn locked_lines(paper: &Paper, range: &Range<usize>, expected: i16) -> Range<usize> {
+        let mut pages = paper.pages.iter().enumerate().flat_map(|(page, marks)| {
+            marks.0.iter().filter_map(move |mark| match mark {
+                Mark::Text { line, .. } if line.source.is_some_and(|at| range.contains(&at)) => {
+                    assert_eq!(line.tracking, expected);
+                    Some(page)
+                }
+                _ => None,
+            })
+        });
+        let first = pages.next().expect("missing locked text");
+        let last = pages.fold(first, |_, page| page);
+        first..last + 1
+    }
+
+    #[test]
+    fn switching_pagination_settings_keeps_explicit_tracking_and_breaks() {
+        // Deliberately identical prose. The zero override, custom values and
+        // automatic paragraph must remain distinct when reusing earlier trials.
+        let paragraph =
+            "På brygga veide vi **tolv** kasser med blåbær. Det ble 10 kg i hver. ".repeat(3);
+        let text = format!(
+            "# Målinger\n\n{paragraph}\n\n\
+             <!-- linje:tracking 0% -->\n\n{paragraph}\n\n\
+             <!-- linje:tracking -0.7% -->\n\n{paragraph}\n\n\
+             <!-- linje:pagebreak -->\n\n\
+             <!-- linje:tracking 2% -->\n\n## Resultat\n\n\
+             <!-- linje:tracking 1.4% -->\n\n{paragraph}\n\n\
+             - Kontroll[^a]\n- Neste måling\n\n\
+             | Vare | Vekt |\n| --- | ---: |\n| Blåbær | 10 kg |\n\n[^a]: Sjekk vekten."
+        );
+        let mut doc = Document::from_markdown(&text);
+        let blocks = markdown::parse(&doc.text, None);
+        let locks: Vec<_> = blocks
+            .iter()
+            .filter_map(|block| {
+                let tracking = block.tracking?;
+                Some((tracking.start..tracking.end, tracking.value?))
+            })
+            .collect();
+        assert_eq!(
+            locks.iter().map(|(_, value)| *value).collect::<Vec<_>>(),
+            [0, -7, 20, 14]
+        );
+
+        let mut preview = PreviewLayout::default();
+        for style in [DocumentStyle::Contemporary, DocumentStyle::Editorial] {
+            doc.settings.document_style = Some(style);
+            for fill in [-2, 2, -1, 1, 0] {
+                for step in [2, -2, 1, -1, 0] {
+                    let layout = &mut doc.settings.layout;
+                    layout.pagination_balance = fill;
+                    layout.disable_fine_tuning = step == -2;
+                    layout.fine_tuning_strength = step.max(-1);
+                    layout.body_tracking = 8;
+                    layout.paragraph_gap = Some(5.);
+                    let warm = check_preview(&mut preview, &doc, &blocks);
+                    if step == -2 {
+                        assert_eq!(warm.adjusted_paragraphs, 0);
+                    }
+                    let pages: Vec<_> = locks
+                        .iter()
+                        .map(|(range, value)| locked_lines(&warm, range, *value))
+                        .collect();
+                    assert!(pages[1].end <= pages[2].start);
+                }
+            }
+        }
+    }
+
     #[test]
     fn preview_and_publication_match_layout_without_line_reuse() {
         let mut preview = PreviewLayout::default();
@@ -971,18 +1050,7 @@ mod tests {
                 doc.settings.layout.fine_tuning_strength = strength;
                 doc.settings.layout.pagination_balance = balance;
                 let blocks = markdown::parse(&doc.text, None);
-                let reference = Paper::compose_settings(
-                    &doc,
-                    &blocks,
-                    "",
-                    None,
-                    Some("nb"),
-                    None,
-                    Reuse::Disabled,
-                );
-                let published = Paper::compose(&doc, &blocks, "", None, Some("nb"));
-                let warm = preview.compose(&doc, &blocks, "", None, Some("nb"));
-                reference.assert_same_layout(&[&warm, &published]);
+                check_preview(&mut preview, &doc, &blocks);
             }
         }
     }

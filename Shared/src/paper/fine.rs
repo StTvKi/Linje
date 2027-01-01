@@ -242,7 +242,26 @@ pub(super) fn compose<'a>(
     title: &str,
     date: &str,
 ) -> Paper {
-    let (mut paper, mut columns, mut trace) = Composer::balanced(&make, blocks, title, date);
+    let render = |plan: Option<&Rc<Plan>>| {
+        let (paper, mut columns, trace) = Composer::balanced(
+            || {
+                let mut composer = make();
+                if let Some(plan) = plan {
+                    composer.tuning = Rc::clone(plan);
+                }
+                composer
+            },
+            blocks,
+            title,
+            date,
+        );
+        // Balance the last pair within each section. Only fixed bands can
+        // be compared across spacing trials: a better wrap can fit a whole
+        // section in the left column and remove a pair altogether.
+        columns.retain(|end| end.section.is_none());
+        (paper, columns, trace)
+    };
+    let (mut paper, mut columns, mut trace) = render(None);
     if trace.0.is_empty() {
         return paper;
     }
@@ -275,16 +294,7 @@ pub(super) fn compose<'a>(
                 break;
             }
             let plan = Rc::new(probe.tuning.with_additions(&extra));
-            let (mut trial, bands, result) = Composer::balanced(
-                || {
-                    let mut c = make();
-                    c.tuning = Rc::clone(&plan);
-                    c
-                },
-                blocks,
-                title,
-                date,
-            );
+            let (mut trial, bands, result) = render(Some(&plan));
             if trace.0.len() != result.0.len() {
                 break;
             }
@@ -342,16 +352,7 @@ pub(super) fn compose<'a>(
     let mut strain = 0.;
     if let Some(proposal) = trace.plan_pages(&probe, blocks, &paper, &alternatives) {
         let plan = Rc::new(proposal.plan);
-        let (mut trial, _, result) = Composer::balanced(
-            || {
-                let mut c = make();
-                c.tuning = plan.clone();
-                c
-            },
-            blocks,
-            title,
-            date,
-        );
+        let (mut trial, _, result) = render(Some(&plan));
         trial.short_line_cost = score(&result);
         if trace.better_pages(&probe, blocks, (&paper, &trial), &result, proposal.strain) {
             paper = trial;
