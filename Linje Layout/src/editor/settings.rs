@@ -244,7 +244,7 @@ impl Editor {
                     );
                     preferences::section(ui, tr("New Documents", "Nye dokumenter"));
                     ui.horizontal(|ui| {
-                        ui.label(tr("Paper size", "Papirformat"));
+                        ui.label(tr("Paper size", "Papirstørrelse"));
                         egui::ComboBox::from_id_salt("folio-paper")
                             .selected_text(prefs.paper)
                             .show_ui(ui, |ui| {

@@ -4,7 +4,7 @@ I **Hjelp** kan du bytte mellom **Brukerveiledning** og **Skrive beregninger**. 
 
 Linje Solve starter som standard med en tom notatbok. Skriv notater og beregninger i samme dokument. Resultatene vises ved siden av teksten og oppdateres når du endrer en verdi. Du kan bruke programmet uten å lagre notatboken.
 
-Velg **Hjelp → Åpne eksempelnotatbok** for å prøve kursbudsjettet i en ulagret kopi. Vil du se eksemplet hver gang du starter Solve, slår du på **Innstillinger → Oppstart → Vis eksempel ved oppstart**.
+Velg **Hjelp → Åpne eksempelnotatbok** for å prøve kursbudsjettet i en ulagret kopi. Vil du se eksemplet hver gang du starter Solve, slår du på **Innstillinger → Filer → Vis eksempel ved oppstart**.
 
 Nye notatbøker får endelsen `.solve`. Du kan åpne en eksisterende `.tall`-fil og lagre den på samme sted. Bruk **Lagre som** for å lage en egen `.solve`-kopi.
 
@@ -54,7 +54,7 @@ Tema og tekststørrelse i kildefeltet påvirker ikke beregningene, sideoppsettet
 
 Åpne **Innstillinger** med ⌘, på Mac eller Ctrl+, på Windows. Velg engelsk eller norsk bokmål. Datoformatet kan følge språket eller være norsk (18.12.2026), amerikansk (12/18/2026) eller ISO 8601 (2026-12-18). Valget gjelder automatiske datoer.
 
-Under **Filer** kan du velge standardmappe og foreslått filnavn for nye notatbøker. Bruk den første overskriften med eller uten dagens dato, eller behold **Uten navn.solve**. Du kan endre både navn og mappe når du lagrer. Under **Nye notatbøker** velger du stil, papirformat, sideretning, desimaler og om beregningene skal vises. Valgene påvirker bare nye notatbøker.
+Under **Filer** kan du velge standardmappe og foreslått filnavn for nye notatbøker. Bruk den første overskriften med eller uten dagens dato, eller behold **Uten navn.solve**. Du kan endre både navn og mappe når du lagrer.
 
 ## Kombiner notater og beregninger
 
@@ -181,7 +181,9 @@ Feltet **tagged** i **inspect_pdf** viser om PDF-en har en taggstruktur. Under *
 
 I **Oppsett og eksport** kan du klikke på hver av de tre overskriftene for å åpne og lukke delene uavhengig av hverandre.
 
-I **Dokumentstil** velger du stil, papirformat og sideretning. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder **Technical**.
+Velg **Oppsett og eksport → Dokumentstil → Standarder for nye notatbøker…** for å angi stil, papirstørrelse, sideretning, desimaler og om beregningene skal vises. Den åpne notatboken forblir uendret.
+
+Bruk valgene direkte under **Dokumentstil** for å endre stil, papirstørrelse og sideretning i den åpne notatboken. Nye notatbøker starter med **Contemporary** og to desimaler hvis du ikke har valgt en annen standard. Annenhver rad har en lys salviegrønn bakgrunn som gjør det lettere å følge tallene. Eksisterende notatbøker uten lagret oppsett beholder **Technical**.
 
 I samme del styrer **Vis beregninger** om formelkolonnen vises. Under **Desimaler** velger du automatisk visning eller 0–12 desimaler. Visningen endrer ikke presisjonen i senere beregninger. Under **Dokumentstruktur** velger du nummerering av overskrifter, tittelside og innholdsfortegnelse.
 

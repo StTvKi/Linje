@@ -12,6 +12,8 @@ pub enum SuggestedName {
 }
 
 impl SuggestedName {
+    pub const ALL: [Self; 3] = [Self::Untitled, Self::FirstHeading, Self::DateAndHeading];
+
     pub fn label(self, extension: &str) -> String {
         match self {
             Self::Untitled => format!("{}.{extension}", tr("Untitled", "Uten navn")),
@@ -112,14 +114,7 @@ pub fn document_files(
     default_folder: &mut Option<PathBuf>,
     extension: &str,
 ) -> bool {
-    section(
-        ui,
-        if tabs.is_some() {
-            tr("Files and tabs", "Filer og faner")
-        } else {
-            tr("Files", "Filer")
-        },
-    );
+    section(ui, tr("Files", "Filer"));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 18.;
         if let Some(open) = tabs {
@@ -144,11 +139,7 @@ pub fn document_files(
                 .width(200.)
                 .selected_text(suggested_name.label(extension))
                 .show_ui(ui, |ui| {
-                    for choice in [
-                        SuggestedName::Untitled,
-                        SuggestedName::FirstHeading,
-                        SuggestedName::DateAndHeading,
-                    ] {
+                    for choice in SuggestedName::ALL {
                         ui.selectable_value(suggested_name, choice, choice.label(extension));
                     }
                 })
@@ -216,11 +207,27 @@ pub fn document_settings(
     save_error: Option<&str>,
     body: impl FnOnce(&mut egui::Ui) -> bool,
 ) -> SettingsAction {
-    let mut action = SettingsAction::default();
-    let modal = dialog::show(
+    settings_dialog(
         ctx,
         ("linje-settings", title),
         dialog::Size::Large,
+        save_error,
+        body,
+    )
+}
+
+pub fn settings_dialog(
+    ctx: &egui::Context,
+    window: (&'static str, &str),
+    size: dialog::Size,
+    save_error: Option<&str>,
+    body: impl FnOnce(&mut egui::Ui) -> bool,
+) -> SettingsAction {
+    let mut action = SettingsAction::default();
+    let modal = dialog::show(
+        ctx,
+        window,
+        size,
         |_| {},
         "settings",
         |ui| {

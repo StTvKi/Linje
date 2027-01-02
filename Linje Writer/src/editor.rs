@@ -108,6 +108,7 @@ pub(crate) struct Editor {
     saved_preferences: preferences::Snapshot,
     preferences_error: Option<String>,
     preferences_open: bool,
+    settings_focus: writing::SettingsFocus,
     page_layout_open: bool,
     about: Option<about::About>,
     guide: Option<guide::Guide>,
@@ -268,6 +269,7 @@ impl Editor {
             preferences_path,
             preferences_error: None,
             preferences_open: false,
+            settings_focus: Default::default(),
             page_layout_open: false,
             about: None,
             guide: None,
@@ -795,10 +797,10 @@ impl Editor {
                 tab.split = action == Action::Split;
             }
             Action::Preferences => {
-                ctx.memory_mut(|memory| memory.stop_text_input());
+                self.settings_focus
+                    .pause(ctx, Self::text_id(), self.tab.serial());
                 self.about = None;
                 self.guide = None;
-                self.page_layout_open = false;
                 self.preferences_open = true;
             }
             Action::Diagnostics => {
@@ -1690,6 +1692,10 @@ impl Editor {
             }
         }
         let dialog_open = self.modal();
+        if !dialog_open {
+            self.settings_focus
+                .resume(ctx, Self::text_id(), self.tab.serial());
+        }
         if let Tab::Markdown(tab) = &mut self.tab {
             if Instant::now() >= tab.next_date_check {
                 tab.refresh_date();

@@ -3181,6 +3181,67 @@ fn image_tool_opens_directly_cancels_and_restores_an_edit_with_undo() {
 }
 
 #[test]
+fn source_reflow_keeps_selection_and_page_positions_in_split_view() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut editor = Editor::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    let paragraph = "Blåbær 🍎 og lange linjer med **uthevet tekst**. ".repeat(4) + "\n\n";
+    let text = paragraph.repeat(60);
+    let start = paragraph.chars().count() * 48;
+    let selected = start..start + "Blåbær 🍎".chars().count();
+    editor
+        .replace_document(&ctx, Document::from_markdown(&text))
+        .unwrap();
+    let draw = |editor: &mut Editor| {
+        accessible_frame_at_width(editor, &ctx, vec![], 900.);
+    };
+    draw(&mut editor);
+    editor
+        .tab
+        .md_mut()
+        .select_in_document(&ctx, selected.clone(), true);
+    draw(&mut editor);
+    let positions = |editor: &Editor| {
+        let paper = &editor.tab.md().paper;
+        let p = paper.position_for_source(start).unwrap();
+        (paper.page_count(), p.page, p.y)
+    };
+    let original = positions(&editor);
+    assert!(original.1 > 0 && editor.tab.split());
+    editor.show_page_layout(&ctx, true);
+    for (size, numbers, theme) in [
+        (22, true, chrome::Theme::Office),
+        (11, false, chrome::Theme::Light),
+    ] {
+        editor.perform(&ctx, Action::Preferences).unwrap();
+        draw(&mut editor);
+        assert!(editor.page_layout_open && editor.preferences_open);
+        let before = editor.preferences.clone();
+        editor.preferences.editor_size = size;
+        editor.preferences.line_numbers = numbers;
+        editor.preferences.theme = theme;
+        editor.apply_preferences(&ctx, before);
+        draw(&mut editor);
+        assert_eq!(positions(&editor), original);
+        click_tool(&mut editor, &ctx, "Done");
+        draw(&mut editor);
+        draw(&mut editor);
+        assert!(editor.page_layout_open && !editor.preferences_open);
+        assert!(ctx.memory(|m| m.has_focus(Editor::text_id())));
+        let range = TextEditState::load(&ctx, Editor::text_id())
+            .unwrap()
+            .cursor
+            .char_range()
+            .unwrap();
+        let range = range.as_sorted_char_range();
+        assert_eq!(range.start.0..range.end.0, selected);
+        assert_eq!(positions(&editor), original);
+        assert_eq!(editor.tab.md().document.text, text);
+        assert!(!editor.tab.md().document.dirty());
+    }
+}
+
+#[test]
 fn settings_explain_sharing_and_keep_word_count_in_the_status_bar() {
     let ctx = egui::Context::default();
     ctx.enable_accesskit();

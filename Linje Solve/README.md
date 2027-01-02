@@ -25,7 +25,7 @@ Solve starts with a blank notebook by default.
 2. Rename `Hours` on its definition line. Linje Solve updates the formula below. Paste both lines on a new line to try a copy with its own names.
 3. Save the editable `.solve` notebook. Use **Split** to review the pages and **Layout & Export → Export PDF** to share a copy.
 
-For a worked example, choose **Help → Open Example Notebook**. This opens an unsaved copy of [Studio.solve](examples/Studio.solve). To open the example each time you start Solve, enable **Settings → Startup → Show example at startup**.
+For a worked example, choose **Help → Open Example Notebook**. This opens an unsaved copy of [Studio.solve](examples/Studio.solve). To open the example each time you start Solve, enable **Settings → Files → Show example at startup**.
 
 ## From a calculation to a report
 
@@ -56,9 +56,9 @@ For a worked example, change the hours in the [workshop estimate](help/calculati
 
 New notebooks start in **Contemporary** unless you have set a different preference. Existing notebooks without a layout header keep **Technical**. Copy a calculation as text to reuse the formula, or click a result to copy its value.
 
-In **Settings → Files**, choose a suggested filename and default folder for new notebooks. Under **New notebooks**, set defaults for page layout, decimals and formula visibility.
+In **Settings → Files**, choose a suggested filename and default folder for new notebooks.
 
-In **Layout & Export**, open **Document Style** for paper size, decimals, formula visibility and document structure. Open **Header & Footer** for text and page fields. **Advanced Settings** contains document language, typography, letter spacing, margins and PDF metadata. You can open and close each section independently.
+In **Layout & Export**, open **Document Style** for paper size, decimals, formula visibility and document structure. Choose **Defaults for new notebooks…** there to set the initial style, paper size, orientation, decimals and calculation visibility without changing the open notebook. Open **Header & Footer** for text and page fields. **Advanced Settings** contains document language, typography, letter spacing, margins and PDF metadata. You can open and close each section independently.
 
 Keep the optional `// tall-layout` header with the notebook. Click **Export PDF** to save the preview or use the arrow to choose PDF, PDF/A-2b, PDF/X-4, **Word Document** or **Markdown**. Word files contain editable tables with calculated results and chart images. **Show calculations** controls the formula column. **Edit → Copy Document as Markdown** and **Export Markdown…** produce fixed results for Linje Writer. Export again after changing a value. The resulting Markdown is readable on its own, without executable notebook formulas or live links to the source notebook. Linje Binder can include the original notebook in a combined PDF.
 

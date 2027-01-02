@@ -604,7 +604,7 @@ fn tool_menu(
         }
         Action::Defaults => {
             let papers: Vec<_> = source::PAPERS.iter().map(|p| p.name).collect();
-            property(ui, tr("Paper size", "Papirformat"), "paper", &papers);
+            property(ui, tr("Paper size", "Papirstørrelse"), "paper", &papers);
             property(
                 ui,
                 tr("Orientation", "Retning"),

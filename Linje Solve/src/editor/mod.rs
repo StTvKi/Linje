@@ -28,6 +28,7 @@ enum Dialog {
     Visual,
     Columns,
     Settings,
+    NotebookDefaults,
     Help(bool),
 }
 
@@ -83,6 +84,7 @@ pub(crate) struct Workspace {
     navigator_mode: visual::NavigatorMode,
     search_names: String,
     dialog: Option<Dialog>,
+    settings_focus: writing::SettingsFocus,
     conversion: [String; 3],
     headings: notebook::Fields,
     local: bool,
@@ -178,6 +180,7 @@ impl Workspace {
             navigator_mode: Default::default(),
             search_names: String::new(),
             dialog: None,
+            settings_focus: Default::default(),
             conversion: ["10", "km", "mi"].map(String::from),
             headings: notebook::default_columns(),
             local: false,
@@ -201,6 +204,12 @@ impl Workspace {
     pub fn theme(&self, ctx: &Context) {
         self.prefs.theme.apply(ctx);
     }
+    fn editing_preferences(&self) -> bool {
+        matches!(
+            self.dialog,
+            Some(Dialog::Settings | Dialog::NotebookDefaults)
+        )
+    }
     fn preferences_changed(&mut self, ctx: &Context) {
         self.theme(ctx);
         if let Some(path) = &self.settings_path {
@@ -209,7 +218,7 @@ impl Workspace {
                 .save(path, &self.prefs)
                 .err()
                 .map(|e| e.to_string());
-            if self.dialog != Some(Dialog::Settings) && self.preferences_error.is_some() {
+            if !self.editing_preferences() && self.preferences_error.is_some() {
                 self.message.clone_from(&self.preferences_error);
             }
         }
@@ -597,11 +606,12 @@ impl Workspace {
                 self.panel = action == Export || !self.panel;
             }
             Preferences | Help | MarkdownGuide => {
-                ctx.memory_mut(|m| m.stop_text_input());
                 self.dialog = Some(if action == Preferences {
+                    self.settings_focus.pause(ctx, editor_id(), self.revision);
                     self.panel = false;
                     Dialog::Settings
                 } else {
+                    ctx.memory_mut(|m| m.stop_text_input());
                     Dialog::Help(action == MarkdownGuide)
                 });
             }
@@ -642,6 +652,7 @@ impl Workspace {
     pub fn update(&mut self, root: &mut eframe::egui::Ui) {
         let ctx = &root.ctx().clone();
         if self.dialog.is_none() {
+            self.settings_focus.resume(ctx, editor_id(), self.revision);
             if let Some(next) =
                 self.live
                     .editor(ctx, self.note.path.as_deref(), editor_id(), &self.note.text)
@@ -661,8 +672,7 @@ impl Workspace {
             self.note.path.as_deref(),
             self.note.original_revision(),
         );
-        // Only the settings dialog can edit layout defaults.
-        let settings = (self.dialog == Some(Dialog::Settings)).then(|| self.prefs.clone());
+        let settings = self.editing_preferences().then(|| self.prefs.clone());
         let outline = self.prefs.outline;
         let blank = self.prefs.blank;
         let auto_save = self.prefs.auto_save;
@@ -700,6 +710,116 @@ mod tests {
     use super::*;
     use egui::OutputCommand;
 
+    fn click_control(
+        app: &mut Workspace,
+        label: &str,
+        frame: impl Fn(&mut Workspace, Vec<egui::Event>) -> egui::FullOutput,
+    ) -> Vec<OutputCommand> {
+        frame(app, vec![]);
+        let output = frame(app, vec![]);
+        let pos = output
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        let mut send = |pressed| {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            )
+        };
+        send(true);
+        send(false).platform_output.commands
+    }
+
+    #[test]
+    fn layout_panel_edits_new_notebook_defaults_without_changing_the_open_notebook() {
+        use crate::document::{DocumentStyle, PaperSize};
+        use std::fs;
+
+        let ctx = Context::default();
+        chrome::install(&ctx, false);
+        let root = std::env::temp_dir().join(format!("solve-defaults-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("Settings.json");
+        let mut app = Workspace::new(Some(root.clone()));
+        app.replace(&ctx, None, true).unwrap();
+        app.compose();
+        let layout = app.note.layout.clone();
+        let export = notebook::export(&app.rows, &layout);
+        let revision = app.revision;
+        app.act(&ctx, Action::PageLayout);
+        let click = |app: &mut Workspace, label: &str| {
+            click_control(app, label, |app, events| {
+                ark_desktop::desktop::test_frame(
+                    &ctx,
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(820., 610.),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |root| app.update(root),
+                )
+            })
+        };
+        click(&mut app, "Document Style");
+        click(&mut app, "Defaults for new notebooks…");
+        assert!(app.dialog == Some(Dialog::NotebookDefaults));
+        fs::create_dir(&path).unwrap();
+        click(&mut app, "Landscape");
+        assert!(app.preferences_error.is_some());
+        fs::remove_dir(&path).unwrap();
+        click(&mut app, "Retry");
+        assert!(app.preferences_error.is_none() && path.is_file());
+        for label in [
+            "Contemporary",
+            "Editorial",
+            "A4",
+            "A5",
+            "2",
+            "0",
+            "Show calculations",
+            "Done",
+        ] {
+            click(&mut app, label);
+        }
+        assert!(app.dialog.is_none() && app.panel);
+        assert_eq!(app.note.layout, layout);
+        assert_eq!(app.revision, revision);
+        assert_eq!(notebook::export(&app.rows, &app.note.layout), export);
+        assert!(!app.dirty());
+        let defaults = app.prefs.layout.clone();
+        assert_eq!(defaults.page.style_id(), DocumentStyle::Editorial);
+        assert_eq!(defaults.page.layout.paper, PaperSize::A5);
+        assert!(defaults.page.layout.landscape);
+        assert_eq!(defaults.digits, Some(0));
+        assert!(!defaults.formulas);
+        app.replace(&ctx, None, false).unwrap();
+        assert_eq!(app.note.layout, defaults);
+        drop(app);
+        let app = Workspace::new(Some(root.clone()));
+        assert_eq!(app.note.layout, defaults);
+        drop(app);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn error_panel_jumps_from_pdf_copies_and_tracks_corrections() {
         let ctx = Context::default();
@@ -723,36 +843,7 @@ mod tests {
                 |root| app.workspace(root),
             )
         };
-        let click = |app: &mut Workspace, label: &str| {
-            frame(app, vec![]);
-            let output = frame(app, vec![]);
-            let pos = output
-                .shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(t) if t.galley.text() == label => {
-                        Some(t.visual_bounding_rect().center())
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("Missing {label}"));
-            let mut send = |pressed| {
-                frame(
-                    app,
-                    vec![
-                        egui::Event::PointerMoved(pos),
-                        egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: Default::default(),
-                        },
-                    ],
-                )
-            };
-            send(true);
-            send(false).platform_output.commands
-        };
+        let click = |app: &mut Workspace, label: &str| click_control(app, label, frame);
         let first = format!("Line 2 · {}", app.rows[1].problem);
         let second = format!("Line 3 · {}", app.rows[2].problem);
         click(&mut app, "2 errors");

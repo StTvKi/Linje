@@ -75,6 +75,7 @@ pub fn default_columns() -> Fields {
     ]
     .map(String::from)
 }
+pub const MAX_DIGITS: u32 = 12;
 pub const COLUMN_TAG: &str = "// @columns ";
 
 impl Default for Layout {
@@ -99,7 +100,7 @@ impl Layout {
             .flatten()
             .all(|s| !s.contains(['\0', '\r', '\n']))
             && STYLES.contains(&self.page.style_id())
-            && self.digits.unwrap_or(0) <= 12
+            && self.digits.unwrap_or(0) <= MAX_DIGITS
     }
 
     fn parse_header(header: &str) -> Option<Self> {
@@ -307,7 +308,7 @@ impl FormulaSource {
 
 pub fn calculate(source: &str, digits: Option<u32>) -> Vec<Line> {
     let mut book = super::engine::Notebook::default();
-    book.digits = digits.filter(|&d| d <= 12);
+    book.digits = digits.filter(|&d| d <= MAX_DIGITS);
     let mut keys = HashSet::new();
     let mut lines = Vec::new();
     let mut offset = 0;

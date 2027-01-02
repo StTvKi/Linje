@@ -140,7 +140,7 @@ fn calculation_options(ui: &mut egui::Ui, digits: &mut Option<u32>, formulas: &m
             .selected_text(digits.map_or(tr("Automatic", "Automatisk").into(), |n| n.to_string()))
             .show_ui(ui, |ui| {
                 ui.selectable_value(digits, None, tr("Automatic", "Automatisk"));
-                for n in 0..=12 {
+                for n in 0..=notebook::MAX_DIGITS {
                     ui.selectable_value(digits, Some(n), n.to_string());
                 }
             });
@@ -506,7 +506,18 @@ impl Workspace {
                 warnings,
                 &mut self.layout_panel,
                 true,
-                |ui| calculation_options(ui, &mut layout.digits, &mut layout.formulas),
+                |ui| {
+                    calculation_options(ui, &mut layout.digits, &mut layout.formulas);
+                    if ui
+                        .button(tr(
+                            "Defaults for new notebooks…",
+                            "Standarder for nye notatbøker…",
+                        ))
+                        .clicked()
+                    {
+                        self.dialog = Some(Dialog::NotebookDefaults);
+                    }
+                },
             );
             if *layout != old {
                 self.scroll_sync
@@ -929,14 +940,6 @@ impl Workspace {
                     &mut self.prefs.default_folder,
                     "solve",
                 );
-                self.prefs.locale.options(ui, true, |_| {});
-                preferences::sharing(
-                    ui,
-                    &mut self.live,
-                    crate::PRODUCT,
-                    self.note.path.as_deref(),
-                );
-                preferences::section(ui, tr("Startup", "Oppstart"));
                 let mut example = !self.prefs.blank;
                 if ui
                     .checkbox(
@@ -947,10 +950,43 @@ impl Workspace {
                 {
                     self.prefs.blank = !example;
                 }
-                preferences::section(ui, tr("New notebooks", "Nye notatbøker"));
-                let layout = &mut self.prefs.layout;
+                self.prefs.locale.options(ui, true, |_| {});
+                preferences::sharing(
+                    ui,
+                    &mut self.live,
+                    crate::PRODUCT,
+                    self.note.path.as_deref(),
+                );
+                choose
+            },
+        );
+        self.finish_settings(ctx, action);
+    }
 
+    fn notebook_defaults(&mut self, ctx: &Context) {
+        let action = crate::preferences::settings_dialog(
+            ctx,
+            (
+                "notebook-defaults",
+                tr(
+                    "Defaults for new notebooks",
+                    "Standarder for nye notatbøker",
+                ),
+            ),
+            dialog::Size::Small,
+            self.preferences_error.as_deref(),
+            |ui| {
+                dialog::status(
+                    ui,
+                    tr(
+                        "These choices apply to new notebooks. The open notebook stays unchanged.",
+                        "Valgene gjelder nye notatbøker. Den åpne notatboken forblir uendret.",
+                    ),
+                );
+                ui.add_space(8.);
+                let layout = &mut self.prefs.layout;
                 crate::page_layout::style_settings(ui, &mut layout.page, true);
+                ui.separator();
                 calculation_options(ui, &mut layout.digits, &mut layout.formulas);
                 dialog::status(
                     ui,
@@ -959,9 +995,13 @@ impl Workspace {
                         "Desimaler påvirker bare visning og eksport.",
                     ),
                 );
-                choose
+                false
             },
         );
+        self.finish_settings(ctx, action);
+    }
+
+    fn finish_settings(&mut self, ctx: &Context, action: crate::preferences::SettingsAction) {
         if action.choose_folder
             && let Some(folder) = native::batch_folder()
         {
@@ -980,6 +1020,7 @@ impl Workspace {
             Dialog::Visual => self.show_visual(ctx),
             Dialog::Columns => self.column_dialog(ctx),
             Dialog::Settings => self.settings(ctx),
+            Dialog::NotebookDefaults => self.notebook_defaults(ctx),
             Dialog::Help(page) => {
                 let mut selected = page;
                 let result = crate::guide::show(
@@ -1477,6 +1518,49 @@ mod tests {
         }
         assert_eq!(immediate, 0);
     }
+    #[test]
+    fn settings_return_selection_to_the_open_notebook() {
+        let ctx = Context::default();
+        let mut app = Workspace::new(None);
+        app.replace(&ctx, None, true).unwrap();
+        app.select(&ctx, 2..6);
+        let frame = |app: &mut Workspace| {
+            ark_desktop::desktop::test_frame(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(840., 600.),
+                    )),
+                    ..Default::default()
+                },
+                |root| app.update(root),
+            )
+        };
+        frame(&mut app);
+        let original = app.note.text.clone();
+        app.act(&ctx, Action::Preferences);
+        frame(&mut app);
+        frame(&mut app);
+        app.finish_settings(
+            &ctx,
+            crate::preferences::SettingsAction {
+                close: true,
+                ..Default::default()
+            },
+        );
+        frame(&mut app);
+        frame(&mut app);
+        assert!(ctx.memory(|m| m.has_focus(editor_id())));
+        let cursor = TextEditState::load(&ctx, editor_id())
+            .unwrap()
+            .cursor
+            .char_range()
+            .unwrap();
+        assert_eq!(cursor.sorted_cursors().map(|c| c.index.0), [2, 6]);
+        assert_eq!(app.note.text, original);
+    }
+
     #[test]
     fn workspace_preserves_selection_and_calculates() {
         let ctx = Context::default();

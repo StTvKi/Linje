@@ -610,68 +610,68 @@ impl Studio {
             self.preferences.locale,
             self.preferences.private_recent,
         );
-        let r = dialog::show(
+        let error = self.preferences_error.clone();
+        let action = preferences::settings_dialog(
             ctx,
             (
                 "settings",
                 tr("Linje Binder Settings", "Innstillinger for Linje Binder"),
             ),
             dialog::Size::Large,
-            |_| {},
-            0,
+            error.as_deref(),
             |ui| {
-                dialog::body_frame().show(ui, |ui| {
-                    use ark_desktop::preferences;
-                    preferences::appearance(ui, &mut self.preferences.theme);
-                    preferences::language_and_sharing(
-                        ui,
-                        &mut self.preferences.locale,
-                        &mut self.live,
-                        ark_desktop::native::Product::Studio,
-                        self.root.as_deref(),
-                    );
-                    self.history_settings(ui);
-                    preferences::section(ui, tr("Projects", "Prosjekter"));
-                    let mut remember = !self.preferences.private_recent;
-                    if ui
-                        .checkbox(
-                            &mut remember,
-                            tr("Remember projects in the library", "Husk prosjekter i biblioteket"),
-                        )
-                        .changed()
-                    {
-                        self.preferences.private_recent = !remember;
-                    }
-                    if ui
-                        .button(tr("Clear Project Library…", "Tøm prosjektbiblioteket…"))
-                        .clicked() && native::studio_continue(
-                            tr(
-                                "Remove all shortcuts, including favorites and archived projects? Files stay on disk.",
-                                "Fjerne alle snarveier, inkludert favoritter og arkiverte prosjekter? Filene blir liggende på disken.",
-                            ),
-                            tr("Clear Library","Tøm bibliotek"),
-                        )
-                    {
-                        self.preferences.project_info.clear();
-                        self.preferences.recent.clear();
-                        self.preferences.project_names.clear();
-                        self.recent = Default::default();
-                        self.save_preferences();
-                    }
-                    #[cfg(windows)]
-                    if ui
-                        .button(tr("Forget Linje Writer Location", "Glem plassering av Linje Writer"))
-                        .clicked()
-                    {
-                        self.preferences.linje = None;
-                        self.save_preferences();
-                    }
-                });
-            },
-            |ui, ()| {
-                let done = ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked();
-                dialog::footer_status(ui, "", false);
-                done
+                preferences::appearance(ui, &mut self.preferences.theme);
+                preferences::language_and_sharing(
+                    ui,
+                    &mut self.preferences.locale,
+                    &mut self.live,
+                    ark_desktop::native::Product::Studio,
+                    self.root.as_deref(),
+                );
+                self.history_settings(ui);
+                preferences::section(ui, tr("Projects", "Prosjekter"));
+                let mut remember = !self.preferences.private_recent;
+                if ui
+                    .checkbox(
+                        &mut remember,
+                        tr(
+                            "Remember projects in the library",
+                            "Husk prosjekter i biblioteket",
+                        ),
+                    )
+                    .changed()
+                {
+                    self.preferences.private_recent = !remember;
+                }
+                if ui
+                    .button(tr("Clear Project Library…", "Tøm prosjektbiblioteket…"))
+                    .clicked()
+                    && native::studio_continue(
+                        tr(
+                            "Remove all shortcuts, including favorites and archived projects? Files stay on disk.",
+                            "Fjerne alle snarveier, inkludert favoritter og arkiverte prosjekter? Filene blir liggende på disken.",
+                        ),
+                        tr("Clear Library", "Tøm bibliotek"),
+                    )
+                {
+                    self.preferences.project_info.clear();
+                    self.preferences.recent.clear();
+                    self.preferences.project_names.clear();
+                    self.recent = Default::default();
+                    self.save_preferences();
+                }
+                #[cfg(windows)]
+                if ui
+                    .button(tr(
+                        "Forget Linje Writer Location",
+                        "Glem plassering av Linje Writer",
+                    ))
+                    .clicked()
+                {
+                    self.preferences.linje = None;
+                    self.save_preferences();
+                }
+                false
             },
         );
         if before.1 != self.preferences.locale {
@@ -683,16 +683,17 @@ impl Studio {
         if before.0 != self.preferences.theme {
             self.preferences.theme.apply(ctx);
         }
-        if before
-            != (
-                self.preferences.theme,
-                self.preferences.locale,
-                self.preferences.private_recent,
-            )
+        if action.retry
+            || before
+                != (
+                    self.preferences.theme,
+                    self.preferences.locale,
+                    self.preferences.private_recent,
+                )
         {
             self.save_preferences();
         }
-        outcome.done = r.inner || r.should_close() || matches!(self.panel, Some(Panel::History(_)));
+        outcome.done = action.close || matches!(self.panel, Some(Panel::History(_)));
         if outcome.done {
             ctx.data_mut(|d| d.remove::<(String, u64)>(egui::Id::unique("history-usage")));
         }

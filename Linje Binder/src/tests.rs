@@ -58,3 +58,71 @@ fn concurrent_test_folders_keep_identical_labels_independent() {
     first.put("Plan.md", "# First");
     assert!(!second.0.join("Plan.md").exists());
 }
+
+#[test]
+fn retry_settings_preserves_the_pending_form_and_the_file_that_blocked_saving() {
+    let ctx = Context::default();
+    let data = Folder::new("settings retry");
+    let blocked = data.put("blocked", "Keep");
+    let mut app = Studio::new(&ctx, Some("unused.png".into()), VecDeque::new());
+    app.directory = Some(blocked.clone());
+    app.preferences.private_recent = true;
+    app.save_preferences();
+    assert!(app.preferences_error.is_some());
+    app.directory = Some(data.0.clone());
+    app.panel = Some(Panel::Properties(Box::new(Changes {
+        owner: Some("Pending owner".into()),
+        ..Default::default()
+    })));
+    app.action(&ctx, Action::Preferences);
+    let frame = |app: &mut Studio, events| {
+        ark_desktop::desktop::test_frame(
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(840., 600.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |_| app.dialog(&ctx),
+        )
+    };
+    frame(&mut app, vec![]);
+    let output = frame(&mut app, vec![]);
+    let pos = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Retry" => {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("Retry in Settings");
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert!(app.preferences_error.is_none());
+    assert!(
+        preferences::load::<Preferences>(&data.0)
+            .unwrap()
+            .private_recent
+    );
+    assert_eq!(fs::read_to_string(blocked).unwrap(), "Keep");
+    assert!(
+        matches!(app.panel, Some(Panel::Properties(c)) if c.owner.as_deref()==Some("Pending owner"))
+    );
+}

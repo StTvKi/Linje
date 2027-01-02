@@ -158,6 +158,7 @@ struct Studio {
     directory: Option<PathBuf>,
     preferences: Preferences,
     saved_preferences: preferences::Snapshot,
+    preferences_error: Option<String>,
     recent: recent::Checks,
     drafts: drafts::Session,
     paused_properties: Option<Box<drafts::PausedProperties>>,
@@ -235,6 +236,7 @@ impl Studio {
             paused_properties: None,
             directory,
             saved_preferences: preferences::Snapshot::new(&prefs),
+            preferences_error: None,
             preferences: prefs,
             recent: Default::default(),
             root: None,
@@ -297,6 +299,9 @@ impl Studio {
                 "Could not save settings · {e}",
                 "Kunne ikke lagre innstillingene · {e}"
             );
+            self.preferences_error = Some(self.notice.clone());
+        } else if self.preferences_error.take().as_ref() == Some(&self.notice) {
+            self.notice.clear();
         }
     }
     // Reading order and overview headings travel with the folder without

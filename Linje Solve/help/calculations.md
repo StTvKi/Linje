@@ -4,7 +4,7 @@ In **Help**, switch between **User Guide** and **Writing Calculations** for exam
 
 Solve starts with a blank notebook by default. To clear a temporary calculation, choose **New Notebook** and discard the draft.
 
-Choose **Help → Open Example Notebook** to try the workshop budget in an unsaved copy. To see it each time you start Solve, enable **Settings → Startup → Show example at startup**.
+Choose **Help → Open Example Notebook** to try the workshop budget in an unsaved copy. To see it each time you start Solve, enable **Settings → Files → Show example at startup**.
 
 New notebooks use `.solve`. You can open an existing `.tall` file and save it in place. Use **Save As** for a separate `.solve` copy.
 
@@ -56,7 +56,7 @@ The theme and **Text size** leave the calculations, page layout and PDF unchange
 
 In **Settings** (⌘, on macOS or Ctrl+, on Windows), choose English or Norwegian Bokmål. **Follow language** uses American dates (12/18/2026) for English and Norwegian dates (18.12.2026) for Bokmål. Select **American**, **Norwegian** or **ISO 8601** (2026-12-18) to keep a format when switching languages. The setting controls automatic dates. It leaves typed text and stored date values alone. Each app has its own preferences.
 
-Under **Files**, choose a default folder and a suggested filename for new notebooks. Use the first heading alone or with today’s date, or keep **Untitled.solve**. Confirm the name and location when saving. **New notebooks** sets the initial page style, paper size, orientation, decimals and formula visibility. Changing these defaults leaves the open notebook unchanged.
+Under **Files**, choose a default folder and a suggested filename for new notebooks. Use the first heading alone or with today’s date, or keep **Untitled.solve**. Confirm the name and location when saving.
 
 ## Mix notes and calculations
 
@@ -244,7 +244,9 @@ In **inspect_pdf**, **tagged** indicates that a structure tree is present. Under
 
 In **Layout & Export**, click each of the three headings to open or close it independently.
 
-**Document Style** sets the style, paper size and orientation. New notebooks start in **Contemporary** unless you choose another default. Its alternating sage-green rows make figures easier to follow. Notebooks without layout settings open in **Technical** with two decimal places. The other styles are Signature, Corporate, Editorial, Literary and Journal.
+Choose **Layout & Export → Document Style → Defaults for new notebooks…** to set the initial style, paper size, orientation, decimals and whether to show calculations. The open notebook stays unchanged.
+
+Use the controls directly under **Document Style** to change the style, paper size and orientation of the open notebook. New notebooks start in **Contemporary** unless you choose another default. Its alternating sage-green rows make figures easier to follow. Notebooks without layout settings open in **Technical** with two decimal places. The other styles are Signature, Corporate, Editorial, Literary and Journal.
 
 In the same section, use **Show calculations** to include the formula column. For **Decimals**, choose **Automatic** or 0 to 12 places. The default shows trailing zeros, so `12.5` appears as **12,50**. Display precision leaves later calculations unchanged. Under **Document Structure**, set heading numbers, the title page and the table of contents.
 

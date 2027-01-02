@@ -14,6 +14,42 @@ use eframe::egui::{
 #[cfg(target_os = "macos")]
 use objc2_foundation::{NSRange, NSString, NSStringCompareOptions};
 
+/// TextEdit collapses a selection as soon as another widget owns input.
+/// Keep both ends, including their direction, while Settings has focus.
+#[derive(Default)]
+pub struct SettingsFocus {
+    saved: Option<(egui::Id, u64, CCursorRange)>,
+}
+
+impl SettingsFocus {
+    pub fn pause(&mut self, ctx: &egui::Context, id: egui::Id, document: u64) {
+        self.saved = TextEditState::load(ctx, id)
+            .and_then(|state| state.cursor.char_range())
+            .filter(|_| ctx.memory(|m| m.has_focus(id)))
+            .map(|range| (id, document, range));
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+
+    pub fn resume(&mut self, ctx: &egui::Context, id: egui::Id, document: u64) {
+        let Some((owner, revision, range)) = self.saved else {
+            return;
+        };
+        // The modal layer can still own input on the first pass after closing.
+        if ctx.memory(|m| m.top_modal_layer().is_some()) {
+            ctx.request_repaint();
+            return;
+        }
+        self.saved = None;
+        if (id, document) == (owner, revision)
+            && let Some(mut state) = TextEditState::load(ctx, id)
+        {
+            state.cursor.set_char_range(Some(range));
+            state.store(ctx, id);
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+    }
+}
+
 const CONTINUATION_INDENT: f32 = 12.0;
 const LAYOUT_BYTES: usize = 16 * 1024;
 

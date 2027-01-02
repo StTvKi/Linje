@@ -94,6 +94,7 @@ pub struct Editor {
     completion: Option<completion::Menu>,
     design: Option<cover::Design>,
     settings_open: bool,
+    settings_focus: ark_desktop::writing::SettingsFocus,
     about: Option<ark_desktop::about::About>,
     menu: Option<native::Menu>,
     paper: Paper,
@@ -162,6 +163,7 @@ impl Editor {
             completion: None,
             design: None,
             settings_open: false,
+            settings_focus: Default::default(),
             about: None,
             menu,
             paper: Paper::layout(&doc.text),
@@ -548,7 +550,14 @@ impl Editor {
                 ))
             }
             FullScreen => ark_desktop::window::toggle_full_screen(ctx),
-            Settings => self.settings_open = true,
+            Settings => {
+                self.settings_focus.pause(
+                    ctx,
+                    egui::Id::unique(("source", self.generation)),
+                    self.generation as u64,
+                );
+                self.settings_open = true;
+            }
             Defaults | Shape => self.open_element(a, None),
             Geometry | Appearance => {
                 let owner = self.owner();
@@ -675,6 +684,10 @@ impl Editor {
     }
     fn edit(&mut self, ui: &mut Ui) {
         let id = egui::Id::unique(("source", self.generation));
+        if !self.settings_open {
+            self.settings_focus
+                .resume(ui.ctx(), id, self.generation as u64);
+        }
         let inserted = self.select_inserted.take();
         let search = self.search_selection.take();
         let jump = self
@@ -1475,6 +1488,7 @@ impl eframe::App for Editor {
             return;
         }
         if !close
+            && !self.settings_open
             && let Some(path) = self
                 .path
                 .take()

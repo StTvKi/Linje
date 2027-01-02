@@ -397,7 +397,14 @@ fn settings_affect_only_the_editor_and_new_document_source() {
     e.perform(&ctx, Action::Example).unwrap();
     let size = vec2(730., 490.);
     let original = e.paper.preview(300);
+    frame(&ctx, &mut e, size, vec![]);
+    let id = egui::Id::unique(("source", e.generation));
+    let mut state = TextEditState::load(&ctx, id).unwrap();
+    ark_desktop::writing::set_selection(&mut state, 2..6);
+    state.store(&ctx, id);
+    ctx.memory_mut(|m| m.request_focus(id));
     e.perform(&ctx, Action::Settings).unwrap();
+    frame(&ctx, &mut e, size, vec![]);
     let _ =
         ark_desktop::desktop::test_frame(&ctx, Default::default(), |root| e.show_settings(root));
     assert!(e.settings_open);
@@ -411,6 +418,14 @@ fn settings_affect_only_the_editor_and_new_document_source() {
         ..e.prefs
     };
     frame(&ctx, &mut e, size, vec![]);
+    frame(&ctx, &mut e, size, vec![]);
+    assert!(ctx.memory(|m| m.has_focus(id)));
+    let cursor = TextEditState::load(&ctx, id)
+        .unwrap()
+        .cursor
+        .char_range()
+        .unwrap();
+    assert_eq!(cursor.sorted_cursors().map(|c| c.index.0), [2, 6]);
     assert_eq!(e.doc.text, EXAMPLE);
     assert_eq!(e.paper.preview(300).pixels(), original.pixels());
 
