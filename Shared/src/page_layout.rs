@@ -50,8 +50,10 @@ pub(crate) enum ActionIcon {
 }
 
 impl ActionIcon {
+    const SIZE: f32 = 16.;
+
     fn atom(self) -> egui::Atom<'static> {
-        egui::Atom::paint(egui::Vec2::splat(16.), move |ui, args| {
+        egui::Atom::paint(egui::Vec2::splat(Self::SIZE), move |ui, args| {
             let center = args.rect.center();
             let stroke = egui::Stroke::new(1.35, args.fallback_text_color);
             let line = |points: &[(f32, f32)]| {
@@ -556,17 +558,21 @@ pub fn split_export<T: Copy>(
     );
     let hint = tr("Choose export format", "Velg eksportformat");
     let toggle = ui
-        .put(
-            arrow,
-            egui::Button::new(ActionIcon::Formats.atom())
-                .selected(true)
-                .corner_radius(egui::CornerRadius {
-                    nw: 0,
-                    sw: 0,
-                    ne: 4,
-                    se: 4,
-                }),
-        )
+        .put(arrow, |ui: &mut egui::Ui| {
+            // Fit the icon inside its half of the split button without taking
+            // space from the label in compact toolbars.
+            ui.spacing_mut().button_padding.x = (arrow.width() - ActionIcon::SIZE) / 2.;
+            ui.add(
+                egui::Button::new(ActionIcon::Formats.atom())
+                    .selected(true)
+                    .corner_radius(egui::CornerRadius {
+                        nw: 0,
+                        sw: 0,
+                        ne: 4,
+                        se: 4,
+                    }),
+            )
+        })
         .accessible_name(hint)
         .on_hover_text(hint);
     if pdf.clicked() {
@@ -1936,6 +1942,34 @@ mod tests {
             };
             self.render(vec![egui::Event::PointerMoved(pos), button(true)]);
             self.render(vec![button(false)])
+        }
+    }
+
+    #[test]
+    fn export_format_button_fits_the_panel_footer() {
+        for notebook in [false, true] {
+            for width in [690., 871., 1320.] {
+                let mut test = TestPanel::new(false, width, 460.);
+                test.notebook = notebook;
+                test.render(vec![]);
+                let output = test.render(vec![]).0;
+                let main = label(&output, "Export PDF").unwrap();
+                let arrow = egui::pos2(width - 28., main.center().y);
+                let (button, clip) = output
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Rect(r) if r.rect.contains(arrow) && r.rect.width() < 50. => {
+                            Some((r.rect, s.clip_rect))
+                        }
+                        _ => None,
+                    })
+                    .expect("format button");
+                assert!(
+                    clip.contains_rect(button),
+                    "button {button:?}, clip {clip:?}"
+                );
+            }
         }
     }
 
