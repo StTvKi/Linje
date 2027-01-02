@@ -520,7 +520,7 @@ impl Studio {
                     dialog::Size::Large,
                     |_| {},
                     0,
-                    |ui| guide::document(ui, blocks),
+                    |ui| guide::document(ui, blocks.iter()),
                     |ui, ()| ui.add(chrome::primary(tr("Done", "Ferdig"))).clicked(),
                 );
                 outcome.done = r.inner || r.should_close();

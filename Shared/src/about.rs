@@ -35,6 +35,7 @@ pub struct About {
     overview: Vec<markdown::Block>,
     page: Page,
     notice: usize,
+    filter: String,
 }
 
 impl About {
@@ -67,6 +68,7 @@ impl About {
             overview: crate::platform::pool(|| markdown::parse(&overview, None)),
             page: Page::Overview,
             notice: 0,
+            filter: String::new(),
         }
     }
 }
@@ -145,13 +147,30 @@ impl About {
             .width(ui.available_width().min(290.0))
             .height(210.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut self.notice,
-                    licenses.len(),
-                    tr("Rust standard library", "Standardbiblioteket i Rust"),
+                chrome::search_field(
+                    ui,
+                    &mut self.filter,
+                    tr("Search components", "Søk i komponenter"),
                 );
-                for (index, (name, _)) in licenses.iter().enumerate() {
-                    ui.selectable_value(&mut self.notice, index, name.as_str());
+                let query = self.filter.trim().to_lowercase();
+                let rust = tr("Rust standard library", "Standardbiblioteket i Rust");
+                let components = std::iter::once((licenses.len(), rust)).chain(
+                    licenses
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (name, _))| (i, name.as_str())),
+                );
+                let mut found = false;
+                for (index, name) in components {
+                    if name.to_lowercase().contains(&query) {
+                        found = true;
+                        if ui.selectable_value(&mut self.notice, index, name).clicked() {
+                            self.filter.clear();
+                        }
+                    }
+                }
+                if !found {
+                    ui.label(tr("No matches", "Ingen treff"));
                 }
             });
         ui.add_space(10.0);

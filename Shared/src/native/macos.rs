@@ -1023,7 +1023,7 @@ impl Menu {
             let label = if tall {
                 tr("Writing Calculations", "Skrive beregninger")
             } else {
-                tr("Markdown Cheat Sheet", "Hurtigguide for Markdown")
+                crate::guide::cheat_sheet_title()
             };
             item(&help, &handler, label, Action::MarkdownGuide, "", command);
         }

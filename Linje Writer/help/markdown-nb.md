@@ -1,4 +1,4 @@
-# Hurtigguide for Markdown
+# Hurtigguide
 
 Kopier et eksempel til Linje Writer og velg **Delt** for å se resultatet på siden.
 

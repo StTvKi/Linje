@@ -100,7 +100,7 @@ pub(crate) struct Editor {
     window: window::Window<Replacement>,
     batch: Option<batch_window::Window>,
     tool_editor: Option<element_editor::Editor>,
-    templates_open: Option<Vec<PathBuf>>,
+    templates_open: Option<insert::TemplateChooser>,
     recent: recent::Recent,
     tools_open: bool,
     preferences: Preferences,
@@ -722,9 +722,11 @@ impl Editor {
                 self.share_markdown(ctx, action, native::confirm_output)?;
             }
             Action::NewTemplate => {
-                self.templates_open = Some(
-                    templates::custom(&PRODUCT.directory()).map_err(|error| error.to_string())?,
-                );
+                self.templates_open = Some(insert::TemplateChooser {
+                    paths: templates::custom(&PRODUCT.directory())
+                        .map_err(|error| error.to_string())?,
+                    query: String::new(),
+                });
                 ctx.memory_mut(|memory| memory.stop_text_input());
             }
             Action::New | Action::NewTab => self.open_document(ctx, WriterWindow::New)?,

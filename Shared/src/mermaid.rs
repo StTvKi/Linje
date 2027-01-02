@@ -296,8 +296,8 @@ fn parse(source: &str) -> Result<Scene, DiagramError> {
         DiagramError::new(
             header_line,
             tr(
-                "Invalid or unsupported diagram syntax. See the Markdown Cheat Sheet.",
-                "Ugyldig eller ukjent diagramsyntaks. Se hurtigguiden for Markdown.",
+                "Invalid or unsupported diagram syntax. See the Cheat Sheet.",
+                "Ugyldig eller ukjent diagramsyntaks. Se hurtigguiden.",
             ),
         )
     };

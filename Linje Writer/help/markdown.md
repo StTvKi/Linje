@@ -1,4 +1,4 @@
-# Markdown Cheat Sheet
+# Cheat Sheet
 
 Copy an example into Linje Writer and choose **Split** to see the result on the page.
 

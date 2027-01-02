@@ -27,7 +27,7 @@ Merk linjer og velg **Lister** for å lage en punktliste eller oppgaveliste. Nå
 
 Velg **Nytt dokument** (⌘N), **Ny fra mal…** (⇧⌘N) eller **Åpne…** (⌘O). Linje Writer åpner Markdown, ren tekst og PDF. Lagre med ⌘S. Velg **Lagre som…** (⇧⌘S) for en ny plassering. Linje Writer lagrer sideoppsett og dokumentspråk i en Markdown-kommentar ved behov.
 
-Prøv **Beslutningsnotat** for å sammenligne alternativer og vise neste steg med Contemporary. Tidligere lagrede maler finner du under **Ny fra mal… → Mine maler**.
+Prøv **Beslutningsnotat** for å sammenligne alternativer og vise neste steg med Contemporary. I **Ny fra mal…** kan du søke etter navn eller stil. Tidligere lagrede maler finner du under **Ny fra mal… → Mine maler**.
 
 Velg **Arkiv → Lagre som…** for å erstatte en annen Markdown- eller tekstfil. Åpne mappen der filen ligger, bruk samme filnavn med filendelse og bekreft at du vil erstatte filen. Du fortsetter å redigere den valgte filen. Den forrige filen blir liggende uendret på disken. **Avbryt** beholder endringene dine i vinduet.
 
@@ -45,7 +45,7 @@ En prikk i tittelen eller på fanen markerer ulagrede endringer. Statusen **Ulag
 
 ## Første lagring
 
-Under **Innstillinger → Filer og faner** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i dokumentet uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
+Under **Innstillinger → Filer** kan du sette **Foreslått filnavn** til **Uten navn.md**, **Første overskrift** eller **Dato og første overskrift**. Linje Writer bruker den første overskriften i dokumentet uten Markdown-formatering. Datoen følger valgt datoformat. Hvis dokumentet mangler en brukbar overskrift, foreslår Linje Writer **Uten navn.md**.
 
 Velg en **Standardmappe** eller bruk **Tilbakestill** for å gå tilbake til systemets mappevalg. Du kan endre både navn og mappe i lagringsdialogen, også når du lukker et ulagret dokument. Hvis mappen er utilgjengelig, velger systemet mappe. For en lagret fil foreslår **Lagre som…** gjeldende navn og mappe.
 
@@ -61,13 +61,13 @@ Velg **Arkiv → Åpne…** (⌘O), dra en PDF inn i Writer eller velg **Åpne m
 - Åpne **Dokumentinfo** for å se filinformasjon, formatet på gjeldende side og metadata. Høyreklikk på filnavnet for å kopiere hele filbanen. Hold pekeren over en forkortet verdi eller høyreklikk for å kopiere originalverdien.
 - Under **Teknisk informasjon** kan du se bokmerker, tagging, oppgitte PDF-profiler og hvilke skrifttyper som er innebygd. Writer viser hvert skriftnavn én gang per liste. Hold pekeren over listen for å se alle navnene slik de står i PDF-en. Kontroller samsvar med standardene separat.
 
-**PDF** i et Markdown-dokument viser det gjeldende sideoppsettet. Etter eksport av én PDF kan du velge **Åpne PDF** i statuslinjen for å kontrollere den lagrede filen eller vise den i mappen. Slå på **Innstillinger → Filer og faner → Åpne PDF automatisk etter eksport** hvis du vil åpne filen hver gang. Når du åpner PDF-en på nytt, beholder Writer sidetall og zoom så langt det går.
+**PDF** i et Markdown-dokument viser det gjeldende sideoppsettet. Etter eksport av én PDF kan du velge **Åpne PDF** i statuslinjen for å kontrollere den lagrede filen eller vise den i mappen. Slå på **Innstillinger → Filer → Åpne PDF automatisk etter eksport** hvis du vil åpne filen hver gang. Når du åpner PDF-en på nytt, beholder Writer sidetall og zoom så langt det går.
 
 Leseren åpner ulåste PDF-er på inntil 512 MiB og 100 000 sider. Søk og merking bruker inntil 100 000 tegn per side. Bruk et eget PDF-program for passord, utfylling av skjemaer, kommentarer og tekstgjenkjenning.
 
 ## Dokumentfaner
 
-Velg **Innstillinger → Filer og faner → Åpne dokumenter i faner** for å åpne nye dokumenter, maler og filer i faner. Når valget er av (standard), får hvert dokument sitt eget vindu. Det gjelder også filer fra Finder eller Filutforsker. Writer kan bruke et urørt, tomt vindu til en fil eller mal.
+Velg **Innstillinger → Filer → Åpne dokumenter i faner** for å åpne nye dokumenter, maler og filer i faner. Når valget er av (standard), får hvert dokument sitt eget vindu. Det gjelder også filer fra Finder eller Filutforsker. Writer kan bruke et urørt, tomt vindu til en fil eller mal.
 
 Når faner er på, velger du **Arkiv → Ny fane** (⌘T) eller **+** for en tom fane. **Vis → Fanelinje** (⇧⌘T) viser eller skjuler fanelinjen uten å endre hvor dokumenter åpnes. Bytt med Ctrl+Tab og Ctrl+Shift+Tab også når fanelinjen er skjult. En prikk viser ulagrede endringer.
 
@@ -101,7 +101,7 @@ Når skrifttypen i kildefeltet mangler japanske, kinesiske eller koreanske tegn,
 
 ## Innstillinger og språk
 
-Åpne **Innstillinger** (⌘,). Under **Redigering** kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer og faner** velger du autolagring, faner og forslag til filnavn og mappe.
+Åpne **Innstillinger** (⌘,). Under **Redigering** kan du velge tekststørrelse og slå linjenumre av og på. Statuslinjen viser alltid antall ord. Under **Filer** velger du autolagring, faner og forslag til filnavn og mappe.
 
 Velg norsk bokmål eller engelsk som visningsspråk. Datoformatet følger språket med mindre du velger norsk (18.12.2026), amerikansk (12/18/2026) eller ISO (2026-12-18). Valget gjelder automatiske datofelt. Tekst du har skrevet, blir stående.
 
@@ -239,7 +239,7 @@ Linje Writer lagrer en filsti og en kontrollsum. Ta med PDF-en når du flytter e
 
 ## Legg til elementer
 
-Bruk verktøyene ved teksten for sideskift, tabeller, fotnoter, sluttnoter, formler, diagrammer, kode, oppgaver, merknader, bilder og lenker. Merk tekst først når verktøyet skal omslutte et uttrykk. Se **Hurtigguide for Markdown** for eksempler.
+Bruk verktøyene ved teksten for sideskift, tabeller, fotnoter, sluttnoter, formler, diagrammer, kode, oppgaver, merknader, bilder og lenker. Merk tekst først når verktøyet skal omslutte et uttrykk. Se **Hjelp → Hurtigguide** for eksempler. Skriv i søkefeltet for å finne ord i brukerveiledningen eller hurtigguiden. Tøm feltet for å vise hele teksten.
 
 Merk tekst på én linje og velg **Lenke** under **Bilder**. Kontroller lenketeksten, lim inn adressen og velg **Sett inn**. Lenker med en egen referansedefinisjon redigerer du i Markdown.
 

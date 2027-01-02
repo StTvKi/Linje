@@ -292,6 +292,20 @@ pub fn primary(label: &str) -> egui::Button<'_> {
     egui::Button::new(label).selected(true).corner_radius(4)
 }
 
+pub fn search_field(ui: &mut egui::Ui, query: &mut String, label: &str) -> egui::Response {
+    let response = ui
+        .add(
+            egui::TextEdit::singleline(query)
+                .hint_text(label)
+                .desired_width(180.),
+        )
+        .accessible_name(label);
+    if response.changed() {
+        ui.ctx().request_repaint();
+    }
+    response
+}
+
 pub fn menu_row(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.scope(|ui| {
         let inactive = &mut ui.visuals_mut().widgets.inactive;

@@ -47,7 +47,7 @@ Set **Settings → Language and dates → Document language** for documents with
 
 ## First save
 
-Under **Settings → Files and tabs**, set **Suggested filename** to **Untitled.md**, **First heading** or **Date and first heading**. Linje Writer uses the first heading in the document, without Markdown formatting. The date follows your date format. If there is no usable heading, Linje Writer suggests **Untitled.md**.
+Under **Settings → Files**, set **Suggested filename** to **Untitled.md**, **First heading** or **Date and first heading**. Linje Writer uses the first heading in the document, without Markdown formatting. The date follows your date format. If there is no usable heading, Linje Writer suggests **Untitled.md**.
 
 Choose a **Default folder** or use **Reset** to return to the system default. You can change the name and folder in the save dialog, including when closing an unsaved document. If the folder is unavailable, Linje Writer uses the system default. For a saved file, **Save As…** starts with its current name and folder.
 
@@ -63,13 +63,13 @@ Choose **File → Open…** (⌘O), drag a PDF into Writer or choose **Open With
 - Open **Document Info** to see file details, the current page size and metadata. Right-click the filename to copy the full path. Hover over an abbreviated value to see the original or right-click to copy it.
 - Expand **Technical Information** to check bookmarks, tagging, declared PDF profiles and font embedding. Writer shows each font name once per list. Hover over a list to see all the names as stored in the PDF. Validate compliance separately.
 
-The **PDF** switch in a Markdown document shows your current layout. After a single PDF export, choose **Open PDF** in the status bar to inspect the saved file or reveal it in its folder. To open it every time, enable **Settings → Files and tabs → Open PDF automatically after export**. Reopening the PDF keeps the page number and zoom when possible.
+The **PDF** switch in a Markdown document shows your current layout. After a single PDF export, choose **Open PDF** in the status bar to inspect the saved file or reveal it in its folder. To open it every time, enable **Settings → Files → Open PDF automatically after export**. Reopening the PDF keeps the page number and zoom when possible.
 
 The reader accepts unlocked PDFs up to 512 MiB and 100,000 pages. Search and selection use up to 100,000 characters per page. For password prompts, forms, annotations or optical character recognition, use a dedicated PDF application.
 
 ## Document tabs
 
-Choose **Settings → Files and tabs → Open documents in tabs** to open new documents, templates and files in tabs. With this setting off (the default), each document opens in its own window. This also applies to files opened from Finder or File Explorer. Writer can reuse an untouched blank window for a file or template.
+Choose **Settings → Files → Open documents in tabs** to open new documents, templates and files in tabs. With this setting off (the default), each document opens in its own window. This also applies to files opened from Finder or File Explorer. Writer can reuse an untouched blank window for a file or template.
 
 With tabs on, choose **File → New Tab** (⌘T) or **+** for a blank tab. **View → Tab Bar** (⇧⌘T) shows or hides the bar without changing where documents open. Switch with Ctrl+Tab and Ctrl+Shift+Tab even when the bar is hidden. A dot marks unsaved changes.
 
@@ -109,7 +109,7 @@ Choose **File → New from Template…** (⇧⌘N) to open a template in Split V
 - **Operations Runbook** uses **Technical** for a single-page procedure with a command, a decision diagram, a response table and a checklist.
 - **Research Note** uses **Journal** for a short study with an abstract, data table, formula and source note.
 
-Previously saved layouts remain available under **New from Template… → My Templates**.
+In **New from Template…**, search by name or style. Previously saved layouts remain available under **New from Template… → My Templates**.
 
 ## Write and navigate
 
@@ -269,14 +269,14 @@ Linje Writer keeps headings and short introductions with the content they introd
 
 Use the icons to the left of the editor to insert a page break, a table, math, a footnote or endnote, a Mermaid diagram, a code block, a task, a callout, an image or a link. Hover over a tool to see what it does. Place the caret in an existing element and choose the tool marked with a pencil to edit it. In Split view you can also double-click a preview line that starts in an editable element. Links in the preview still follow their destinations.
 
-Use **Help → Markdown Cheat Sheet** for copyable examples. Start with headings, emphasis, lists and links. Linje Writer also supports pipe tables, task lists, strikethrough, footnotes, fenced code, definition lists, alerts and manual page breaks. A limited set of HTML tags provides formatting such as underline, highlight, superscript, subscript and keyboard labels. Details sections become ordinary document content.
+Use **Help → Cheat Sheet** for copyable examples. Search the guide or the cheat sheet by typing a word in the search field. Clear the field to see the full text. Start with headings, emphasis, lists and links. Linje Writer also supports pipe tables, task lists, strikethrough, footnotes, fenced code, definition lists, alerts and manual page breaks. A limited set of HTML tags provides formatting such as underline, highlight, superscript, subscript and keyboard labels. Details sections become ordinary document content.
 
 - **Tables.** Place a short caption immediately above the table. Long tables can continue across pages or columns, with repeated column headings. Linje Writer measures words and numbers and tightens cell spacing before splitting wide tables into balanced groups of columns. A first column of distinct row labels or row numbers can repeat in each group. Use a heading such as **ID**, **Customer ID** or **SKU** to identify a column of unique codes, including numbers with gaps.
 - **Link.** Select text on one line and choose **Link** below **Images**. Check the link text, paste the address and choose **Insert**. Links defined elsewhere stay editable in Markdown.
 - **Code.** Choose **Code block** and paste the code without fences. Add a language such as `rust`, `python`, `json` or `sql` for basic syntax highlighting. Code is displayed as text.
 - **Callouts.** Select a passage, choose **Callouts** and pick a type such as **Tip** or **Warning**. Check the text and choose **Insert**. Choose **Cancel** to keep the original selection unchanged.
 - **Math.** Use `$…$` inside a paragraph or enclose a display formula in `$$` on its own line or on separate opening and closing lines. Linje Writer understands a subset of LaTeX-style notation for scripts, fractions, roots, accents such as `\bar{x}`, Greek letters, operators and simple matrices. When a display expression would shrink below 80% of its normal size, Linje Writer uses more width where available. Very long expressions still scale to fit the page. Unsupported expressions appear as source.
-- **Mermaid.** Use a fenced `mermaid` block for simple flowcharts, sequence diagrams, pie charts, Gantt charts, line charts and bar charts. For a pie chart, `pie showData title Project resources` includes the title and the original values in the legend. Gantt charts accept several date formats, an independent date axis, and zero-day milestones. See the Markdown Cheat Sheet for examples. Linje Writer draws diagrams locally. If a diagram cannot be drawn, it appears as code and the bottom status bar shows an explanation you can click to jump to the source.
+- **Mermaid.** Use a fenced `mermaid` block for simple flowcharts, sequence diagrams, pie charts, Gantt charts, line charts and bar charts. For a pie chart, `pie showData title Project resources` includes the title and the original values in the legend. Gantt charts accept several date formats, an independent date axis, and zero-day milestones. See the Cheat Sheet for examples. Linje Writer draws diagrams locally. If a diagram cannot be drawn, it appears as code and the bottom status bar shows an explanation you can click to jump to the source.
 
 ### Insert an image
 

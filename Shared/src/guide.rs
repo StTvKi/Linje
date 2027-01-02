@@ -10,7 +10,11 @@ use crate::{
     markdown::{Block, BlockKind, Span},
 };
 
-pub fn document(ui: &mut egui::Ui, blocks: &[Block]) {
+pub fn cheat_sheet_title() -> &'static str {
+    crate::locale::pick("Cheat Sheet", "Hurtigguide")
+}
+
+pub fn document<'a>(ui: &mut egui::Ui, blocks: impl IntoIterator<Item = &'a Block>) {
     let theme = chrome::theme(ui);
     let inset = (ui.available_width() * 0.075).clamp(18.0, 48.0) as i8;
     egui::Frame::new()
@@ -102,6 +106,7 @@ pub fn show(
     title: &str,
     reference: &str,
     selected_page: &mut bool,
+    header: impl FnOnce(&mut egui::Ui),
     body: impl FnOnce(&mut egui::Ui),
 ) -> bool {
     use crate::{chrome, dialog, locale::pick as tr};
@@ -118,6 +123,7 @@ pub fn show(
             if chrome::control(ui, page, reference).clicked() {
                 selected = true;
             }
+            header(ui);
         },
         page,
         body,

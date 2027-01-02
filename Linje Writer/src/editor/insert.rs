@@ -1,44 +1,71 @@
 //! Template dialogs and the element insertion tools.
 use super::*;
+pub(super) struct TemplateChooser {
+    pub paths: Vec<PathBuf>,
+    pub query: String,
+}
+
+impl TemplateChooser {
+    fn rows(&self, ui: &mut egui::Ui) -> Option<std::ffi::OsString> {
+        let query = self.query.trim().to_lowercase();
+        let mut built_in = false;
+        for (index, template) in templates::Template::ALL.into_iter().enumerate() {
+            let label = format!("{}  ·  {}", template.name(), template.style().label());
+            if !label.to_lowercase().contains(&query) {
+                continue;
+            }
+            if !built_in {
+                chrome::section(ui, tr("Built-in Templates", "Innebygde maler"));
+                built_in = true;
+            }
+            if chrome::menu_row(ui, &label).clicked() {
+                return Some(index.to_string().into());
+            }
+        }
+        let mut custom = false;
+        for path in &self.paths {
+            let title = path.file_stem().unwrap_or_default().to_string_lossy();
+            if !title.to_lowercase().contains(&query) {
+                continue;
+            }
+            if !custom {
+                if built_in {
+                    ui.separator();
+                }
+                chrome::section(ui, tr("My Templates", "Mine maler"));
+                custom = true;
+            }
+            if chrome::menu_row(ui, &title).clicked() {
+                return Some(path.as_os_str().to_owned());
+            }
+        }
+        if !built_in && !custom {
+            ui.label(tr("No matches", "Ingen treff"));
+        }
+        None
+    }
+}
+
 impl Editor {
     pub(super) fn show_templates(&mut self, ctx: &egui::Context) {
-        if let Some(list) = &self.templates_open {
+        if let Some(chooser) = &mut self.templates_open {
+            let mut query = chooser.query.clone();
             let modal = dialog::show(
                 ctx,
                 ("document-template", tr("New from Template", "Ny fra mal")),
                 dialog::Size::Small,
-                |_| {},
-                "templates",
                 |ui| {
-                    dialog::body_frame()
-                        .show(ui, |ui| {
-                            chrome::section(ui, tr("Built-in Templates", "Innebygde maler"));
-                            for (index, template) in
-                                templates::Template::ALL.into_iter().enumerate()
-                            {
-                                let label =
-                                    format!("{}  ·  {}", template.name(), template.style().label());
-                                if chrome::menu_row(ui, &label).clicked() {
-                                    return Some(index.to_string().into());
-                                }
-                            }
-                            if !list.is_empty() {
-                                ui.separator();
-                                chrome::section(ui, tr("My Templates", "Mine maler"));
-                                for path in list {
-                                    let title =
-                                        path.file_stem().unwrap_or_default().to_string_lossy();
-                                    if chrome::menu_row(ui, &title).clicked() {
-                                        return Some(path.as_os_str().to_owned());
-                                    }
-                                }
-                            }
-                            None
-                        })
-                        .inner
+                    chrome::search_field(
+                        ui,
+                        &mut query,
+                        tr("Search templates and styles", "Søk i maler og stiler"),
+                    );
                 },
+                "templates",
+                |ui| dialog::body_frame().show(ui, |ui| chooser.rows(ui)).inner,
                 |ui, result| (ui.button(tr("Cancel", "Avbryt")).clicked(), result),
             );
+            chooser.query = query;
             if modal.inner.0 || modal.should_close() {
                 self.templates_open = None;
             }

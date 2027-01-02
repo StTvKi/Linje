@@ -1028,6 +1028,7 @@ impl Workspace {
                     tr("Linje Solve Help", "Hjelp for Linje Solve"),
                     tr("Writing Calculations", "Skrive beregninger"),
                     &mut selected,
+                    |_| {},
                     |ui| {
                         if page {
                             dialog::body_frame().show(ui, show_guide);

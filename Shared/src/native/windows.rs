@@ -355,7 +355,7 @@ pub fn actions(
                             if tall {
                                 tr("Writing Calculations", "Skrive beregninger")
                             } else {
-                                tr("Markdown Cheat Sheet", "Hurtigguide for Markdown")
+                                crate::guide::cheat_sheet_title()
                             },
                             "",
                         ),
